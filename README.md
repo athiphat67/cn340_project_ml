@@ -4,6 +4,54 @@
 
 เป้าหมายของโปรเจกต์ไม่ใช่เพียงการสร้างโมเดลที่มีคะแนนสูงบนข้อมูลย้อนหลัง แต่ต้องสร้างกระบวนการที่อธิบายได้ ทำซ้ำได้ และใช้ข้อมูลที่มีอยู่จริงก่อนเวลาทำนาย โดยเฉพาะการป้องกัน **data leakage** ในข้อมูลประเภท time series
 
+## Quick Start
+
+โปรเจกต์นี้ใช้ **Python 3.11** ก่อนเริ่มให้ตรวจสอบว่าเครื่องมี Python เวอร์ชันที่ถูกต้อง:
+
+```bash
+python3.11 --version
+```
+
+### macOS / Linux
+
+```bash
+git clone https://github.com/athiphat67/cn340_project_ml.git
+cd cn340_project_ml
+
+python3.11 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+### Windows PowerShell
+
+```powershell
+git clone https://github.com/athiphat67/cn340_project_ml.git
+cd cn340_project_ml
+
+py -3.11 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+```
+
+หากทำงานเฉพาะ task สามารถติดตั้งผ่าน requirements ของ task นั้นแทนไฟล์กลางได้ โดยไฟล์เหล่านี้จะติดตั้ง shared dependencies ให้โดยอัตโนมัติ:
+
+```bash
+python -m pip install -r src/task1/requirements_task1.txt
+python -m pip install -r src/task2/requirements_task2.txt
+python -m pip install -r src/task3/requirements_task3.txt
+```
+
+เลือกติดตั้งเฉพาะ task ที่รับผิดชอบ ไม่จำเป็นต้องรันทั้งสามคำสั่ง จากนั้นตรวจสอบ environment ด้วยคำสั่ง:
+
+```bash
+python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv import load_dotenv; print('Environment ready')"
+```
+
+เมื่อทำงานเสร็จ สามารถออกจาก virtual environment ด้วยคำสั่ง `deactivate`
+
 ## 1. โจทย์ของโปรเจกต์
 
 ต้องสร้างระบบทำนายสำหรับหุ้นแต่ละตัว โดยมีงานหลัก 3 งาน:
