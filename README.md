@@ -1,48 +1,189 @@
 # Thai Stock Machine Learning Project
 
-โปรเจกต์ Machine Learning สำหรับวิเคราะห์หุ้นไทย 2 ตัว ได้แก่
+โปรเจกต์นี้เป็นงาน Machine Learning สำหรับทำนายหุ้นไทย 2 ตัว ได้แก่ **KBANK** และ **ADVANC** โดยออกแบบให้สามารถทดลองหลาย dataset, feature และ algorithm แล้วคัดเลือกโมเดลที่เหมาะสมที่สุดสำหรับการทำนายจริง
 
-- **KBANK** — Kasikornbank Public Company Limited
-- **ADVANC** — Advanced Info Service Public Company Limited
+เป้าหมายของโปรเจกต์ไม่ใช่เพียงการสร้างโมเดลที่มีคะแนนสูงบนข้อมูลย้อนหลัง แต่ต้องสร้างกระบวนการที่อธิบายได้ ทำซ้ำได้ และใช้ข้อมูลที่มีอยู่จริงก่อนเวลาทำนาย โดยเฉพาะการป้องกัน **data leakage** ในข้อมูลประเภท time series
 
-## รายละเอียดโจทย์
+## 1. โจทย์ของโปรเจกต์
 
-สร้างโปรเจกต์ Machine Learning เพื่อทำนายหุ้นทั้งสองตัว โดยสามารถเลือก dataset, feature และ algorithm ได้อย่างอิสระ
+ต้องสร้างระบบทำนายสำหรับหุ้นแต่ละตัว โดยมีงานหลัก 3 งาน:
 
-เงื่อนไขสำคัญ:
+| Task | ประเภทปัญหา | ผลลัพธ์ที่ต้องการ |
+|---|---|---|
+| Task 1 | Binary Classification | ราคาหุ้นเป็นเลขคู่หรือเลขคี่ |
+| Task 2 | Binary Classification | ราคาหุ้นจะขึ้นหรือลง |
+| Task 3 | Regression | ราคาหุ้นเป้าหมาย |
+
+เงื่อนไขสำคัญของรายวิชา:
 
 - Algorithm ต้องอยู่ในกลุ่ม Machine Learning
-- ต้องมี **Artificial Neural Network (ANN) อย่างน้อย 1 โมเดล**
-- สามารถทำนายภายในวันนั้นได้ หากโมเดลมีความแม่นยำเพียงพอ
-- ต้องทำนายให้เสร็จช้าที่สุดก่อนตลาดปิด 30 นาที
+- ต้องมี Artificial Neural Network (ANN) อย่างน้อย 1 โมเดล
+- สามารถทดลองโมเดลได้หลายตัว แล้วเลือกโมเดลที่ดีที่สุด
+- การทำนายต้องเสร็จช้าที่สุดก่อนตลาดปิด 30 นาที
+- ต้องทดสอบการทำนายจริงในช่วง **26 กันยายน – 25 ตุลาคม** ตามกำหนดของรายวิชา
 
-## งานที่ต้องทำนาย
+ดังนั้นระบบจะมีผลลัพธ์เชิงตรรกะทั้งหมด 6 ชุด คือ 3 task สำหรับ KBANK และ 3 task สำหรับ ADVANC แต่สามารถใช้โค้ดและ pipeline ร่วมกันได้
 
-โปรเจกต์มี 3 งานหลัก โดยสามารถทดลองโมเดลได้หลายตัว แล้วคัดเลือกโมเดลที่ดีที่สุดสำหรับการประเมินจริง
+## 2. โครงสร้าง repository
 
-1. **Even/Odd Classification**  
-   ทำนายว่าราคาหุ้นจะเป็นเลขคู่หรือเลขคี่
+```text
+cn340_project_ml/
+├── configs/
+│   ├── default.yaml
+│   ├── symbols.yaml
+│   └── README.md
+├── data/
+│   ├── raw/
+│   ├── processed/
+│   ├── predictions/
+│   └── README.md
+├── src/
+│   ├── task1/
+│   ├── task2/
+│   ├── task3/
+│   └── README.md
+├── .env.example
+├── .gitignore
+└── README.md
+```
 
-2. **Up/Down Classification**  
-   ทำนายว่าราคาหุ้นจะขึ้นหรือลง
+### `configs/`
 
-3. **Price Regression**  
-   ทำนายราคาหุ้น
+เก็บค่าที่ใช้ควบคุมการทดลอง เช่น symbol, data interval, cutoff time, timezone, feature และช่วงเวลาประเมินผล
 
-## ช่วงการทดสอบจริง
+ไม่ควร hard-code ค่าที่เปลี่ยนบ่อยไว้ใน source code และห้ามเก็บ API key ใน YAML ให้ใช้ `.env` แทน
 
-- **ช่วงเตรียมและพัฒนาโมเดล:** ก่อนวันที่ 26 กันยายน
-- **ช่วงทดสอบจริง:** 26 กันยายน – 25 ตุลาคม
+ดูรายละเอียดเพิ่มเติมที่ [`configs/README.md`](configs/README.md)
 
-เมื่อเริ่มช่วงทดสอบจริง จะใช้โมเดลที่คัดเลือกไว้ และเก็บผลการทำนายของแต่ละวัน
+### `data/`
 
-## การส่งงาน
+เก็บข้อมูลตามลำดับการประมวลผล:
 
-มีการส่งงานเป็น presentation จำนวน 2 ครั้ง:
+- `raw/` — ข้อมูลต้นฉบับจากแหล่งภายนอก ห้ามแก้ทับ
+- `processed/` — ข้อมูลที่ผ่านการตรวจสอบและ preprocessing
+- `predictions/` — ผล prediction, actual, model version และ timestamp
 
-1. **ครั้งที่ 1:** นำเสนอแนวคิดและแผนงาน เพื่อรับคำแนะนำจากอาจารย์ ก่อนเริ่มใช้โมเดลจริง
-2. **ครั้งที่ 2:** นำเสนอผลลัพธ์ฉบับ final
+ดู data contract และกติกาการจัดการข้อมูลที่ [`data/README.md`](data/README.md)
 
-## สถานะโปรเจกต์
+### `src/task1/`
 
-อยู่ในขั้นตอน **วางแผนและกำหนดกรอบการทดลอง**
+โค้ดสำหรับทำนายเลขคู่/เลขคี่ เป็น binary classification
+
+ดูรายละเอียดที่ [`src/task1/README.md`](src/task1/README.md)
+
+### `src/task2/`
+
+โค้ดสำหรับทำนายว่าราคาหุ้นจะขึ้นหรือลง เป็น binary classification
+
+ดูรายละเอียดที่ [`src/task2/README.md`](src/task2/README.md)
+
+### `src/task3/`
+
+โค้ดสำหรับทำนายราคาหุ้น เป็น regression
+
+ดูรายละเอียดที่ [`src/task3/README.md`](src/task3/README.md)
+
+## 3. กลยุทธ์การทดลองโมเดล
+
+โปรเจกต์ควรเริ่มจากโมเดลที่เรียบง่ายเพื่อใช้เป็น baseline แล้วค่อยเพิ่มความซับซ้อน
+
+### Classification
+
+- Logistic Regression เป็น baseline
+- Random Forest หรือ Gradient Boosting เป็น tree-based candidate
+- ANN แบบ MLP เป็นโมเดลที่ตอบ requirement ของโปรเจกต์
+
+### Regression
+
+- Linear Regression เป็น baseline
+- Random Forest หรือ Gradient Boosting เป็น tree-based candidate
+- ANN สำหรับ regression
+
+อาจทดลองโมเดลเพิ่มเติม เช่น LSTM ได้ภายหลัง แต่ควรทำ baseline ให้เสร็จก่อน เพราะข้อมูลการเงินมี noise สูงและโมเดลที่ซับซ้อนไม่ได้แปลว่าจะดีกว่าเสมอไป
+
+การเลือกโมเดลจะทำแยกตาม `symbol × task` โดยเลือกจากผลบน validation และรายงานผลบน test set ที่ไม่ถูกใช้ปรับโมเดล
+
+## 4. การแบ่งข้อมูลและการประเมินผล
+
+เนื่องจากข้อมูลหุ้นเป็น time series ห้ามแบ่งข้อมูลด้วย random split แบบทั่วไป
+
+```text
+อดีต ─────────────────────────────────── อนาคต
+|--------- Train ---------|-- Validation --|---- Test ----|
+```
+
+แนวทางที่ใช้:
+
+- Train ใช้สร้างโมเดล
+- Validation ใช้เลือก feature, hyperparameter และ model
+- Test ใช้ประเมินผลครั้งสุดท้าย
+- หากทำได้ ให้ใช้ walk-forward validation เพื่อให้ใกล้เคียงการใช้งานจริง
+
+### Metrics
+
+Classification:
+
+- Accuracy
+- F1-score
+- Confusion matrix
+- Balanced accuracy หาก class ไม่สมดุล
+
+Regression:
+
+- MAE เป็น metric หลัก
+- RMSE เป็น metric รอง
+- MAPE หรือ R² เพื่อประกอบการวิเคราะห์
+
+นอกจาก metric ควรรายงานผลแยกตามหุ้นและ task รวมถึงกราฟ prediction เทียบกับ actual สำหรับ regression
+
+## 5. การป้องกัน Data Leakage
+
+เรื่องนี้เป็นเงื่อนไขสำคัญของโปรเจกต์:
+
+- Feature ต้องใช้เฉพาะข้อมูลที่มีอยู่ก่อนเวลาทำนาย
+- Target ของอนาคตห้ามอยู่ใน input
+- ห้ามใช้ข้อมูลจาก test set เพื่อเลือกโมเดลหรือปรับ hyperparameter
+- ห้ามสุ่มข้อมูล time series ข้ามช่วงเวลา
+- Rolling indicator ต้องคำนวณโดยไม่มองข้อมูลอนาคต
+- เมื่อทำนายจริง ห้ามนำ actual ที่เพิ่งทราบมาแก้ prediction เดิม
+- บันทึก cutoff time และ model version ทุกครั้งที่สร้าง prediction
+
+## 6. Git และการทำงานร่วมกัน
+
+- `main` ต้องเป็น branch ที่ทุกคนสามารถ clone และเข้าใจได้
+- สร้าง branch ตามงาน เช่น `feature/task1-baseline` หรือ `feature/ann-model`
+- Pull Request ควรระบุสิ่งที่เปลี่ยนแปลง วิธีทดสอบ และผล metric ที่เกี่ยวข้อง
+- ห้าม commit secret, API key และข้อมูลดิบขนาดใหญ่
+- การเปลี่ยนแปลง target, data schema, feature กลาง หรือ evaluation protocol ต้องแจ้งทีมก่อน
+- ทุกคนควรอ่าน README ของ folder ที่ตนเองรับผิดชอบก่อนเริ่มแก้ไข
+
+## 7. Deliverables
+
+### Presentation ครั้งที่ 1
+
+- Problem definition
+- Data source และ data schema
+- Feature ที่จะใช้
+- โมเดลและเหตุผลที่เลือก
+- วิธีแบ่งข้อมูลและ metric
+- วิธีป้องกัน data leakage
+- Timeline การทดสอบจริง
+
+### Final Presentation
+
+- ผลการทดลองเปรียบเทียบโมเดล
+- โมเดลที่เลือกสำหรับแต่ละหุ้นและ task
+- ผล prediction จริงรายวัน
+- Metric และกราฟ actual เทียบ prediction
+- ปัญหา ข้อจำกัด และแนวทางพัฒนาต่อ
+
+## สถานะปัจจุบัน
+
+Repository อยู่ในช่วงวางโครงสร้างโปรเจกต์และกำหนดมาตรฐานการทำงานร่วมกัน งานที่ต้องยืนยันก่อนเริ่มพัฒนาโมเดลจริงคือ:
+
+- แหล่งข้อมูลและความถี่ของข้อมูล
+- นิยาม target ทั้ง 3 task
+- หน่วยที่ใช้ตัดสินเลขคู่/เลขคี่
+- cutoff time และ target time
+- data schema กลางของทีม
+- Python environment และ dependencies
