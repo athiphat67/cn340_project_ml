@@ -452,16 +452,16 @@ QUARANTINE  ต้องแยกตรวจสอบก่อนตัดส�
 
 ### Exit checklist
 
-- [ ] Schema ตรงกับ contract
-- [ ] Canonical symbols ถูกต้อง
-- [ ] Timestamp และ trade date ถูกต้อง
-- [ ] Numeric precision ไม่สูญหาย
-- [ ] Raw และ adjusted prices ไม่ปะปนกัน
-- [ ] ทุกแถว trace กลับ raw record ได้
-- [ ] Deduplication rule ทำซ้ำได้
-- [ ] Missing-data handling มี reason และบันทึกไว้
-- [ ] ไม่มีการ forward-fill ช่วงที่ไม่ใช่การซื้อขายโดยอัตโนมัติ
-- [ ] Normalized data ผ่าน validation ซ้ำแล้ว
+- [x] Schema ตรงกับ contract
+- [x] Canonical symbols ถูกต้อง
+- [x] Timestamp และ trade date ถูกต้อง
+- [x] Numeric precision ไม่สูญหาย
+- [x] Raw และ adjusted prices ไม่ปะปนกัน
+- [x] ทุกแถว trace กลับ raw record ได้
+- [x] Deduplication rule ทำซ้ำได้
+- [x] Missing-data handling มี reason และบันทึกไว้
+- [x] ไม่มีการ forward-fill ช่วงที่ไม่ใช่การซื้อขายโดยอัตโนมัติ
+- [x] Normalized data ผ่าน validation ซ้ำแล้ว
 
 **Phase gate:** หาก transformation ไม่สามารถอธิบายหรือ reproduce ได้ ห้ามนำ output ไปประกอบ canonical master dataset
 
@@ -815,4 +815,23 @@ Quarantine: 4 OHLC_RANGE rows (KBANK 3; ADVANC 1)
 Warnings: 145 ZERO_VOLUME rows (KBANK 83; ADVANC 62) retained for Phase 6 reconciliation
 Open issues: time-aware tick-size check, official calendar/no-trade classification and cross-source anomaly reconciliation
 Next phase authorized: yes for Phase 5, provided all four quarantine keys are excluded
+```
+
+### Phase 5 review record — current `1d` coursework release
+
+```text
+Phase: Phase 5 — Normalize and clean (1d scope)
+Status: PASS_WITH_WARNINGS
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Inputs: Phase 3 run 20260825T121909129585Z; Phase 4 validation 20260825T123355776656Z
+Outputs: canonical per-symbol Parquet, transformation manifest, column mapping, cleaning report, quarantine report and raw-to-normalized lineage
+Evidence/links: data/processed/yahoo_chart/1d/20260825T125500000000Z/ (private ignored artifact)
+Coverage: 4,870 input rows; 4,866 normalized rows; KBANK 2,432 and ADVANC 2,434
+Checks: canonical schema, Asia/Bangkok timestamp, trade_date, precision-preserving decimals, deterministic deduplication, no imputation/forward-fill, lineage and post-transform Parquet readback
+Warnings: four Phase 4 OHLC_RANGE rows excluded; 145 ZERO_VOLUME rows retained in the warning ledger
+Open issues: calendar/no-trade classification, corporate actions and cross-source reconciliation belong to Phase 6
+Next phase authorized: yes for Phase 6 reconciliation; no final master-dataset release yet
 ```

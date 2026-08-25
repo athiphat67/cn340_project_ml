@@ -239,3 +239,8 @@ manifest, retrieval log, requested/actual coverage และ SHA-256 checksum
 Phase 4 ปิดสถานะ `PASS_WITH_WARNINGS`: ตรวจ raw 4,870 แถว, quarantine สี่ OHLC failures
 และเก็บ zero-volume 145 แถวเป็น warning โดยไม่แก้ raw ขั้นถัดไปคือ Phase 5 normalization ซึ่ง
 ต้อง exclude quarantine ทั้งสี่แถวและรักษา lineage กลับไปยัง raw record
+
+Phase 5 ปิดสถานะ `PASS_WITH_WARNINGS`: normalize เป็น canonical Parquet แล้ว 4,866 แถว
+(KBANK 2,432; ADVANC 2,434), exclude quarantine 4 แถว, ไม่มี imputation/forward-fill/
+deduplication และมี raw-to-normalized lineage ครบ ขั้นถัดไปคือ Phase 6 reconcile calendar,
+corporate actions และ cross-source ก่อนสร้าง master dataset

@@ -64,6 +64,11 @@ Phase 4 ปิดสถานะ `PASS_WITH_WARNINGS`: ตรวจทั้ง�
 failures แล้ว zero-volume 145 แถวถูกเก็บเป็น warning สำหรับ Phase 6 โดยไม่มีการแก้ raw
 ขั้นถัดไปคือ Phase 5 normalize เฉพาะแถวที่ไม่อยู่ใน quarantine
 
+Phase 5 normalization run `20260825T125500000000Z` สร้าง canonical Parquet สำหรับ KBANK
+และ ADVANC รวม 4,866 แถว โดย exclude quarantine 4 แถว, ไม่ทำ imputation/forward-fill และ
+เก็บ lineage กลับ raw ครบถ้วน สถานะ `PASS_WITH_WARNINGS` เนื่องจาก zero-volume 145 แถวยัง
+ต้อง reconcile ใน Phase 6 ก่อนปล่อยเป็น master dataset
+
 ## กติกาป้องกัน data leakage
 
 - Feature ของ prediction รอบหนึ่งต้องใช้เฉพาะข้อมูลที่เกิดก่อนหรือเท่ากับ cutoff time

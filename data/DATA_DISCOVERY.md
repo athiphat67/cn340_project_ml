@@ -248,3 +248,15 @@ Phase 4 validation `20260825T123355776656Z` ปิดแบบ `PASS_WITH_WARNIN
 zero-volume 145 แถวถูกเก็บเป็น `WARN` โดยไม่ตีความเป็น missing/no-trade จนกว่าจะ reconcile
 กับ official SET calendar ใน Phase 6 Phase 5 ทำ normalization ต่อได้เฉพาะแถวที่ไม่อยู่ใน
 quarantine และห้ามแก้ raw values
+
+## Phase 5 normalization handoff
+
+Phase 5 normalization run `20260825T125500000000Z` ปิดแบบ `PASS_WITH_WARNINGS` จาก input
+4,870 แถว เหลือ canonical Parquet 4,866 แถว (KBANK 2,432; ADVANC 2,434) โดย exclude
+quarantine ทั้งสี่แถวแบบ deterministic, ไม่ทำ imputation/forward-fill และเก็บ raw-to-
+normalized lineage ครบทุกแถว ผลลัพธ์แยก raw price กับ `adjusted_close` และยังไม่มี feature
+หรือ target
+
+Warnings เดิมคือ zero-volume 145 แถว ซึ่งยังไม่ถูกตีความว่าเป็น no-trade หรือ missing
+จนกว่าจะ reconcile กับ official SET calendar ใน Phase 6 ขั้นถัดไปคือ Phase 6 calendar,
+corporate-action และ cross-source reconciliation ก่อนประกอบ master dataset
