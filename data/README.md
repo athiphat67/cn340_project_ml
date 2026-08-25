@@ -7,7 +7,8 @@
 - [`DATA_SOURCES.md`](DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
 - [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
 - [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
-- [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ current master draft
+- [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
+- [`MONITORING.md`](MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
 - [`KNOWLEDGE.md`](KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
 
 เอกสารเหล่านี้เป็น source of truth สำหรับงาน data discovery ส่วน README ของแต่ละ data stage เป็น source of truth สำหรับวิธีจัดเก็บข้อมูลใน stage นั้น
@@ -89,6 +90,29 @@ Phase 9 release evidence `20260825T134500000000Z` rebuild master draft ได้
 4,721 แถว, schema และ symbol counts ตรงกัน และ canonical/rebuilt SHA-256 เท่ากับ
 `39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c` Load smoke test,
 secret scan และ checksum/config capture ผ่าน แต่ release ยังไม่ approved เป็น final
+
+Phase 10 baseline monitor `20260825T141500000000Z` ตรวจ current raw เทียบ Yahoo snapshot
+ก่อนหน้าใน coverage เดียวกันครบ 4,870 overlap rows: checksum ตรง, duplicate/revision/backfill/
+missing/schema drift เป็นศูนย์ และ freshness ผ่านถึง `2026-08-25` Release เดิมยัง reproduce
+ได้และไม่ต้องสร้าง dataset version ใหม่ แต่สถานะรวมยังเป็น `PASS_WITH_WARNINGS` ตาม upstream
+Phase 4/6 และ final-release approval ที่ยังไม่ปิด
+
+Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลังผู้ใช้อนุมัติ exclusion-based release:
+ส่งมอบ 4,721 แถวใน `data/final_data/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
+zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
+ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `30m` ยัง deferred
+
+## V1 evaluation split
+
+Derived split files สร้างจาก Final Master V1 โดยไม่แก้ master parquet เดิม:
+
+- `train`: `2016-08-25` ถึง `2023-08-25` — KBANK 1,702; ADVANC 1,702
+- `valid`: `2023-08-26` ถึง `2025-02-25` — KBANK 289; ADVANC 312
+- `test`: `2025-02-26` ถึง `2026-08-25` — KBANK 358; ADVANC 358
+
+ไฟล์และ evidence อยู่ใน `data/final_data/master-prices-v1-splits/` โดย split ใช้
+`trade_date` แบบ chronological, ใช้ boundary เดียวกันทั้งสอง symbol และกัน blind test
+ตั้งแต่ `2026-09-26` ไม่ให้ปะปนกับ test
 
 ## กติกาป้องกัน data leakage
 

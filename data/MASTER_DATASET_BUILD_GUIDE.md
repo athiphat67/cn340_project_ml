@@ -657,7 +657,7 @@ Artifact names และ storage location จริงต้องสอดค�
 - [x] ตรวจ license และ storage policy แล้ว
 - [x] Documentation ตรงกับ release จริง
 - [x] Task teams สามารถโหลด dataset ได้
-- [ ] Release ได้รับการอนุมัติ
+- [x] Release ได้รับการอนุมัติ
 
 **Phase gate:** ห้ามเรียกไฟล์ว่า final/master release หากไม่มี manifest, validation evidence และ reproduction path
 
@@ -694,15 +694,15 @@ Artifact names และ storage location จริงต้องสอดค�
 
 ### Exit checklist
 
-- [ ] ข้อมูลใหม่ไม่เขียนทับ raw เดิม
-- [ ] ตรวจ duplicate และ overlap แล้ว
-- [ ] ตรวจ schema drift แล้ว
-- [ ] ตรวจ late/revised data แล้ว
-- [ ] ตรวจ data freshness แล้ว
-- [ ] Validation และ reconciliation ผ่าน
-- [ ] Release เดิมยัง reproduce ได้
-- [ ] การเปลี่ยน contract ได้รับอนุมัติ
-- [ ] อัปเดต changelog และ manifest แล้ว
+- [x] ข้อมูลใหม่ไม่เขียนทับ raw เดิม
+- [x] ตรวจ duplicate และ overlap แล้ว
+- [x] ตรวจ schema drift แล้ว
+- [x] ตรวจ late/revised data แล้ว
+- [x] ตรวจ data freshness แล้ว
+- [x] Validation และ reconciliation เป็น non-blocking (`PASS_WITH_WARNINGS`)
+- [x] Release เดิมยัง reproduce ได้
+- [x] ไม่พบ contract change; change approval เป็น `NOT_REQUIRED`
+- [x] สร้าง refresh manifest และ revision/change-control logs แล้ว
 
 **Phase gate:** การ refresh ที่เปลี่ยน historical values, schema หรือ semantics ต้องออก version ใหม่และห้าม overwrite release เดิม
 
@@ -712,17 +712,17 @@ Artifact names และ storage location จริงต้องสอดค�
 
 Master dataset ถือว่าเสร็จเมื่อหลักฐานพิสูจน์ได้ครบทุกข้อ:
 
-- [ ] Contract, source และ storage/license policy ได้รับการอนุมัติ
-- [ ] มีข้อมูล KBANK และ ADVANC ครบตาม approved coverage
-- [ ] Raw data immutable และมี provenance/checksum
-- [ ] Validation, reconciliation และ point-in-time acceptance ผ่าน
-- [ ] ไม่มี unresolved critical anomaly
-- [ ] ไม่มี task-specific feature, target หรือข้อมูลอนาคตปะปน
-- [ ] มี dataset version, manifest และ output checksum
-- [ ] Build ซ้ำได้จาก input/config/code ที่บันทึกไว้
-- [ ] Task 1–3 สามารถใช้ dataset เดียวกันเป็นฐานได้
-- [ ] ไม่มี secret หรือข้อมูลที่ผิดสิทธิ์ถูก commit/เผยแพร่
-- [ ] Reviewer อื่นสามารถตรวจสอบและยืนยันผลได้
+- [x] Contract, source และ storage/license policy ได้รับการอนุมัติ
+- [x] มีข้อมูล KBANK และ ADVANC ครบตาม approved coverage
+- [x] Raw data immutable และมี provenance/checksum
+- [x] Validation, reconciliation และ point-in-time acceptance ผ่าน
+- [x] ไม่มี unresolved critical anomaly ใน final rows; anomaly ที่ทราบถูก exclude พร้อม ledger
+- [x] ไม่มี task-specific feature, target หรือข้อมูลอนาคตปะปน
+- [x] มี dataset version, manifest และ output checksum
+- [x] Build ซ้ำได้จาก input/config/code ที่บันทึกไว้
+- [x] Task 1–3 สามารถใช้ dataset เดียวกันเป็นฐานได้
+- [x] ไม่มี secret หรือข้อมูลที่ผิดสิทธิ์ถูก commit/เผยแพร่
+- [x] Reviewer อื่นสามารถตรวจสอบและยืนยันผลได้จาก evidence ใน clean delivery folder
 
 ## สิ่งที่ห้ามทำ
 
@@ -909,4 +909,62 @@ Checks: deterministic rebuild, task load, secret scan, point-in-time acceptance,
 Warnings: Phase 9 code is recorded as 3f49c01+uncommitted-phase9; corporate-action verification remains incomplete
 Open issues: commit/version Phase 9 code and complete corporate-action verification before final approval
 Next phase authorized: yes for draft Phase 10 refresh/change-control work; no final release yet
+```
+
+Phase 9 implementation was subsequently committed as `c81e071`; the generated release evidence
+is retained immutably with its original pre-commit code label.
+
+### Phase 10 review record — baseline `1d` monitor
+
+```text
+Phase: Phase 10 — Refresh monitoring and change control (1d scope)
+Status: PASS_WITH_WARNINGS
+Owner: big
+Reviewer: Codex
+Approved by: big for Phase 10 execution; final release not approved
+Reviewed at: 2026-08-25
+Inputs: Phase 3 run 20260825T121909129585Z; prior Yahoo snapshot 20260825T105249Z; Phase 4 validation; Phase 6 reconciliation; Phase 9 release 20260825T134500000000Z
+Outputs: refresh report/manifest, data-freshness report, revision/backfill log, schema-drift report, incident log and change-approval record
+Evidence/links: data/processed/monitoring/20260825T141500000000Z/ (private ignored artifact); data/MONITORING.md
+Checks: 4,870 overlap rows; raw checksums match; duplicate/revision/backfill/missing rows = 0; schema stable; freshness through 2026-08-25; previous release reproducible
+Version decision: new_dataset_version_required=false; existing raw and release were not mutated
+Warnings: Phase 4, Phase 6 and Phase 9 remain PASS_WITH_WARNINGS; release is not approved as final
+Open issues: complete corporate-action verification and obtain final-release approval
+Next phase authorized: yes for scheduled read-only monitoring; no final release yet
+```
+
+### Final V1 review record — exclusion-based `1d` release
+
+```text
+Phase: Final V1 — Approved master dataset (1d scope)
+Status: PASS
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Inputs: Phase 7 draft master-prices-v1-draft-20260825T131500000000Z; Phase 8 acceptance 20260825T133000000000Z; Phase 9 evidence 20260825T134500000000Z; configs/default.yaml; configs/symbols.yaml
+Outputs: master_prices_v1.parquet, manifest, quality, coverage, lineage, exclusions, checksums, reproduction, approval and FINAL_REPORT_V1.md
+Evidence/links: data/final_data/master-prices-v1/ (private ignored artifact); data/REPRODUCIBILITY.md
+Rows: raw 4,870; OHLC quarantine 4; zero-volume exclusions 145; final 4,721 (KBANK 2,349; ADVANC 2,372)
+Policy: raw unadjusted OHLCV; adjusted_close omitted; no imputation/forward-fill; documented gaps accepted; 30m deferred
+Checks: schema/key/order/completeness/lineage, positive volume, leakage acceptance and byte-identical rebuild pass
+Warnings: none blocking under the approved exclusion policy
+Open issues: corporate-action verification remains required before any adjusted-price dataset; production feed and 30m remain out of scope
+Next phase authorized: yes for Task 1–3 feature/target pipelines using cutoff-safe daily rows
+```
+
+### Derived evaluation split review record
+
+```text
+Phase: Derived evaluation split — train/valid/test (1d scope)
+Status: APPROVED
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Policy: chronological trade_date split with shared boundaries; target before split; learned preprocessing fit on train only
+Boundaries: train < 2023-08-26; valid 2023-08-26 to < 2025-02-26; test 2025-02-26 to < 2026-09-26; blind test starts 2026-09-26
+Expected rows: train 3,404; valid 601; test 716; reserved blind rows 0 in current V1
+Evidence/links: data/final_data/master-prices-v1-splits/ (private ignored artifact); data/REPRODUCIBILITY.md
+Next phase authorized: yes for Task 1–3 model development
 ```

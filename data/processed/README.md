@@ -95,3 +95,25 @@ reconciliation inputs เดิมแล้ว:
 
 Artifact อยู่ใน `data/processed/releases/20260825T134500000000Z/`; สถานะยังเป็น
 `PASS_WITH_WARNINGS` และ `release_approved=false`
+
+## Phase 10 refresh monitoring baseline
+
+Monitor run `20260825T141500000000Z` เปรียบเทียบ Phase 3 immutable raw กับ Yahoo snapshot
+ก่อนหน้าโดยไม่ fetch หรือแก้ raw/release เดิม:
+
+- overlap 4,870 rows; duplicate, revised, backfilled และ missing rows = 0
+- raw SHA-256 ของ KBANK และ ADVANC ตรง Phase 3 manifest
+- schema/metadata ไม่ drift และ freshness ถึง `2026-08-25` ผ่าน SLA
+- Phase 4 validation, Phase 6 reconciliation และ Phase 9 reproducibility evidence ยัง non-blocking
+- `new_dataset_version_required=false` และ contract-change approval เป็น `NOT_REQUIRED`
+
+Evidence อยู่ใน `data/processed/monitoring/20260825T141500000000Z/` แบบ private ignored
+artifact รายละเอียดการรันและ change-control policy อยู่ใน `data/MONITORING.md`
+
+## Final Master Dataset V1
+
+Final version `master-prices-v1` ได้รับอนุมัติเมื่อ `2026-08-25` และถูกสร้างจาก Phase 7 draft
+ที่ผ่าน Phase 8 leakage acceptance และ Phase 9 deterministic rebuild โดย final schema ใช้ raw
+unadjusted OHLCV และตัด `adjusted_close` ออก จำนวนคงเหลือ 4,721 แถวหลัง exclusion ที่บันทึกไว้
+ครบ โฟลเดอร์ส่งมอบแบบ clean อยู่ที่ `data/final_data/master-prices-v1/`; raw, processed draft
+และ evidence เดิมไม่ถูกลบหรือเขียนทับ

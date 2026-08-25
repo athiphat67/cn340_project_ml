@@ -21,6 +21,18 @@ data:
     start_date: "2016-08-25"
     end_date: "2026-08-25"
     training_end_exclusive: "2026-09-26"
+  evaluation_splits:
+    train:
+      start_date: "2016-08-25"
+      end_date_exclusive: "2023-08-26"
+    valid:
+      start_date: "2023-08-26"
+      end_date_exclusive: "2025-02-26"
+    test:
+      start_date: "2025-02-26"
+      end_date_exclusive: "2026-09-26"
+    blind_test:
+      start_date: "2026-09-26"
   historical_source:
     name: "yahoo_chart"
     endpoint: "https://query1.finance.yahoo.com/v8/finance/chart/{source_symbol}"

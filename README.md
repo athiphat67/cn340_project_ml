@@ -169,6 +169,18 @@ cn340_project_ml/
 - Test ใช้ประเมินผลครั้งสุดท้าย
 - หากทำได้ ให้ใช้ walk-forward validation เพื่อให้ใกล้เคียงการใช้งานจริง
 
+### Current V1 split
+
+สำหรับ Final Master Dataset V1 ใช้ boundary เดียวกันทั้ง KBANK และ ADVANC:
+
+- Train: `2016-08-25` ถึง `2023-08-25`
+- Valid: `2023-08-26` ถึง `2025-02-25`
+- Test: `2025-02-26` ถึง `2026-08-25`
+- Blind test: ตั้งแต่ `2026-09-26` เป็นต้นไป
+
+การ split ใช้ `trade_date` แบบ chronological และไม่ใส่คอลัมน์ `split` กลับเข้า master dataset
+ไฟล์แยกและ evidence อยู่ใน `data/final_data/master-prices-v1-splits/` เมื่อสร้างแล้ว
+
 ### Metrics
 
 Classification:
@@ -197,6 +209,8 @@ Regression:
 - Rolling indicator ต้องคำนวณโดยไม่มองข้อมูลอนาคต
 - เมื่อทำนายจริง ห้ามนำ actual ที่เพิ่งทราบมาแก้ prediction เดิม
 - บันทึก cutoff time และ model version ทุกครั้งที่สร้าง prediction
+- สร้าง target ก่อน apply date split; โดยเฉพาะ Task 2 ต้องคงข้อมูลวันซื้อขายก่อนหน้าไว้สำหรับ label
+- fit scaler, encoder และ imputer ด้วย train เท่านั้น
 
 ## 6. Git และการทำงานร่วมกัน
 
@@ -261,3 +275,15 @@ Phase 9 reproducibility work ทำต่อได้ แต่ final release �
 Phase 9 ปิดสถานะ `PASS_WITH_WARNINGS`: rebuild master draft ได้ 4,721 แถวด้วย schema,
 symbol counts และ SHA-256 ตรงกับ canonical artifact แบบ byte-identical พร้อม load/secret/
 checksum checks และ reproduction instructions แล้ว แต่ release ยังไม่ approved เป็น final
+
+Phase 10 baseline monitor `20260825T141500000000Z` ปิดสถานะ `PASS_WITH_WARNINGS`:
+ตรวจ overlap 4,870 แถวแล้วไม่พบ duplicate, revision/backfill, missing row หรือ schema drift,
+freshness ถึง `2026-08-25` ผ่าน และ Phase 9 release ยัง reproducible จึงยังไม่ต้องออก dataset
+version ใหม่ คำเตือนเดิมจาก Phase 4/6, corporate actions และ final approval ยังคงอยู่
+
+Final Master Dataset V1 ได้รับอนุมัติเมื่อ `2026-08-25` ด้วย exclusion-based policy และส่งมอบ
+ใน `data/final_data/master-prices-v1/` จำนวน 4,721 แถว (KBANK 2,349; ADVANC 2,372)
+โดยตัด OHLC-invalid 4 แถวและ zero-volume 145 แถวออกแบบ traceable, ไม่ทำ imputation และ
+ตัด `adjusted_close` ออกจาก final schema เนื่องจาก corporate-action verification ยังไม่ครบ
+Release มีสถานะ `PASS`, ผ่าน leakage/reproducibility gates และมี `FINAL_REPORT_V1.md` พร้อม
+manifest, quality, coverage, lineage, exclusions, checksums, approval และ reproduction evidence

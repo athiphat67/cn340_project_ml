@@ -302,5 +302,24 @@ Phase 7 draft จาก Phase 5/6 inputs แล้วได้ 4,721 แถว, 
 Parquet SHA-256 ตรงกันแบบ byte-identical ที่
 `39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c`
 
-Load smoke test, secret scan, input/output checksum และ config capture ผ่านทั้งหมด แต่ยังเป็น
-draft เนื่องจาก Phase 9 code ยัง uncommitted และ corporate-action verification ยังไม่ครบ
+Load smoke test, secret scan, input/output checksum และ config capture ผ่านทั้งหมด Phase 9
+implementation ถูก commit ที่ `c81e071`; immutable artifact เดิมยังบันทึก pre-commit code label
+ตามเวลาที่สร้าง และ draft ยังไม่ final เนื่องจาก corporate-action verification ยังไม่ครบ
+
+## Phase 10 monitoring handoff
+
+Baseline monitor `20260825T141500000000Z` เปรียบเทียบ Phase 3 raw กับ Yahoo snapshot
+ก่อนหน้าครบ 4,870 overlap rows โดยไม่พบ duplicate, revised/backfilled, missing row หรือ schema
+drift Raw checksum ตรง manifest, freshness ถึง `2026-08-25` ผ่าน และ Phase 9 release evidence
+ยัง reproducible จึงไม่ต้องออก dataset version ใหม่ในรอบนี้
+
+สถานะเป็น `PASS_WITH_WARNINGS` เพราะ Phase 4/6 และ Phase 9 draft ยังมี warning เดิมและยัง
+ไม่ได้ final approval ไม่ใช่เพราะพบข้อมูลเปลี่ยนย้อนหลัง
+
+## Final V1 handoff
+
+วันที่ `2026-08-25` ผู้ใช้อนุมัติให้ออก Final Master Dataset V1 ด้วย exclusion-based policy
+แทนการรอ corporate-action verification: ตัด OHLC-invalid 4 แถวและ zero-volume 145 แถว,
+ตัด `adjusted_close` ออกจาก final schema และยอมรับช่องว่างที่บันทึกใน exclusion ledger
+ผลลัพธ์มี 4,721 แถว (KBANK 2,349; ADVANC 2,372), status `PASS` และอยู่ใน
+`data/final_data/master-prices-v1/` พร้อม final report และ reproducibility evidence
