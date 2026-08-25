@@ -18,9 +18,15 @@
 
 ```yaml
 data:
-  interval: "15min"
-  cutoff_time: "16:00"
+  intervals:
+    - "1d"
   timezone: "Asia/Bangkok"
+prediction:
+  scheduled_time: "15:45:00"
+  deadline_exclusive: "16:00:00"
 ```
 
-รายละเอียดของ target และ feature ต้องสอดคล้องกับ data schema ที่ทีมประกาศใช้ร่วมกัน
+เวลา `16:00:00` เป็น deadline แบบ exclusive จึงต้องสร้าง prediction สำเร็จก่อนเวลานี้ รายละเอียด target และ feature ต้องสอดคล้องกับ data schema ที่ทีมประกาศใช้ร่วมกัน
+
+บน branch Phase 3 ปัจจุบัน config เลือก `1d` เป็น release interval เดียว ส่วน `30m` ยังเป็น
+ช่วงที่ defer ไว้สำหรับ Phase 2 version ใหม่และไม่ควรนำมาใช้สร้าง master dataset ของ branch นี้
