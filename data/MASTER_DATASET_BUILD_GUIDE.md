@@ -202,7 +202,7 @@ Phase 10 Refresh, monitoring, and change control
 - SET Security Profile and Corporate Action สำหรับ reference/corporate-action data
 - Settrade Open API สำหรับ live/cutoff candidate เมื่อมี broker entitlement
 - SETSMART สำหรับ EOD/fundamental exploration ตาม package
-- Yahoo Finance/yfinance สำหรับ prototype และ cross-check เท่านั้นจนกว่าจะผ่าน final-source gate
+- Yahoo Finance/Chart endpoint สำหรับ historical `1d` coursework release รอบนี้ โดยเลือกช่วงย้อนหลัง 10 ปี; ยังไม่ถือเป็น official production source จนกว่าจะปิดเรื่องสิทธิ์การใช้งาน
 - SEC/issuer IR สำหรับ disclosure time และ corporate context ไม่ใช้แทน OHLCV source
 
 ### งานที่ต้องทำ
@@ -236,20 +236,22 @@ Phase 10 Refresh, monitoring, and change control
 - Sample audit report
 - Known limitations และ fallback conditions
 
-### Exit checklist
+### Exit checklist — current daily (`1d`) coursework release
 
-- [ ] Source รองรับทั้ง KBANK และ ADVANC ตาม package ที่ทีมเข้าถึงได้จริง
-- [ ] Coverage ตรงกับ contract
-- [ ] รู้ความหมายของ timestamp และ price fields
-- [ ] รู้ว่า volume รวม transaction ประเภทใด
-- [ ] รู้ adjusted-price และ corporate-action behavior
-- [ ] ตรวจ access, cost, retention และ rate limit แล้ว
-- [ ] ตรวจสิทธิ์จัดเก็บและเผยแพร่แล้ว
-- [ ] ทดสอบ Python 3.11 หรือบันทึกข้อจำกัดแล้ว
-- [ ] กำหนด primary และ fallback source แล้ว
-- [ ] ทีมอนุมัติ source decision แล้ว
+- [x] Source รองรับทั้ง KBANK และ ADVANC ตาม package ที่ทีมเข้าถึงได้จริง
+- [x] Coverage ตรงกับ contract: เลือกใช้ช่วง `2016-08-25` ถึง `2026-08-25` (ย้อนหลัง 10 ปี)
+- [x] รู้ความหมายของ timestamp และ price fields สำหรับ daily data
+- [x] ตรวจ adjusted-price และ corporate-action behavior แล้ว
+- [x] ตรวจ access, cost และ rate limit แล้วสำหรับ local coursework pull
+- [x] บันทึกข้อจำกัด Python 3.11 compatibility แล้ว (`declared compatible, not verified`)
+- [x] เลือก primary source แล้ว: Yahoo Chart endpoint (`KBANK.BK`, `ADVANC.BK`)
+- [x] กำหนด official validation source แล้ว: SET historical-trading response
+- [x] ทีมยอมรับการจัดเก็บ raw ภายใน private repository สำหรับ coursework; ไม่เผยแพร่ต่อสาธารณะ
+- [x] บันทึก documented exception ว่าไม่มี fallback ที่ครอบคลุม historical 10-year range และยอมรับความเสี่ยงนี้สำหรับ coursework release
+- [x] กำหนด volume policy แล้ว: ใช้ `Yahoo-reported daily volume` เป็นข้อมูลจาก provider และไม่อ้างว่าเทียบเท่า SET ทุก trading method
+- [x] ทีมอนุมัติ source decision แล้ว
 
-**Phase gate:** ห้ามยกระดับ prototype source เป็น final source โดยไม่มีหลักฐาน coverage, semantics และสิทธิ์ใช้งานครบถ้วน
+**Phase gate:** Phase 2 ผ่านแบบ `PASS_WITH_WARNINGS` สำหรับ daily coursework release และอนุญาตเริ่ม Phase 3 ได้; ห้ามเผยแพร่ raw ต่อสาธารณะหรือใช้ source นี้เป็น production feed โดยไม่มีการทบทวนสิทธิ์และ fallback เพิ่มเติม
 
 ---
 
@@ -304,16 +306,16 @@ Phase 10 Refresh, monitoring, and change control
 
 ### Exit checklist
 
-- [ ] มี raw data ครบทั้งสองหุ้น
-- [ ] Raw file ไม่ถูกแก้ไขหลังดาวน์โหลด
-- [ ] ระบุ source, product และ retrieval time ได้
-- [ ] ระบุ request parameters ได้
-- [ ] มี checksum
-- [ ] มี requested และ actual date range
-- [ ] ไม่มี credential อยู่ในไฟล์หรือ log
-- [ ] การดึงข้อมูลซ้ำไม่สร้าง duplicate โดยไม่ตั้งใจ
-- [ ] ตรวจพบและบันทึก partial extraction ได้
-- [ ] ปฏิบัติตาม storage/license policy
+- [x] มี raw data ครบทั้งสองหุ้น
+- [x] Raw file ไม่ถูกแก้ไขหลังดาวน์โหลด และ ingestion ปฏิเสธการเขียนทับ run เดิม
+- [x] ระบุ source, product และ retrieval time ได้
+- [x] ระบุ request parameters ได้
+- [x] มี SHA-256 checksum
+- [x] มี requested และ actual date range
+- [x] ไม่มี credential อยู่ในไฟล์หรือ log
+- [x] การดึงข้อมูลซ้ำด้วย `run_id` เดิมไม่สร้าง duplicate
+- [x] ตรวจพบและบันทึก partial extraction ได้
+- [x] ปฏิบัติตาม private coursework storage policy
 
 **Phase gate:** Raw artifact ที่ไม่มี provenance, checksum หรือ semantics ของ adjustment ต้องไม่เข้าสู่ normalization pipeline
 
@@ -772,7 +774,26 @@ Reviewed at: 2026-08-25
 Inputs: Yahoo Chart samples, SET historical-trading samples, Google Finance quote snapshots
 Outputs: source suitability decision, symbol mapping, comparison audit, deferred 30m scope
 Evidence/links: data/DATA_DISCOVERY.md; data/DATA_SOURCES.md; data/raw/source_comparison/20260825T105249Z/
-Warnings: Yahoo legal/retention acceptance and four unresolved OHLC anomalies; no final 30m source
-Open issues: 30m independent fallback, bar semantics, pre-cutoff stability and volume scope
+Warnings: four unresolved OHLC anomalies; no full-range fallback is accepted as a coursework exception; no final 30m source
+Open issues: Phase 4 reconciliation/quarantine for the four OHLC anomalies; 30m independent fallback, bar semantics and pre-cutoff stability
 Next phase authorized: yes for 1d; no for 30m final release
+```
+
+### Phase 3 review record — current `1d` coursework release
+
+```text
+Phase: Phase 3 — Raw ingestion (1d scope)
+Status: PASS
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Inputs: configs/default.yaml; configs/symbols.yaml; Yahoo Chart endpoint
+Outputs: immutable raw responses, per-symbol manifests, retrieval log and run manifest
+Evidence/links: data/raw/yahoo_chart/1d/_runs/20260825T121909129585Z/ (private ignored artifact)
+Coverage: KBANK 2,435 rows and ADVANC 2,435 rows; 2016-08-25 through 2026-08-25
+Checks: no null OHLCV rows; no duplicate timestamps; raw SHA-256 values verified
+Warnings: four known Yahoo OHLC anomalies must be reconciled or quarantined in Phase 4
+Open issues: raw quality validation and anomaly ledger belong to Phase 4
+Next phase authorized: yes for Phase 4 raw validation
 ```

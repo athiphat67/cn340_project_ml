@@ -4,10 +4,12 @@ symbols:
     market: "SET"
     currency: "THB"
     timezone: "Asia/Bangkok"
+    source_symbols:
+      yahoo_chart: "KBANK.BK"
   ADVANC:
     canonical_symbol: "ADVANC"
     market: "SET"
     currency: "THB"
     timezone: "Asia/Bangkok"
-
-# Provider-specific symbols are added only after the source passes Phase 2.
+    source_symbols:
+      yahoo_chart: "ADVANC.BK"

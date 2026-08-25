@@ -231,6 +231,8 @@ Regression:
 
 Phase 1 master-dataset contract ได้รับอนุมัติเมื่อ `2026-08-25` โดยกำหนด interval `30m`/`1d`, target ทั้ง 3 task, prediction เวลา `15:45`, deadline ก่อน `16:00`, raw-price policy และ blind-test window แล้ว
 
-Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: ใช้ Yahoo เป็นแหล่งข้อมูลย้อนหลังและใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ส่วน `30m` ยัง deferred และไม่ใช่ final source เพราะยังไม่มี independent fallback และยังมีข้อจำกัดด้าน semantics, rate limit และสิทธิ์ใช้งาน
+Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: เลือกใช้ Yahoo เป็น primary source สำหรับข้อมูลย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC` (`2016-08-25` ถึง `2026-08-25`) และใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน โดยทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume`; ส่วน `30m` ยัง deferred และไม่ใช่ final source
 
-ขั้นถัดไปของ branch นี้คือ Phase 3 สำหรับข้อมูล `1d`: เก็บ raw แบบ immutable, normalize และตรวจคุณภาพก่อนสร้าง master dataset
+Phase 3 ปิดสถานะ `PASS`: เก็บ Yahoo daily raw data แบบ immutable ได้ 2,435 แถวต่อหุ้น พร้อม
+manifest, retrieval log, requested/actual coverage และ SHA-256 checksum ขั้นถัดไปคือ Phase 4
+ตรวจ raw quality และ reconcile/quarantine สี่ OHLC anomalies ก่อน normalization

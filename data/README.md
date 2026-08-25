@@ -55,7 +55,11 @@ interval, open, high, low, close, volume, is_complete, retrieved_at
 
 รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md)
 
-Phase 1 contract ได้รับอนุมัติเมื่อ `2026-08-25`: ใช้ raw price, interval `30m`/`1d`, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่ใช้ `1d`; Yahoo ใช้เป็น historical source และ SET ใช้ตรวจสอบราคาปิด ส่วน `30m` ยัง deferred และยังไม่ผ่าน final-source gate
+Phase 1 contract ได้รับอนุมัติเมื่อ `2026-08-25`: ใช้ raw price, interval `30m`/`1d`, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่เลือกใช้ Yahoo historical `1d` ย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC`; SET ใช้ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume` ส่วน `30m` ยัง deferred และยังไม่ผ่าน final-source gate
+
+Phase 3 ปิดสถานะ `PASS` สำหรับ `1d`: run `20260825T121909129585Z` เก็บ immutable Yahoo raw
+พร้อม manifest, retrieval log และ SHA-256 checksum ได้ 2,435 แถวต่อหุ้น ครอบคลุมช่วงที่อนุมัติ
+ขั้นถัดไปคือ Phase 4 raw validation และจัดการสี่ OHLC anomalies ก่อน normalization
 
 ## กติกาป้องกัน data leakage
 

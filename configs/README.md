@@ -30,3 +30,8 @@ prediction:
 
 บน branch Phase 3 ปัจจุบัน config เลือก `1d` เป็น release interval เดียว ส่วน `30m` ยังเป็น
 ช่วงที่ defer ไว้สำหรับ Phase 2 version ใหม่และไม่ควรนำมาใช้สร้าง master dataset ของ branch นี้
+
+Phase 3 กำหนด historical window เป็น `2016-08-25` ถึง `2026-08-25`, ใช้ Yahoo Chart เป็น
+primary source และเก็บ provider symbol (`KBANK.BK`, `ADVANC.BK`) ใน `symbols.yaml` ค่าเหล่านี้
+ถูกอ่านโดย `src.data_ingestion.fetch_yahoo_daily`; หากเปลี่ยน source, symbol, interval หรือช่วง
+ข้อมูล ต้องผ่าน change approval ก่อนแก้ config

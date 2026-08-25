@@ -1,6 +1,6 @@
 # Data Discovery — KBANK และ ADVANC
 
-เอกสารนี้บันทึกผลสำรวจข้อมูลจริงก่อนเลือก source และสร้าง master dataset ขอบเขตปัจจุบันมีเฉพาะ `KBANK` และ `ADVANC`; ยังไม่มีการสร้าง feature, target หรือ train/validation/test split
+เอกสารนี้บันทึกผลสำรวจข้อมูลจริงเพื่อเลือก source และสร้าง master dataset ขอบเขตปัจจุบันมีเฉพาะ `KBANK` และ `ADVANC`; ยังไม่มีการสร้าง feature, target หรือ train/validation/test split
 
 วันที่ตรวจ: **2026-08-25**
 
@@ -12,7 +12,7 @@ Timezone ที่ใช้แสดงผล: **Asia/Bangkok**
 2. มีข้อมูล OHLCV รายวันและ intraday ย้อนหลังเพียงใด
 3. timestamp, session, missing row และ corporate action แสดงอย่างไร
 4. ข้อมูลผ่าน invariants ขั้นต่ำหรือไม่
-5. source เหมาะกับ prototype หรือข้อมูลหลักของโปรเจกต์
+5. source เหมาะกับ prototype หรือ daily coursework release ของโปรเจกต์
 
 ## ยืนยันตัวตนของหลักทรัพย์
 
@@ -32,7 +32,7 @@ Canonical symbol ภายในโปรเจกต์จึงเป็น `K
 
 ## Yahoo Finance / yfinance audit
 
-Yahoo ถูกตรวจในฐานะ practical prototype candidate ไม่ใช่ source ทางการของ SET การ audit เรียกข้อมูล chart ของ `KBANK.BK` และ `ADVANC.BK` โดยตรง แล้วตรวจ timestamp และค่า OHLCV โดยไม่เขียน dataset ลง repository
+Yahoo ถูกตรวจในฐานะ practical source สำหรับ daily coursework release แต่ไม่ใช่ source ทางการของ SET การ audit เรียกข้อมูล chart ของ `KBANK.BK` และ `ADVANC.BK` โดยตรง แล้วตรวจ timestamp และค่า OHLCV โดยไม่เขียน dataset ลง repository
 
 เอกสาร yfinance ระบุว่า intraday ย้อนหลังได้ไม่เกิน 60 วัน, `auto_adjust` มีค่าเริ่มต้นเป็น `True`, สามารถขอ corporate actions ได้ และ library นี้ไม่ได้รับการรับรองจาก Yahoo; ข้อมูลมีวัตถุประสงค์สำหรับ research/education และต้องตรวจข้อกำหนดการใช้งานของ Yahoo ([download API](https://ranaroussi.github.io/yfinance/reference/api/yfinance.download.html), [legal disclaimer](https://ranaroussi.github.io/yfinance/index.html))
 
@@ -93,7 +93,7 @@ SET ระบุว่าหุ้นไทยมีสอง trading sessions �
 | SET academic data request | candidate สำหรับ official EOD/intraday primary | ควรยื่นขอ; อาจสนับสนุนทั้งหมดหรือคิดราคาปกติ |
 | SET OAQ / SMART Marketplace / Historical Data | แหล่งอ้างอิงหลักสำหรับราคา, session, corporate action และ reconciliation | ไม่มี subscription; paid products ใช้ไม่ได้ในขอบเขตปัจจุบัน |
 | Settrade Open API | candidate สำหรับ realtime/historical market data ผ่าน broker | ไม่มี broker API entitlement |
-| Yahoo Finance / yfinance | local prototype สำหรับ `1d` และ `30m` ภายใน 60 วัน | ใช้ได้แบบมีข้อจำกัด; ไม่ผ่าน final-source/redistribution gate |
+| Yahoo Finance / yfinance | primary สำหรับ daily coursework `1d` 10 ปี; prototype สำหรับ `30m` ภายใน 60 วัน | ใช้ได้แบบมีข้อจำกัด; ไม่ใช่ production/final feed |
 | SET/SEC/company filings | fundamentals และเวลาที่ข้อมูลถูกเผยแพร่ | พิจารณาหลัง price-source decision |
 
 ## Phase 2 free-access verification
@@ -189,10 +189,11 @@ Next phase authorized: yes for 1d; no for 30m final release
 
 Decision:
 
-- Historical `1d` primary candidate: Yahoo Chart endpoint using `KBANK.BK` and `ADVANC.BK`
+- Historical `1d` primary source selected: Yahoo Chart endpoint using `KBANK.BK` and `ADVANC.BK`
+- Dataset window selected: `2016-08-25` ถึง `2026-08-25` (ย้อนหลัง 10 ปี ณ วันที่ตัดสินใจ)
 - Official validator: SET historical-trading response using canonical `KBANK` and `ADVANC`
 - Manual quote cross-check: Google Finance
-- Current Phase 3 scope: `1d` only; do not create a `30m` master-dataset release from this gate
+- Current Phase 3 scope: selected `1d` 10-year dataset only; do not create a `30m` master-dataset release from this gate
 
 Evidence:
 
@@ -205,8 +206,13 @@ Evidence:
 Warnings and open issues:
 
 - Yahoo has four unresolved OHLC invariant failures outside the free SET overlap window
-- Yahoo usage remains subject to team/instructor acceptance of applicable terms; raw vendor files
-  are not committed or redistributed
+- Team accepts storing raw Yahoo data inside the private repository for coursework; raw vendor
+  files are not published or redistributed outside the team
+- No independent fallback source covers the full selected 10-year range; this is an accepted
+  documented exception for coursework and is not a production-reliability claim
+- Volume policy: retain `Yahoo-reported daily volume` as provider data, do not claim equivalence
+  with SET's all-trading-method volume, and do not use volume as a feature until independently
+  reconciled
 - `30m` remains blocked because no independent free fallback, contractual bar semantics, or stable
   pre-cutoff availability has been established
 
@@ -226,3 +232,11 @@ Warnings and open issues:
 - ยังไม่ได้ตัดสินใจซื้อหรือสมัครบริการข้อมูลใด
 - ไม่ได้ติดตั้ง `yfinance` หรือเพิ่ม dependency
 - raw response ของ comparison run ถูกเก็บ local แล้ว แต่ไม่ commit หรือเผยแพร่
+
+## Phase 3 raw-ingestion handoff
+
+Phase 3 run `20260825T121909129585Z` ดึง Yahoo daily raw data ช่วง `2016-08-25` ถึง
+`2026-08-25` สำเร็จทั้งสองหุ้น ได้ 2,435 แถวต่อหุ้น ไม่มี null OHLCV หรือ timestamp ซ้ำ
+Raw response, per-symbol manifest, SHA-256 checksum และ retrieval log อยู่ใน
+`data/raw/yahoo_chart/1d/` ซึ่งเป็น private ignored artifact ขั้นถัดไปคือ Phase 4 ตรวจ raw
+quality และสร้าง anomaly ledger โดยยังห้าม normalize หรือแก้สี่ OHLC anomalies แบบเงียบ ๆ
