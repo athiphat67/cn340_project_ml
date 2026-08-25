@@ -592,4 +592,5 @@ information โดยไม่ได้รับอนุญาต ทั้ง�
 - Phase 3 evidence: run `20260825T121909129585Z` ดึง `1d` ได้ 2,435 แถวต่อหุ้น พร้อม manifest และ SHA-256 checksum
 - Phase 4 evidence: validation `20260825T123355776656Z` quarantine OHLC failures 4 แถวและบันทึก zero-volume warnings 145 แถว
 - Phase 5 evidence: normalization `20260825T125500000000Z` ได้ canonical Parquet 4,866 แถวหลัง exclude quarantine 4 แถว; zero-volume warnings ยังรอ Phase 6 reconciliation
+- Phase 6 evidence: reconciliation `20260825T130000000000Z` เทียบ SET overlap 117 แถวต่อ symbol โดย close difference เป็นศูนย์; zero-volume 131 symbol-rows และ corporate-action events 40 รายการยังต้อง verify เพิ่มเติม
 - หลักฐานรายละเอียดและวันที่ตรวจอยู่ใน [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md)

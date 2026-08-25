@@ -36,3 +36,17 @@ Normalization run `20260825T125500000000Z` ใช้ Phase 3 raw run
 `post_validation_report.json` ใน release directory
 เดียวกัน ไฟล์ข้อมูลและ evidence เป็น ignored local artifacts; commit เฉพาะ code,
 requirements และ documentation
+
+## Phase 6 reconciliation status
+
+Reconciliation run `20260825T130000000000Z` ปิดแบบ `PASS_WITH_WARNINGS` โดยตรวจ calendar,
+corporate actions และ cross-source evidence แล้ว แต่ยังไม่ authorize final master dataset:
+
+- 4 OHLC anomalies ยังคงถูก quarantine; ไม่มีการแก้ราคาแบบ manual
+- 145 zero-volume rows: 14 symbol-rows ตรงกับ known SET holidays และ 131 rows ยังเป็น unresolved provider warnings
+- SET sample overlap 117 rows ต่อ symbol มี close difference = 0
+- Yahoo corporate-action events 40 รายการถูกเก็บเป็น discovery evidence แต่ยังไม่ verified กับ SET ครบถ้วน
+
+หลักฐานอยู่ใน `data/processed/reconciliation/20260825T130000000000Z/` ได้แก่
+`reconciliation_report.json`, `calendar_reference.json`, `source_reconciliation.json`,
+`corporate_action_ledger.json` และ `anomaly_resolution.jsonl`

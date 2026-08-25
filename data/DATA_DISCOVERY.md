@@ -260,3 +260,14 @@ normalized lineage ครบทุกแถว ผลลัพธ์แยก ra
 Warnings เดิมคือ zero-volume 145 แถว ซึ่งยังไม่ถูกตีความว่าเป็น no-trade หรือ missing
 จนกว่าจะ reconcile กับ official SET calendar ใน Phase 6 ขั้นถัดไปคือ Phase 6 calendar,
 corporate-action และ cross-source reconciliation ก่อนประกอบ master dataset
+
+## Phase 6 reconciliation handoff
+
+Phase 6 run `20260825T130000000000Z` ปิดแบบ `PASS_WITH_WARNINGS` ผลคือ OHLC anomalies 4
+แถวถูกคงไว้ใน quarantine, SET close comparison มี overlap 117 แถวต่อ symbol และต่างกัน
+0 แถว, และกำหนด source precedence เป็น Yahoo historical primary กับ SET validation sample
+
+Zero-volume 145 แถวถูกแยกเป็น 14 symbol-rows ที่ตรงกับ known SET holidays และ 131 provider
+warnings ที่ยัง unresolved โดยห้าม impute หรือเรียกว่า no-trade อัตโนมัติ นอกจากนี้พบ Yahoo
+corporate-action events 40 รายการ แต่ยังไม่ยืนยันกับ SET rights/benefits ledger ครบถ้วน
+ดังนั้นยังไม่อนุญาต final master dataset; หากทำ draft assembly ต้องพก warning ledger ไปด้วย

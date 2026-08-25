@@ -244,3 +244,7 @@ Phase 5 ปิดสถานะ `PASS_WITH_WARNINGS`: normalize เป็น ca
 (KBANK 2,432; ADVANC 2,434), exclude quarantine 4 แถว, ไม่มี imputation/forward-fill/
 deduplication และมี raw-to-normalized lineage ครบ ขั้นถัดไปคือ Phase 6 reconcile calendar,
 corporate actions และ cross-source ก่อนสร้าง master dataset
+
+Phase 6 ปิดสถานะ `PASS_WITH_WARNINGS`: SET sample overlap 117 แถวต่อ symbol มี close
+difference เป็นศูนย์ และ source precedence ถูกบันทึกแล้ว แต่ zero-volume 131 แถวยัง unresolved
+และ corporate-action events 40 รายการยังไม่ verified กับ SET ครบ จึงยังไม่สร้าง final master dataset

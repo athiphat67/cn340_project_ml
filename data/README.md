@@ -69,6 +69,11 @@ Phase 5 normalization run `20260825T125500000000Z` สร้าง canonical Par
 เก็บ lineage กลับ raw ครบถ้วน สถานะ `PASS_WITH_WARNINGS` เนื่องจาก zero-volume 145 แถวยัง
 ต้อง reconcile ใน Phase 6 ก่อนปล่อยเป็น master dataset
 
+Phase 6 run `20260825T130000000000Z` ตรวจ calendar, corporate actions และ source
+reconciliation แล้ว แต่ยังคงสถานะ `PASS_WITH_WARNINGS`: SET overlap 117 แถวต่อ symbol
+มี close difference เป็นศูนย์, 4 OHLC rows อยู่ใน quarantine, ขณะที่ zero-volume 131 แถว
+และ corporate-action events 40 รายการยังต้อง verify เพิ่มเติม จึงยังไม่ปล่อย final master dataset
+
 ## กติกาป้องกัน data leakage
 
 - Feature ของ prediction รอบหนึ่งต้องใช้เฉพาะข้อมูลที่เกิดก่อนหรือเท่ากับ cutoff time

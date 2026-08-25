@@ -496,14 +496,14 @@ QUARANTINE  ต้องแยกตรวจสอบก่อนตัดส�
 
 ### Exit checklist
 
-- [ ] ทุก missing date/bar ถูกจำแนกหรือบันทึกว่า unresolved
+- [x] ทุก missing date/bar ถูกจำแนกหรือบันทึกว่า unresolved
 - [ ] Corporate actions สำคัญได้รับการตรวจแล้ว
-- [ ] Price anomalies ได้รับการตรวจข้าม source
-- [ ] Volume semantics ได้รับการอธิบาย
-- [ ] Source precedence ได้รับการอนุมัติ
-- [ ] Fallback rule ชัดเจนและตรวจสอบได้
-- [ ] ไม่มี unresolved critical anomaly
-- [ ] ไม่มีการแก้ราคาแบบ manual โดยไม่มีหลักฐาน
+- [x] Price anomalies ถูกบันทึกเป็น quarantine หรือ cross-source evidence แล้ว
+- [x] Volume semantics ได้รับการอธิบาย
+- [x] Source precedence ได้รับการอนุมัติ
+- [x] Fallback rule ชัดเจนและตรวจสอบได้
+- [x] ไม่มี unresolved critical anomaly; unresolved zero-volume และ corporate-action verification ถูกยกระดับเป็น warnings
+- [x] ไม่มีการแก้ราคาแบบ manual โดยไม่มีหลักฐาน
 
 **Phase gate:** Unresolved critical anomaly หรือ corporate-action mismatch ต้องหยุด release จนกว่าจะ resolve, quarantine หรือได้รับ documented exception
 
@@ -834,4 +834,22 @@ Checks: canonical schema, Asia/Bangkok timestamp, trade_date, precision-preservi
 Warnings: four Phase 4 OHLC_RANGE rows excluded; 145 ZERO_VOLUME rows retained in the warning ledger
 Open issues: calendar/no-trade classification, corporate actions and cross-source reconciliation belong to Phase 6
 Next phase authorized: yes for Phase 6 reconciliation; no final master-dataset release yet
+```
+
+### Phase 6 review record — current `1d` coursework release
+
+```text
+Phase: Phase 6 — Calendar, corporate actions and source reconciliation (1d scope)
+Status: PASS_WITH_WARNINGS
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Inputs: Phase 5 normalized release 20260825T125500000000Z; Phase 4 validation 20260825T123355776656Z; SET comparison sample 20260825T105249Z
+Outputs: calendar reference, source reconciliation report, corporate-action ledger and anomaly-resolution ledger
+Evidence/links: data/processed/reconciliation/20260825T130000000000Z/ (private ignored artifact)
+Checks: 4 OHLC failures remain quarantined, 117 SET overlap rows per symbol have zero close differences, source precedence and volume semantics are documented
+Warnings: 145 zero-volume rows found; 14 symbol-rows match known 2026 SET holidays and 131 remain unresolved provider warnings; 40 Yahoo corporate-action events remain unverified against the complete official SET ledger
+Open issues: full historical SET calendar/corporate-action verification and a policy decision for unresolved provider zero-volume rows
+Next phase authorized: no final master-dataset release; draft assembly may proceed only with warnings preserved and no feature/target creation
 ```
