@@ -81,3 +81,17 @@ Acceptance run `20260825T133000000000Z` replay cutoff `2026-08-25 15:45 Asia/Ban
 
 Evidence อยู่ใน `data/processed/acceptance/20260825T133000000000Z/` และ Phase 9
 reproducibility work ทำต่อได้บน draft แต่ final release ยังถูก block ด้วย corporate-action warning
+
+## Phase 9 reproducibility evidence
+
+Release evidence `20260825T134500000000Z` rebuild master draft จาก normalized และ
+reconciliation inputs เดิมแล้ว:
+
+- canonical rows = rebuilt rows = 4,721
+- schema และ symbol counts ตรงกัน
+- canonical/rebuilt SHA-256 ตรงกันที่ `39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c`
+- task-team load smoke test, secret scan, input/output checksum และ config capture ผ่าน
+- reproduction instructions และ changelog ถูกสร้างใน release evidence directory
+
+Artifact อยู่ใน `data/processed/releases/20260825T134500000000Z/`; สถานะยังเป็น
+`PASS_WITH_WARNINGS` และ `release_approved=false`

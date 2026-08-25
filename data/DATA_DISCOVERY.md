@@ -294,3 +294,13 @@ ADVANC ทำให้ใช้ได้ 4,719 จาก master draft 4,721 แ�
 ทุก leakage check ผ่าน รวม incomplete/future exclusion, historical truncation stability และ
 blind-test boundary อย่างไรก็ตาม `retrieved_at` ของ historical backfill ไม่ใช่หลักฐาน availability
 ณ วันที่เกิดข้อมูล และ `adjusted_close` ยังไม่ได้รับอนุญาตจนกว่าจะ verify corporate actions
+
+## Phase 9 reproducibility handoff
+
+Phase 9 release evidence `20260825T134500000000Z` ปิดแบบ `PASS_WITH_WARNINGS` โดย rebuild
+Phase 7 draft จาก Phase 5/6 inputs แล้วได้ 4,721 แถว, schema/symbol counts เท่ากัน และ
+Parquet SHA-256 ตรงกันแบบ byte-identical ที่
+`39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c`
+
+Load smoke test, secret scan, input/output checksum และ config capture ผ่านทั้งหมด แต่ยังเป็น
+draft เนื่องจาก Phase 9 code ยัง uncommitted และ corporate-action verification ยังไม่ครบ

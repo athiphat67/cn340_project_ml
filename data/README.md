@@ -7,6 +7,7 @@
 - [`DATA_SOURCES.md`](DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
 - [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
 - [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
+- [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ current master draft
 - [`KNOWLEDGE.md`](KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
 
 เอกสารเหล่านี้เป็น source of truth สำหรับงาน data discovery ส่วน README ของแต่ละ data stage เป็น source of truth สำหรับวิธีจัดเก็บข้อมูลใน stage นั้น
@@ -83,6 +84,11 @@ Phase 8 run `20260825T133000000000Z` replay cutoff `15:45 Asia/Bangkok` ผ่�
 และ ADVANC โดย same-day daily rows ถูก exclude และ latest available date คือ `2026-08-24`
 ทุก leakage gate ผ่าน สถานะยังเป็น `PASS_WITH_WARNINGS` เพราะ backfill `retrieved_at` เป็น
 audit time และ `adjusted_close` ยังไม่ approved จนกว่า corporate actions จะ verified
+
+Phase 9 release evidence `20260825T134500000000Z` rebuild master draft ได้ byte-identical:
+4,721 แถว, schema และ symbol counts ตรงกัน และ canonical/rebuilt SHA-256 เท่ากับ
+`39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c` Load smoke test,
+secret scan และ checksum/config capture ผ่าน แต่ release ยังไม่ approved เป็น final
 
 ## กติกาป้องกัน data leakage
 

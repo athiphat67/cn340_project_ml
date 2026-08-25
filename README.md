@@ -257,3 +257,7 @@ schema/key/order/completeness/lineage/checksum validation แล้ว Phase 8 �
 Phase 8 ปิดสถานะ `PASS_WITH_WARNINGS`: cutoff replay เวลา `15:45 Asia/Bangkok` ผ่านทั้งสองหุ้น,
 ตัด same-day daily rows ออกและใช้ข้อมูลล่าสุดถึง `2026-08-24` โดยไม่เห็น future/incomplete rows
 Phase 9 reproducibility work ทำต่อได้ แต่ final release ยังรอ corporate-action verification
+
+Phase 9 ปิดสถานะ `PASS_WITH_WARNINGS`: rebuild master draft ได้ 4,721 แถวด้วย schema,
+symbol counts และ SHA-256 ตรงกับ canonical artifact แบบ byte-identical พร้อม load/secret/
+checksum checks และ reproduction instructions แล้ว แต่ release ยังไม่ approved เป็น final

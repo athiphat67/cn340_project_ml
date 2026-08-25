@@ -648,15 +648,15 @@ Artifact names และ storage location จริงต้องสอดค�
 
 ### Exit checklist
 
-- [ ] Dataset มี version ชัดเจน
-- [ ] Input/output checksums ครบ
-- [ ] ระบุ source และ actual coverage ได้
-- [ ] ระบุ config และ code version ได้
-- [ ] Build ซ้ำแล้วได้ schema และ row counts ตามเกณฑ์
-- [ ] ไม่มี secret อยู่ใน artifact, config หรือ log
-- [ ] ตรวจ license และ storage policy แล้ว
-- [ ] Documentation ตรงกับ release จริง
-- [ ] Task teams สามารถโหลด dataset ได้
+- [x] Dataset มี version ชัดเจน
+- [x] Input/output checksums ครบ
+- [x] ระบุ source และ actual coverage ได้
+- [x] ระบุ config และ code version ได้
+- [x] Build ซ้ำแล้วได้ schema และ row counts ตามเกณฑ์
+- [x] ไม่มี secret อยู่ใน artifact, config หรือ log
+- [x] ตรวจ license และ storage policy แล้ว
+- [x] Documentation ตรงกับ release จริง
+- [x] Task teams สามารถโหลด dataset ได้
 - [ ] Release ได้รับการอนุมัติ
 
 **Phase gate:** ห้ามเรียกไฟล์ว่า final/master release หากไม่มี manifest, validation evidence และ reproduction path
@@ -890,4 +890,23 @@ Checks: no same-day/future/incomplete rows, historical truncation stability pass
 Warnings: retrieved_at is a 2026 backfill audit timestamp rather than proof of original historical availability; adjusted_close is not approved until corporate actions are verified
 Open issues: corporate-action verification and release reproducibility/version evidence
 Next phase authorized: yes for Phase 9 draft version/reproducibility work; no final release yet
+```
+
+### Phase 9 review record — current `1d` coursework release
+
+```text
+Phase: Phase 9 — Draft version and reproducibility (1d scope)
+Status: PASS_WITH_WARNINGS
+Owner: big
+Reviewer: Codex
+Approved by: not approved as final
+Reviewed at: 2026-08-25
+Inputs: Phase 5 normalized 20260825T125500000000Z; Phase 6 reconciliation 20260825T130000000000Z; Phase 7 master draft; Phase 8 acceptance 20260825T133000000000Z; configs/default.yaml; configs/symbols.yaml
+Outputs: release manifest, reproducibility report, input/output checksums, load smoke test, reproduction instructions, changelog and rebuilt master
+Evidence/links: data/processed/releases/20260825T134500000000Z/ (private ignored artifact); data/REPRODUCIBILITY.md
+Rebuild: 4,721 rows; schema and symbol counts match; canonical and rebuilt SHA-256 both 39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c
+Checks: deterministic rebuild, task load, secret scan, point-in-time acceptance, checksum/config capture all pass
+Warnings: Phase 9 code is recorded as 3f49c01+uncommitted-phase9; corporate-action verification remains incomplete
+Open issues: commit/version Phase 9 code and complete corporate-action verification before final approval
+Next phase authorized: yes for draft Phase 10 refresh/change-control work; no final release yet
 ```
