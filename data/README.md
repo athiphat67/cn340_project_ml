@@ -79,6 +79,11 @@ Phase 7 สร้าง model-ready draft version `master-prices-v1-draft-202608
 reason ledger และรักษา coverage/lineage/checksum ครบ สถานะ `PASS_WITH_WARNINGS` และพร้อม
 ทำ Phase 8 acceptance แต่ยังไม่ใช่ final release
 
+Phase 8 run `20260825T133000000000Z` replay cutoff `15:45 Asia/Bangkok` ผ่านทั้ง KBANK
+และ ADVANC โดย same-day daily rows ถูก exclude และ latest available date คือ `2026-08-24`
+ทุก leakage gate ผ่าน สถานะยังเป็น `PASS_WITH_WARNINGS` เพราะ backfill `retrieved_at` เป็น
+audit time และ `adjusted_close` ยังไม่ approved จนกว่า corporate actions จะ verified
+
 ## กติกาป้องกัน data leakage
 
 - Feature ของ prediction รอบหนึ่งต้องใช้เฉพาะข้อมูลที่เกิดก่อนหรือเท่ากับ cutoff time

@@ -283,3 +283,14 @@ KBANK เหลือ 2,349 แถวและ ADVANC 2,372 แถว ทั้�
 `2026-08-25` Dataset ผ่าน schema, uniqueness, ordering, completeness, lineage และ checksum
 checks แล้ว ไม่มี feature/target/split label ขั้นถัดไปทำ Phase 8 point-in-time acceptance ได้
 แต่ยังห้ามประกาศ final release จนกว่าจะปิด corporate-action warning
+
+## Phase 8 point-in-time handoff
+
+Phase 8 acceptance run `20260825T133000000000Z` ปิดแบบ `PASS_WITH_WARNINGS` โดย replay
+cutoff `2026-08-25 15:45 Asia/Bangkok` แล้วตัด daily row ของวันเดียวกันออกทั้ง KBANK และ
+ADVANC ทำให้ใช้ได้ 4,719 จาก master draft 4,721 แถว และ latest available date เป็น
+`2026-08-24` ทั้งสองหุ้น
+
+ทุก leakage check ผ่าน รวม incomplete/future exclusion, historical truncation stability และ
+blind-test boundary อย่างไรก็ตาม `retrieved_at` ของ historical backfill ไม่ใช่หลักฐาน availability
+ณ วันที่เกิดข้อมูล และ `adjusted_close` ยังไม่ได้รับอนุญาตจนกว่าจะ verify corporate actions

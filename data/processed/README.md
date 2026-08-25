@@ -66,3 +66,18 @@ Dataset version `master-prices-v1-draft-20260825T131500000000Z` สร้าง 
 
 Artifact อยู่ใน `data/processed/master/master-prices-v1-draft-20260825T131500000000Z/`
 และยังเป็น private ignored draft เนื่องจาก corporate-action verification ยังไม่ครบ
+
+## Phase 8 point-in-time acceptance
+
+Acceptance run `20260825T133000000000Z` replay cutoff `2026-08-25 15:45 Asia/Bangkok`
+กับ Phase 7 draft แล้ว:
+
+- master 4,721 rows; query ณ cutoff คืน 4,719 rows
+- same-day daily rows ของ KBANK และ ADVANC ถูก exclude รวม 2 rows
+- latest available trade date ของทั้งสองหุ้นคือ `2026-08-24`
+- ไม่พบ future/incomplete row และ historical rows ไม่เปลี่ยนหลัง truncate future
+- blind-test boundary `2026-09-26` ไม่ถูกล่วงล้ำ
+- `retrieved_at` เป็น audit timestamp เท่านั้น และ `adjusted_close` ยังไม่ approved สำหรับ feature/target
+
+Evidence อยู่ใน `data/processed/acceptance/20260825T133000000000Z/` และ Phase 9
+reproducibility work ทำต่อได้บน draft แต่ final release ยังถูก block ด้วย corporate-action warning

@@ -604,14 +604,14 @@ Artifact names และ storage location จริงต้องสอดค�
 
 ### Exit checklist
 
-- [ ] ระบุได้ว่าแต่ละ field รู้ได้เมื่อใด
-- [ ] Query ณ cutoff ไม่เห็นข้อมูลอนาคต
-- [ ] Incomplete bar ถูก exclude ตาม contract
-- [ ] Daily close ไม่ถูกใช้ก่อนตลาดปิด
-- [ ] Corporate/fundamental data ใช้ publication time
-- [ ] Historical records ไม่เปลี่ยนเมื่อ truncate future data
-- [ ] Cutoff replay ผ่านทั้ง KBANK และ ADVANC
-- [ ] Reviewer อนุมัติ point-in-time behavior
+- [x] ระบุได้ว่าแต่ละ field รู้ได้เมื่อใด
+- [x] Query ณ cutoff ไม่เห็นข้อมูลอนาคต
+- [x] Incomplete bar ถูก exclude ตาม contract
+- [x] Daily close ไม่ถูกใช้ก่อนตลาดปิด
+- [x] Corporate/fundamental data ที่ไม่มี publication time ไม่ได้รับอนุญาตให้ใช้
+- [x] Historical records ไม่เปลี่ยนเมื่อ truncate future data
+- [x] Cutoff replay ผ่านทั้ง KBANK และ ADVANC
+- [x] Reviewer อนุมัติ point-in-time behavior
 
 **Phase gate:** หาก replay ใช้ข้อมูลที่ยังไม่พร้อม ณ cutoff ต้องแก้ contract, completeness rule หรือ pipeline ก่อน release
 
@@ -871,4 +871,23 @@ Checks: 4,721 rows; canonical schema; unique primary keys; deterministic order; 
 Warnings: 145 zero-volume source rows excluded from the draft (131 provider-unresolved; 14 official-holiday symbol rows); official corporate-action verification remains incomplete
 Open issues: complete corporate-action verification before final release
 Next phase authorized: yes for Phase 8 point-in-time acceptance on this draft; no final dataset release yet
+```
+
+### Phase 8 review record — current `1d` coursework release
+
+```text
+Phase: Phase 8 — Point-in-time and data-leakage acceptance (1d scope)
+Status: PASS_WITH_WARNINGS
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Inputs: Phase 7 draft master master-prices-v1-draft-20260825T131500000000Z
+Outputs: point-in-time acceptance report, cutoff replay, leakage-risk checklist and fields-at-cutoff matrix
+Evidence/links: data/processed/acceptance/20260825T133000000000Z/ (private ignored artifact)
+Replay: 2026-08-25 15:45 Asia/Bangkok; 4,719 of 4,721 rows available; same-day rows excluded for KBANK and ADVANC; latest available trade date is 2026-08-24 for both symbols
+Checks: no same-day/future/incomplete rows, historical truncation stability passed, blind-test boundary respected and both symbol replays passed
+Warnings: retrieved_at is a 2026 backfill audit timestamp rather than proof of original historical availability; adjusted_close is not approved until corporate actions are verified
+Open issues: corporate-action verification and release reproducibility/version evidence
+Next phase authorized: yes for Phase 9 draft version/reproducibility work; no final release yet
 ```

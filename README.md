@@ -253,3 +253,7 @@ Phase 7 ปิดสถานะ `PASS_WITH_WARNINGS`: สร้าง model-rea
 (KBANK 2,349; ADVANC 2,372), exclude zero-volume 145 แถวพร้อม reason ledger และผ่าน
 schema/key/order/completeness/lineage/checksum validation แล้ว Phase 8 ทำต่อได้บน draft นี้
 แต่ final release ยังรอ corporate-action verification
+
+Phase 8 ปิดสถานะ `PASS_WITH_WARNINGS`: cutoff replay เวลา `15:45 Asia/Bangkok` ผ่านทั้งสองหุ้น,
+ตัด same-day daily rows ออกและใช้ข้อมูลล่าสุดถึง `2026-08-24` โดยไม่เห็น future/incomplete rows
+Phase 9 reproducibility work ทำต่อได้ แต่ final release ยังรอ corporate-action verification
