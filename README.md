@@ -248,3 +248,8 @@ corporate actions และ cross-source ก่อนสร้าง master data
 Phase 6 ปิดสถานะ `PASS_WITH_WARNINGS`: SET sample overlap 117 แถวต่อ symbol มี close
 difference เป็นศูนย์ และ source precedence ถูกบันทึกแล้ว แต่ zero-volume 131 แถวยัง unresolved
 และ corporate-action events 40 รายการยังไม่ verified กับ SET ครบ จึงยังไม่สร้าง final master dataset
+
+Phase 7 ปิดสถานะ `PASS_WITH_WARNINGS`: สร้าง model-ready draft master dataset 4,721 แถว
+(KBANK 2,349; ADVANC 2,372), exclude zero-volume 145 แถวพร้อม reason ledger และผ่าน
+schema/key/order/completeness/lineage/checksum validation แล้ว Phase 8 ทำต่อได้บน draft นี้
+แต่ final release ยังรอ corporate-action verification

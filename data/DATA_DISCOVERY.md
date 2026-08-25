@@ -271,3 +271,15 @@ Zero-volume 145 แถวถูกแยกเป็น 14 symbol-rows ที่
 warnings ที่ยัง unresolved โดยห้าม impute หรือเรียกว่า no-trade อัตโนมัติ นอกจากนี้พบ Yahoo
 corporate-action events 40 รายการ แต่ยังไม่ยืนยันกับ SET rights/benefits ledger ครบถ้วน
 ดังนั้นยังไม่อนุญาต final master dataset; หากทำ draft assembly ต้องพก warning ledger ไปด้วย
+
+## Phase 7 draft-master handoff
+
+Phase 7 dataset version `master-prices-v1-draft-20260825T131500000000Z` ปิดแบบ
+`PASS_WITH_WARNINGS` โดยรวม canonical data ของ KBANK และ ADVANC เป็น long-format Parquet
+4,721 แถว หลัง exclude zero-volume 145 แถวจาก model-ready draft แต่ยังเก็บ exclusion และ
+upstream evidence ครบถ้วน
+
+KBANK เหลือ 2,349 แถวและ ADVANC 2,372 แถว ทั้งคู่ยังครอบคลุม `2016-08-25` ถึง
+`2026-08-25` Dataset ผ่าน schema, uniqueness, ordering, completeness, lineage และ checksum
+checks แล้ว ไม่มี feature/target/split label ขั้นถัดไปทำ Phase 8 point-in-time acceptance ได้
+แต่ยังห้ามประกาศ final release จนกว่าจะปิด corporate-action warning

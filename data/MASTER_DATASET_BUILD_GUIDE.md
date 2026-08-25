@@ -562,16 +562,16 @@ Artifact names และ storage location จริงต้องสอดค�
 
 ### Exit checklist
 
-- [ ] มีเฉพาะ KBANK และ ADVANC ในขอบเขต release
-- [ ] Schema ตรง contract
-- [ ] Canonical primary key ไม่ซ้ำ
-- [ ] เรียงข้อมูลตามเวลาแบบ deterministic
-- [ ] Required fields ไม่มี null ที่ไม่ได้รับอนุญาต
-- [ ] ไม่มี incomplete bar ที่ contract ห้ามใช้
-- [ ] ทุกแถวมี source lineage
-- [ ] ไม่มี feature, target หรือ learned transformation ปะปน
-- [ ] ทั้งสองหุ้นมี coverage ตามที่อนุมัติ
-- [ ] Master dataset ผ่าน validation suite
+- [x] มีเฉพาะ KBANK และ ADVANC ในขอบเขต release
+- [x] Schema ตรง contract
+- [x] Canonical primary key ไม่ซ้ำ
+- [x] เรียงข้อมูลตามเวลาแบบ deterministic
+- [x] Required fields ไม่มี null ที่ไม่ได้รับอนุญาต
+- [x] ไม่มี incomplete bar ที่ contract ห้ามใช้
+- [x] ทุกแถวมี source lineage
+- [x] ไม่มี feature, target หรือ learned transformation ปะปน
+- [x] ทั้งสองหุ้นมี coverage ตามที่อนุมัติ
+- [x] Master dataset ผ่าน validation suite
 
 **Phase gate:** Dataset ที่ผ่าน schema check แต่ไม่มี lineage, version หรือ coverage evidence ยังไม่ถือเป็น master dataset release
 
@@ -852,4 +852,23 @@ Checks: 4 OHLC failures remain quarantined, 117 SET overlap rows per symbol have
 Warnings: 145 zero-volume rows found; 14 symbol-rows match known 2026 SET holidays and 131 remain unresolved provider warnings; 40 Yahoo corporate-action events remain unverified against the complete official SET ledger
 Open issues: full historical SET calendar/corporate-action verification and a policy decision for unresolved provider zero-volume rows
 Next phase authorized: no final master-dataset release; draft assembly may proceed only with warnings preserved and no feature/target creation
+```
+
+### Phase 7 review record — current `1d` coursework release
+
+```text
+Phase: Phase 7 — Draft canonical master dataset (1d scope)
+Status: PASS_WITH_WARNINGS
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Inputs: Phase 5 normalized release 20260825T125500000000Z; Phase 6 reconciliation 20260825T130000000000Z
+Outputs: draft master Parquet, manifest, quality report, coverage report, lineage summary and exclusion ledger
+Evidence/links: data/processed/master/master-prices-v1-draft-20260825T131500000000Z/ (private ignored artifact)
+Coverage: KBANK 2,349 rows and ADVANC 2,372 rows; both cover 2016-08-25 through 2026-08-25
+Checks: 4,721 rows; canonical schema; unique primary keys; deterministic order; no required nulls/incomplete bars/zero volume/downstream columns; output SHA-256 verified
+Warnings: 145 zero-volume source rows excluded from the draft (131 provider-unresolved; 14 official-holiday symbol rows); official corporate-action verification remains incomplete
+Open issues: complete corporate-action verification before final release
+Next phase authorized: yes for Phase 8 point-in-time acceptance on this draft; no final dataset release yet
 ```

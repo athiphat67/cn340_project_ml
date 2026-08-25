@@ -74,6 +74,11 @@ reconciliation แล้ว แต่ยังคงสถานะ `PASS_WITH_W
 มี close difference เป็นศูนย์, 4 OHLC rows อยู่ใน quarantine, ขณะที่ zero-volume 131 แถว
 และ corporate-action events 40 รายการยังต้อง verify เพิ่มเติม จึงยังไม่ปล่อย final master dataset
 
+Phase 7 สร้าง model-ready draft version `master-prices-v1-draft-20260825T131500000000Z`
+สำเร็จ 4,721 แถว (KBANK 2,349; ADVANC 2,372) โดย exclude zero-volume 145 แถวพร้อม
+reason ledger และรักษา coverage/lineage/checksum ครบ สถานะ `PASS_WITH_WARNINGS` และพร้อม
+ทำ Phase 8 acceptance แต่ยังไม่ใช่ final release
+
 ## กติกาป้องกัน data leakage
 
 - Feature ของ prediction รอบหนึ่งต้องใช้เฉพาะข้อมูลที่เกิดก่อนหรือเท่ากับ cutoff time

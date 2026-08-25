@@ -50,3 +50,19 @@ corporate actions และ cross-source evidence แล้ว แต่ยั�
 หลักฐานอยู่ใน `data/processed/reconciliation/20260825T130000000000Z/` ได้แก่
 `reconciliation_report.json`, `calendar_reference.json`, `source_reconciliation.json`,
 `corporate_action_ledger.json` และ `anomaly_resolution.jsonl`
+
+## Phase 7 draft master dataset
+
+Dataset version `master-prices-v1-draft-20260825T131500000000Z` สร้าง model-ready draft
+จาก Phase 5 normalized data และ Phase 6 exclusion policy:
+
+- input 4,866 rows; output 4,721 rows
+- KBANK 2,349 rows; ADVANC 2,372 rows
+- exclude zero-volume 145 rows โดยเก็บ `exclusions.jsonl` ไว้ตรวจย้อนหลัง
+- coverage ของทั้งสอง symbol ยังเป็น `2016-08-25` ถึง `2026-08-25`
+- primary key ไม่ซ้ำ, required fields ไม่เป็น null, ทุกแถว complete และ volume > 0
+- ไม่มี feature, target, split label หรือ learned preprocessing
+- output SHA-256: `39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c`
+
+Artifact อยู่ใน `data/processed/master/master-prices-v1-draft-20260825T131500000000Z/`
+และยังเป็น private ignored draft เนื่องจาก corporate-action verification ยังไม่ครบ
