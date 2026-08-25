@@ -17,8 +17,34 @@ data:
     - "1d"
   trading_calendar: "SET"
   historical_coverage:
-    strategy: "maximum_available"
+    strategy: "fixed_window"
+    start_date: "2016-08-25"
+    end_date: "2026-08-25"
     training_end_exclusive: "2026-09-26"
+  evaluation_splits:
+    train:
+      start_date: "2016-08-25"
+      end_date_exclusive: "2023-08-26"
+    valid:
+      start_date: "2023-08-26"
+      end_date_exclusive: "2025-02-26"
+    test:
+      start_date: "2025-02-26"
+      end_date_exclusive: "2026-09-26"
+    blind_test:
+      start_date: "2026-09-26"
+  historical_source:
+    name: "yahoo_chart"
+    endpoint: "https://query1.finance.yahoo.com/v8/finance/chart/{source_symbol}"
+    interval: "1d"
+    events:
+      - "div"
+      - "splits"
+    raw_price_policy: "provider_quote_ohlc_unadjusted"
+    retain_adjusted_close: true
+    volume_semantics: "yahoo_reported_daily_volume"
+    fallback: null
+    storage_policy: "private_coursework_repository"
   canonical_price_basis: "raw"
   retain_adjusted_fields_when_available: true
   storage_format: "parquet"

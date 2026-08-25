@@ -1,6 +1,6 @@
 # Data Discovery — KBANK และ ADVANC
 
-เอกสารนี้บันทึกผลสำรวจข้อมูลจริงก่อนเลือก source และสร้าง master dataset ขอบเขตปัจจุบันมีเฉพาะ `KBANK` และ `ADVANC`; ยังไม่มีการสร้าง feature, target หรือ train/validation/test split
+เอกสารนี้บันทึกผลสำรวจข้อมูลจริงเพื่อเลือก source และสร้าง master dataset ขอบเขตปัจจุบันมีเฉพาะ `KBANK` และ `ADVANC`; ยังไม่มีการสร้าง feature, target หรือ train/validation/test split
 
 วันที่ตรวจ: **2026-08-25**
 
@@ -12,7 +12,7 @@ Timezone ที่ใช้แสดงผล: **Asia/Bangkok**
 2. มีข้อมูล OHLCV รายวันและ intraday ย้อนหลังเพียงใด
 3. timestamp, session, missing row และ corporate action แสดงอย่างไร
 4. ข้อมูลผ่าน invariants ขั้นต่ำหรือไม่
-5. source เหมาะกับ prototype หรือข้อมูลหลักของโปรเจกต์
+5. source เหมาะกับ prototype หรือ daily coursework release ของโปรเจกต์
 
 ## ยืนยันตัวตนของหลักทรัพย์
 
@@ -32,7 +32,7 @@ Canonical symbol ภายในโปรเจกต์จึงเป็น `K
 
 ## Yahoo Finance / yfinance audit
 
-Yahoo ถูกตรวจในฐานะ practical prototype candidate ไม่ใช่ source ทางการของ SET การ audit เรียกข้อมูล chart ของ `KBANK.BK` และ `ADVANC.BK` โดยตรง แล้วตรวจ timestamp และค่า OHLCV โดยไม่เขียน dataset ลง repository
+Yahoo ถูกตรวจในฐานะ practical source สำหรับ daily coursework release แต่ไม่ใช่ source ทางการของ SET การ audit เรียกข้อมูล chart ของ `KBANK.BK` และ `ADVANC.BK` โดยตรง แล้วตรวจ timestamp และค่า OHLCV โดยไม่เขียน dataset ลง repository
 
 เอกสาร yfinance ระบุว่า intraday ย้อนหลังได้ไม่เกิน 60 วัน, `auto_adjust` มีค่าเริ่มต้นเป็น `True`, สามารถขอ corporate actions ได้ และ library นี้ไม่ได้รับการรับรองจาก Yahoo; ข้อมูลมีวัตถุประสงค์สำหรับ research/education และต้องตรวจข้อกำหนดการใช้งานของ Yahoo ([download API](https://ranaroussi.github.io/yfinance/reference/api/yfinance.download.html), [legal disclaimer](https://ranaroussi.github.io/yfinance/index.html))
 
@@ -93,7 +93,7 @@ SET ระบุว่าหุ้นไทยมีสอง trading sessions �
 | SET academic data request | candidate สำหรับ official EOD/intraday primary | ควรยื่นขอ; อาจสนับสนุนทั้งหมดหรือคิดราคาปกติ |
 | SET OAQ / SMART Marketplace / Historical Data | แหล่งอ้างอิงหลักสำหรับราคา, session, corporate action และ reconciliation | ไม่มี subscription; paid products ใช้ไม่ได้ในขอบเขตปัจจุบัน |
 | Settrade Open API | candidate สำหรับ realtime/historical market data ผ่าน broker | ไม่มี broker API entitlement |
-| Yahoo Finance / yfinance | local prototype สำหรับ `1d` และ `30m` ภายใน 60 วัน | ใช้ได้แบบมีข้อจำกัด; ไม่ผ่าน final-source/redistribution gate |
+| Yahoo Finance / yfinance | primary สำหรับ daily coursework `1d` 10 ปี; prototype สำหรับ `30m` ภายใน 60 วัน | ใช้ได้แบบมีข้อจำกัด; ไม่ใช่ production/final feed |
 | SET/SEC/company filings | fundamentals และเวลาที่ข้อมูลถูกเผยแพร่ | พิจารณาหลัง price-source decision |
 
 ## Phase 2 free-access verification
@@ -189,10 +189,11 @@ Next phase authorized: yes for 1d; no for 30m final release
 
 Decision:
 
-- Historical `1d` primary candidate: Yahoo Chart endpoint using `KBANK.BK` and `ADVANC.BK`
+- Historical `1d` primary source selected: Yahoo Chart endpoint using `KBANK.BK` and `ADVANC.BK`
+- Dataset window selected: `2016-08-25` ถึง `2026-08-25` (ย้อนหลัง 10 ปี ณ วันที่ตัดสินใจ)
 - Official validator: SET historical-trading response using canonical `KBANK` and `ADVANC`
 - Manual quote cross-check: Google Finance
-- Current Phase 3 scope: `1d` only; do not create a `30m` master-dataset release from this gate
+- Current Phase 3 scope: selected `1d` 10-year dataset only; do not create a `30m` master-dataset release from this gate
 
 Evidence:
 
@@ -205,8 +206,13 @@ Evidence:
 Warnings and open issues:
 
 - Yahoo has four unresolved OHLC invariant failures outside the free SET overlap window
-- Yahoo usage remains subject to team/instructor acceptance of applicable terms; raw vendor files
-  are not committed or redistributed
+- Team accepts storing raw Yahoo data inside the private repository for coursework; raw vendor
+  files are not published or redistributed outside the team
+- No independent fallback source covers the full selected 10-year range; this is an accepted
+  documented exception for coursework and is not a production-reliability claim
+- Volume policy: retain `Yahoo-reported daily volume` as provider data, do not claim equivalence
+  with SET's all-trading-method volume, and do not use volume as a feature until independently
+  reconciled
 - `30m` remains blocked because no independent free fallback, contractual bar semantics, or stable
   pre-cutoff availability has been established
 
@@ -226,3 +232,94 @@ Warnings and open issues:
 - ยังไม่ได้ตัดสินใจซื้อหรือสมัครบริการข้อมูลใด
 - ไม่ได้ติดตั้ง `yfinance` หรือเพิ่ม dependency
 - raw response ของ comparison run ถูกเก็บ local แล้ว แต่ไม่ commit หรือเผยแพร่
+
+## Phase 3 raw-ingestion handoff
+
+Phase 3 run `20260825T121909129585Z` ดึง Yahoo daily raw data ช่วง `2016-08-25` ถึง
+`2026-08-25` สำเร็จทั้งสองหุ้น ได้ 2,435 แถวต่อหุ้น ไม่มี null OHLCV หรือ timestamp ซ้ำ
+Raw response, per-symbol manifest, SHA-256 checksum และ retrieval log อยู่ใน
+`data/raw/yahoo_chart/1d/` ซึ่งเป็น private ignored artifact ขั้นถัดไปคือ Phase 4 ตรวจ raw
+quality และสร้าง anomaly ledger โดยยังห้าม normalize หรือแก้สี่ OHLC anomalies แบบเงียบ ๆ
+
+## Phase 4 raw-validation handoff
+
+Phase 4 validation `20260825T123355776656Z` ปิดแบบ `PASS_WITH_WARNINGS` จากทั้งหมด 4,870
+แถว พบสี่ `OHLC_RANGE` failures ตรงกับ discovery เดิมและย้ายเข้า quarantine แล้ว ส่วน
+zero-volume 145 แถวถูกเก็บเป็น `WARN` โดยไม่ตีความเป็น missing/no-trade จนกว่าจะ reconcile
+กับ official SET calendar ใน Phase 6 Phase 5 ทำ normalization ต่อได้เฉพาะแถวที่ไม่อยู่ใน
+quarantine และห้ามแก้ raw values
+
+## Phase 5 normalization handoff
+
+Phase 5 normalization run `20260825T125500000000Z` ปิดแบบ `PASS_WITH_WARNINGS` จาก input
+4,870 แถว เหลือ canonical Parquet 4,866 แถว (KBANK 2,432; ADVANC 2,434) โดย exclude
+quarantine ทั้งสี่แถวแบบ deterministic, ไม่ทำ imputation/forward-fill และเก็บ raw-to-
+normalized lineage ครบทุกแถว ผลลัพธ์แยก raw price กับ `adjusted_close` และยังไม่มี feature
+หรือ target
+
+Warnings เดิมคือ zero-volume 145 แถว ซึ่งยังไม่ถูกตีความว่าเป็น no-trade หรือ missing
+จนกว่าจะ reconcile กับ official SET calendar ใน Phase 6 ขั้นถัดไปคือ Phase 6 calendar,
+corporate-action และ cross-source reconciliation ก่อนประกอบ master dataset
+
+## Phase 6 reconciliation handoff
+
+Phase 6 run `20260825T130000000000Z` ปิดแบบ `PASS_WITH_WARNINGS` ผลคือ OHLC anomalies 4
+แถวถูกคงไว้ใน quarantine, SET close comparison มี overlap 117 แถวต่อ symbol และต่างกัน
+0 แถว, และกำหนด source precedence เป็น Yahoo historical primary กับ SET validation sample
+
+Zero-volume 145 แถวถูกแยกเป็น 14 symbol-rows ที่ตรงกับ known SET holidays และ 131 provider
+warnings ที่ยัง unresolved โดยห้าม impute หรือเรียกว่า no-trade อัตโนมัติ นอกจากนี้พบ Yahoo
+corporate-action events 40 รายการ แต่ยังไม่ยืนยันกับ SET rights/benefits ledger ครบถ้วน
+ดังนั้นยังไม่อนุญาต final master dataset; หากทำ draft assembly ต้องพก warning ledger ไปด้วย
+
+## Phase 7 draft-master handoff
+
+Phase 7 dataset version `master-prices-v1-draft-20260825T131500000000Z` ปิดแบบ
+`PASS_WITH_WARNINGS` โดยรวม canonical data ของ KBANK และ ADVANC เป็น long-format Parquet
+4,721 แถว หลัง exclude zero-volume 145 แถวจาก model-ready draft แต่ยังเก็บ exclusion และ
+upstream evidence ครบถ้วน
+
+KBANK เหลือ 2,349 แถวและ ADVANC 2,372 แถว ทั้งคู่ยังครอบคลุม `2016-08-25` ถึง
+`2026-08-25` Dataset ผ่าน schema, uniqueness, ordering, completeness, lineage และ checksum
+checks แล้ว ไม่มี feature/target/split label ขั้นถัดไปทำ Phase 8 point-in-time acceptance ได้
+แต่ยังห้ามประกาศ final release จนกว่าจะปิด corporate-action warning
+
+## Phase 8 point-in-time handoff
+
+Phase 8 acceptance run `20260825T133000000000Z` ปิดแบบ `PASS_WITH_WARNINGS` โดย replay
+cutoff `2026-08-25 15:45 Asia/Bangkok` แล้วตัด daily row ของวันเดียวกันออกทั้ง KBANK และ
+ADVANC ทำให้ใช้ได้ 4,719 จาก master draft 4,721 แถว และ latest available date เป็น
+`2026-08-24` ทั้งสองหุ้น
+
+ทุก leakage check ผ่าน รวม incomplete/future exclusion, historical truncation stability และ
+blind-test boundary อย่างไรก็ตาม `retrieved_at` ของ historical backfill ไม่ใช่หลักฐาน availability
+ณ วันที่เกิดข้อมูล และ `adjusted_close` ยังไม่ได้รับอนุญาตจนกว่าจะ verify corporate actions
+
+## Phase 9 reproducibility handoff
+
+Phase 9 release evidence `20260825T134500000000Z` ปิดแบบ `PASS_WITH_WARNINGS` โดย rebuild
+Phase 7 draft จาก Phase 5/6 inputs แล้วได้ 4,721 แถว, schema/symbol counts เท่ากัน และ
+Parquet SHA-256 ตรงกันแบบ byte-identical ที่
+`39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c`
+
+Load smoke test, secret scan, input/output checksum และ config capture ผ่านทั้งหมด Phase 9
+implementation ถูก commit ที่ `c81e071`; immutable artifact เดิมยังบันทึก pre-commit code label
+ตามเวลาที่สร้าง และ draft ยังไม่ final เนื่องจาก corporate-action verification ยังไม่ครบ
+
+## Phase 10 monitoring handoff
+
+Baseline monitor `20260825T141500000000Z` เปรียบเทียบ Phase 3 raw กับ Yahoo snapshot
+ก่อนหน้าครบ 4,870 overlap rows โดยไม่พบ duplicate, revised/backfilled, missing row หรือ schema
+drift Raw checksum ตรง manifest, freshness ถึง `2026-08-25` ผ่าน และ Phase 9 release evidence
+ยัง reproducible จึงไม่ต้องออก dataset version ใหม่ในรอบนี้
+
+สถานะเป็น `PASS_WITH_WARNINGS` เพราะ Phase 4/6 และ Phase 9 draft ยังมี warning เดิมและยัง
+ไม่ได้ final approval ไม่ใช่เพราะพบข้อมูลเปลี่ยนย้อนหลัง
+
+## Final V1 handoff
+
+วันที่ `2026-08-25` ผู้ใช้อนุมัติให้ออก Final Master Dataset V1 ด้วย exclusion-based policy
+แทนการรอ corporate-action verification: ตัด OHLC-invalid 4 แถวและ zero-volume 145 แถว,
+ตัด `adjusted_close` ออกจาก final schema และยอมรับช่องว่างที่บันทึกใน exclusion ledger
+ผลลัพธ์มี 4,721 แถว (KBANK 2,349; ADVANC 2,372), status `PASS` และอยู่ใน
+`data/final_data/master-prices-v1/` พร้อม final report และ reproducibility evidence

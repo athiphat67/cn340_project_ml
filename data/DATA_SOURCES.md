@@ -300,9 +300,9 @@ SET ก่อน การตั้งค่านี้เป็นข้อเ
 | Settrade Open API | candlestick ตามสิทธิ์ | Realtime/candlestick | Quote flags บางส่วน | ไม่ใช่จุดหลัก | SDK + broker credentials | ดีเมื่อมีบัญชี | ดีสำหรับ live feed หลังพิสูจน์สิทธิ์/coverage |
 | SEC Open Data / iDISC | ไม่ใช่ | ไม่ใช่ | Disclosures บางประเภท | ใช่ | API/web/PDF | ดี | แนะนำสำหรับ filing timeline |
 | KBank/AIS IR | ไม่ใช่ OHLCV master | ไม่ใช่ | Dividend/context | ใช่ | Web/PDF | ดีสำหรับ cross-check | แนะนำเป็น issuer cross-check |
-| Yahoo Finance/yfinance | ใช่ | สูงสุด 60 วันตาม yfinance docs | Dividend/split | มีบาง field แต่ไม่ใช่ source หลัก | Python client/web | แนะนำสำหรับ prototype เท่านั้น | ต้องมี official validation และ legal approval ก่อน |
+| Yahoo Finance/yfinance | ใช่ | สูงสุด 60 วันตาม yfinance docs | Dividend/split | มีบาง field แต่ไม่ใช่ source หลัก | Python client/web | primary สำหรับ current daily coursework; intraday prototype | ต้องมี official validation และทบทวนสิทธิ์ก่อน production/final |
 
-## Proposed discovery policy (ยังไม่ใช่ final decision)
+## Current coursework data policy
 
 1. ใช้ SET symbol `KBANK` และ `ADVANC` เป็น canonical symbols เสมอ
 2. ใช้ yfinance เฉพาะสร้างตัวอย่าง EOD pipeline อย่างรวดเร็ว โดยเก็บ raw และ adjusted series
@@ -443,7 +443,8 @@ SET cross-check โดยห้ามสมมติว่าข้อมูล�
 
 ข้อสำคัญคือ Apache-2.0 ครอบคลุม **ตัว library** ไม่ได้ให้สิทธิ์ใน market data ขณะที่ Yahoo
 Terms ห้าม automated collection โดยไม่มี express prior permission และ yfinance เองระบุ
-personal-use only จึงยังไม่มีหลักฐานเพียงพอให้ทีม share/commit/redistribute raw Yahoo data
+personal-use only ทีมจึงอนุมัติเฉพาะการเก็บ raw ภายใน private repository สำหรับ coursework
+และไม่เผยแพร่ต่อสาธารณะหรือ redistribute นอกทีม
 ([Yahoo Terms of Service](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html),
 [yfinance on PyPI](https://pypi.org/project/yfinance/)).
 
@@ -451,16 +452,16 @@ personal-use only จึงยังไม่มีหลักฐานเพ�
 
 1. ใช้ SET website เป็น official **validation source** และ primary สำหรับ calendar/session;
    ไม่ scrape เป็น ingestion pipeline
-2. ใช้ `yfinance` เป็น **temporary prototype source** สำหรับ `1d` และทดลอง `30m` ภายใน
-   60 วัน โดย raw data อยู่ local เท่านั้นและไม่ commit/share
-3. ห้ามประกาศ Yahoo เป็น final primary จนกว่าอาจารย์/ทีมยอมรับ quality risk และได้รับคำตอบ
-   เรื่องสิทธิ์ใช้ข้อมูลในงานกลุ่ม; ถ้าไม่ได้คำตอบ ให้หยุดที่ summary/metrics ที่อนุญาต
-4. ยื่นขออนุเคราะห์ข้อมูลจาก SET เป็นทางไปสู่ official EOD/intraday primary; หากได้รับอนุมัติ
-   ให้ใช้ Yahoo เป็น fallback/cross-check เท่านั้น
-5. หากไม่ได้ข้อมูลจาก SET และยืนยันสิทธิ์ Yahoo ไม่ได้ ให้ลด scope เป็น `1d` จาก source ที่
-   อาจารย์อนุมัติ; ไม่ควรอ้างว่า `30m` final dataset สมบูรณ์
+2. ใช้ Yahoo Chart endpoint เป็น primary เฉพาะ daily `1d` 10-year coursework release
+   ตาม scope ที่ทีมอนุมัติ; raw data อยู่ใน private repository และไม่เผยแพร่ต่อสาธารณะ
+3. ไม่ประกาศ Yahoo เป็น production/final feed และไม่ขยายการใช้ raw นอก private coursework
+   โดยไม่มีการทบทวนสิทธิ์เพิ่มเติม
+4. ยื่นขออนุเคราะห์ข้อมูลจาก SET เป็นทางเลือกสำหรับการยกระดับ official EOD/intraday source
+   ในอนาคต และค่อยทบทวน source precedence เมื่อได้รับข้อมูลจริง
+5. คง `30m` เป็น deferred scope และไม่อ้างว่าเป็น final dataset จาก Yahoo รอบนี้
 
-**Phase-gate status:** `BLOCKED FOR FINAL SOURCE`, `ALLOWED FOR LOCAL PROTOTYPE ONLY`.
+**Phase-gate status:** `PASS_WITH_WARNINGS` สำหรับ current daily coursework release; `30m` ยัง
+`BLOCKED FOR FINAL SOURCE`.
 
 ## Phase 2 — alternative free providers นอก SET/Yahoo
 
@@ -573,15 +574,23 @@ information โดยไม่ได้รับอนุญาต ทั้ง�
 4. Google Finance ใช้ตรวจด้วยคนเพิ่มจาก SET ได้ แต่ห้ามนำมาแทน ingestion API; TradingView,
    Investing.com และ unofficial Stooq scraping ไม่ควรใช้
 5. Phase gate จึงยังเป็น `BLOCKED FOR FINAL 30m SOURCE`; สำหรับ `1d` มี EODHD เป็น
-   `ACCOUNT TEST CANDIDATE` เพิ่ม แต่ Yahoo ยังมี history ยาวกว่าและต้องคงสถานะ prototype จนกว่า
-   ทีมจะอนุมัติ source/license อย่างเป็นทางการ
+   `ACCOUNT TEST CANDIDATE` เพิ่ม แต่ทีมเลือก Yahoo สำหรับ current 10-year coursework release
+   โดยยังต้องคง warning เรื่อง source/license และ fallback
 
 ## Phase 2 gate decision สำหรับ branch นี้
 
-- Scope ที่ผ่าน: `1d` ของ `KBANK` และ `ADVANC`
-- Historical source: Yahoo Chart endpoint (`KBANK.BK`, `ADVANC.BK`)
+- Scope ที่ผ่าน: historical `1d` ย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC` (`2016-08-25` ถึง `2026-08-25`)
+- Historical primary source ที่เลือก: Yahoo Chart endpoint (`KBANK.BK`, `ADVANC.BK`)
 - Official validation: SET historical-trading response (`KBANK`, `ADVANC`)
 - Manual cross-check: Google Finance
 - Status: `PASS_WITH_WARNINGS`
+- Phase 3 authorized: เริ่มสร้าง raw/ingestion สำหรับ `1d` ได้ โดยต้องเก็บ provenance และ quarantine anomaly
+- Storage policy: ทีมยอมรับ raw ภายใน private repository สำหรับ coursework เท่านั้น; ไม่เผยแพร่ต่อสาธารณะ
+- Fallback policy: ไม่มี fallback ที่ครอบคลุม 10 ปี และยอมรับเป็น documented exception ของ coursework
+- Volume policy: เก็บเป็น `Yahoo-reported daily volume`; ไม่อ้างว่าเทียบเท่า SET ทุก trading method
 - `30m`: deferred ไปทำ Phase 2 version ใหม่โดยเพื่อน ไม่รวมใน current Phase 3 release
+- Phase 3 evidence: run `20260825T121909129585Z` ดึง `1d` ได้ 2,435 แถวต่อหุ้น พร้อม manifest และ SHA-256 checksum
+- Phase 4 evidence: validation `20260825T123355776656Z` quarantine OHLC failures 4 แถวและบันทึก zero-volume warnings 145 แถว
+- Phase 5 evidence: normalization `20260825T125500000000Z` ได้ canonical Parquet 4,866 แถวหลัง exclude quarantine 4 แถว; zero-volume warnings ยังรอ Phase 6 reconciliation
+- Phase 6 evidence: reconciliation `20260825T130000000000Z` เทียบ SET overlap 117 แถวต่อ symbol โดย close difference เป็นศูนย์; zero-volume 131 symbol-rows และ corporate-action events 40 รายการยังต้อง verify เพิ่มเติม
 - หลักฐานรายละเอียดและวันที่ตรวจอยู่ใน [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md)

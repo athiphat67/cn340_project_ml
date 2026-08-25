@@ -169,6 +169,18 @@ cn340_project_ml/
 - Test ใช้ประเมินผลครั้งสุดท้าย
 - หากทำได้ ให้ใช้ walk-forward validation เพื่อให้ใกล้เคียงการใช้งานจริง
 
+### Current V1 split
+
+สำหรับ Final Master Dataset V1 ใช้ boundary เดียวกันทั้ง KBANK และ ADVANC:
+
+- Train: `2016-08-25` ถึง `2023-08-25`
+- Valid: `2023-08-26` ถึง `2025-02-25`
+- Test: `2025-02-26` ถึง `2026-08-25`
+- Blind test: ตั้งแต่ `2026-09-26` เป็นต้นไป
+
+การ split ใช้ `trade_date` แบบ chronological และไม่ใส่คอลัมน์ `split` กลับเข้า master dataset
+ไฟล์แยกและ evidence อยู่ใน `data/final_data/master-prices-v1-splits/` เมื่อสร้างแล้ว
+
 ### Metrics
 
 Classification:
@@ -197,6 +209,8 @@ Regression:
 - Rolling indicator ต้องคำนวณโดยไม่มองข้อมูลอนาคต
 - เมื่อทำนายจริง ห้ามนำ actual ที่เพิ่งทราบมาแก้ prediction เดิม
 - บันทึก cutoff time และ model version ทุกครั้งที่สร้าง prediction
+- สร้าง target ก่อน apply date split; โดยเฉพาะ Task 2 ต้องคงข้อมูลวันซื้อขายก่อนหน้าไว้สำหรับ label
+- fit scaler, encoder และ imputer ด้วย train เท่านั้น
 
 ## 6. Git และการทำงานร่วมกัน
 
@@ -231,6 +245,45 @@ Regression:
 
 Phase 1 master-dataset contract ได้รับอนุมัติเมื่อ `2026-08-25` โดยกำหนด interval `30m`/`1d`, target ทั้ง 3 task, prediction เวลา `15:45`, deadline ก่อน `16:00`, raw-price policy และ blind-test window แล้ว
 
-Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: ใช้ Yahoo เป็นแหล่งข้อมูลย้อนหลังและใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ส่วน `30m` ยัง deferred และไม่ใช่ final source เพราะยังไม่มี independent fallback และยังมีข้อจำกัดด้าน semantics, rate limit และสิทธิ์ใช้งาน
+Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: เลือกใช้ Yahoo เป็น primary source สำหรับข้อมูลย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC` (`2016-08-25` ถึง `2026-08-25`) และใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน โดยทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume`; ส่วน `30m` ยัง deferred และไม่ใช่ final source
 
-ขั้นถัดไปของ branch นี้คือ Phase 3 สำหรับข้อมูล `1d`: เก็บ raw แบบ immutable, normalize และตรวจคุณภาพก่อนสร้าง master dataset
+Phase 3 ปิดสถานะ `PASS`: เก็บ Yahoo daily raw data แบบ immutable ได้ 2,435 แถวต่อหุ้น พร้อม
+manifest, retrieval log, requested/actual coverage และ SHA-256 checksum
+
+Phase 4 ปิดสถานะ `PASS_WITH_WARNINGS`: ตรวจ raw 4,870 แถว, quarantine สี่ OHLC failures
+และเก็บ zero-volume 145 แถวเป็น warning โดยไม่แก้ raw ขั้นถัดไปคือ Phase 5 normalization ซึ่ง
+ต้อง exclude quarantine ทั้งสี่แถวและรักษา lineage กลับไปยัง raw record
+
+Phase 5 ปิดสถานะ `PASS_WITH_WARNINGS`: normalize เป็น canonical Parquet แล้ว 4,866 แถว
+(KBANK 2,432; ADVANC 2,434), exclude quarantine 4 แถว, ไม่มี imputation/forward-fill/
+deduplication และมี raw-to-normalized lineage ครบ ขั้นถัดไปคือ Phase 6 reconcile calendar,
+corporate actions และ cross-source ก่อนสร้าง master dataset
+
+Phase 6 ปิดสถานะ `PASS_WITH_WARNINGS`: SET sample overlap 117 แถวต่อ symbol มี close
+difference เป็นศูนย์ และ source precedence ถูกบันทึกแล้ว แต่ zero-volume 131 แถวยัง unresolved
+และ corporate-action events 40 รายการยังไม่ verified กับ SET ครบ จึงยังไม่สร้าง final master dataset
+
+Phase 7 ปิดสถานะ `PASS_WITH_WARNINGS`: สร้าง model-ready draft master dataset 4,721 แถว
+(KBANK 2,349; ADVANC 2,372), exclude zero-volume 145 แถวพร้อม reason ledger และผ่าน
+schema/key/order/completeness/lineage/checksum validation แล้ว Phase 8 ทำต่อได้บน draft นี้
+แต่ final release ยังรอ corporate-action verification
+
+Phase 8 ปิดสถานะ `PASS_WITH_WARNINGS`: cutoff replay เวลา `15:45 Asia/Bangkok` ผ่านทั้งสองหุ้น,
+ตัด same-day daily rows ออกและใช้ข้อมูลล่าสุดถึง `2026-08-24` โดยไม่เห็น future/incomplete rows
+Phase 9 reproducibility work ทำต่อได้ แต่ final release ยังรอ corporate-action verification
+
+Phase 9 ปิดสถานะ `PASS_WITH_WARNINGS`: rebuild master draft ได้ 4,721 แถวด้วย schema,
+symbol counts และ SHA-256 ตรงกับ canonical artifact แบบ byte-identical พร้อม load/secret/
+checksum checks และ reproduction instructions แล้ว แต่ release ยังไม่ approved เป็น final
+
+Phase 10 baseline monitor `20260825T141500000000Z` ปิดสถานะ `PASS_WITH_WARNINGS`:
+ตรวจ overlap 4,870 แถวแล้วไม่พบ duplicate, revision/backfill, missing row หรือ schema drift,
+freshness ถึง `2026-08-25` ผ่าน และ Phase 9 release ยัง reproducible จึงยังไม่ต้องออก dataset
+version ใหม่ คำเตือนเดิมจาก Phase 4/6, corporate actions และ final approval ยังคงอยู่
+
+Final Master Dataset V1 ได้รับอนุมัติเมื่อ `2026-08-25` ด้วย exclusion-based policy และส่งมอบ
+ใน `data/final_data/master-prices-v1/` จำนวน 4,721 แถว (KBANK 2,349; ADVANC 2,372)
+โดยตัด OHLC-invalid 4 แถวและ zero-volume 145 แถวออกแบบ traceable, ไม่ทำ imputation และ
+ตัด `adjusted_close` ออกจาก final schema เนื่องจาก corporate-action verification ยังไม่ครบ
+Release มีสถานะ `PASS`, ผ่าน leakage/reproducibility gates และมี `FINAL_REPORT_V1.md` พร้อม
+manifest, quality, coverage, lineage, exclusions, checksums, approval และ reproduction evidence

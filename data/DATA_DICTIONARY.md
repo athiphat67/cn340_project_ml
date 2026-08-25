@@ -29,7 +29,7 @@
 ## Contract decisions
 
 - Grain ที่อนุมัติคือ `1d` และ `30m`
-- Historical coverage ใช้ข้อมูลย้อนหลังมากที่สุดเท่าที่ source ที่ผ่าน Phase 2 รองรับ และต้องบันทึกช่วงจริงแยกตาม symbol กับ interval
+- Historical coverage ใช้ช่วงที่ทีมอนุมัติสำหรับแต่ละ release และต้องบันทึก requested/actual range แยกตาม symbol กับ interval; current daily coursework release ใช้ `2016-08-25` ถึง `2026-08-25`
 - Trading calendar อ้างอิงปฏิทินและ session ทางการของ SET
 - Prediction รอบมาตรฐานทำเวลา `15:45:00` และต้องสร้างสำเร็จก่อน `16:00:00` ตาม `Asia/Bangkok`; เวลา `16:00:00` ไม่ได้รับอนุญาต
 - Feature ของแต่ละรอบใช้ได้เฉพาะข้อมูลที่พร้อมจริง ณ `prediction_at` และ bar ที่ปิดสมบูรณ์แล้ว
