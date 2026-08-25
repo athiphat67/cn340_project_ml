@@ -59,7 +59,10 @@ Phase 1 contract ได้รับอนุมัติเมื่อ `2026-08
 
 Phase 3 ปิดสถานะ `PASS` สำหรับ `1d`: run `20260825T121909129585Z` เก็บ immutable Yahoo raw
 พร้อม manifest, retrieval log และ SHA-256 checksum ได้ 2,435 แถวต่อหุ้น ครอบคลุมช่วงที่อนุมัติ
-ขั้นถัดไปคือ Phase 4 raw validation และจัดการสี่ OHLC anomalies ก่อน normalization
+
+Phase 4 ปิดสถานะ `PASS_WITH_WARNINGS`: ตรวจทั้งหมด 4,870 แถวและ quarantine สี่ OHLC
+failures แล้ว zero-volume 145 แถวถูกเก็บเป็น warning สำหรับ Phase 6 โดยไม่มีการแก้ raw
+ขั้นถัดไปคือ Phase 5 normalize เฉพาะแถวที่ไม่อยู่ใน quarantine
 
 ## กติกาป้องกัน data leakage
 

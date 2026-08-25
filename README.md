@@ -234,5 +234,8 @@ Phase 1 master-dataset contract ได้รับอนุมัติเมื
 Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: เลือกใช้ Yahoo เป็น primary source สำหรับข้อมูลย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC` (`2016-08-25` ถึง `2026-08-25`) และใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน โดยทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume`; ส่วน `30m` ยัง deferred และไม่ใช่ final source
 
 Phase 3 ปิดสถานะ `PASS`: เก็บ Yahoo daily raw data แบบ immutable ได้ 2,435 แถวต่อหุ้น พร้อม
-manifest, retrieval log, requested/actual coverage และ SHA-256 checksum ขั้นถัดไปคือ Phase 4
-ตรวจ raw quality และ reconcile/quarantine สี่ OHLC anomalies ก่อน normalization
+manifest, retrieval log, requested/actual coverage และ SHA-256 checksum
+
+Phase 4 ปิดสถานะ `PASS_WITH_WARNINGS`: ตรวจ raw 4,870 แถว, quarantine สี่ OHLC failures
+และเก็บ zero-volume 145 แถวเป็น warning โดยไม่แก้ raw ขั้นถัดไปคือ Phase 5 normalization ซึ่ง
+ต้อง exclude quarantine ทั้งสี่แถวและรักษา lineage กลับไปยัง raw record

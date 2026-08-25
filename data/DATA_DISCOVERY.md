@@ -240,3 +240,11 @@ Phase 3 run `20260825T121909129585Z` ดึง Yahoo daily raw data ช่วง
 Raw response, per-symbol manifest, SHA-256 checksum และ retrieval log อยู่ใน
 `data/raw/yahoo_chart/1d/` ซึ่งเป็น private ignored artifact ขั้นถัดไปคือ Phase 4 ตรวจ raw
 quality และสร้าง anomaly ledger โดยยังห้าม normalize หรือแก้สี่ OHLC anomalies แบบเงียบ ๆ
+
+## Phase 4 raw-validation handoff
+
+Phase 4 validation `20260825T123355776656Z` ปิดแบบ `PASS_WITH_WARNINGS` จากทั้งหมด 4,870
+แถว พบสี่ `OHLC_RANGE` failures ตรงกับ discovery เดิมและย้ายเข้า quarantine แล้ว ส่วน
+zero-volume 145 แถวถูกเก็บเป็น `WARN` โดยไม่ตีความเป็น missing/no-trade จนกว่าจะ reconcile
+กับ official SET calendar ใน Phase 6 Phase 5 ทำ normalization ต่อได้เฉพาะแถวที่ไม่อยู่ใน
+quarantine และห้ามแก้ raw values

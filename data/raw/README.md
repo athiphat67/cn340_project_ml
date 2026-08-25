@@ -40,3 +40,17 @@ data/raw/yahoo_chart/1d/
 request parameters, requested/actual coverage, row count, adjustment policy, retrieval time,
 ขนาดไฟล์, SHA-256 checksum และสถานะ `ok`/`partial`/`error` ไฟล์ทั้งหมดอยู่ใต้กฎ `.gitignore`
 และใช้ภายใน private coursework repository เท่านั้น
+
+## Raw validation
+
+Phase 4 รับ run manifest จาก Phase 3 แล้วสร้าง validation evidence โดยไม่แก้ raw response:
+
+```bash
+python -m src.data_ingestion.validate_yahoo_daily \
+  --run-manifest data/raw/yahoo_chart/1d/_runs/{run_id}/manifest.json
+```
+
+Output อยู่ที่ `data/raw/validation/{validation_id}/` และประกอบด้วย
+`validation_report.json`, `summary_statistics.json`, `coverage_matrix.json`,
+`anomaly_ledger.jsonl` และ `quarantine.jsonl` ทุก validation run เป็น immutable เช่นเดียวกับ
+raw ingestion และแถวใน quarantine ห้ามเข้าสู่ normalization

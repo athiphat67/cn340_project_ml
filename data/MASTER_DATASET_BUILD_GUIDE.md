@@ -403,16 +403,16 @@ QUARANTINE  ต้องแยกตรวจสอบก่อนตัดส�
 
 ### Exit checklist
 
-- [ ] Required fields ครบ
-- [ ] Source-level primary key ไม่ซ้ำ
-- [ ] Timestamp เรียงตามเวลาและ timezone ถูกต้อง
-- [ ] ตรวจ OHLC invariants แล้ว
-- [ ] แยก missing, null bar, zero volume และ no-trade ออกจากกัน
-- [ ] แยก incomplete bars แล้ว
-- [ ] ตรวจ schema drift แล้ว
-- [ ] ทุก anomaly มี status, reason และ evidence
-- [ ] ไม่มี FAIL row หลุดเข้าสู่ normalization
-- [ ] ไม่มีการ clamp, fill หรือ drop ค่าแบบไม่บันทึก
+- [x] Required fields ครบ
+- [x] Source-level primary key ไม่ซ้ำ
+- [x] Timestamp เรียงตามเวลาและ timezone ถูกต้อง
+- [x] ตรวจ OHLC invariants แล้ว
+- [x] แยก null bar และ zero volume แล้ว; ไม่อนุมาน no-trade/missing ก่อน Phase 6 calendar reconciliation
+- [x] แยก incomplete/current daily bars แล้ว
+- [x] ตรวจ schema drift แล้ว
+- [x] ทุก anomaly มี status, reason และ evidence
+- [x] แถว `FAIL` ทั้ง 4 แถวอยู่ใน quarantine และห้ามเข้า normalization
+- [x] ไม่มีการ clamp, fill หรือ drop ค่าแบบไม่บันทึก
 
 **Phase gate:** Dataset ที่มี unresolved schema, identity, timestamp หรือ OHLC failure ต้องถูก quarantine ไม่ใช่แก้ให้ผ่านแบบไม่มีหลักฐาน
 
@@ -796,4 +796,23 @@ Checks: no null OHLCV rows; no duplicate timestamps; raw SHA-256 values verified
 Warnings: four known Yahoo OHLC anomalies must be reconciled or quarantined in Phase 4
 Open issues: raw quality validation and anomaly ledger belong to Phase 4
 Next phase authorized: yes for Phase 4 raw validation
+```
+
+### Phase 4 review record — current `1d` coursework release
+
+```text
+Phase: Phase 4 — Raw validation (1d scope)
+Status: PASS_WITH_WARNINGS
+Owner: big
+Reviewer: Codex
+Approved by: big
+Reviewed at: 2026-08-25
+Inputs: Phase 3 run 20260825T121909129585Z
+Outputs: validation report, summary statistics, coverage matrix, anomaly ledger and quarantine ledger
+Evidence/links: data/raw/validation/20260825T123355776656Z/ (private ignored artifact)
+Coverage: 4,870 rows total; 2,435 rows per symbol; no null OHLCV or duplicate timestamps
+Quarantine: 4 OHLC_RANGE rows (KBANK 3; ADVANC 1)
+Warnings: 145 ZERO_VOLUME rows (KBANK 83; ADVANC 62) retained for Phase 6 reconciliation
+Open issues: time-aware tick-size check, official calendar/no-trade classification and cross-source anomaly reconciliation
+Next phase authorized: yes for Phase 5, provided all four quarantine keys are excluded
 ```

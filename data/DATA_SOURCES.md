@@ -590,4 +590,5 @@ information โดยไม่ได้รับอนุญาต ทั้ง�
 - Volume policy: เก็บเป็น `Yahoo-reported daily volume`; ไม่อ้างว่าเทียบเท่า SET ทุก trading method
 - `30m`: deferred ไปทำ Phase 2 version ใหม่โดยเพื่อน ไม่รวมใน current Phase 3 release
 - Phase 3 evidence: run `20260825T121909129585Z` ดึง `1d` ได้ 2,435 แถวต่อหุ้น พร้อม manifest และ SHA-256 checksum
+- Phase 4 evidence: validation `20260825T123355776656Z` quarantine OHLC failures 4 แถวและบันทึก zero-volume warnings 145 แถว
 - หลักฐานรายละเอียดและวันที่ตรวจอยู่ใน [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md)
