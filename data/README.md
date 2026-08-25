@@ -2,6 +2,15 @@
 
 โฟลเดอร์นี้เป็นศูนย์กลางจัดเก็บข้อมูลของโปรเจกต์ ตั้งแต่ข้อมูลดิบจนถึงผลการทำนาย โดยแบ่งข้อมูลตามสถานะเพื่อให้ตรวจสอบที่มาและทำซ้ำการทดลองได้
 
+## เอกสารอ้างอิงส่วนกลาง
+
+- [`DATA_SOURCES.md`](DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
+- [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
+- [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
+- [`KNOWLEDGE.md`](KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
+
+เอกสารเหล่านี้เป็น source of truth สำหรับงาน data discovery ส่วน README ของแต่ละ data stage เป็น source of truth สำหรับวิธีจัดเก็บข้อมูลใน stage นั้น
+
 ## Data flow
 
 ```text
@@ -24,12 +33,13 @@ data/predictions/  prediction และ actual ที่บันทึกภา
 | `processed/` | เก็บข้อมูลที่ผ่าน validation และ preprocessing | สร้าง version ใหม่เมื่อเปลี่ยนขั้นตอน |
 | `predictions/` | เก็บผล prediction ของแต่ละ model/run | ไม่ควรเขียนทับผลเดิม |
 
-## Data contract เบื้องต้น
+## Master dataset contract
 
-ข้อมูลราคาหุ้นควรมีอย่างน้อยคอลัมน์ต่อไปนี้:
+ข้อมูลราคาหุ้นต้องมีอย่างน้อยคอลัมน์ต่อไปนี้:
 
 ```text
-timestamp, symbol, open, high, low, close, volume
+timestamp, trade_date, symbol, source, source_symbol, market, currency,
+interval, open, high, low, close, volume, is_complete, retrieved_at
 ```
 
 กติกาของแต่ละคอลัมน์:
@@ -38,9 +48,14 @@ timestamp, symbol, open, high, low, close, volume
 - `symbol` ต้องเป็น `KBANK` หรือ `ADVANC` ตามข้อมูลที่ใช้
 - `open`, `high`, `low`, `close`, `volume` ต้องเป็นตัวเลข
 - ราคาต้องใช้หน่วยเดียวกันทั้ง pipeline
-- ห้ามมี duplicate ของ `symbol + timestamp`
+- interval ที่อนุมัติใน Phase 1 คือ `30m` และ `1d`
+- ห้ามมี duplicate ของ primary key ตาม grain ที่กำหนดใน contract
 
 ถ้าใช้ข้อมูลภายนอก เช่น SET Index หรือหุ้นอีกตัวเป็น feature ต้องระบุ source และวิธีจับคู่ timestamp ให้ชัดเจน
+
+รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md)
+
+Phase 1 contract ได้รับอนุมัติเมื่อ `2026-08-25`: ใช้ raw price, interval `30m`/`1d`, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่ใช้ `1d`; Yahoo ใช้เป็น historical source และ SET ใช้ตรวจสอบราคาปิด ส่วน `30m` ยัง deferred และยังไม่ผ่าน final-source gate
 
 ## กติกาป้องกัน data leakage
 
@@ -57,7 +72,7 @@ timestamp, symbol, open, high, low, close, volume
 - แหล่งที่มาและ URL/API ที่ใช้
 - วันที่และเวลาที่ดาวน์โหลด
 - ช่วงเวลาของข้อมูล
-- interval เช่น `5min`, `15min` หรือ `1d`
+- interval เช่น `30m` หรือ `1d`
 - timezone
 - ขั้นตอน preprocessing และ version
 - ผู้รับผิดชอบหรือ commit ที่สร้างข้อมูล
@@ -67,14 +82,14 @@ timestamp, symbol, open, high, low, close, volume
 แนะนำให้ตั้งชื่อไฟล์ตามรูปแบบ:
 
 ```text
-{symbol}_{interval}_{start-date}_{end-date}.csv
+{symbol}_{interval}_{start-date}_{end-date}.parquet
 ```
 
 ตัวอย่าง:
 
 ```text
-KBANK_15min_2025-01-01_2025-03-31.csv
-ADVANC_1d_2024-01-01_2025-03-31.csv
+KBANK_30m_2025-01-01_2025-03-31.parquet
+ADVANC_1d_2024-01-01_2025-03-31.parquet
 ```
 
 ## ข้อควรระวังในการใช้ Git

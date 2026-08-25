@@ -1,0 +1,13 @@
+symbols:
+  KBANK:
+    canonical_symbol: "KBANK"
+    market: "SET"
+    currency: "THB"
+    timezone: "Asia/Bangkok"
+  ADVANC:
+    canonical_symbol: "ADVANC"
+    market: "SET"
+    currency: "THB"
+    timezone: "Asia/Bangkok"
+
+# Provider-specific symbols are added only after the source passes Phase 2.

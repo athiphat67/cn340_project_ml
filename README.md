@@ -59,7 +59,7 @@ python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv 
 | Task | ประเภทปัญหา | ผลลัพธ์ที่ต้องการ |
 |---|---|---|
 | Task 1 | Binary Classification | ราคาหุ้นเป็นเลขคู่หรือเลขคี่ |
-| Task 2 | Binary Classification | ราคาหุ้นจะขึ้นหรือลง |
+| Task 2 | Binary Classification | ราคาหุ้นจะสูงขึ้นหรือไม่ (`Up`/`Not Up`) |
 | Task 3 | Regression | ราคาหุ้นเป้าหมาย |
 
 เงื่อนไขสำคัญของรายวิชา:
@@ -67,10 +67,12 @@ python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv 
 - Algorithm ต้องอยู่ในกลุ่ม Machine Learning
 - ต้องมี Artificial Neural Network (ANN) อย่างน้อย 1 โมเดล
 - สามารถทดลองโมเดลได้หลายตัว แล้วเลือกโมเดลที่ดีที่สุด
-- การทำนายต้องเสร็จช้าที่สุดก่อนตลาดปิด 30 นาที
-- ต้องทดสอบการทำนายจริงในช่วง **26 กันยายน – 25 ตุลาคม** ตามกำหนดของรายวิชา
+- การทำนายรอบมาตรฐานทำเวลา **15:45 น.** และต้องเสร็จก่อน **16:00 น.** ตามเวลาไทย
+- ต้องทดสอบการทำนายจริงแบบ blind deployment ในช่วง **26 กันยายน – 25 ตุลาคม 2026**
 
 ดังนั้นระบบจะมีผลลัพธ์เชิงตรรกะทั้งหมด 6 ชุด คือ 3 task สำหรับ KBANK และ 3 task สำหรับ ADVANC แต่สามารถใช้โค้ดและ pipeline ร่วมกันได้
+
+นิยาม target ที่ทีมอนุมัติใน Phase 1 คือ Task 1 จำแนกคู่/คี่จากจำนวน official SET tick ของ raw close, Task 2 จำแนก `Up` กับ `Not Up` เทียบ raw close ของวันซื้อขายก่อนหน้า และ Task 3 ทำนาย raw close หน่วยบาทของวันเดียวกัน
 
 ## 2. โครงสร้าง repository
 
@@ -227,11 +229,8 @@ Regression:
 
 ## สถานะปัจจุบัน
 
-Repository อยู่ในช่วงวางโครงสร้างโปรเจกต์และกำหนดมาตรฐานการทำงานร่วมกัน งานที่ต้องยืนยันก่อนเริ่มพัฒนาโมเดลจริงคือ:
+Phase 1 master-dataset contract ได้รับอนุมัติเมื่อ `2026-08-25` โดยกำหนด interval `30m`/`1d`, target ทั้ง 3 task, prediction เวลา `15:45`, deadline ก่อน `16:00`, raw-price policy และ blind-test window แล้ว
 
-- แหล่งข้อมูลและความถี่ของข้อมูล
-- นิยาม target ทั้ง 3 task
-- หน่วยที่ใช้ตัดสินเลขคู่/เลขคี่
-- cutoff time และ target time
-- data schema กลางของทีม
-- Python environment และ dependencies
+Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: ใช้ Yahoo เป็นแหล่งข้อมูลย้อนหลังและใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ส่วน `30m` ยัง deferred และไม่ใช่ final source เพราะยังไม่มี independent fallback และยังมีข้อจำกัดด้าน semantics, rate limit และสิทธิ์ใช้งาน
+
+ขั้นถัดไปของ branch นี้คือ Phase 3 สำหรับข้อมูล `1d`: เก็บ raw แบบ immutable, normalize และตรวจคุณภาพก่อนสร้าง master dataset
