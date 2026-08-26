@@ -4,9 +4,9 @@
 ไฟล์นี้ commit เพื่อให้ตรวจย้อนได้โดยไม่ต้องมี `data/processed/` ซึ่งถูก `.gitignore`
 
 **วิธีอ่าน:** ทุกตัวเลขในไฟล์นี้คัดมาจาก `run_manifest.json` ของ run จริง ไม่ใช่ค่าที่พิมพ์เอง
-`code_version` ที่ลงท้ายด้วย `+uncommitted` แปลว่า run นั้นเกิดบน working tree ที่ยังไม่ commit
-คือ tree ที่ถูก commit พร้อมกับ entry นี้ การรันซ้ำจะได้ `run_id` ใหม่เสมอ และไฟล์ผลลัพธ์
-จะเหมือนเดิมทุก byte ยกเว้นฟิลด์ `run_id` กับ `created_at`
+run ที่บันทึกไว้รันบน working tree ที่สะอาด `code_version` จึงเป็น commit hash เต็มโดยไม่มี
+`+uncommitted` ต่อท้าย การรันซ้ำจะได้ `run_id` ใหม่เสมอ และไฟล์ผลลัพธ์จะเหมือนเดิมทุก byte
+ยกเว้นฟิลด์ `run_id` กับ `created_at`
 
 ---
 
@@ -15,9 +15,9 @@
 | รายการ | ค่า |
 |---|---|
 | สถานะ | ✅ **PASS** |
-| RUN_ID | `20260826T114425047167Z` |
+| RUN_ID | `20260826T114829729160Z` |
 | Phase slug | `phase-0-scaffold` |
-| code_version | `c7ac7085fde6a1515efa1e0cbe46a36c7d31d27e+uncommitted` |
+| code_version | `3e9b90fd64c770d8bf690e553364e52f8894be43` |
 | Python | 3.11.15 |
 | Seed | 42 (จาก `TASK3_SEED` — ไม่มี hard-code ในโค้ด) |
 | Warnings | ไม่มี |
@@ -56,9 +56,9 @@ src/task3/requirements_task3.txt      eeb4f2b432bad9c0c9d9dc9b08aab0b06048cdeac3
 | รายการ | ค่า |
 |---|---|
 | สถานะ | ✅ **PASS** |
-| RUN_ID | `20260826T114425178485Z` |
+| RUN_ID | `20260826T114829864327Z` |
 | Phase slug | `phase-1-design` |
-| code_version | `c7ac7085fde6a1515efa1e0cbe46a36c7d31d27e+uncommitted` |
+| code_version | `3e9b90fd64c770d8bf690e553364e52f8894be43` |
 | Python | 3.11.15 |
 | Warnings | ไม่มี |
 | Artifact | `data/processed/task3/design/<RUN_ID>/contract_confirmation.json` + `run_manifest.json` |
