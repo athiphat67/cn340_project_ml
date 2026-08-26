@@ -459,3 +459,40 @@ Phase ถัดไปคือ **Phase 5 — Feature Engineering** โดยย�
 เอกสาร amendment นี้เกิดก่อนเห็นผล feature/candidate model ใหม่ จึงไม่เปลี่ยน canonical
 Phase 4 decision: ADVANC และ KBANK ใช้ delta และ reference model ยังไม่ชนะ naive
 ขั้นถัดไปยังคงเป็น **Phase 5 implementation** หลัง review diff และอนุมัติ scope แยกต่างหาก
+
+---
+
+## Phase 5 — Feature Engineering
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **PASS** |
+| RUN_ID | `20260826T170000000000Z` (local verification run) |
+| Phase slug | `phase-5-features` |
+| Python | 3.11.15 |
+| Evaluated splits | `train`, `valid` เท่านั้น |
+| Test values used | `false` |
+| Artifact | `data/processed/task3/features/<RUN_ID>/` |
+
+Phase 5 implement `p05_features.py` ตาม protocol ที่ freeze แล้ว: อ่าน Master V1 ด้วย filter
+`trade_date < 2025-02-26`, เรียงตาม `symbol × trade_date`, สร้าง feature จาก prior rows
+เท่านั้น, ตัด warm-up หลังสร้าง feature แล้วจึง apply train/valid boundary
+
+**ผลจาก run จริง**
+
+- registry มี 22 features และ cumulative bundles F0–F4
+- ตัด warm-up 21 แถวต่อ symbol
+- เหลือ train 3,362 แถว และ valid 601 แถว
+- เขียน `features_train.parquet` กับ `features_valid.parquet` เท่านั้น
+- เขียน `cutoff_proof.json`, `warmup_exclusions.json` และ `test_seal_attestation.json`
+- test features ไม่ถูก materialize และไม่มี test rows ใน artifact
+
+**Verification**
+
+- `tests/test_task3_p05_features.py`: 11/11 ผ่าน
+- Final Master V1 CLI run: PASS
+- causal checks: prefix, future mutation, current-row mutation, cross-symbol isolation,
+  input-order invariance, train-to-valid carryover, finite output และ cutoff/test seal ผ่าน
+
+Phase ถัดไปคือ **Phase 6 — Preprocessing** โดยต้อง fit learned preprocessing ภายในแต่ละ
+rolling-origin fold ตาม `MODEL_DEVELOPMENT_GUIDE.md`
