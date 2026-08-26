@@ -53,6 +53,30 @@
 Phase 1 ไม่มี module ของตัวเอง เพราะเป็นงานยืนยัน contract ที่ใช้ config อยู่แล้ว
 จึงอยู่ใน `p00_config.py --phase design` และไม่มี `p01_*.py`
 
+## Protocol Phase 5–10 ที่อนุมัติก่อน implementation
+
+วันที่ `2026-08-26` ได้ review งานวิจัยและปรับเอกสาร Phase 5–10 ก่อนเขียนโค้ด โดยมีแกนหลัก:
+
+- Phase 5 สร้างเฉพาะ train/valid features จาก causal history และตรึง cumulative bundles
+  F0–F4; test features จะสร้างครั้งแรกใน Phase 10
+- Phase 6 ใช้ Pipeline + ColumnTransformer: continuous ใช้ RobustScaler สำหรับ Ridge/MLP,
+  calendar one-hot และ tree passthrough โดย fit learned preprocessing ภายใน fold เท่านั้น
+- Phase 7 screen feature bundle ด้วย Ridge บน train folds ก่อนเทียบ Ridge/RF/GB/MLP,
+  เก็บทุก trial และ OOF prediction; stochastic model ใช้ seeds 42/43/44
+- Phase 8 ใช้ shared date-based expanding folds 5 ช่วง, จำกัด search 12 configurations ต่อ
+  symbol จากไม่เกิน 2 families โดยรวม defaults แล้ว และ freeze finalists ไม่เกิน 2 ตัวก่อน
+  ประเมิน valid ใน batch เดียว
+- Acceptance ใช้ circular moving-block bootstrap 2,000 รอบ block 5, practical skill ≥ 2%
+  และ stability gate; ถ้าไม่มีโมเดลผ่านให้ใช้ naive
+- Phase 9 replay causal tests, ใช้ shuffled-delta/lag-copy diagnostics ที่เหมาะกับ delta และ
+  ห้ามใช้ ablation เปลี่ยนโมเดลโดยไม่ย้อน protocol
+- Phase 10 เป็น sealed historical-holdout workflow ผูก code/data/feature/model checksums,
+  สร้าง test features ครั้งแรก และห้ามปรับโมเดลหลังเห็น test
+
+รายละเอียดที่เป็น source of truth อยู่ใน [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
+และ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md) ขณะนี้เป็น **เอกสารที่อนุมัติแล้วแต่
+ยังไม่ implement** สถานะ Phase 5–10 ในตารางจึงยังเป็น “ยังไม่เริ่ม” ตามจริง
+
 ## โครงสร้างโค้ด
 
 ```text

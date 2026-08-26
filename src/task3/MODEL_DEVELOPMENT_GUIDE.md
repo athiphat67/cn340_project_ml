@@ -321,7 +321,7 @@ python -m pip install -r src/task3/requirements_task3.txt
 | Made With ML ใช้ | เราใช้แทน |
 |---|---|
 | MLflow (experiment tracking) | `experiments.jsonl` — 1 บรรทัด 1 run พร้อม field ครบตาม `CONTRIBUTING.md` §10 |
-| Ray Tune + HyperOptSearch | `sklearn.model_selection.TimeSeriesSplit` + grid search ที่เขียนเอง |
+| Ray Tune + HyperOptSearch | shared date-based expanding splitter + bounded grid search ที่เขียนเอง |
 | Great Expectations | assertion function + `unittest` |
 | Typer | `argparse` (แบบเดียวกับ `src/data_ingestion/*.py`) |
 | DVC | SHA-256 checksum ใน manifest |
@@ -343,7 +343,7 @@ src/task3/
 ├── p05_features.py    # Phase 5    feature engineering + registry + cutoff proof
 ├── p06_preprocess.py  # Phase 6    sklearn Pipeline (fit train เท่านั้น)
 ├── p07_train.py       # Phase 7    เทรน candidates + experiments.jsonl
-├── p08_tune.py        # Phase 8    TimeSeriesSplit search + model selection
+├── p08_tune.py        # Phase 8    date-based rolling-origin search + model selection
 ├── p09_audit.py       # Phase 9    leakage + behavioral tests
 ├── p10_evaluate.py    # Phase 10   test evaluation + slices + plots + report
 └── utils.py           # cross-cutting  json_bytes, file_sha256, write_new, run_manifest
@@ -837,6 +837,11 @@ MASE เทียบกับ lag-1 naive
 
 เขียน `src/task3/ACCEPTANCE_CRITERIA.md` แล้ว commit **ก่อน** เริ่ม Phase 7
 
+> **Protocol amendment 2026-08-26:** canonical Phase 4 run ใช้ paired row bootstrap เป็น
+> diagnostic ตาม implementation เดิม หลัง research review และก่อน implement Phase 5
+> ทีมแทน statistical gate สำหรับ Phase 8 ด้วย moving-block bootstrap ด้านล่าง
+> baseline values และ delta decision เดิมไม่เปลี่ยน ส่วนฟังก์ชันใหม่จะ implement/test ใน Phase 8
+
 > **สิ่งที่ freeze คือ *กฎและพารามิเตอร์ของกฎ* ไม่ใช่ *ผลลัพธ์***
 >
 > กฎอ้างอิงค่าที่จะวัดได้จริงใน Phase 8 ได้ ตราบใดที่ **ตัวกฎ, ค่าขีดแบ่ง, จำนวน fold,
@@ -845,27 +850,25 @@ MASE เทียบกับ lag-1 naive
 
 #### เกณฑ์ที่ต้องกำหนดเป็นตัวเลข
 
-**1. เกณฑ์นัยสำคัญทางสถิติ — paired bootstrap confidence interval**
+**1. เกณฑ์นัยสำคัญทางสถิติ — circular moving-block bootstrap**
 
 ใช้ absolute error รายแถวของโมเดลเทียบกับของ naive บน valid แบบจับคู่ (paired)
 
 ```text
 d_i = |e_naive_i| - |e_model_i|          # บวก = โมเดลดีกว่าในแถวนั้น
 
-bootstrap แบบ paired resampling:
+bootstrap difference series ตามลำดับ trade_date ภายใน symbol:
   B          = 2000 รอบ
-  seed       = ค่า SEED จาก configs (ไม่ hard-code)
+  block      = 5 trading rows แบบ circular moving blocks
+  seed       = 42 จาก frozen protocol
   ระดับ CI   = 95%  (percentile 2.5 และ 97.5)
 
 ผ่านเกณฑ์เมื่อ: ขอบล่างของ CI ของ mean(d_i) > 0
 ```
 
-ใช้ bootstrap ที่เขียนด้วย `numpy` — **ไม่เพิ่ม dependency** และไม่ต้องสมมติการแจกแจง
-ซึ่งเหมาะกับ error ของราคาหุ้นที่มีหางหนา
-
-> ข้อจำกัดที่ต้องบันทึก: error ของ time series มี autocorrelation การ resample รายแถว
-> แบบอิสระจึงให้ CI ที่แคบกว่าความจริง ให้ถือผลนี้เป็น **เกณฑ์ขั้นต่ำ** ไม่ใช่ข้อพิสูจน์เด็ดขาด
-> และต้องผ่านเกณฑ์ข้อ 2 กับข้อ 3 ควบคู่กัน
+ใช้ bootstrap ที่เขียนด้วย `numpy` — **ไม่เพิ่ม dependency** contiguous block ช่วยรักษา
+serial dependence ระยะสั้นได้ดีกว่า row-wise resampling แต่ block length 5 ยังเป็นสมมติฐาน
+ที่ freeze ไว้ จึงต้องรายงานข้อจำกัดและผ่านข้อ 2 กับข้อ 3 ควบคู่กัน
 
 **2. เกณฑ์นัยสำคัญเชิงปฏิบัติ — ค่าขีดแบ่งที่ตายตัว**
 
@@ -882,15 +885,15 @@ skill_valid = 1 - (MAE_model_valid / MAE_naive_valid)
 
 ```text
 โปรโตคอลที่ freeze ตั้งแต่ตอนนี้:
-  splitter          = TimeSeriesSplit
+  splitter          = shared date-based expanding window ตามตาราง Phase 8 §8.1
   n_splits          = 5
-  seeds             = 3 ค่า อ่านจาก configs
+  seeds             = 42, 43, 44 สำหรับ stochastic models
   สถิติที่ใช้ตัดสิน  = median ของ skill ข้าม fold x seed
 
 ผ่านเกณฑ์เมื่อ:
   median(skill) >= 0.02
-  และ skill เป็นบวกในอย่างน้อย 4 จาก 5 fold
-  และ std(skill ข้าม seed) <= 0.02
+  และ median skill ข้าม seed เป็นบวกในอย่างน้อย 4 จาก 5 fold
+  และ std ของ per-seed median-fold skill <= 0.02
 ```
 
 **4. ลำดับการตัดสิน**
@@ -901,7 +904,8 @@ skill_valid = 1 - (MAE_model_valid / MAE_naive_valid)
 
 - ค่า MAE ของ naive บน train และ valid แยกตาม symbol
 - ค่า `scale_symbol` ที่ freeze แล้วตาม §4.2 แยกตาม symbol
-- เกณฑ์ทั้ง 4 ข้อข้างบนพร้อมพารามิเตอร์ครบ (B, seed, ระดับ CI, ค่าขีดแบ่ง, n_splits, จำนวน seed)
+- เกณฑ์ทั้ง 4 ข้อข้างบนพร้อมพารามิเตอร์ครบ (B, block length, seed, ระดับ CI,
+  ค่าขีดแบ่ง, date folds และจำนวน seed)
 - parameterization ที่เลือกพร้อมหลักฐาน
 - สิ่งที่จะทำถ้าไม่มีโมเดลใดผ่านเกณฑ์ — คือเลือก naive เป็น production model และรายงานตรง ๆ
 - ข้อความยืนยันว่าเอกสารนี้จะไม่ถูกแก้หลัง Phase 7 เริ่ม และจะตรวจด้วย `git log`
@@ -969,7 +973,8 @@ delta เป็น stationary โดยอัตโนมัติ — ควา
 - [ ] `scale_symbol` คำนวณจาก **train เท่านั้น** แยกต่อ symbol และ freeze ลง `baseline_metrics.json`
 - [ ] มีเทสต์ยืนยันว่า `mase()` ไม่ได้ใช้ naive MAE ของ valid หรือ test เป็นตัวหาร
 - [ ] `skill_score()` ถูกนิยามแยกจาก MASE และมีเทสต์
-- [ ] `paired_bootstrap_ci()` ให้ผลเดิมเมื่อใช้ seed เดิม มีเทสต์ยืนยัน
+- [ ] canonical Phase 4 `paired_bootstrap_ci()` ผ่านเทสต์เดิม และ amendment ระบุชัดว่า
+      `moving_block_bootstrap_ci()` ต้อง implement/test ใน Phase 8 ก่อนใช้ตัดสิน
 - [ ] เกณฑ์ทั้ง 4 ข้อใน §4.4 ระบุพารามิเตอร์ครบเป็นตัวเลข ไม่มีคำที่ไม่มีนิยามเช่น "อย่างมีนัย"
 - [ ] baseline ไม่ได้ fit ค่าใด ๆ จาก valid หรือ test
 - [ ] เปรียบเทียบ level กับ delta ด้วย feature, split และ seed เดียวกัน
@@ -999,14 +1004,16 @@ delta เป็น stationary โดยอัตโนมัติ — ควา
 ### 5.2 ลำดับการสร้างที่ถูกต้อง
 
 ```text
-ถูก:  master V1 ทั้งชุด → เรียงตามเวลาภายในแต่ละ symbol → สร้าง lag/rolling
-      → ตัด warm-up → apply split boundary → ได้ features_{train,valid,test}
+ถูกใน Phase 5:
+      อ่านเฉพาะแถวก่อน test boundary → เรียงตามเวลาในแต่ละ symbol → สร้าง lag/rolling
+      → ตัด warm-up → apply train/valid boundary → ได้ features_{train,valid}
 
 ผิด:  โหลด train.parquet / valid.parquet / test.parquet แยกกัน → สร้าง feature ในแต่ละไฟล์
+ผิด:  อ่านหรือ materialize feature ของ test ก่อนผ่าน Phase 9
 ```
 
 **เหตุผล:** ถ้าสร้าง feature แยกทีละไฟล์ แถวต้น ๆ ของ valid และ test จะมองไม่เห็นแถวท้าย
-ของ split ก่อนหน้า ทำให้ `lag_close_10` และ `ma_20` เป็น NaN แล้วมักจบด้วยการที่มีคน
+ของ split ก่อนหน้า ทำให้ lag/rolling แถวต้น valid เป็น NaN แล้วมักจบด้วยการที่มีคน
 เติมค่าผิดวิธีหรือทิ้งข้อมูลที่ควรใช้ได้
 
 **นี่ไม่ใช่ leakage** เพราะ lag และ rolling มองย้อนหลังอย่างเดียว การที่แถวแรกของ valid
@@ -1015,32 +1022,71 @@ delta เป็น stationary โดยอัตโนมัติ — ควา
 **สิ่งที่เป็น leakage** คือการ **เรียนค่า** จากทั้ง dataset เช่น fit scaler ด้วย mean/std
 ของทุก split ซึ่งอยู่ใน Phase 6 และมีกฎคุมแยกต่างหาก
 
+ใน Phase 5 อนุญาตให้ valid ใช้ historical context จากท้าย train แต่ยัง **ห้ามอ่านค่า test**
+เมื่อถึง Phase 10 จึงเรียกฟังก์ชัน feature เดิมบน history ที่พร้อม ณ prediction origin เพื่อสร้าง
+test feature เป็นครั้งแรก ฟังก์ชันต้อง deterministic และไม่เรียนค่าจากข้อมูล
+
 Made With ML แยกสองอย่างนี้ไว้ชัดว่าเป็น **global** กับ **local** transformation
 
-### 5.3 กลุ่ม feature ที่เสนอ
+### 5.3 Feature bundles ที่ freeze ก่อนทดลอง
 
-| กลุ่ม | ตัวอย่าง | lag ต่ำสุด |
+ใช้ bundle แบบสะสมเพื่อวัดคุณค่าที่เพิ่มขึ้นทีละสมมติฐานและป้องกัน indicator zoo
+
+| Bundle | เพิ่มจาก bundle ก่อนหน้า | สถานะ |
 |---|---|---|
-| Lagged price | `lag_close_1`, `lag_close_2`, `lag_close_3`, `lag_close_5`, `lag_close_10` | 1 |
-| Lagged OHLV | `lag_open_1`, `lag_high_1`, `lag_low_1`, `lag_volume_1` | 1 |
-| Return | `ret_1`, `ret_5`, `ret_10` (คำนวณจากแถวที่ `< t`) | 2 |
-| Rolling statistic | `ma_5`, `ma_10`, `ma_20`, `std_5`, `std_20` | 1 (บน series ที่ shift แล้ว) |
-| Range / volatility | `range_1 = (high_(t-1) - low_(t-1)) / close_(t-1)` | 1 |
-| ระยะห่างจาก MA | `close_(t-1) / ma_20 - 1` | 1 |
-| โครงสร้างเวลา | `prev_gap_days`, `day_of_week`, `month` | 0 — ดู §5.3.1 |
+| F0 | `close_lag_1` | control ที่เทียบตรงกับ naive |
+| F1 | `close_lag_{2,5,10}`, `close_delta_{1,5}`, `return_{1,5}`, `close_ma_{5,20}`, `close_to_ma_{5,20}` | core: price, momentum, trend |
+| F2 | `return_std_{5,20}`, `range_1`, `body_1` | core: volatility และ prior-day OHLC shape |
+| F3 | `prev_gap_days`, `day_of_week`, `month` | core: calendar/context |
+| F4 | `volume_lag_1`, `volume_change_1`, `volume_to_ma_20` | experimental: volume |
 
-#### 5.3.1 กฎ lag — แยกเป็นสองชั้น
+`close_lag_1` คือชื่อมาตรฐานใน feature registry ของค่าเดียวกับ `close_prev` ที่ Phase 4 ใช้
+จึงต้องมีเทสต์ยืนยันว่าทั้งสองนิยามให้ค่าเท่ากันทุกแถว
+
+สูตร rolling ทุกตัวต้อง shift ก่อน rolling เช่น
+`close_ma_20 = close.shift(1).rolling(20).mean()` ภายใน symbol ส่วน return ใช้เฉพาะ
+completed bars เช่น `return_5 = close_(t-1) / close_(t-6) - 1` การเพิ่ม feature หรือ bundle
+นอกตารางนี้หลังเริ่มทดลองนับเป็น protocol change ต้องมี hypothesis, approval และ trial ใหม่
+
+การคัด bundle ทำใน Phase 7 ด้วย Ridge ตัวเดียวบน train rolling-origin เท่านั้น เลือก bundle
+ต่อ symbol จาก median skill; ถ้าต่างกันน้อยกว่า `0.002` ให้เลือก bundle ที่ง่ายกว่า ห้ามดู valid
+เพื่อออกแบบหรือคัด feature
+
+#### 5.3.1 Frozen feature formulas
+
+`k` และ `w` หมายถึงจำนวน **trading rows ภายใน symbol** ไม่ใช่จำนวนวันปฏิทิน
+
+| Feature | Formula ที่ origin `t` | `min_source_lag` | `lookback_rows` | Unit/type |
+|---|---|---:|---:|---|
+| `close_lag_k` | `close_(t-k)` | `k` | 1 | THB/continuous |
+| `close_delta_k` | `close_(t-1) - close_(t-k-1)` | 1 | `k+1` | THB/continuous |
+| `return_k` | `close_(t-1) / close_(t-k-1) - 1` | 1 | `k+1` | ratio/continuous |
+| `close_ma_w` | mean ของ `close_(t-1)` ถึง `close_(t-w)` | 1 | `w` | THB/continuous |
+| `close_to_ma_w` | `close_(t-1) / close_ma_w - 1` | 1 | `w` | ratio/continuous |
+| `return_std_w` | sample std (`ddof=1`) ของ prior `w` one-row returns | 1 | `w+1` | ratio/continuous |
+| `range_1` | `(high_(t-1)-low_(t-1)) / close_(t-1)` | 1 | 1 | ratio/continuous |
+| `body_1` | `(close_(t-1)-open_(t-1)) / open_(t-1)` | 1 | 1 | ratio/continuous |
+| `volume_lag_1` | `volume_(t-1)` | 1 | 1 | shares/continuous |
+| `volume_change_1` | `volume_(t-1) / volume_(t-2) - 1` | 1 | 2 | ratio/continuous |
+| `volume_to_ma_20` | `volume_(t-1) / mean(volume_(t-1)..volume_(t-20)) - 1` | 1 | 20 | ratio/continuous |
+| calendar allowlist | สูตรตามตารางด้านล่าง | 0 | 0 หรือ 1 | categorical/context |
+
+ค่าหารทุกตัวใช้ denominator policy ใน §5.4 และ rolling ต้องใช้ full window (`min_periods=w`)
+ห้ามเปลี่ยน `ddof`, window หรือสูตรหลังเริ่ม bundle screening โดยไม่บันทึกเป็น trial ใหม่
+
+#### 5.3.2 กฎ lag — แยกเป็นสองชั้น
 
 feature แบ่งเป็นสองชั้นที่มีกฎต่างกัน ทุกตัวต้องประกาศ `feature_class` ใน registry
 
 **ชั้นที่ 1 — `market_data` (ค่าที่มาจากข้อมูลตลาด)**
 
-ทุกตัวที่คำนวณจาก `open`, `high`, `low`, `close`, `volume` **ต้องมี `min_lag >= 1`**
+ทุกตัวที่คำนวณจาก `open`, `high`, `low`, `close`, `volume` ต้องมี
+`min_source_lag >= 1`
 เพราะ fields-at-cutoff matrix ระบุว่าฟิลด์เหล่านี้ใช้ได้เฉพาะจาก completed prior daily bars
 
 **ชั้นที่ 2 — `calendar` (ค่าที่มาจากปฏิทินและโครงสร้างของ dataset)**
 
-อนุญาตให้ `min_lag = 0` ได้ เพราะทราบค่าได้ ณ เวลา `15:45` โดยไม่ต้องรู้ราคาของวันนั้น
+อนุญาตให้ `min_source_lag = 0` ได้ เพราะทราบค่าได้ ณ เวลา `15:45` โดยไม่ต้องรู้ราคาของวันนั้น
 แต่ต้องอยู่ใน **allowlist ที่ปิดตาย** ด้านล่างเท่านั้น การเพิ่มรายการใหม่เข้า allowlist
 ต้องผ่าน review และบันทึกเหตุผลว่าทำไมจึงทราบค่าได้ก่อน cutoff
 
@@ -1058,10 +1104,13 @@ feature แบ่งเป็นสองชั้นที่มีกฎต่
 
 ```text
 สำหรับทุก feature f ใน registry:
-    ถ้า f.feature_class == "market_data":  ต้อง f.min_lag >= 1
+    ถ้า f.feature_class == "market_data":  ต้อง f.min_source_lag >= 1
     ถ้า f.feature_class == "calendar":     ต้อง f.name อยู่ใน CALENDAR_ALLOWLIST
     ทุกกรณี:                                ต้อง f.available_at_cutoff == true
 ```
+
+ห้ามใช้ field เดียวชื่อ `min_lag` แทนสองความหมาย ตัวอย่าง `return_1` ใช้ source ล่าสุดที่ lag 1
+แต่ต้องใช้ source 2 observation จึงต้องบันทึก `min_source_lag=1` และ `lookback_rows=2`
 
 ### 5.4 ข้อควรระวังเฉพาะ dataset นี้
 
@@ -1070,6 +1119,8 @@ feature แบ่งเป็นสองชั้นที่มีกฎต่
   รวมกับวันหยุดตลาด ทำให้ระยะห่างระหว่างแถวมีตั้งแต่ 1 วันจนถึงกว่าหนึ่งสัปดาห์
   จึงต้องมี `prev_gap_days` เพื่อให้โมเดลรู้ว่าข้อมูลก่อนหน้าเก่าแค่ไหน
 - **ตัดแถว warm-up** ที่เป็น NaN ตาม window ที่ยาวที่สุด และบันทึกจำนวนที่ตัดต่อ symbol
+- **หารอย่างปลอดภัย** — denominator ต้องเป็น finite และมากกว่า 0 มิฉะนั้นให้ได้ NaN,
+  บันทึกจำนวน และหยุด Phase 5 ห้ามแทนด้วยศูนย์หรือ epsilon โดยเงียบ
 - **ห้ามใช้ `adjusted_close`** — ไม่มีใน schema และมีสถานะ `NOT_APPROVED`
 - **ห้ามใช้ `retrieved_at`** เป็น feature — เป็น audit timestamp ของการ backfill ไม่ใช่
   หลักฐานว่าข้อมูลพร้อมใช้ ณ เวลานั้น
@@ -1081,16 +1132,36 @@ feature แบ่งเป็นสองชั้นที่มีกฎต่
 
 ```json
 {
-  "name": "ma_20",
+  "name": "close_ma_20",
   "feature_class": "market_data",
   "formula": "close.shift(1).rolling(20).mean() ภายใน symbol",
-  "min_lag": 1,
-  "window": 20,
+  "min_source_lag": 1,
+  "lookback_rows": 20,
+  "unit": "THB",
+  "semantic_type": "continuous",
+  "group_key": "symbol",
+  "bundles": ["F1", "F2", "F3", "F4"],
+  "status": "core",
   "source_fields": ["close"],
   "available_at_cutoff": true,
   "rationale": "ระดับราคาเฉลี่ยระยะกลางเพื่อจับ mean reversion"
 }
 ```
+
+registry ต้องมี field ตามตัวอย่างครบและมี SHA-256 ผูกกับทุก experiment
+
+### 5.6 Causal test suite
+
+ก่อนออกจาก Phase 5 ต้องผ่านเทสต์เชิงเหตุและผลต่อไปนี้:
+
+1. **prefix equivalence** — feature ของ prefix ต้องเท่ากับแถวเดียวกันเมื่อคำนวณจากข้อมูลยาวกว่า
+2. **future mutation** — เปลี่ยนค่าทุกแถวหลัง `t` แล้ว feature ถึง `t` ต้องไม่เปลี่ยน
+3. **current-row mutation** — เปลี่ยน OHLCV แถว `t` แล้ว market feature ของ `t` ต้องไม่เปลี่ยน
+4. **cross-symbol isolation** — เปลี่ยน ADVANC แล้ว feature KBANK ต้องไม่เปลี่ยน และกลับกัน
+5. **input-order invariance** — สลับลำดับ input แล้วผลหลัง sort key ต้องเท่าเดิม
+6. **train-to-valid carryover** — แถวแรก valid ใช้ history ท้าย train ได้โดยไม่อ่านอนาคต
+7. **finite output** — หลัง warm-up ต้องไม่มี NaN หรือ infinity และ denominator audit ต้องผ่าน
+8. **test seal** — Phase 5 ต้องไม่อ่านหรือสร้าง artifact ที่มี test rows
 
 ## 2. ทำไปเพื่ออะไร
 
@@ -1116,20 +1187,23 @@ access future rows" — feature registry กับ `cutoff_proof.json` คือ
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `src/task3/p05_features.py` | `build_features()`, `feature_registry()`, `verify_cutoff()`, `drop_warmup()` |
-| `tests/test_task3_p05_features.py` | ทดสอบว่า feature ไม่ข้าม symbol, กฎ lag สองชั้นตาม §5.3.1, `prev_gap_days` มองย้อนหลังไม่ใช่มองหน้า, warm-up ถูกตัด |
+| `tests/test_task3_p05_features.py` | causal test suite ตาม §5.6, กฎ registry, warm-up และ test seal |
 
 ## 5. Output ที่ต้องได้
 
 - `data/processed/task3/features/<RUN_ID>/feature_registry.json`
-- `data/processed/task3/features/<RUN_ID>/features_{train,valid,test}.parquet`
+- `data/processed/task3/features/<RUN_ID>/features_{train,valid}.parquet` — **ไม่มี test**
+- `data/processed/task3/features/<RUN_ID>/feature_bundle_spec.json`
 - `data/processed/task3/features/<RUN_ID>/cutoff_proof.json` — ผลตรวจอัตโนมัติทุก feature
 - `data/processed/task3/features/<RUN_ID>/warmup_exclusions.json`
+- `data/processed/task3/features/<RUN_ID>/test_seal_attestation.json`
 
 ## 6. Exit checklist
 
-- [ ] ทุกรายการใน registry มี `feature_class` และผ่านกฎ lag สองชั้นตาม §5.3.1
+- [ ] ทุกรายการใน registry มี field ครบ รวม `min_source_lag`, `lookback_rows`, unit,
+      semantic type, group key, bundle และ status และผ่านกฎ §5.3.2
       **ตรวจด้วยโค้ดอัตโนมัติ ไม่ใช่ตรวจด้วยตา**
-- [ ] feature ที่เป็น `market_data` ทุกตัวมี `min_lag >= 1`
+- [ ] feature ที่เป็น `market_data` ทุกตัวมี `min_source_lag >= 1`
 - [ ] feature ที่เป็น `calendar` ทุกตัวอยู่ใน allowlist และมีเหตุผลกำกับว่าทราบค่าได้ก่อน cutoff อย่างไร
 - [ ] `prev_gap_days` มีเทสต์ยืนยันว่าคำนวณจากแถวก่อนหน้า ไม่ใช่แถวถัดไป
 - [ ] ไม่มี feature ใดอ้างอิง `open`, `high`, `low`, `close`, `volume` ของแถวตัวเอง
@@ -1137,9 +1211,13 @@ access future rows" — feature registry กับ `cutoff_proof.json` คือ
 - [ ] feature คำนวณภายใน symbol — ทดสอบด้วยการสลับลำดับ symbol ใน input แล้วผลต้องไม่เปลี่ยน
 - [ ] `prev_gap_days` มีอยู่จริงและค่าสูงสุดตรงกับที่พบใน Phase 2
 - [ ] จำนวนแถว warm-up ที่ตัดถูกบันทึกแยกตาม symbol
-- [ ] ยืนยันว่าสร้าง feature ก่อน apply boundary และ boundary หลังตัดยังตรงกับ `configs/default.yaml`
+- [ ] prefix/future/current-row mutation, cross-symbol, input-order และ carryover tests ผ่าน
+- [ ] ไม่มี NaN/infinity หลัง warm-up และ denominator audit ผ่าน
+- [ ] ยืนยันว่าสร้าง feature จาก pre-test history ก่อน apply train/valid boundary
+      และ boundary หลังตัดยังตรงกับ `configs/default.yaml`
 - [ ] จำนวนแถวหลังตัด warm-up ในแต่ละ split ถูกบันทึกและอธิบายส่วนต่างจาก Phase 2 ได้
 - [ ] ทุก feature มี `rationale` ที่อธิบายว่าใส่มาทำไม ไม่ใช่ใส่เพราะทำได้
+- [ ] ไม่มีการอ่านหรือ materialize test feature และมี test-seal attestation
 - **Cross-cutting gate**
   - [ ] C1 · C2 · C3 · C4 ผ่าน
 
@@ -1151,15 +1229,16 @@ access future rows" — feature registry กับ `cutoff_proof.json` คือ
 
 ### 6.1 ใช้ Pipeline เสมอ
 
-```python
-Pipeline([("scaler", StandardScaler()), ("model", estimator)])
-```
+ห่อ preprocessing กับ model ไว้ใน `Pipeline` เดียวกันทุกครั้ง และใช้ transformer ตามชนิดข้อมูล:
 
-ห่อ scaler กับ model ไว้ด้วยกันทุกครั้ง เพื่อให้ `fit` แตะได้แค่ข้อมูลที่ส่งเข้า `fit` เท่านั้น
-**โดยโครงสร้าง ไม่ใช่โดยวินัยของผู้เขียน**
+| Feature/model | Transformation |
+|---|---|
+| continuous → Ridge/MLP | `RobustScaler` fit เฉพาะ training partition เพื่อเก็บ outlier จริงไว้แต่ลดอิทธิพลของ scale |
+| calendar categorical → ทุก model | `OneHotEncoder(handle_unknown="ignore")`; ห้าม encode weekday/month เป็น ordinal ต่อเนื่อง |
+| continuous → RF/GB | passthrough; tree ไม่ต้อง scale |
 
-- Linear model และ MLP ต้อง scale
-- Tree-based ไม่จำเป็นต้อง scale แต่ให้อยู่ใน Pipeline เดียวกันเพื่อความสม่ำเสมอของโค้ด
+ใช้ `ColumnTransformer` เพื่อบังคับ mapping นี้จาก `semantic_type` ใน registry ห้ามเลือก scaler
+จากผล valid ถ้าจะเพิ่ม preprocessing variant ต้องนับเป็น tuning trial และขอแก้ protocol
 
 ### 6.2 นโยบาย missing value
 
@@ -1177,15 +1256,27 @@ missing กับ zero เป็นคนละเหตุการณ์ ห�
 ให้ **บันทึกไว้** ใน `preprocessing_spec.json` ว่าพบวันที่ผลตอบแทนสูงผิดปกติกี่วัน และตัดสินใจ
 เก็บไว้ด้วยเหตุผลอะไร
 
+เพราะ V1 ยังไม่มี adjusted close ต้องระบุด้วยว่า extreme move อาจเป็น market event หรือ
+corporate action ที่ยังแยกไม่สมบูรณ์ ห้าม winsorize หรือตัดแถวโดยไม่มี policy ที่อนุมัติใหม่
+
 ### 6.4 Seed
 
 `random_state` ของทุก estimator อ่านจาก config ผ่าน `src/task3/p00_config.py` ห้าม hard-code
+
+### 6.5 Fit scope และ feature selection
+
+- ใน rolling-origin แต่ละ fold ให้ fit scaler, encoder และ feature selector ด้วย fold-train เท่านั้น
+- final candidate ก่อนเข้า valid ให้ refit ด้วย train ทั้งหมดหนึ่งครั้ง แล้ว transform valid เท่านั้น
+- หากเพิ่ม feature selection ต้องอยู่ใน Pipeline และ fit ใหม่ทุก fold ห้ามเลือก feature ล่วงหน้า
+  จากข้อมูล train ทั้งหมดหรือ valid
+- บันทึก row count, ช่วงวันที่ และ SHA-256 ของ fit indices แทนการอาศัยเพียง
+  `n_samples_seen_` ซึ่ง transformer บางชนิดไม่มี attribute นี้
 
 ## 2. ทำไปเพื่ออะไร
 
 เพื่อกันไม่ให้สถิติของ valid และ test รั่วเข้าไปอยู่ในโมเดล
 
-ถ้า fit `StandardScaler` ด้วยข้อมูลทั้งหมด mean และ std ที่ได้จะมีข้อมูลของอนาคตอยู่ด้วย
+ถ้า fit scaler เช่น `RobustScaler` ด้วยข้อมูลทั้งหมด center และ scale ที่ได้จะมีข้อมูลของอนาคตอยู่ด้วย
 โมเดลจะดูดีเกินจริงบน validation แล้วพังตอนใช้งานจริง นี่เป็น leakage รูปแบบที่พบบ่อยที่สุด
 และตรวจจับยากที่สุดเพราะไม่มีอะไรผิดพลาดให้เห็น
 
@@ -1206,22 +1297,23 @@ feature selectors, and learned preprocessing on training data only"
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `src/task3/p06_preprocess.py` | `build_pipeline()`, `assert_no_nan()`, `fit_scope_proof()` |
-| `tests/test_task3_p06_preprocess.py` | ทดสอบว่า `fit` เห็นเฉพาะ train, ทดสอบว่า transform ไม่ fit ซ้ำ, ทดสอบ serialize/deserialize |
+| `tests/test_task3_p06_preprocess.py` | ทดสอบ fit scope ต่อ fold, mapping continuous/calendar/tree, transform ไม่ fit ซ้ำ และ serialize/deserialize |
 
 ## 5. Output ที่ต้องได้
 
 - `data/processed/task3/preprocess/<RUN_ID>/preprocessing_spec.json` — scaler ที่ใช้,
-  นโยบาย missing, นโยบาย outlier, seed
-- `data/processed/task3/preprocess/<RUN_ID>/fit_scope_proof.json` — บันทึก
-  `n_samples_seen_` ของ scaler เทียบกับจำนวนแถว train
+  encoder, column mapping, นโยบาย missing/outlier และ seed
+- `data/processed/task3/preprocess/<RUN_ID>/fit_scope_proof.json` — row count, date range,
+  fit-index checksum ต่อ fold และ final train fit
 
 ## 6. Exit checklist
 
-- [ ] `fit` และ `fit_transform` ถูกเรียกบน train เท่านั้น — ตรวจสองทาง: `grep` ในโค้ด และ
-      เทียบ `scaler.n_samples_seen_` กับจำนวนแถว train
-- [ ] valid และ test ผ่าน `transform` อย่างเดียว
+- [ ] scaler, encoder และ learned selector fit เฉพาะ fold-train หรือ final train เท่านั้น
+- [ ] fit-scope proof มี row count, date range และ checksum ตรงกับ split ที่อนุญาต
+- [ ] valid ผ่าน `transform` อย่างเดียว; Phase นี้ไม่อ่าน test
 - [ ] ไม่เหลือ NaN หรือมีคำอธิบายที่ทีมยอมรับ
 - [ ] ไม่มีการตัด outlier ของราคา และมีบันทึกเหตุผล
+- [ ] calendar ใช้ one-hot; continuous ใช้ RobustScaler สำหรับ Ridge/MLP และ passthrough สำหรับ tree
 - [ ] `random_state` อ่านจาก config ทุกจุด
 - [ ] Pipeline serialize แล้วโหลดกลับมาให้ผลเท่าเดิม มีเทสต์ยืนยัน
 - [ ] `preprocessing_spec.json` ระบุครบว่าใช้ scaler อะไรกับโมเดลกลุ่มไหน
@@ -1238,12 +1330,18 @@ feature selectors, and learned preprocessing on training data only"
 
 | ลำดับ | Model | บทบาท |
 |---|---|---|
-| 1 | Linear Regression หรือ Ridge | baseline ฝั่งโมเดล เทียบกับ naive |
+| 1 | Ridge | regularized linear baseline เทียบกับ naive |
 | 2 | Random Forest Regressor | tree-based candidate |
 | 3 | Gradient Boosting Regressor | tree-based candidate แบบ additive |
 | 4 | **MLPRegressor** | **ANN ตาม requirement ของรายวิชา** |
 
-ใช้ parameterization ที่เลือกไว้แล้วใน Phase 4 เป็นหลัก และเก็บผลของอีกแบบไว้เป็น diagnostic
+ใช้ **delta เท่านั้น** ตาม decision ที่ freeze ใน Phase 4 ห้ามรัน level ซ้ำเพื่อเลือกโมเดล
+เพราะจะเพิ่ม researcher degrees of freedom โดยไม่จำเป็น
+
+ก่อนเปรียบเทียบ model family ให้ screen F0–F4 ด้วย Ridge configuration เดียวบน 5 train folds
+ตาม Phase 8 เลือก bundle ด้วยกติกา §5.3 แล้ว freeze ต่อ symbol จากนั้น candidate ทั้ง 4 ตัว
+ต้องใช้ bundle เดียวกันของ symbol นั้นและ default configuration ลำดับแรกใน §8.2
+เพื่อให้เปรียบเทียบ model family ได้ตรงไปตรงมา
 
 ### 7.2 ANN
 
@@ -1265,18 +1363,22 @@ feature selectors, and learned preprocessing on training data only"
 
 ### 7.4 Experiment log
 
-ทุก run เขียนหนึ่งบรรทัดใน `experiments.jsonl` มี field ครบตาม `CONTRIBUTING.md` §10:
+ทุก trial รวม bundle/model ที่แพ้ต้องเขียนหนึ่งบรรทัดใน `experiments.jsonl` ห้ามบันทึกเฉพาะ
+ผู้ชนะ โดยเพิ่ม lineage ที่ทำให้สร้าง OOF prediction เดิมได้:
 
 ```json
 {
   "run_id": "...",
   "hypothesis": "ทำไมถึงลอง configuration นี้",
+  "trial_sequence": 1,
+  "parent_trial_id": null,
   "task": "task3",
   "symbol": "KBANK",
   "code_version": "...",
-  "features": ["lag_close_1", "..."],
+  "feature_bundle": "F2",
+  "features": ["close_lag_1", "..."],
   "feature_registry_sha256": "...",
-  "preprocessing": "StandardScaler",
+  "preprocessing_spec_sha256": "...",
   "parameterization": "delta",
   "train_period": ["2016-08-25", "2023-08-25"],
   "valid_period": ["2023-08-26", "2025-02-25"],
@@ -1285,9 +1387,21 @@ feature selectors, and learned preprocessing on training data only"
   "hyperparameters": {"n_estimators": 300},
   "baseline_metrics": {"naive_mae": 0.0},
   "candidate_metrics": {"mae": 0.0, "rmse": 0.0, "mase": 0.0},
+  "cv_boundaries": [{"fold": 1, "train_end": "2017-10-18", "valid_start": "2017-10-19"}],
+  "oof_predictions_sha256": "...",
   "limitations": "..."
 }
 ```
+
+### 7.5 Trial budget และ OOF artifacts
+
+- bundle screen: F0–F4 อย่างละหนึ่ง Ridge configuration ต่อ symbol
+- initial model comparison: Ridge deterministic 1 run; RF, GB และ MLP อย่างละ seeds
+  `42, 43, 44` รวม 10 model-seed runs ต่อ symbol
+- ทุก run ใช้ train rolling-origin และเก็บ out-of-fold (OOF) prediction พร้อม `trade_date`
+- Phase 8 search ได้ไม่เกิน 12 hyperparameter configurations ต่อ symbol และไม่เกิน 2 families
+  โดย **รวม** default configurations ที่ยกมาจาก Phase 7 แล้ว
+- ถ้าจะเกิน budget ต้องบันทึกเหตุผลและขออนุมัติก่อนเห็นผลเพิ่ม
 
 ## 2. ทำไปเพื่ออะไร
 
@@ -1316,6 +1430,7 @@ Made With ML ระบุประโยชน์ของ experiment tracking �
 ## 5. Output ที่ต้องได้
 
 - `data/processed/task3/experiments/<RUN_ID>/experiments.jsonl` — หนึ่งบรรทัดต่อหนึ่ง run
+- `data/processed/task3/experiments/<RUN_ID>/oof_predictions/*.parquet`
 - `data/processed/task3/experiments/<RUN_ID>/models/*.joblib` — local เท่านั้น
 - `data/processed/task3/experiments/<RUN_ID>/model_checksums.json`
 
@@ -1324,6 +1439,9 @@ Made With ML ระบุประโยชน์ของ experiment tracking �
 - [ ] มี ANN อย่างน้อย 1 โมเดลต่อ symbol — ตอบ requirement ของรายวิชา
 - [ ] มี candidate ครบอย่างน้อย 4 ตัวต่อ symbol
 - [ ] ทุก run มี field ครบตาม `CONTRIBUTING.md` §10 รวมถึง `hypothesis` และ `limitations`
+- [ ] bundle ถูก screen ด้วย Ridge บน train เท่านั้นและ freeze ก่อนเทียบ model family
+- [ ] เก็บทุก trial รวม trial ที่แพ้ พร้อม trial sequence, parent, fold boundaries และ checksums
+- [ ] OOF prediction ครบทุก fold และ checksum ตรงกับ experiment log
 - [ ] โมเดลที่มี randomness รันอย่างน้อย 3 seed และรายงาน mean ± std
 - [ ] **ไม่มี run ใดอ่าน `test.parquet`** — ตรวจด้วย grep และ code review
 - [ ] เทรนแยกต่อ symbol ครบทั้ง KBANK และ ADVANC
@@ -1341,13 +1459,26 @@ Made With ML ระบุประโยชน์ของ experiment tracking �
 
 ### 8.1 Cross-validation ที่ถูกต้องสำหรับ time series
 
-ใช้ `sklearn.model_selection.TimeSeriesSplit` หรือ walk-forward validation บน train
+ใช้ **shared date-based expanding-window rolling origin 5 folds** บน train ทั้งสอง symbol
+แทน `TimeSeriesSplit` ตามจำนวนแถว เพื่อให้ fold แทนช่วงตลาดเดียวกันและไม่ถือว่า observation
+มีระยะเวลาห่างเท่ากันโดยปริยาย
 
 > **ห้ามใช้ `KFold`, `ShuffleSplit` หรือ `cross_val_score` แบบ default**
 > เพราะจะสุ่มข้อมูลข้ามเวลา ทำให้โมเดลเห็นอนาคตขณะฝึก
 
-`data/KNOWLEDGE.md` อ้างอิงหลักจาก *Forecasting: Principles and Practice* ว่าแต่ละ test origin
-ต้องใช้เฉพาะ observation ก่อนหน้าเท่านั้น
+ขอบเขตวันที่ freeze จาก union ของ train dates; แต่ละ symbol ใช้เฉพาะแถวที่มีอยู่จริงในช่วงนั้น
+และต้องบันทึก row count ต่อ fold:
+
+| Fold | Train | Fold-validation |
+|---|---|---|
+| 1 | `2016-08-25`–`2017-10-18` | `2017-10-19`–`2018-12-17` |
+| 2 | `2016-08-25`–`2018-12-17` | `2018-12-18`–`2020-02-14` |
+| 3 | `2016-08-25`–`2020-02-14` | `2020-02-17`–`2021-04-21` |
+| 4 | `2016-08-25`–`2021-04-21` | `2021-04-22`–`2022-06-24` |
+| 5 | `2016-08-25`–`2022-06-24` | `2022-06-27`–`2023-08-25` |
+
+ใช้ `gap=0` เพราะ target เป็น one-step delta และ feature ทุกตัวใช้ completed prior bars;
+ถ้าเปลี่ยน horizon หรือมี overlapping target ต้องทบทวน gap ใหม่ก่อนทดลอง
 
 ### 8.2 เลือกเฉพาะ hyperparameter ที่มีผลจริง
 
@@ -1356,15 +1487,33 @@ to tune it"* ให้เลือก tune เฉพาะตัวที่ม�
 `max_depth`, `min_samples_leaf`, `n_estimators`, `alpha`, `hidden_layer_sizes`
 และตั้งค่าเริ่มต้นที่สมเหตุสมผลก่อนเริ่ม search
 
+Search budget คือ 6 ordered configurations ต่อ family และเลือกเข้า Phase 8 ไม่เกิน 2 families
+จาก initial train-CV ranking รวมไม่เกิน 12 configurations ต่อ symbol configuration แรกคือ
+default ที่ใช้ใน Phase 7 และ **นับรวม budget**:
+
+| Family | Frozen ordered configurations (1 → 6) | ค่าที่ตรึงร่วม |
+|---|---|---|
+| Ridge | `alpha = [1, 0.01, 0.1, 10, 100, 1000]` | default solver |
+| RF | `(max_depth,min_samples_leaf) = [(8,5),(None,5),(4,5),(8,10),(4,10),(None,10)]` | `n_estimators=500`, `max_features=1.0`, bootstrap |
+| GB | `(n_estimators,learning_rate,max_depth,min_samples_leaf) = [(200,.05,2,5),(100,.05,2,5),(300,.03,2,5),(200,.05,1,5),(200,.05,3,5),(200,.05,2,10)]` | squared-error loss |
+| MLP | `(hidden_layer_sizes,alpha,learning_rate_init) = [((32,),1e-3,1e-3),((64,),1e-3,1e-3),((32,16),1e-3,1e-3),((64,32),1e-3,1e-3),((32,),1e-4,1e-3),((32,),1e-3,1e-4)]` | ReLU, Adam, `max_iter=1000`, `tol=1e-4`, `early_stopping=False` |
+
+เลือก top 2 families จาก median train-fold skill ของ default configuration; ถ้าต่างกันน้อยกว่า
+`0.002` ใช้ลำดับความง่าย Ridge → GB → RF → MLP ห้ามขยาย grid หลังเห็นผล ถ้า MLP มี
+`ConvergenceWarning` ต้อง log เป็น failed fit และเลือกเป็น finalist ได้ต่อเมื่อทุก fold/seed converge
+
 ### 8.3 กติกาการเลือกโมเดล
 
-1. เลือกด้วย **valid เท่านั้น** ห้ามใช้ test
-2. เกณฑ์หลักคือเกณฑ์ 4 ข้อที่ freeze ไว้ใน `ACCEPTANCE_CRITERIA.md` (Phase 4 §4.4)
-   ได้แก่ paired bootstrap CI, skill score ขั้นต่ำ และความเสถียรข้าม fold กับ seed
-   โดยใช้โปรโตคอลที่ประกาศไว้แล้ว: `TimeSeriesSplit(n_splits=5)` และ 3 seed
-3. โมเดลที่ชนะต้องชนะ **สม่ำเสมอข้าม fold และข้าม seed** ไม่ใช่ชนะครั้งเดียว
-4. ถ้าผลใกล้กัน เลือกโมเดลที่ง่ายกว่า
-5. KBANK และ ADVANC เลือกคนละอัลกอริทึมได้ ไม่ต้องบังคับให้เหมือนกัน
+1. ใช้ train folds เลือก bundle, family และ hyperparameter ทั้งหมด ห้ามใช้ external valid ใน search
+2. tune ไม่เกิน budget §7.5 และเก็บทุก trial รวม trial ที่แพ้
+3. freeze finalist ไม่เกิน 2 configurations ต่อ symbol ก่อนอ่าน valid พร้อม model/preprocess/
+   feature checksums และ validation access ledger ซึ่งต้องรวมการใช้ valid ใน canonical Phase 4 ด้วย
+4. ประเมิน finalists บน valid ใน batch เดียว แล้วใช้ gate ที่ freeze ใน
+   `ACCEPTANCE_CRITERIA.md`: circular moving-block bootstrap, practical skill และ train-fold stability
+5. ผู้ชนะต้องผ่านครบทุก gate; ถ้าหลายตัวผ่านและ skill ต่างกันน้อยกว่า `0.002`
+   ให้เลือกตัวที่ง่ายกว่า KBANK และ ADVANC เลือกคนละอัลกอริทึมได้
+6. ห้ามกลับไป search ใหม่หลังเห็น valid หากทำ ต้องประกาศเป็น protocol deviation,
+   นับ valid peek และผล valid เดิมใช้ยืนยันแบบ unbiased ไม่ได้อีก
 
 ### 8.4 ถ้าไม่มีโมเดลใดชนะ naive
 
@@ -1386,7 +1535,7 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 
 - **Model › Tuning** — เลือก tune เฉพาะ hyperparameter ที่มีอิทธิพลจริง, ตั้งค่าเริ่มต้น
   ที่ดีเพื่อรับประกันว่าอย่างน้อยมีหนึ่ง configuration ที่ใช้ได้, และ track ทุก trial เพื่อเทียบกัน
-  (คอร์สใช้ Ray Tune + HyperOpt เราใช้ `TimeSeriesSplit` + grid search ตามเหตุผลใน
+  (คอร์สใช้ Ray Tune + HyperOpt เราใช้ date-based rolling-origin + bounded grid search ตามเหตุผลใน
   [เครื่องมือที่ยืมแนวคิดแต่ไม่ติดตั้ง](#เครื่องมือที่ยืมแนวคิดแต่ไม่ติดตั้ง))
 - **Model › Evaluation** — อย่า over-optimize metric เดียว ให้ดูภาพรวมประกอบ
 
@@ -1401,15 +1550,26 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 
 - `data/processed/task3/selection/<RUN_ID>/tuning_report.json` — ทุก configuration ที่ลอง
 - `data/processed/task3/selection/<RUN_ID>/stability_report.json` — mean ± std ข้าม fold และ seed
+- `data/processed/task3/selection/<RUN_ID>/validation_access_ledger.json`
+- `data/processed/task3/selection/<RUN_ID>/finalist_manifest.json`
+- `data/processed/task3/selection/<RUN_ID>/slice_spec.json` — freeze volatility thresholds จาก
+  train ต่อ symbol ที่ percentile 33.3/66.7 และ gap bins `1`, `2–3`, `>=4` วัน
 - `data/processed/task3/selection/<RUN_ID>/selected_model.json` — โมเดลที่เลือกต่อ symbol
 - `src/task3/MODEL_SELECTION.md` (commit) — สรุปการเลือกพร้อมเหตุผลเชิงข้อความ
 
 ## 6. Exit checklist
 
-- [ ] ใช้ `TimeSeriesSplit` หรือ walk-forward เท่านั้น มีเทสต์ยืนยันว่าไม่มีการสุ่มข้ามเวลา
+- [ ] ใช้ shared date-based folds ตามตารางและมีเทสต์ยืนยันว่า train มาก่อน fold-validation
+- [ ] feature/preprocessing selection ถูก fit ภายใน fold และ search ใช้ train เท่านั้น
+- [ ] trial ไม่เกิน budget หรือมี approval ที่บันทึกก่อนทดลองเพิ่ม
+- [ ] finalist ไม่เกิน 2 ตัวต่อ symbol และ freeze ก่อน valid; finalist valid evaluation
+      ถูกอ่านเป็น batch เดียวและ ledger รวม canonical Phase 4 access
+- [ ] `slice_spec.json` freeze train-only volatility thresholds และ gap bins ก่อน Phase 10
 - [ ] การเลือกอ้างอิงเฉพาะ train และ valid — **ไม่มีตัวเลข test ปรากฏในเอกสารนี้**
 - [ ] รายงาน MASE ของโมเดลที่เลือกทั้งสอง symbol
 - [ ] มีรายงานความเสถียรข้าม fold และข้าม seed
+- [ ] circular moving-block bootstrap รักษาลำดับใน block, reproducible ที่ seed 42
+      และมีเทสต์ synthetic dependent series
 - [ ] มีเหตุผลการเลือกเป็นข้อความ ไม่ใช่แค่ตารางตัวเลข
 - [ ] ถ้าแพ้ naive มีบันทึกตรง ๆ และเลือก naive เป็น production model
 - [ ] `ACCEPTANCE_CRITERIA.md` ที่ freeze ไว้ใน Phase 4 ไม่ถูกแก้ระหว่างทาง — ตรวจด้วย `git log`
@@ -1431,12 +1591,20 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 ไล่ตรวจ feature ทีละตัวเทียบกับ fields-at-cutoff matrix จาก Phase 1 บันทึกว่า feature นั้น
 ใช้ฟิลด์อะไร lag เท่าไร และฟิลด์นั้นมีสถานะอะไร ณ cutoff
 
+จากนั้น replay causal test suite §5.6 กับ feature code และ selected bundle จริง หาก registry,
+feature checksum หรือผล causal test ไม่ตรง Phase 5 ให้ fail ทันที
+
 ### 9.2 Shuffled-target test
 
 สลับ target แบบสุ่มแล้วเทรนใหม่ด้วย configuration เดิม
 
-- **คาดหวัง:** MAE พุ่งสูงขึ้นมาก ใกล้เคียงกับการทายมั่ว
-- **ถ้ายังทำนายได้ดี:** มี leakage แน่นอน ต้องหยุดและหาสาเหตุ
+- ใช้ permutation seed 42 บน train target ภายใน symbol; feature, folds และ preprocessing เดิม
+- ประเมิน reconstructed close และ predicted delta แยกกัน
+- **คาดหวัง:** shuffled model ไม่มี positive skill เทียบ naive, correlation ระหว่าง
+  `predicted_delta` กับ `actual_delta` ใกล้ศูนย์ และแย่กว่า unshuffled model
+- ห้ามคาดว่า reconstructed-price MAE ต้อง "พุ่งแบบสุ่ม" เพราะโมเดลที่เรียน shuffled delta
+  อาจทำนายใกล้ศูนย์ แล้ว reconstruct กลับมาใกล้ naive โดยธรรมชาติ
+- ถ้า shuffled model ยังมี positive skill ที่มีนัยหรือใกล้ unshuffled ผิดปกติ ให้ fail และหาสาเหตุ
 
 ### 9.3 Lag-1 copy test
 
@@ -1444,10 +1612,13 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 
 - คำนวณ correlation ระหว่าง `prediction` กับ `close_(t-1)`
 - คำนวณ MAE ระหว่าง `prediction` กับ `close_(t-1)`
+- คำนวณ MAE ของ `predicted_delta`, correlation ระหว่าง predicted/actual delta,
+  delta sign accuracy และสัดส่วนแถวที่ prediction เท่ากับ naive ภายใน tolerance
 
-ถ้า correlation เข้าใกล้ 1.0 และ MAE เข้าใกล้ 0 แปลว่าโมเดล **แทบจะคัดลอกราคาก่อนหน้า**
-ไม่ได้เรียนรู้อะไรเพิ่ม — กรณีนี้ไม่ถือว่าผิดกฎ แต่ **ต้องรายงานตามจริง** ไม่ใช่นำเสนอว่าโมเดล
-มีความสามารถในการทำนาย
+correlation ของ **price prediction** กับ `close_(t-1)` ใกล้ 1 เป็นสิ่งที่คาดได้จากระดับราคา
+และยังสรุป skill ไม่ได้ ให้ใช้ predicted-delta metrics กับ MAE skill เป็นตัววินิจฉัยหลัก
+ถ้า predicted delta เกือบศูนย์และ prediction เท่ากับ naive เกือบทั้งหมด ให้รายงานว่าโมเดล
+เป็น lag-copy โดยพฤติกรรม แม้ price correlation จะดูสูง
 
 ### 9.4 Behavioral testing
 
@@ -1498,7 +1669,9 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 
 **เพิ่มเติมสำหรับ delta parameterization:** ภายใต้ delta ที่ประกอบกลับด้วย
 `ŷ = close_(t-1) + Δ̂` การ shift ทั้ง series ด้วย `c` ควรทำให้ prediction เลื่อนไปใกล้ `c`
-ให้รายงานค่า `mean(ŷ_shifted - ŷ_original)` เทียบกับ `c` เป็น diagnostic เพิ่ม
+ให้รายงาน distribution ของ equivariance error
+`(ŷ_shifted - ŷ_original) - c` ได้แก่ mean, median, MAE และ percentile 95
+ไม่ใช่รายงานเฉพาะสัดส่วนทิศทาง
 
 ### 9.5 Ablation
 
@@ -1506,11 +1679,18 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 
 ถ้าถอด feature กลุ่มหนึ่งออกแล้วผลตกอย่างรุนแรงผิดปกติ ให้ตรวจว่ากลุ่มนั้นมี leakage หรือไม่
 
+ผล ablation ใน Phase 9 เป็น **คำอธิบายเท่านั้น** ห้ามใช้เปลี่ยน selected bundle/model
+ถ้าผลทำให้ต้องเปลี่ยนการเลือก ให้ย้อน Phase 5–8, นับเป็น trial ใหม่ และ external valid เดิม
+ไม่ถือเป็น unbiased confirmation อีก
+
 ### 9.6 Boundary re-check
 
-- ตรวจว่าไม่มีแถวที่ `trade_date >= 2026-09-26` ปะปนในชุดใด
+- ตรวจว่า artifact ของ Phase 5–9 ไม่มีแถว `trade_date >= 2025-02-26` ซึ่งเป็น test boundary
+- ตรวจว่าไม่มี blind-test row ที่ `trade_date >= 2026-09-26` ปะปนใน artifact ใด
 - ตรวจว่า boundary ที่ใช้จริงยังตรงกับ `configs/default.yaml`
-- ตรวจว่า train, valid, test ไม่มี `trade_date` ซ้อนทับกัน
+- ตรวจว่า train กับ valid ไม่มี `trade_date` ซ้อนทับกัน และไม่มีการสร้าง test feature
+- ตรวจ filesystem access log/manifest ว่าไม่เคยอ่าน test values ไม่ใช่ตรวจเพียงว่า output ไม่มี test
+- บันทึกข้อจำกัดว่า V1 ไม่มี adjusted close และ volume/corporate-action ambiguity ยังมีอยู่
 
 ## 2. ทำไปเพื่ออะไร
 
@@ -1539,6 +1719,8 @@ them as an improvement" — Phase นี้ทำให้ข้อนั้น�
 ## 5. Output ที่ต้องได้
 
 - `data/processed/task3/audit/<RUN_ID>/leakage_audit.json` — ต้องมี `"status": "PASS"`
+- `data/processed/task3/audit/<RUN_ID>/shuffled_target_report.json`
+- `data/processed/task3/audit/<RUN_ID>/lag_copy_report.json`
 - `data/processed/task3/audit/<RUN_ID>/behavioral_tests.json`
 - `data/processed/task3/audit/<RUN_ID>/ablation_report.json`
 - `data/processed/task3/audit/<RUN_ID>/test_untouched_attestation.json` — บันทึกยืนยันว่า
@@ -1547,12 +1729,14 @@ them as an improvement" — Phase นี้ทำให้ข้อนั้น�
 ## 6. Exit checklist
 
 - [ ] ทุก feature ถูก map กับ fields-at-cutoff matrix ครบ ไม่มีตัวไหนตกสำรวจ
-- [ ] shuffled-target test ให้ผลแย่ลงตามคาด
-- [ ] มีรายงาน lag-1 copy test พร้อม correlation และ MAE เทียบ naive
+- [ ] causal test suite จาก Phase 5 ผ่านซ้ำกับ selected bundle และ checksum ตรงกัน
+- [ ] shuffled-target ไม่มี positive skill, delta correlation ใกล้ศูนย์ และแย่กว่า unshuffled
+- [ ] lag-1 copy report มี price และ delta diagnostics พร้อม MAE skill เทียบ naive
 - [ ] behavioral test ผ่านครบทั้ง 3 ประเภท
-- [ ] ablation ไม่พบกลุ่ม feature ที่มีอิทธิพลผิดปกติจนน่าสงสัย
-- [ ] ไม่มีแถว blind test ปะปน และ boundary ตรงกับ config
-- [ ] train, valid, test ไม่มี `trade_date` ซ้อนทับกัน
+- [ ] coherent shift รายงาน equivariance error ครบ ไม่ใช่ดูเฉพาะทิศทาง
+- [ ] ablation ใช้เพื่ออธิบายเท่านั้น หรือถ้าทำให้เปลี่ยน selection ได้ย้อน Phase 5–8 และบันทึก deviation
+- [ ] ไม่มี test/blind-test row ปะปน และ boundary ตรงกับ config
+- [ ] train กับ valid ไม่ซ้อนกัน และยังไม่มี test feature artifact
 - [ ] `leakage_audit.json` มีสถานะ `PASS`
 - [ ] **`test_untouched_attestation.json` ยืนยันว่ายังไม่เคยรัน test** ← เงื่อนไขเปิด Phase 10
 - **Cross-cutting gate**
@@ -1564,9 +1748,22 @@ them as an improvement" — Phase นี้ทำให้ข้อนั้น�
 
 ## 1. ต้องทำอะไร
 
-### 10.1 เปิด test ครั้งเดียว
+### 10.1 Sealed historical-test evaluation
 
-โหลด `test.parquet` ด้วยโมเดลที่ freeze แล้วจาก Phase 8
+ก่อนเปิด test ต้องสร้าง `sealed_evaluation_manifest.json` จากสิ่งที่ freeze แล้วทั้งหมด:
+
+- clean code commit และ command ของ evaluation entry point
+- SHA-256 ของ test file/data release, feature registry และ selected bundle
+- SHA-256 ของ serialized preprocessing/model ต่อ symbol
+- hyperparameters, seeds, target/reconstruction spec, metric/slice spec และ naive baseline values
+- หลักฐาน Phase 9 PASS และ test-untouched attestation
+
+จากนั้นทำ **หนึ่ง authorized evaluation workflow**: โหลด historical test, สร้าง test feature
+ด้วยฟังก์ชัน deterministic เดิมเป็นครั้งแรกโดยใช้เฉพาะ history ที่พร้อม ณ origin, โหลด frozen
+pipeline, predict แล้วจึง join actual เพื่อวัดผล ทุกขั้นเขียน access log และ checksum
+
+การ replay ต้องอนุญาตให้แถว test ก่อนหน้าเป็น completed history ของแถว test ถัดไป แต่ห้ามให้
+OHLCV ของ origin ปัจจุบันหรืออนาคตเข้า feature ของ origin นั้น
 
 > **ห้ามกลับไปแก้โมเดลหลังเห็นผล test**
 >
@@ -1583,6 +1780,8 @@ them as an improvement" — Phase นี้ทำให้ข้อนั้น�
 | **R²** | ประกอบการวิเคราะห์ |
 | **MASE** | ใช้ `scale_symbol` ที่ freeze จาก train ตาม §4.2 — เทียบข้าม split และข้าม symbol ได้ |
 | **Skill score** | `1 - MAE_model/MAE_naive` บน test — **ตัวชี้ขาดว่าชนะ naive หรือไม่** |
+| **Delta MAE/correlation** | วัดความสามารถที่เพิ่มจาก `close_(t-1)` โดยไม่ถูก price persistence บัง |
+| **Error-difference CI** | circular moving-block bootstrap ตาม acceptance protocol; รายงาน uncertainty ไม่ใช้ tune |
 
 คำนวณ naive baseline บน test ใน Phase นี้เพื่อใช้เป็นตัวหารของ **skill score** เท่านั้น
 
@@ -1597,14 +1796,18 @@ them as an improvement" — Phase นี้ทำให้ข้อนั้น�
 ### 10.3 Slice analysis
 
 Made With ML ย้ำว่าอย่าดูแต่ค่ารวม ให้ดูผลแยกตาม subset ที่สำคัญ **บังคับทำอย่างน้อย 5 มุม**
+ทุก slice ต้องรายงานจำนวนแถวควบคู่ metric และห้ามนิยาม threshold หลังเห็น test
 
 | Slice | เหตุผล |
 |---|---|
 | ต่อ symbol | KBANK และ ADVANC มีพฤติกรรมต่างกันชัดเจน |
 | ต่อปี | ดูว่าผลเสื่อมลงตามเวลาหรือไม่ |
 | ต่อขนาด `prev_gap_days` | แถวที่ตามหลังช่องว่างยาวควรทำนายยากกว่า |
-| ต่อระดับความผันผวน | แบ่งเป็น quantile ของ `std_20` |
+| ต่อระดับความผันผวน | ใช้ threshold ของ `return_std_20` ที่ freeze จาก train; ห้ามหา quantile ใหม่จาก test |
 | แยกวันที่ราคาขึ้นกับราคาลง | ดูว่าโมเดลมี bias ไปทางใดทางหนึ่งหรือไม่ |
+
+นิยาม volatility เป็น low/mid/high จาก train percentiles 33.3/66.7 ต่อ symbol และ
+`prev_gap_days` ใช้ bins `1`, `2–3`, `>=4` ตาม `slice_spec.json` ที่ freeze ใน Phase 8
 
 ### 10.4 กราฟ — อย่างน้อย 4 แบบ
 
@@ -1616,7 +1819,7 @@ Made With ML ย้ำว่าอย่าดูแต่ค่ารวม ใ
 ### 10.5 Model card
 
 ต่อ symbol ต้องมี: โมเดลที่เลือก, parameterization, feature set, hyperparameters, seed,
-metric บน valid และ test, ข้อจำกัด และเงื่อนไขที่ไม่ควรนำไปใช้
+metric บน valid และ test, uncertainty, ข้อจำกัด และเงื่อนไขที่ไม่ควรนำไปใช้
 
 ### 10.6 ที่เก็บและ schema ของ prediction
 
@@ -1648,6 +1851,8 @@ data/predictions/ADVANC_regression_predictions.csv
 
 **กติกาการเขียนไฟล์** ตาม `data/predictions/README.md`:
 
+- เขียน prediction-only artifact และ SHA-256 **ก่อน** join actual เพื่อพิสูจน์ว่าค่าทำนาย
+  ไม่ถูกแก้หลังเห็นคำตอบ จากนั้นจึงสร้าง evaluation copy ที่มี `actual` ตาม schema
 - **ห้ามแก้ผล prediction เดิมทับโดยไม่มีหลักฐาน** เมื่อเปลี่ยนโมเดลให้สร้างไฟล์หรือ
   version ใหม่ ไม่ใช่เขียนทับของเดิม
 - `data/predictions/*` ถูก `.gitignore` ยกเว้น `README.md` ไฟล์ prediction จึงอยู่ local
@@ -1662,6 +1867,8 @@ data/predictions/ADVANC_regression_predictions.csv
 - `30m` ยัง deferred จึงไม่มีข้อมูล intraday มาช่วย
 - `retrieved_at` เป็น audit timestamp ไม่ใช่หลักฐานความพร้อมใช้ในอดีต
 - ถ้าโมเดลแพ้ naive ให้เขียนตรง ๆ ว่าแพ้ พร้อมตัวเลข
+- ผลใน Phase นี้คือ **historical holdout evaluation** ไม่ใช่ blind deployment test;
+  ช่วง blind test เริ่ม `2026-09-26` และต้องมี protocol แยกก่อนใช้งานจริง
 
 ## 2. ทำไปเพื่ออะไร
 
@@ -1684,13 +1891,16 @@ fine-grained analysis และ slicing คือสิ่งที่แยก�
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p10_evaluate.py` | `evaluate_test()`, `slice_metrics()`, `make_plots()`, `build_model_card()` |
-| `tests/test_task3_p10_evaluate.py` | ทดสอบสูตร metric, ทดสอบการแบ่ง slice, ทดสอบว่า evaluate โหลด test เพียงครั้งเดียว |
+| `src/task3/p10_evaluate.py` | sealed workflow, causal test-feature replay, metrics/slices/plots/model card |
+| `tests/test_task3_p10_evaluate.py` | ทดสอบสูตร metric, frozen slice thresholds, test access guard และ artifact immutability |
 
 ## 5. Output ที่ต้องได้
 
 - `data/processed/task3/final/<RUN_ID>/test_metrics.json`
 - `data/processed/task3/final/<RUN_ID>/slice_metrics.json`
+- `data/processed/task3/final/<RUN_ID>/sealed_evaluation_manifest.json`
+- `data/processed/task3/final/<RUN_ID>/test_access_log.json`
+- `data/processed/task3/final/<RUN_ID>/prediction_only/*.csv`
 - **`data/predictions/KBANK_regression_predictions.csv`**
   และ **`data/predictions/ADVANC_regression_predictions.csv`** — schema ตาม §10.6
 - `data/processed/task3/final/<RUN_ID>/plots/*.png`
@@ -1700,19 +1910,23 @@ fine-grained analysis และ slicing คือสิ่งที่แยก�
 
 ## 6. Exit checklist
 
-- [ ] test ถูกโหลดครั้งเดียว มีหลักฐานใน log และ manifest
+- [ ] sealed manifest ถูกเขียนก่อนเปิด test และผูก clean code/data/feature/preprocess/model checksums
+- [ ] test ถูกเปิดใน authorized workflow เดียว มีหลักฐานใน access log และ manifest
+- [ ] test features ถูกสร้างครั้งแรกใน Phase นี้ด้วย causal replay และ checksum ถูกบันทึก
 - [ ] โมเดลที่ใช้คือโมเดลเดียวกับที่ระบุใน `selected_model.json` — ตรวจด้วย checksum
-- [ ] รายงาน MAE, RMSE, MAPE, R² และ MASE ครบทั้งสอง symbol
+- [ ] รายงาน MAE, RMSE, MAPE, R², MASE, delta diagnostics และ block-bootstrap CI ครบ
 - [ ] เทียบกับ naive บน test อย่างชัดเจนและระบุตรง ๆ ว่าชนะหรือแพ้
-- [ ] slice analysis ครบทั้ง 5 มุม
+- [ ] slice analysis ครบทั้ง 5 มุม ทุก slice มี sample size และใช้ threshold ที่ freeze จาก train
 - [ ] กราฟครบ 4 แบบ แยกตาม symbol
 - [ ] model card ครบทั้งสอง symbol
 - [ ] prediction เขียนลง `data/predictions/` ด้วย schema ครบทุกคอลัมน์บังคับตาม §10.6
+- [ ] prediction-only artifact ถูก hash ก่อน join actual และ evaluation copy ตรงกับ prediction เดิม
 - [ ] ไม่มีการเขียนทับไฟล์ prediction เดิม
 - [ ] limitations เขียนครบตามหัวข้อ §10.7 รวมถึงกรณีที่ผลไม่ดี
 - [ ] มีคำเตือนการตีความ R² และ MAPE ในรายงาน
 - [ ] ไม่มีการแก้โมเดลหลังเห็นผล test หรือถ้ามี ได้ประกาศไว้ชัดเจนในรายงาน
 - [ ] รายงานผูกกับ `code_version`, dataset checksum และ model checksum
+- [ ] ระบุชัดว่าผลนี้เป็น historical holdout ไม่ใช่ blind deployment test
 - **Cross-cutting gate**
   - [ ] C1 · C2 · C3 · C4 ผ่าน
 
@@ -1749,8 +1963,10 @@ Task 3 ถือว่าเสร็จตามขอบเขตเอกส�
 
 - Kaufman, S., Rosset, S. & Perlich, C. (2012). "Leakage in Data Mining: Formulation,
   Detection, and Avoidance." *ACM TKDD*
-- scikit-learn — `TimeSeriesSplit`, `Pipeline`
+- scikit-learn — `TimeSeriesSplit` (ใช้อ้างอิงข้อสมมติเรื่อง equally spaced samples) และ `Pipeline`
   https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html
+- Künsch, H.R. (1989). "The Jackknife and the Bootstrap for General Stationary Observations."
+  *The Annals of Statistics* — ที่มาของ moving-block bootstrap สำหรับ dependent observations
 - López de Prado, M. (2018). *Advances in Financial Machine Learning*, Wiley — Ch.7
   cross-validation สำหรับข้อมูลการเงิน
 

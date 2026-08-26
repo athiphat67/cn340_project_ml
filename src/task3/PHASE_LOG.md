@@ -385,6 +385,10 @@ production model ที่ผ่านเกณฑ์
 
 ### Frozen acceptance protocol
 
+> บันทึกประวัติ: รายการด้านล่างคือ protocol รุ่นแรกที่บันทึกพร้อม canonical Phase 4 run
+> และถูกแทนสำหรับ Phase 5–10 โดย amendment วันที่ `2026-08-26` ด้านท้ายเอกสาร
+> ก่อนเริ่ม implement Phase 5 และก่อนเริ่ม Phase 7 ผล baseline/parameterization เดิมไม่เปลี่ยน
+
 - paired bootstrap 2,000 รอบ, seed 42, CI 95%, ขอบล่างต้องมากกว่า 0
 - validation skill ต้องอย่างน้อย 0.02
 - `TimeSeriesSplit(n_splits=5)`, seeds 42/43/44, median skill ≥ 0.02,
@@ -409,3 +413,49 @@ pandas และ manifest
 `--help`, artifact checksum และการตรวจ split policy ผ่านทั้งหมด
 
 Phase ถัดไปคือ **Phase 5 — Feature Engineering** โดยยังคงปิดผนึก test
+
+---
+
+## Protocol amendment ก่อน Phase 5 — 2026-08-26
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **APPROVED — documentation only** |
+| Phase implementation | **ยังไม่เริ่ม** |
+| Test values used | **false** |
+| ไฟล์ที่ปรับ | `MODEL_DEVELOPMENT_GUIDE.md`, `ACCEPTANCE_CRITERIA.md`, `README.md`, `PHASE_LOG.md` |
+
+หลัง review หลัก forecasting/regression สำหรับ time series ได้แก้ protocol ก่อนเริ่มสร้าง feature
+โดยไม่แก้ baseline values, target `delta`, split config, code, data หรือ artifact เดิม
+
+### สิ่งที่ supersede protocol รุ่นแรก
+
+- Phase 5 ไม่ materialize test features; ใช้ causal feature bundles F0–F4 และ registry ที่แยก
+  `min_source_lag` จาก `lookback_rows` พร้อม causal mutation/isolation tests
+- preprocessing แยก continuous/calendar/tree ด้วย Pipeline และ fit ภายใน fold เท่านั้น
+- feature screening ใช้ Ridge บน train folds; candidate คือ Ridge, RF, GB และ MLP;
+  เก็บทุก trial/OOF prediction และ freeze ordered search space ไม่เกิน 12 configurations
+  ต่อ symbol จากไม่เกิน 2 families โดยรวม defaults แล้ว
+- แทน row-count `TimeSeriesSplit` ด้วย shared date-based expanding folds 5 ช่วงตาม
+  `ACCEPTANCE_CRITERIA.md`
+- แทน paired row bootstrap ด้วย circular moving-block bootstrap 2,000 รอบ,
+  block 5 trading rows, seed 42, CI 95%
+- freeze finalists ไม่เกิน 2 configurations ต่อ symbol ก่อนประเมิน external valid ใน batch เดียว
+- Phase 9 เปลี่ยน shuffled-target expectation ให้เหมาะกับ delta reconstruction, เพิ่ม
+  predicted-delta/lag-copy/equivariance diagnostics และกำหนด ablation เป็น explanatory only
+- Phase 10 เป็น sealed historical-holdout workflow: freeze checksums ก่อนเปิด test,
+  สร้าง test feature ครั้งแรก, แยก prediction-only hash ก่อน join actual และห้าม retune
+
+### Frozen train folds รุ่นที่ใช้ต่อ
+
+| Fold | Train end | Fold-validation |
+|---|---|---|
+| 1 | `2017-10-18` | `2017-10-19`–`2018-12-17` |
+| 2 | `2018-12-17` | `2018-12-18`–`2020-02-14` |
+| 3 | `2020-02-14` | `2020-02-17`–`2021-04-21` |
+| 4 | `2021-04-21` | `2021-04-22`–`2022-06-24` |
+| 5 | `2022-06-24` | `2022-06-27`–`2023-08-25` |
+
+เอกสาร amendment นี้เกิดก่อนเห็นผล feature/candidate model ใหม่ จึงไม่เปลี่ยน canonical
+Phase 4 decision: ADVANC และ KBANK ใช้ delta และ reference model ยังไม่ชนะ naive
+ขั้นถัดไปยังคงเป็น **Phase 5 implementation** หลัง review diff และอนุมัติ scope แยกต่างหาก
