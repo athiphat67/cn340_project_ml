@@ -121,7 +121,7 @@ Preprocess→ Training →  Tuning   →  Leakage &   →  Final Evaluation
 
 | เรื่อง | กติกาในโปรเจกต์นี้ |
 |---|---|
-| **Logging** | ใช้ `logging` จาก standard library ตั้งค่าที่ `src/task3/config.py` เขียน log ที่ระดับ workflow (entry point) ไม่ใช่ใน helper function ตามหลักของ Made With ML ที่ว่า ถ้ารู้สึกอยากใส่ log ใน utility function แปลว่า function นั้นควรถูกแตกย่อย |
+| **Logging** | ใช้ `logging` จาก standard library ตั้งค่าที่ `src/task3/p00_config.py` เขียน log ที่ระดับ workflow (entry point) ไม่ใช่ใน helper function ตามหลักของ Made With ML ที่ว่า ถ้ารู้สึกอยากใส่ log ใน utility function แปลว่า function นั้นควรถูกแตกย่อย |
 | **สิ่งที่ต้อง log ทุก run** | `run_id`, ชื่อ workload, input path, จำนวนแถวเข้า/ออก, status, เวลาที่ใช้ |
 | **สิ่งที่ห้าม log** | ค่าใด ๆ จาก `.env`, path ที่มี credential, ข้อมูลที่ระบุตัวบุคคล |
 | **Documentation** | docstring + type hints ทุก public function — "Code tells you how, comments tell you why" |
@@ -140,7 +140,7 @@ Made With ML แบ่งการทดสอบเป็น 3 ชั้น เ
 | ชั้น | Made With ML ใช้ | โปรเจกต์นี้ใช้ | เหตุผล |
 |---|---|---|---|
 | **Code** | `pytest` + fixtures + parametrize + coverage | `unittest` ใน `tests/test_task3_*.py` | repo มีเทสต์ 11 ไฟล์ที่ใช้ `unittest` ทั้งหมด และ import แบบ `from src.<pkg>.<module> import <fn>` การเปลี่ยนไป pytest เป็น dependency change |
-| **Data** | Great Expectations | assertion function ใน `src/task3/data.py` + เทสต์คู่ | Great Expectations เป็น dependency ใหม่ |
+| **Data** | Great Expectations | assertion function ใน `src/task3/p02_data.py` + เทสต์คู่ | Great Expectations เป็น dependency ใหม่ |
 | **Models** | behavioral testing: invariance / directional / minimum functionality | **ใช้แนวคิดตรง ๆ** ดู Phase 9 | แปลงเป็นเวอร์ชัน regression ได้ดี |
 
 **กติกา:**
@@ -195,7 +195,7 @@ Made With ML บอกว่า reproducibility ต้อง version ทั้�
 **RUN_ID:** UTC timestamp รูปแบบ `YYYYMMDDTHHMMSSffffffZ` แบบเดียวกับ data pipeline
 สร้างครั้งเดียวต่อการรันหนึ่งครั้งและใช้เป็นชื่อโฟลเดอร์ output
 
-**Seed:** อ่านจาก config ทุกจุด ห้าม hard-code ในโค้ด กำหนดผ่าน `src/task3/config.py`
+**Seed:** อ่านจาก config ทุกจุด ห้าม hard-code ในโค้ด กำหนดผ่าน `src/task3/p00_config.py`
 และส่งต่อไปยัง `random_state` ของทุก estimator
 
 **ตรวจทุก Phase:** เขียน `run_manifest.json` ครบ field · input SHA-256 ตรงกับ Phase ก่อนหน้า · รันซ้ำด้วย run id ใหม่แล้วได้ผลเหมือนเดิม (ยกเว้นเวลาและ run id)
@@ -249,7 +249,7 @@ python -m pip install -r src/task3/requirements_task3.txt
 | `src/task3/.env` | ค่าจริงในเครื่องผู้พัฒนา — ถูก `.gitignore` ห้าม commit |
 | `.env.example` ที่ root | ตัวแปรระดับ repo — **Task 3 ห้ามเพิ่มตัวแปรของตัวเองที่นี่** |
 
-- โหลดด้วย `python-dotenv` ใน `src/task3/config.py` เท่านั้น ไม่กระจายไปหลายไฟล์
+- โหลดด้วย `python-dotenv` ใน `src/task3/p00_config.py` เท่านั้น ไม่กระจายไปหลายไฟล์
 - ห้ามพิมพ์ค่า secret ลง log, error message, เทสต์ หรือ artifact
 - ห้ามใส่ API key หรือ secret ใน YAML — `configs/README.md` ระบุไว้ชัด
 - Task 3 ตามสถาปัตยกรรมปัจจุบัน **ไม่ต้องใช้ credential ใด ๆ** เพราะอ่านจากไฟล์ Parquet ที่ release แล้ว
@@ -336,44 +336,49 @@ python -m pip install -r src/task3/requirements_task3.txt
 ```text
 src/task3/
 ├── __init__.py
-├── config.py        # โหลด configs/default.yaml + .env, seed, paths, RUN_ID, logging setup
-├── utils.py         # json_bytes, file_sha256, write_new, run_manifest  (กัน circular import)
-├── data.py          # Phase 2  โหลด split + readiness/checksum checks
-├── targets.py       # Phase 3  target level + delta + reconstruct
-├── baselines.py     # Phase 4  naive / drift / mean-delta + parameterization decision
-├── features.py      # Phase 5  feature engineering + registry + cutoff proof
-├── preprocess.py    # Phase 6  sklearn Pipeline (fit train เท่านั้น)
-├── train.py         # Phase 7  เทรน candidates + experiments.jsonl
-├── tune.py          # Phase 8  TimeSeriesSplit search + model selection
-├── audit.py         # Phase 9  leakage + behavioral tests
-└── evaluate.py      # Phase 10 test evaluation + slices + plots + report
+├── p00_config.py      # Phase 0-1  configs/default.yaml + .env, seed, paths, RUN_ID, logging
+├── p02_data.py        # Phase 2    โหลด split + readiness/checksum checks
+├── p03_targets.py     # Phase 3    target level + delta + reconstruct
+├── p04_baselines.py   # Phase 4    naive / drift / mean-delta + parameterization decision
+├── p05_features.py    # Phase 5    feature engineering + registry + cutoff proof
+├── p06_preprocess.py  # Phase 6    sklearn Pipeline (fit train เท่านั้น)
+├── p07_train.py       # Phase 7    เทรน candidates + experiments.jsonl
+├── p08_tune.py        # Phase 8    TimeSeriesSplit search + model selection
+├── p09_audit.py       # Phase 9    leakage + behavioral tests
+├── p10_evaluate.py    # Phase 10   test evaluation + slices + plots + report
+└── utils.py           # cross-cutting  json_bytes, file_sha256, write_new, run_manifest
 
 tests/
-├── test_task3_config.py
-├── test_task3_data.py
-├── test_task3_targets.py
-├── test_task3_baselines.py
-├── test_task3_features.py
-├── test_task3_preprocess.py
-├── test_task3_train.py
-├── test_task3_tune.py
-├── test_task3_audit.py
-└── test_task3_evaluate.py
+├── test_task3_p00_config.py
+├── test_task3_p02_data.py
+├── test_task3_p03_targets.py
+├── test_task3_p04_baselines.py
+├── test_task3_p05_features.py
+├── test_task3_p06_preprocess.py
+├── test_task3_p07_train.py
+├── test_task3_p08_tune.py
+├── test_task3_p09_audit.py
+└── test_task3_p10_evaluate.py
 ```
+
+**กติกาการตั้งชื่อ:** module ของ Phase ไหนขึ้นต้นด้วย `p<เลข Phase สองหลัก>_` เพื่อให้
+`ls src/task3/` เรียงตามลำดับการทำงานจริง ใช้ `p` นำหน้าเพราะ **Python import ชื่อ module
+ที่ขึ้นต้นด้วยตัวเลขไม่ได้** — `00_config.py` จะทำให้ `from src.task3.00_config import ...`
+เป็น SyntaxError ส่วน `utils.py` ไม่ใส่เลขเพราะเป็น cross-cutting ไม่ได้เป็นของ Phase ใด
 
 ### กติกาของ module
 
 - ทุก module มี `main()` และ `argparse` เพื่อให้เรียกจาก command line ได้
   ตามรูปแบบเดียวกับ `src/data_ingestion/split_master_dataset.py`
-- `config.py` เก็บเฉพาะ setup ที่ใช้ร่วมกันหลาย workload ไม่ใช่ config เฉพาะงานใดงานหนึ่ง
+- `p00_config.py` เก็บเฉพาะ setup ที่ใช้ร่วมกันหลาย workload ไม่ใช่ config เฉพาะงานใดงานหนึ่ง
 - `utils.py` มีไว้กัน circular import — ฟังก์ชันที่หลาย module ใช้ร่วมกันอยู่ที่นี่
 - ห้ามให้ logic ที่ต้องทำซ้ำอยู่ใน notebook อย่างเดียว ตาม `src/README.md`
-- `predict.py` **ยังไม่สร้างในขอบเขตนี้** จะเพิ่มเมื่อทีมเปิด scope blind-test deployment
+- `p11_predict.py` **ยังไม่สร้างในขอบเขตนี้** จะเพิ่มเมื่อทีมเปิด scope blind-test deployment
 
 ### รูปแบบการเรียก
 
 ```bash
-python -m src.task3.<module> --config configs/default.yaml --code-version "$(git rev-parse --short HEAD)"
+python -m src.task3.p<NN>_<module> --config configs/default.yaml --code-version "$(git rev-parse --short HEAD)"
 ```
 
 ### ที่เก็บ artifact
@@ -392,8 +397,8 @@ data/processed/task3/<phase-slug>/<RUN_ID>/
 
 ## 1. ต้องทำอะไร
 
-- สร้าง `src/task3/__init__.py`, `config.py`, `utils.py`
-- `config.py` ต้องทำได้: อ่าน `configs/default.yaml` และ `configs/symbols.yaml`, โหลด `.env`
+- สร้าง `src/task3/__init__.py`, `p00_config.py`, `utils.py`
+- `p00_config.py` ต้องทำได้: อ่าน `configs/default.yaml` และ `configs/symbols.yaml`, โหลด `.env`
   ของ Task 3, สร้าง `RUN_ID`, กำหนด `SEED`, ตั้งค่า logging, ให้ path ของ input/output
 - `utils.py` ต้องมี: `file_sha256`, `json_bytes`, `write_new` (ห้ามเขียนทับไฟล์เดิม),
   `build_run_manifest`
@@ -428,19 +433,19 @@ global memory), **linear execution** (ไม่มีปัญหารัน ce
 | ไฟล์ | หน้าที่ |
 |---|---|
 | `src/task3/__init__.py` | ทำให้ package import ได้ |
-| `src/task3/config.py` | โหลด YAML + `.env`, `RUN_ID`, `SEED`, logging, paths |
+| `src/task3/p00_config.py` | โหลด YAML + `.env`, `RUN_ID`, `SEED`, logging, paths |
 | `src/task3/utils.py` | checksum, json, atomic write, run manifest |
-| `tests/test_task3_config.py` | ทดสอบการอ่าน config, การสร้าง RUN_ID, seed |
+| `tests/test_task3_p00_config.py` | ทดสอบการอ่าน config, การสร้าง RUN_ID, seed |
 
 ## 5. Output ที่ต้องได้
 
 - `src/task3/{__init__,config,utils}.py` (commit)
-- `tests/test_task3_config.py` (commit)
+- `tests/test_task3_p00_config.py` (commit)
 - `data/processed/task3/scaffold/<RUN_ID>/run_manifest.json` — พิสูจน์ว่า pipeline เขียน manifest ได้
 
 ## 6. Exit checklist
 
-- [ ] `python -c "import src.task3.config"` ทำงานบน Python 3.11
+- [ ] `python -c "import src.task3.p00_config"` ทำงานบน Python 3.11
 - [ ] `python -m compileall -q src` ผ่าน (เป็นเช็คเดียวกับที่ CI รัน)
 - [ ] เรียก `--help` ของ module ได้และแสดง argument ครบ
 - [ ] `SEED` และ path ทั้งหมดอ่านจาก config ไม่มี hard-code ในโค้ด
@@ -502,7 +507,7 @@ Made With ML › Systems design บอกว่าต้องตอบคำถ
 
 ## 4. เขียน code ที่ไหน
 
-Phase นี้ **ไม่มีโค้ดใหม่** เป็นงานอ่านและยืนยัน อาจเขียน script สั้น ๆ ใน `src/task3/config.py`
+Phase นี้ **ไม่มีโค้ดใหม่** เป็นงานอ่านและยืนยัน อาจเขียน script สั้น ๆ ใน `src/task3/p00_config.py`
 เพื่อ dump ค่า contract ออกมาเป็น JSON สำหรับตรวจสอบ
 
 ## 5. Output ที่ต้องได้
@@ -575,8 +580,8 @@ Phase นี้ **ไม่มีโค้ดใหม่** เป็นงา�
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/data.py` | `load_split()`, `verify_checksums()`, `assert_schema()`, `compute_gaps()` |
-| `tests/test_task3_data.py` | ทดสอบว่า assertion จับ schema ผิด, checksum ไม่ตรง และแถว blind test ได้ |
+| `src/task3/p02_data.py` | `load_split()`, `verify_checksums()`, `assert_schema()`, `compute_gaps()` |
+| `tests/test_task3_p02_data.py` | ทดสอบว่า assertion จับ schema ผิด, checksum ไม่ตรง และแถว blind test ได้ |
 
 ## 5. Output ที่ต้องได้
 
@@ -703,8 +708,8 @@ feature ก่อนเข้าโมเดลแล้ว inverse กลับ
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/targets.py` | `build_target_level()`, `build_target_delta()`, `reconstruct_from_delta()`, `target_stats()` |
-| `tests/test_task3_targets.py` | ทดสอบ reconstruct ตรง 100%, ทดสอบว่าไม่ข้าม symbol, ทดสอบว่าแถวแรกของ valid/test ยังมี `close_(t-1)` เมื่อสร้างจาก master ทั้งชุด, ทดสอบการตัดแถวแรกสุดของ symbol |
+| `src/task3/p03_targets.py` | `build_target_level()`, `build_target_delta()`, `reconstruct_from_delta()`, `target_stats()` |
+| `tests/test_task3_p03_targets.py` | ทดสอบ reconstruct ตรง 100%, ทดสอบว่าไม่ข้าม symbol, ทดสอบว่าแถวแรกของ valid/test ยังมี `close_(t-1)` เมื่อสร้างจาก master ทั้งชุด, ทดสอบการตัดแถวแรกสุดของ symbol |
 
 ## 5. Output ที่ต้องได้
 
@@ -943,8 +948,8 @@ delta เป็น stationary โดยอัตโนมัติ — ควา
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/baselines.py` | `naive()`, `drift()`, `mean_delta()`, `train_scale()`, `mase()`, `skill_score()`, `paired_bootstrap_ci()`, `compare_parameterization()` |
-| `tests/test_task3_baselines.py` | ทดสอบว่า `mase()` ใช้ตัวหารจาก train เท่านั้น, ทดสอบ `skill_score()`, ทดสอบ `paired_bootstrap_ci()` ว่าให้ผลเดิมเมื่อ seed เดิม, ทดสอบว่า naive ไม่ fit อะไรจาก valid, ทดสอบ edge case แถวแรก |
+| `src/task3/p04_baselines.py` | `naive()`, `drift()`, `mean_delta()`, `train_scale()`, `mase()`, `skill_score()`, `paired_bootstrap_ci()`, `compare_parameterization()` |
+| `tests/test_task3_p04_baselines.py` | ทดสอบว่า `mase()` ใช้ตัวหารจาก train เท่านั้น, ทดสอบ `skill_score()`, ทดสอบ `paired_bootstrap_ci()` ว่าให้ผลเดิมเมื่อ seed เดิม, ทดสอบว่า naive ไม่ fit อะไรจาก valid, ทดสอบ edge case แถวแรก |
 
 ## 5. Output ที่ต้องได้
 
@@ -1105,8 +1110,8 @@ access future rows" — feature registry กับ `cutoff_proof.json` คือ
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/features.py` | `build_features()`, `feature_registry()`, `verify_cutoff()`, `drop_warmup()` |
-| `tests/test_task3_features.py` | ทดสอบว่า feature ไม่ข้าม symbol, กฎ lag สองชั้นตาม §5.3.1, `prev_gap_days` มองย้อนหลังไม่ใช่มองหน้า, warm-up ถูกตัด |
+| `src/task3/p05_features.py` | `build_features()`, `feature_registry()`, `verify_cutoff()`, `drop_warmup()` |
+| `tests/test_task3_p05_features.py` | ทดสอบว่า feature ไม่ข้าม symbol, กฎ lag สองชั้นตาม §5.3.1, `prev_gap_days` มองย้อนหลังไม่ใช่มองหน้า, warm-up ถูกตัด |
 
 ## 5. Output ที่ต้องได้
 
@@ -1169,7 +1174,7 @@ missing กับ zero เป็นคนละเหตุการณ์ ห�
 
 ### 6.4 Seed
 
-`random_state` ของทุก estimator อ่านจาก config ผ่าน `src/task3/config.py` ห้าม hard-code
+`random_state` ของทุก estimator อ่านจาก config ผ่าน `src/task3/p00_config.py` ห้าม hard-code
 
 ## 2. ทำไปเพื่ออะไร
 
@@ -1195,8 +1200,8 @@ feature selectors, and learned preprocessing on training data only"
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/preprocess.py` | `build_pipeline()`, `assert_no_nan()`, `fit_scope_proof()` |
-| `tests/test_task3_preprocess.py` | ทดสอบว่า `fit` เห็นเฉพาะ train, ทดสอบว่า transform ไม่ fit ซ้ำ, ทดสอบ serialize/deserialize |
+| `src/task3/p06_preprocess.py` | `build_pipeline()`, `assert_no_nan()`, `fit_scope_proof()` |
+| `tests/test_task3_p06_preprocess.py` | ทดสอบว่า `fit` เห็นเฉพาะ train, ทดสอบว่า transform ไม่ fit ซ้ำ, ทดสอบ serialize/deserialize |
 
 ## 5. Output ที่ต้องได้
 
@@ -1300,8 +1305,8 @@ Made With ML ระบุประโยชน์ของ experiment tracking �
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/train.py` | `train_candidate()`, `run_experiments()`, `append_experiment_log()` |
-| `tests/test_task3_train.py` | ทดสอบว่า experiment log มี field ครบ, ทดสอบว่า seed ถูกส่งต่อ, ทดสอบว่าไม่มีการอ่าน test |
+| `src/task3/p07_train.py` | `train_candidate()`, `run_experiments()`, `append_experiment_log()` |
+| `tests/test_task3_p07_train.py` | ทดสอบว่า experiment log มี field ครบ, ทดสอบว่า seed ถูกส่งต่อ, ทดสอบว่าไม่มีการอ่าน test |
 
 ## 5. Output ที่ต้องได้
 
@@ -1384,8 +1389,8 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/tune.py` | `time_series_search()`, `select_model()`, `stability_report()` |
-| `tests/test_task3_tune.py` | ทดสอบว่า splitter ไม่สุ่มข้ามเวลา, ทดสอบกติกาการเลือก, ทดสอบกรณีแพ้ naive |
+| `src/task3/p08_tune.py` | `time_series_search()`, `select_model()`, `stability_report()` |
+| `tests/test_task3_p08_tune.py` | ทดสอบว่า splitter ไม่สุ่มข้ามเวลา, ทดสอบกติกาการเลือก, ทดสอบกรณีแพ้ naive |
 
 ## 5. Output ที่ต้องได้
 
@@ -1523,8 +1528,8 @@ them as an improvement" — Phase นี้ทำให้ข้อนั้น�
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/audit.py` | `audit_features()`, `shuffled_target_test()`, `lag1_copy_test()`, `behavioral_tests()`, `ablation()` |
-| `tests/test_task3_audit.py` | ทดสอบว่า audit จับ leakage สังเคราะห์ได้จริง เช่น ใส่ feature ที่เป็น `close_t` แล้วต้องถูกจับ |
+| `src/task3/p09_audit.py` | `audit_features()`, `shuffled_target_test()`, `lag1_copy_test()`, `behavioral_tests()`, `ablation()` |
+| `tests/test_task3_p09_audit.py` | ทดสอบว่า audit จับ leakage สังเคราะห์ได้จริง เช่น ใส่ feature ที่เป็น `close_t` แล้วต้องถูกจับ |
 
 ## 5. Output ที่ต้องได้
 
@@ -1674,8 +1679,8 @@ fine-grained analysis และ slicing คือสิ่งที่แยก�
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/evaluate.py` | `evaluate_test()`, `slice_metrics()`, `make_plots()`, `build_model_card()` |
-| `tests/test_task3_evaluate.py` | ทดสอบสูตร metric, ทดสอบการแบ่ง slice, ทดสอบว่า evaluate โหลด test เพียงครั้งเดียว |
+| `src/task3/p10_evaluate.py` | `evaluate_test()`, `slice_metrics()`, `make_plots()`, `build_model_card()` |
+| `tests/test_task3_p10_evaluate.py` | ทดสอบสูตร metric, ทดสอบการแบ่ง slice, ทดสอบว่า evaluate โหลด test เพียงครั้งเดียว |
 
 ## 5. Output ที่ต้องได้
 

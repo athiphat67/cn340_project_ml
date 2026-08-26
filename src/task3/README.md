@@ -36,29 +36,38 @@
 
 | Phase | งาน | Module | สถานะ |
 |---|---|---|---|
-| 0 | Project scaffolding | `config.py`, `utils.py` | ✅ เสร็จ |
-| 1 | Design และ problem framing | `config.py --phase design` | ✅ เสร็จ |
-| 2 | Data readiness และ EDA | `data.py` | ✅ เสร็จ |
-| 3 | Target definition | `targets.py` | ⬜ ยังไม่เริ่ม |
-| 4 | Baseline และ target parameterization | `baselines.py` | ⬜ ยังไม่เริ่ม |
-| 5 | Feature engineering | `features.py` | ⬜ ยังไม่เริ่ม |
-| 6 | Preprocessing | `preprocess.py` | ⬜ ยังไม่เริ่ม |
-| 7 | Training และ experiment tracking | `train.py` | ⬜ ยังไม่เริ่ม |
-| 8 | Tuning และ model selection | `tune.py` | ⬜ ยังไม่เริ่ม |
-| 9 | Leakage และ behavioral audit | `audit.py` | ⬜ ยังไม่เริ่ม |
-| 10 | Final evaluation และ reporting | `evaluate.py` | ⬜ ยังไม่เริ่ม |
+| 0 | Project scaffolding | `p00_config.py`, `utils.py` | ✅ เสร็จ |
+| 1 | Design และ problem framing | `p00_config.py --phase design` | ✅ เสร็จ |
+| 2 | Data readiness และ EDA | `p02_data.py` | ✅ เสร็จ |
+| 3 | Target definition | `p03_targets.py` | ⬜ ยังไม่เริ่ม |
+| 4 | Baseline และ target parameterization | `p04_baselines.py` | ⬜ ยังไม่เริ่ม |
+| 5 | Feature engineering | `p05_features.py` | ⬜ ยังไม่เริ่ม |
+| 6 | Preprocessing | `p06_preprocess.py` | ⬜ ยังไม่เริ่ม |
+| 7 | Training และ experiment tracking | `p07_train.py` | ⬜ ยังไม่เริ่ม |
+| 8 | Tuning และ model selection | `p08_tune.py` | ⬜ ยังไม่เริ่ม |
+| 9 | Leakage และ behavioral audit | `p09_audit.py` | ⬜ ยังไม่เริ่ม |
+| 10 | Final evaluation และ reporting | `p10_evaluate.py` | ⬜ ยังไม่เริ่ม |
+
+Phase 1 ไม่มี module ของตัวเอง เพราะเป็นงานยืนยัน contract ที่ใช้ config อยู่แล้ว
+จึงอยู่ใน `p00_config.py --phase design` และไม่มี `p01_*.py`
 
 ## โครงสร้างโค้ด
 
 ```text
 src/task3/
-├── config.py    # โหลด config + .env, RUN_ID, seed, logging, paths, argparse ที่ใช้ร่วมกัน
-│                # และ workload ของ Phase 0 (scaffold) กับ Phase 1 (design)
-├── data.py      # Phase 2 — readiness ของ split ที่ release แล้ว + EDA บน train
-└── utils.py     # checksum, JSON, atomic write, run manifest — ไม่ import config เพื่อกัน circular
+├── p00_config.py  # Phase 0-1 — โหลด config + .env, RUN_ID, seed, logging, paths, argparse
+│                  #             และ workload ของ scaffold กับ design
+├── p02_data.py    # Phase 2   — readiness ของ split ที่ release แล้ว + EDA บน train
+└── utils.py       # cross-cutting — checksum, JSON, atomic write, run manifest
+                   #             ไม่ import config เพื่อกัน circular
 ```
 
-`config.py` เป็นที่เดียวที่อ่าน `configs/default.yaml`, `configs/symbols.yaml` และ `.env`
+ชื่อ module ขึ้นต้นด้วย `p<เลข Phase สองหลัก>_` เพื่อให้ `ls` เรียงตามลำดับการทำงาน
+ใช้ `p` นำหน้าเพราะ Python import ชื่อที่ขึ้นต้นด้วยตัวเลขไม่ได้ — `00_config.py` จะทำให้
+`from src.task3.00_config import ...` เป็น SyntaxError ส่วน `utils.py` ไม่ใส่เลข
+เพราะเป็น cross-cutting ไม่ได้เป็นของ Phase ใด
+
+`p00_config.py` เป็นที่เดียวที่อ่าน `configs/default.yaml`, `configs/symbols.yaml` และ `.env`
 module อื่นต้องรับค่าผ่าน `Task3Config` ไม่อ่านไฟล์เอง
 
 ## วิธีรัน
@@ -73,25 +82,25 @@ python -m pip install -r src/task3/requirements_task3.txt
 Phase 0 — เขียนหลักฐานว่า scaffold ทำงานได้:
 
 ```bash
-python -m src.task3.config --phase scaffold
+python -m src.task3.p00_config --phase scaffold
 ```
 
 Phase 1 — ยืนยัน contract และรายการฟิลด์ที่ใช้ได้ ณ cutoff:
 
 ```bash
-python -m src.task3.config --phase design
+python -m src.task3.p00_config --phase design
 ```
 
 Phase 2 — ตรวจรับ dataset และทำ EDA บน train:
 
 ```bash
-python -m src.task3.data
+python -m src.task3.p02_data
 ```
 
-`data.py` **ปฏิเสธการอ่านค่าใน `test.parquet`** ด้วย `SealedSplitError` — test ถูกตรวจแค่
+`p02_data.py` **ปฏิเสธการอ่านค่าใน `test.parquet`** ด้วย `SealedSplitError` — test ถูกตรวจแค่
 checksum, จำนวนแถวและ schema ซึ่งอ่านจาก metadata ของไฟล์ ค่าจริงจะเปิดดูครั้งแรกที่ Phase 10
 
-| Argument เพิ่มของ `data.py` | ค่า default |
+| Argument เพิ่มของ `p02_data.py` | ค่า default |
 |---|---|
 | `--checksums` | `<split-dir>/split_checksums.json` |
 | `--quality` | `<split-dir>/split_quality.json` |
@@ -141,5 +150,5 @@ data/processed/task3/<phase-slug>/<RUN_ID>/
 python -m unittest discover -s tests -v
 ```
 
-เทสต์ของ Task 3 อยู่ที่ `tests/test_task3_*.py` ใช้ `unittest` ตามไฟล์เทสต์เดิมของ repo
+เทสต์ของ Task 3 อยู่ที่ `tests/test_task3_p<NN>_*.py` ชื่อคู่กับ module ที่มันทดสอบ ใช้ `unittest` ตามไฟล์เทสต์เดิมของ repo
 เทสต์ที่ต้องใช้ artifact จริงใน `data/` จะถูก skip อัตโนมัติเมื่อ checkout ไม่มีไฟล์เหล่านั้น

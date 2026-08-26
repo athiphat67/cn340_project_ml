@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
-from src.task3 import config as task3_config
-from src.task3.config import (
+from src.task3 import p00_config as task3_config
+from src.task3.p00_config import (
     CONTRACT_FILENAME,
     DEFAULT_CONFIG_PATH,
     DEFAULT_SYMBOLS_PATH,
@@ -400,7 +400,7 @@ class ScaffoldEntryPointTests(unittest.TestCase):
 
     def run_scaffold(self, output_root: Path, run_id: str, *extra: str) -> int:
         argv = [
-            "src.task3.config",
+            "src.task3.p00_config",
             "--output-root",
             str(output_root),
             "--run-id",

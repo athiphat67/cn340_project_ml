@@ -30,7 +30,7 @@ code_version ของ run ที่อ้างถึงใน [`PHASE_LOG.md`]
 
 ### test ถูกปิดผนึกอย่างไร
 
-`load_split()` ปฏิเสธ `test` ด้วย `SealedSplitError` — การปิดผนึกด้วยข้อตกลงอย่างเดียว
+`load_split()` ใน `p02_data.py` ปฏิเสธ `test` ด้วย `SealedSplitError` — การปิดผนึกด้วยข้อตกลงอย่างเดียว
 จะพังทันทีที่มีใครเพิ่มกราฟสักอัน จึงต้องทำให้ **เรียกไม่ได้ในระดับโค้ด**
 
 ผลคือ check ระดับค่าของ test (interval, is_complete, blind test) ไม่ได้รันซ้ำใน Phase นี้
@@ -224,7 +224,7 @@ data/processed/task3/eda/<RUN_ID>/
 ทั้งหมดถูก `.gitignore` — รันคำสั่งนี้เพื่อสร้างใหม่
 
 ```bash
-python -m src.task3.data
+python -m src.task3.p02_data
 ```
 
 output ทุกไฟล์ รวมทั้ง PNG **เหมือนเดิมทุก byte** เมื่อรันซ้ำ เพราะ payload ไม่มี `run_id`

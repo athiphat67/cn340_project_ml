@@ -40,8 +40,8 @@ src/task3/requirements_task3.txt      eeb4f2b432bad9c0c9d9dc9b08aab0b06048cdeac3
 
 **สิ่งที่ Phase นี้วางไว้**
 
-- `config.py` เป็นที่เดียวที่อ่าน config และ `.env` — module อื่นรับค่าผ่าน `Task3Config`
-- `utils.py` เป็น dependency leaf ไม่ import `config.py` เพื่อกัน circular import
+- `p00_config.py` เป็นที่เดียวที่อ่าน config และ `.env` — module อื่นรับค่าผ่าน `Task3Config`
+- `utils.py` เป็น dependency leaf ไม่ import `p00_config.py` เพื่อกัน circular import
 - `write_new` ใช้โหมด `x` ทุกจุด การเขียนทับ artifact เดิมจึง fail ทันที
 - `build_run_manifest` ปฏิเสธ manifest ที่ status เป็น `PASS` ทั้งที่มี warning
 - argparse ที่ใช้ร่วมกันพร้อมสำหรับทุก module ของ Phase ถัดไป
@@ -115,7 +115,7 @@ schema จริงของ V1 มี 8 คอลัมน์ที่ matrix �
 2. แถวการซื้อขายไม่ได้ห่างเท่ากันทุกวัน lag จึงนับเป็น "แถวก่อนหน้า" ไม่ใช่ "วันปฏิทินก่อนหน้า"
 3. `adjusted_close` เป็นทั้ง feature และ target ไม่ได้
 4. หากใครแก้ `configs/default.yaml` Phase 1 จะ `FAIL` ทันที เพราะ `CONTRACT_EXPECTATIONS`
-   ใน `config.py` เก็บค่าที่ทีมอนุมัติไว้ซ้ำโดยตั้งใจ ต้องอัปเดตพร้อมกันและแจ้งทีม
+   ใน `p00_config.py` เก็บค่าที่ทีมอนุมัติไว้ซ้ำโดยตั้งใจ ต้องอัปเดตพร้อมกันและแจ้งทีม
 
 **Exit checklist:** ครบทุกข้อ — References ในคู่มือครอบคลุม baseline, metric และ leakage
 อยู่แล้วตั้งแต่ commit `6759687` จึงไม่ได้แก้เพิ่ม
@@ -132,7 +132,7 @@ schema จริงของ V1 มี 8 คอลัมน์ที่ matrix �
 | code_version | `12a0ce957770b87ef7edae874df87006d04900c6` |
 | Python | 3.11.15 |
 | Warnings | ไม่มี |
-| Module | `src/task3/data.py` |
+| Module | `src/task3/p02_data.py` |
 | รายงานฉบับเต็ม | [`EDA_REPORT.md`](EDA_REPORT.md) |
 | Artifact | `data/processed/task3/eda/<RUN_ID>/` |
 
@@ -218,12 +218,41 @@ check ระดับค่าของ test ไม่ได้รันซ้�
    คนละช่วง (valid: KBANK 119–164 · ADVANC 195–304) และ std ของผลตอบแทนรายวันต่างกัน
    (1.90% กับ 1.27%)
 
-**เทสต์:** `tests/test_task3_data.py` 31 เทสต์ · ทั้ง repo 84 เทสต์ผ่านทั้งหมด
+**เทสต์:** `tests/test_task3_p02_data.py` 31 เทสต์ · ทั้ง repo 84 เทสต์ผ่านทั้งหมด
 เทสต์ที่ต้องใช้ artifact จริงจะ skip เองเมื่อ checkout ไม่มีไฟล์ release
 
 **Exit checklist:** ครบทุกข้อ รวม cross-cutting gate C1–C4 (ไม่มี dependency ใหม่ —
 `matplotlib` อยู่ใน `requirements.txt` ที่ root อยู่แล้ว · ไม่แตะ `requirements.txt` ·
 ไม่สร้าง venv ใน `src/task3/` · ไม่แตะ `.env.example` ที่ root)
+
+---
+
+## บันทึกการเปลี่ยนชื่อ module (2026-08-26)
+
+หลังปิด Phase 2 เปลี่ยนชื่อไฟล์ให้ขึ้นต้นด้วยหมายเลข Phase เพื่อให้ `ls src/task3/`
+เรียงตามลำดับการทำงานจริง
+
+| เดิม | ใหม่ |
+|---|---|
+| `src/task3/config.py` | `src/task3/p00_config.py` |
+| `src/task3/data.py` | `src/task3/p02_data.py` |
+| `tests/test_task3_config.py` | `tests/test_task3_p00_config.py` |
+| `tests/test_task3_data.py` | `tests/test_task3_p02_data.py` |
+
+`utils.py` ไม่เปลี่ยนเพราะเป็น cross-cutting ไม่ได้เป็นของ Phase ใด และไม่มี `p01_*.py`
+เพราะ Phase 1 ใช้ `p00_config.py --phase design`
+
+ใช้ `p` นำหน้าเพราะ **Python import ชื่อ module ที่ขึ้นต้นด้วยตัวเลขไม่ได้** —
+`00_config.py` จะทำให้ `from src.task3.00_config import ...` เป็น SyntaxError
+
+**ผลต่อ run ที่บันทึกไว้ด้านบน:** `code_version` ของ Phase 0-2 ชี้ไปยัง commit ก่อนการ
+เปลี่ยนชื่อ การ checkout commit เหล่านั้นจะได้ไฟล์ชื่อเดิม ซึ่งถูกต้องแล้ว — manifest บันทึก
+โค้ดที่รันจริง ไม่ใช่ชื่อไฟล์ปัจจุบัน input checksum ทุกตัวไม่เปลี่ยน เพราะเป็น checksum ของ
+dataset ไม่ใช่ของโค้ด และ output checksum ก็ไม่เปลี่ยนเพราะ payload ไม่มีชื่อ module อยู่ข้างใน
+
+ยืนยันแล้วด้วยการรัน `python -m src.task3.p02_data` หลังเปลี่ยนชื่อ แล้วเทียบ `outputs`
+ใน manifest กับ run `20260826T120029078042Z` — **ตรงกันทั้ง 8 ไฟล์** การเปลี่ยนชื่อจึงไม่มีผล
+ต่อพฤติกรรมของโค้ด
 
 ---
 

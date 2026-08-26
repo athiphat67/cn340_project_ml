@@ -27,7 +27,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import pyarrow.parquet as parquet
 
-from .config import (
+from .p00_config import (
     DEFAULT_SPLIT_DIR,
     INTERVAL,
     SPLITS,

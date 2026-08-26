@@ -1,7 +1,7 @@
 """Checksum, JSON, atomic-write and run-manifest helpers shared by Task 3 modules.
 
 This module is the dependency leaf of the package: it must never import
-``src.task3.config`` so that every other module can import both without a
+``src.task3.p00_config`` so that every other module can import both without a
 circular dependency.
 """
 
