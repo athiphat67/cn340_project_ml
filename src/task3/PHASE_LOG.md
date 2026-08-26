@@ -335,3 +335,77 @@ tree: มี docstring/type hints, ไม่มี dependency ใหม่, mast
 split และมี unit/integration tests ใน `tests/test_task3_p03_targets.py`
 
 Phase ถัดไปคือ **Phase 4 — Baseline และ Target Parameterization Decision**
+
+---
+
+## Phase 4 — Baseline และ Target Parameterization Decision
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **PASS** |
+| RUN_ID | `20260826T135434776969Z` |
+| Phase slug | `phase-4-baseline-and-parameterization` |
+| code_version | `3d34c315a51c6b75fda92a970e1092f76842682e+uncommitted` |
+| Python | 3.11.15 |
+| Seed | 42 |
+| Test values used | **false** |
+| Module | `src/task3/p04_baselines.py` |
+| Artifact | `data/processed/task3/baseline/20260826T135434776969Z/` |
+
+### Frozen baseline
+
+baseline ทุกตัว fit เฉพาะ train แยกต่อ symbol และรายงาน train/valid เท่านั้น MASE ใช้
+train-only scale เดิมตลอด ส่วน skill score เทียบ MAE กับ naive บน split เดียวกัน
+
+| Symbol | MASE scale | Naive train MAE | Naive valid MAE | Best non-naive baseline valid MAE |
+|---|---:|---:|---:|---:|
+| ADVANC | 1.7727807172 | 1.77278072 | 2.40705128 | 2.41160743 (mean-delta) |
+| KBANK | 1.8565549677 | 1.85655497 | 1.29930796 | 1.30430604 (mean-delta) |
+
+drift และ mean-delta แพ้ naive บน valid ทั้งสอง symbol จึงเก็บ naive เป็นเส้นชัยหลัก
+
+### Parameterization decision
+
+เปรียบเทียบ Level กับ Delta ด้วย `close_prev`, split, seed และ reference models ชุดเดียวกัน
+(Linear Regression, Random Forest, Gradient Boosting) โดยวัด reconstructed raw close
+
+| Symbol | Median valid MAE level | Median valid MAE delta | Delta gain | เลือก |
+|---|---:|---:|---:|---|
+| ADVANC | 16.20984297 | 2.87783659 | 82.25% | delta |
+| KBANK | 1.38901093 | 1.31313449 | 5.46% | delta |
+
+ADVANC ยืนยันปัญหา extrapolation ของ tree บน level: actual valid สูงสุด 304 บาท แต่ Random
+Forest level ทำนายสูงสุด 234.33775339 บาท เทียบกับ delta ที่ reconstruct ได้สูงสุด
+300.53875554 บาท Gradient Boosting แสดงพฤติกรรมจริงคล้ายกันใน run นี้ แต่ไม่ได้สรุปว่า
+ถูก bound โดยโครงสร้างเดียวกับ Random Forest
+
+reference model ที่ดีที่สุดยังแพ้ naive: Linear delta มี skill `-0.02402378` สำหรับ ADVANC
+และ `-0.00067506` สำหรับ KBANK paired-bootstrap CI ก็ยังมีขอบล่างไม่เกินศูนย์ จึงยังไม่มี
+production model ที่ผ่านเกณฑ์
+
+### Frozen acceptance protocol
+
+- paired bootstrap 2,000 รอบ, seed 42, CI 95%, ขอบล่างต้องมากกว่า 0
+- validation skill ต้องอย่างน้อย 0.02
+- `TimeSeriesSplit(n_splits=5)`, seeds 42/43/44, median skill ≥ 0.02,
+  skill บวกอย่างน้อย 4/5 folds และ seed skill std ≤ 0.02
+- ต้องผ่านครบทุก gate ไม่เช่นนั้นใช้ naive เป็น production fallback
+
+รายละเอียด freeze อยู่ใน `ACCEPTANCE_CRITERIA.md` และผลการตัดสินอยู่ใน
+`MODEL_SELECTION.md` เอกสารทั้งสองถูกสร้างก่อนเริ่ม Phase 5–8
+
+### Artifacts และ verification
+
+```text
+baseline_metrics.json                068bf25be6c65d54df9e337d34e3670a83e5ff642e33468cc36e859a32d9f0ff
+parameterization_comparison.json     c4d5263cd9579efe888be1f2accb52b33990ab8c8c966f68e7692d7e53b31476
+```
+
+Phase 4 ใช้ PyArrow row filter `trade_date < 2025-02-26` ซึ่งเป็น test boundary ก่อนแปลงเป็น
+pandas และ manifest
+บันทึก `test_values_used: false` ไม่มีตัวเลขจาก test ใน output
+
+**Verification:** Phase 4 tests 12/12 ผ่าน, ทั้ง repository 108/108 ผ่าน, `compileall`, CLI
+`--help`, artifact checksum และการตรวจ split policy ผ่านทั้งหมด
+
+Phase ถัดไปคือ **Phase 5 — Feature Engineering** โดยยังคงปิดผนึก test

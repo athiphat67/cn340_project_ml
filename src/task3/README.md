@@ -5,6 +5,8 @@
 คู่มือการพัฒนาโมเดลแบบเต็มอยู่ที่ [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
 และบันทึกผลของแต่ละ Phase อยู่ที่ [`PHASE_LOG.md`](PHASE_LOG.md)
 ผล EDA ของ Phase 2 อยู่ที่ [`EDA_REPORT.md`](EDA_REPORT.md)
+ผลการเลือก parameterization อยู่ที่ [`MODEL_SELECTION.md`](MODEL_SELECTION.md) และเกณฑ์
+รับโมเดลที่ freeze แล้วอยู่ที่ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md)
 เอกสารนี้เป็นสรุปขอบเขตและวิธีใช้งานโค้ด ไม่ใช่ที่เก็บกฎ — กฎอยู่ในคู่มือและ `AGENTS.md`
 
 ## ขอบเขต
@@ -40,7 +42,7 @@
 | 1 | Design และ problem framing | `p00_config.py --phase design` | ✅ เสร็จ |
 | 2 | Data readiness และ EDA | `p02_data.py` | ✅ เสร็จ |
 | 3 | Target definition | `p03_targets.py` | ✅ เสร็จ |
-| 4 | Baseline และ target parameterization | `p04_baselines.py` | ⬜ ยังไม่เริ่ม |
+| 4 | Baseline และ target parameterization | `p04_baselines.py` | ✅ เสร็จ |
 | 5 | Feature engineering | `p05_features.py` | ⬜ ยังไม่เริ่ม |
 | 6 | Preprocessing | `p06_preprocess.py` | ⬜ ยังไม่เริ่ม |
 | 7 | Training และ experiment tracking | `p07_train.py` | ⬜ ยังไม่เริ่ม |
@@ -59,6 +61,7 @@ src/task3/
 │                  #             และ workload ของ scaffold กับ design
 ├── p02_data.py    # Phase 2   — readiness ของ split ที่ release แล้ว + EDA บน train
 ├── p03_targets.py  # Phase 3   — สร้าง target level/delta จาก Master V1 ก่อนแบ่ง split
+├── p04_baselines.py # Phase 4  — freeze baseline + เลือก level/delta ด้วย validation
 └── utils.py       # cross-cutting — checksum, JSON, atomic write, run manifest
                    #             ไม่ import config เพื่อกัน circular
 ```
@@ -152,6 +155,17 @@ Phase 2 จอง run directory แบบ exclusive ก่อนเขียน 
 
 Phase 3 อ่าน Final Master V1 และตรวจ SHA-256 จาก manifest/checksum ก่อนสร้าง target โดยไม่แก้
 master dataset และไม่เขียน target columns กลับเข้า release เดิม
+
+Phase 4 — สร้าง naive/drift/mean-delta baseline และเปรียบเทียบ level กับ delta:
+
+```bash
+python -m src.task3.p04_baselines
+```
+
+ผลลัพธ์อยู่ที่ `data/processed/task3/baseline/<RUN_ID>/` ประกอบด้วย
+`baseline_metrics.json`, `parameterization_comparison.json` และ `run_manifest.json`
+Phase นี้อ่านเฉพาะแถวก่อน test boundary ผ่าน Parquet filter และผลเลือกคือ `delta` สำหรับ
+ทั้ง ADVANC และ KBANK ทั้งนี้ reference models ยังไม่ชนะ naive baseline
 
 ## Environment variables
 
