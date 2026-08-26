@@ -2,6 +2,10 @@
 
 งานนี้ใช้ทำนาย official raw closing price ของหุ้นในวันเดียวกับ prediction
 
+คู่มือการพัฒนาโมเดลแบบเต็มอยู่ที่ [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
+และบันทึกผลของแต่ละ Phase อยู่ที่ [`PHASE_LOG.md`](PHASE_LOG.md)
+เอกสารนี้เป็นสรุปขอบเขตและวิธีใช้งานโค้ด ไม่ใช่ที่เก็บกฎ — กฎอยู่ในคู่มือและ `AGENTS.md`
+
 ## ขอบเขต
 
 - รองรับ KBANK และ ADVANC
@@ -10,14 +14,115 @@
 - สร้าง prediction เวลา `15:45` และต้องเสร็จก่อน `16:00` ตาม `Asia/Bangkok`
 - ใช้ได้เฉพาะ feature และ bar ที่พร้อมจริง ณ `prediction_at`
 
+> ผลของ Phase 1 ยืนยันแล้วว่า ณ `15:45` **ยังไม่มี bar ของวันที่กำลังทำนายเลย**
+> feature ทุกตัวจึงต้องมาจาก daily bar ของวันก่อนหน้าที่ปิดสมบูรณ์แล้วเท่านั้น
+> รายละเอียดและหลักฐานอยู่ใน [`PHASE_LOG.md`](PHASE_LOG.md)
+
 ## โมเดลที่ทดลองได้
 
 - Baseline เช่น Linear Regression
 - Tree-based model เช่น Random Forest หรือ Gradient Boosting
-- ANN สำหรับ regression
+- ANN สำหรับ regression — ใช้ `sklearn.neural_network.MLPRegressor` เท่านั้น
+  ยังไม่เลือก ANN framework จนกว่าทีมจะตกลงร่วมกัน ตาม `AGENTS.md`
 
 ## การประเมินผล
 
 ใช้ MAE เป็น metric หลัก และรายงาน RMSE, MAPE หรือ R² เป็น metric ประกอบตามความเหมาะสม
 
 ควรแสดงกราฟราคาจริงเทียบกับราคาที่โมเดลทำนาย และบันทึก prediction พร้อม model version ใน `data/predictions/`
+
+## สถานะการพัฒนา
+
+| Phase | งาน | Module | สถานะ |
+|---|---|---|---|
+| 0 | Project scaffolding | `config.py`, `utils.py` | ✅ เสร็จ |
+| 1 | Design และ problem framing | `config.py --phase design` | ✅ เสร็จ |
+| 2 | Data readiness และ EDA | `data.py` | ⬜ ยังไม่เริ่ม |
+| 3 | Target definition | `targets.py` | ⬜ ยังไม่เริ่ม |
+| 4 | Baseline และ target parameterization | `baselines.py` | ⬜ ยังไม่เริ่ม |
+| 5 | Feature engineering | `features.py` | ⬜ ยังไม่เริ่ม |
+| 6 | Preprocessing | `preprocess.py` | ⬜ ยังไม่เริ่ม |
+| 7 | Training และ experiment tracking | `train.py` | ⬜ ยังไม่เริ่ม |
+| 8 | Tuning และ model selection | `tune.py` | ⬜ ยังไม่เริ่ม |
+| 9 | Leakage และ behavioral audit | `audit.py` | ⬜ ยังไม่เริ่ม |
+| 10 | Final evaluation และ reporting | `evaluate.py` | ⬜ ยังไม่เริ่ม |
+
+## โครงสร้างโค้ด
+
+```text
+src/task3/
+├── config.py    # โหลด config + .env, RUN_ID, seed, logging, paths, argparse ที่ใช้ร่วมกัน
+│                # และ workload ของ Phase 0 (scaffold) กับ Phase 1 (design)
+└── utils.py     # checksum, JSON, atomic write, run manifest — ไม่ import config เพื่อกัน circular
+```
+
+`config.py` เป็นที่เดียวที่อ่าน `configs/default.yaml`, `configs/symbols.yaml` และ `.env`
+module อื่นต้องรับค่าผ่าน `Task3Config` ไม่อ่านไฟล์เอง
+
+## วิธีรัน
+
+ใช้ `.venv` ตัวเดียวที่ root ตาม [`CONTRIBUTING.md`](../../CONTRIBUTING.md) §1 — ห้ามสร้าง venv ใน `src/task3/`
+
+```bash
+source .venv/bin/activate
+python -m pip install -r src/task3/requirements_task3.txt
+```
+
+Phase 0 — เขียนหลักฐานว่า scaffold ทำงานได้:
+
+```bash
+python -m src.task3.config --phase scaffold
+```
+
+Phase 1 — ยืนยัน contract และรายการฟิลด์ที่ใช้ได้ ณ cutoff:
+
+```bash
+python -m src.task3.config --phase design
+```
+
+Argument ที่ทุก module ใช้ร่วมกัน (ดูทั้งหมดด้วย `--help`):
+
+| Argument | ค่า default | ใช้ทำอะไร |
+|---|---|---|
+| `--config` | `configs/default.yaml` | contract ของโปรเจกต์ |
+| `--symbols-config` | `configs/symbols.yaml` | mapping ของ symbol |
+| `--split-dir` | `data/final_data/master-prices-v1-splits` | dataset ที่ release แล้ว |
+| `--output-root` | `data/processed/task3` | ที่เก็บ artifact |
+| `--run-id` | สร้างใหม่ทุกครั้ง | ใช้ซ้ำ RUN_ID เดิม (จะชนไฟล์เดิมและ fail โดยตั้งใจ) |
+| `--code-version` | git HEAD ปัจจุบัน | ค่าที่บันทึกใน manifest |
+| `--seed` | `TASK3_SEED` แล้วค่อย `42` | seed ของทุก estimator |
+| `--log-level` | `TASK3_LOG_LEVEL` แล้วค่อย `INFO` | ระดับ log |
+
+## Artifact
+
+```text
+data/processed/task3/<phase-slug>/<RUN_ID>/
+├── run_manifest.json           # ทุก phase ต้องมี — field ตามคู่มือ §C3
+└── <ไฟล์ผลลัพธ์ของ phase นั้น>   # เช่น contract_confirmation.json ของ Phase 1
+```
+
+`RUN_ID` เป็น UTC timestamp รูปแบบ `YYYYMMDDTHHMMSSffffffZ` แบบเดียวกับ data pipeline
+`data/processed/*` ถูก `.gitignore` ทั้งหมด artifact จึงอยู่ **local เท่านั้น** สิ่งที่ commit คือ
+โค้ด เทสต์ และสรุปใน [`PHASE_LOG.md`](PHASE_LOG.md)
+
+การเขียน artifact ใช้โหมด `x` เสมอ การรันซ้ำด้วย `--run-id` เดิมจะ `FileExistsError`
+เพื่อกันการเขียนทับหลักฐานของ run ก่อนหน้า
+
+## Environment variables
+
+ไม่มี secret — Task 3 อ่านจากไฟล์ Parquet ที่ release แล้วจึงไม่ต้องใช้ credential ใด ๆ
+คัดลอก [`.env.example`](.env.example) เป็น `src/task3/.env` เมื่อต้องการเปลี่ยนค่า
+
+| ตัวแปร | ค่า default | ใช้ทำอะไร |
+|---|---|---|
+| `TASK3_SEED` | `42` | seed ที่ส่งต่อไป `random_state` ของทุก estimator |
+| `TASK3_LOG_LEVEL` | `INFO` | ระดับ log ของ entry point |
+
+## การทดสอบ
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+เทสต์ของ Task 3 อยู่ที่ `tests/test_task3_*.py` ใช้ `unittest` ตามไฟล์เทสต์เดิมของ repo
+เทสต์ที่ต้องใช้ artifact จริงใน `data/` จะถูก skip อัตโนมัติเมื่อ checkout ไม่มีไฟล์เหล่านั้น
