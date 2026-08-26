@@ -91,7 +91,7 @@ Phase 1 — ยืนยัน contract และรายการฟิลด�
 python -m src.task3.p00_config --phase design
 ```
 
-Phase 2 — ตรวจรับ dataset และทำ EDA บน train:
+Phase 2 — ตรวจรับ dataset และทำ EDA เต็มรูปแบบบน train:
 
 ```bash
 python -m src.task3.p02_data
@@ -99,6 +99,10 @@ python -m src.task3.p02_data
 
 `p02_data.py` **ปฏิเสธการอ่านค่าใน `test.parquet`** ด้วย `SealedSplitError` — test ถูกตรวจแค่
 checksum, จำนวนแถวและ schema ซึ่งอ่านจาก metadata ของไฟล์ ค่าจริงจะเปิดดูครั้งแรกที่ Phase 10
+
+`valid` ใช้ได้เฉพาะ readiness กับ diagnostic ที่ลงทะเบียนไว้ล่วงหน้า: row count/asymmetry,
+min/max ของ `close` และจำนวน/สัดส่วนแถวที่อยู่นอกช่วง train ห้ามสร้างกราฟหรือคำนวณ
+mean, return, delta, volatility และ autocorrelation จาก valid
 
 | Argument เพิ่มของ `p02_data.py` | ค่า default |
 |---|---|
@@ -152,3 +156,47 @@ python -m unittest discover -s tests -v
 
 เทสต์ของ Task 3 อยู่ที่ `tests/test_task3_p<NN>_*.py` ชื่อคู่กับ module ที่มันทดสอบ ใช้ `unittest` ตามไฟล์เทสต์เดิมของ repo
 เทสต์ที่ต้องใช้ artifact จริงใน `data/` จะถูก skip อัตโนมัติเมื่อ checkout ไม่มีไฟล์เหล่านั้น
+
+## สร้างภาพ EDA 14 ภาพ
+
+โค้ดเดิมของ Phase 2 (`p02_data.py`) สร้าง EDA artifact สำหรับการตรวจรับข้อมูล ส่วน
+`eda_14_plots.py` เป็นสคริปต์สำหรับสร้างภาพ 14 ภาพโดยเฉพาะ และเขียนไฟล์ลง
+`src/task3/eda_images/` ซึ่งเป็นโฟลเดอร์ส่งมอบภาพ:
+
+```bash
+python -m src.task3.eda_14_plots
+```
+
+สามารถเปลี่ยนโฟลเดอร์ปลายทางได้ด้วย `--output-dir` และรันซ้ำได้ ไฟล์ PNG 14 ชื่อเดิมจะถูก
+refresh โดยไม่ต้องแก้โค้ด:
+
+```bash
+python -m src.task3.eda_14_plots --output-dir src/task3/eda_images
+```
+
+กราฟเชิงสำรวจทั้งหมดคำนวณจาก `train.parquet` เท่านั้น เพื่อไม่เปิดเผยข้อมูลของ `test` ก่อน
+Phase 10 และไม่ใช้ `valid` เพื่อชี้นำการเลือก feature ส่วนภาพ `13_split_overview_metadata.png`
+ใช้เพียงจำนวนแถวจาก Parquet metadata และช่วงวันที่จาก config จึงไม่อ่านค่าใน `test` เช่นกัน
+
+### รายการภาพ
+
+| ไฟล์ | คำอธิบาย |
+|---|---|
+| `01_close_history_train.png` | ราคาปิดของแต่ละหุ้นตามเวลา |
+| `02_ohlc_history_train.png` | Open, High, Low และ Close ตามเวลา |
+| `03_volume_history_train.png` | ปริมาณการซื้อขายรายวัน |
+| `04_moving_average_train.png` | ราคาปิดเทียบกับ trailing moving average 7 และ 30 แถว |
+| `05_daily_return_history_train.png` | ผลตอบแทนรายวันเป็นเปอร์เซ็นต์ |
+| `06_close_distribution_train.png` | การกระจายตัวของราคาปิด |
+| `07_daily_return_distribution_train.png` | การกระจายตัวของผลตอบแทนรายวัน |
+| `08_close_boxplot_by_year_train.png` | ช่วงราคาและ outlier แยกตามปี |
+| `09_volume_vs_close_train.png` | ความสัมพันธ์เบื้องต้นระหว่าง volume กับราคาปิด |
+| `10_correlation_heatmap_train.png` | Correlation ระหว่างตัวแปร OHLCV |
+| `11_trading_gap_distribution_train.png` | จำนวนวันปฏิทินระหว่างแถวซื้อขายติดกัน |
+| `12_missing_values_train.png` | จำนวน missing values ของแต่ละคอลัมน์ใน train |
+| `13_split_overview_metadata.png` | จำนวนแถวและช่วงเวลาของ train/valid/test จาก metadata |
+| `14_rolling_volatility_train.png` | ความผันผวน rolling 30 แถวของผลตอบแทน |
+
+กราฟ `Actual vs Predicted` ยังไม่รวมในชุดนี้ เพราะโมเดล Task 3 และ prediction artifact ยัง
+ไม่ถูกสร้าง กราฟดังกล่าวควรสร้างใน Phase 10 หลังเปิดค่า test ตาม evaluation protocol
+แล้วเท่านั้น

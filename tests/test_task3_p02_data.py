@@ -272,6 +272,21 @@ class SealedSplitTests(unittest.TestCase):
         for sealed in task3_data.SEALED_SPLITS:
             self.assertNotIn(sealed, ranges["by_split"])
 
+    def test_price_ranges_reject_a_sealed_split_even_when_passed_directly(self):
+        frame = to_numeric(make_frame())
+
+        with self.assertRaises(SealedSplitError):
+            price_ranges({"train": frame, "test": frame})
+
+    def test_valid_price_diagnostic_exposes_only_pre_registered_range_fields(self):
+        frame = to_numeric(make_frame())
+
+        valid_ranges = price_ranges({"train": frame, "valid": frame})["by_split"]["valid"]
+
+        for symbol, diagnostic in valid_ranges.items():
+            with self.subTest(symbol=symbol):
+                self.assertEqual(set(diagnostic), {"min", "max"})
+
 
 class GapTests(unittest.TestCase):
     def test_gaps_never_cross_a_symbol_boundary(self):
@@ -387,8 +402,40 @@ class RealArtifactTests(unittest.TestCase):
             self.assertTrue((run_dir / TRAIN_SUMMARY_FILENAME).is_file())
             self.assertTrue((run_dir / GAP_FILENAME).is_file())
             self.assertTrue(list((run_dir / task3_data.PLOTS_DIRNAME).glob("*.png")))
+            self.assertEqual(
+                readiness["inspection_policy"]["valid"]["allowed_diagnostics"],
+                list(task3_data.VALID_DIAGNOSTICS),
+            )
             for name in readiness["known_limitations"]:
                 self.assertIsInstance(name, str)
+
+    def test_replayed_run_id_cannot_overwrite_an_existing_plot(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_root = Path(directory)
+            run_id = "20260826T094500000002Z"
+            args = [
+                "--output-root",
+                str(output_root),
+                "--run-id",
+                run_id,
+                "--log-level",
+                "ERROR",
+            ]
+            self.assertEqual(task3_data.main(args), 0)
+            plot = (
+                output_root
+                / task3_data.EDA_PHASE
+                / run_id
+                / task3_data.PLOTS_DIRNAME
+                / "close_history_train.png"
+            )
+            sentinel = b"original phase evidence"
+            plot.write_bytes(sentinel)
+
+            with self.assertRaises(FileExistsError):
+                task3_data.main(args)
+
+            self.assertEqual(plot.read_bytes(), sentinel)
 
     def test_the_real_valid_asymmetry_reconciles_against_the_ledger(self):
         config = load_task3_config(run_id="20260826T094500000001Z")

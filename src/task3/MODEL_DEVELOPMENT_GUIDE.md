@@ -542,18 +542,21 @@ Phase นี้ **ไม่มีโค้ดใหม่** เป็นงา�
 - ตรวจว่า `interval` เป็น `1d` ทั้งหมด และ `is_complete` เป็น `true` ทั้งหมด
 - ตรวจว่าไม่มีแถวที่ `trade_date` >= `2026-09-26` (เขตของ blind test)
 
-### 2.2 Exploration — EDA บน train เท่านั้น
+### 2.2 Exploration — EDA เต็มรูปแบบบน train เท่านั้น
 
 - การกระจายของราคาปิดและผลตอบแทนรายวัน แยกตาม symbol
 - โครงสร้างช่องว่าง: `prev_gap_days` = จำนวนวันระหว่างแถวปัจจุบันกับแถวก่อนหน้า
 - เปรียบเทียบลักษณะของ KBANK และ ADVANC
 - ตรวจว่า price level กับ price delta มีพฤติกรรมต่างกันอย่างไร เพื่อเตรียมข้อมูลให้ Phase 3 และ 4
-- บันทึกความต่างของช่วงราคาระหว่าง split เป็น known limitation
+- `valid` อนุญาตเฉพาะ diagnostic ที่ลงทะเบียนไว้ล่วงหน้า: จำนวนแถวแยก symbol,
+  ความไม่สมมาตรของ trade date, min/max ของ `close` และจำนวน/สัดส่วนแถวที่อยู่นอกช่วง train
+- บันทึกความต่างของช่วงราคา train/valid เป็น known limitation โดยห้ามคำนวณ mean, return,
+  delta, volatility, autocorrelation หรือสร้างกราฟจาก `valid`
 
 > **ห้ามเปิดดูค่าใน `test.parquet`**
 >
-> `valid` เปิดดู schema และจำนวนแถวได้ แต่ `test` ให้ตรวจได้แค่ checksum, จำนวนแถวและ schema
-> เท่านั้น ห้ามพล็อตกราฟหรือดูสถิติของค่าใน test
+> `valid` เปิดดู readiness และ diagnostic ที่ลงทะเบียนไว้ด้านบนเท่านั้น ส่วน `test` ให้ตรวจได้แค่
+> checksum, จำนวนแถวและ schema ห้ามพล็อตกราฟหรือดูสถิติของค่าใน test
 >
 > เหตุผล: การมองกราฟ test แล้วเลือก feature คือ leakage ที่ผ่านสมองคน ซึ่ง automated test
 > จับไม่ได้และย้อนกลับไม่ได้ด้วย เมื่อเห็นแล้วเห็นเลย
@@ -601,6 +604,8 @@ Phase นี้ **ไม่มีโค้ดใหม่** เป็นงา�
 - [ ] **`grep -rn "test" src/task3/ | grep -i parquet` ยืนยันว่าไม่มีโค้ดใน Phase นี้อ่านค่าใน `test.parquet`** และผ่าน code review อีกชั้น
 - [ ] มีตาราง gap distribution แยกตาม symbol
 - [ ] บันทึกความต่างของช่วงราคาระหว่าง split ไว้เป็น known limitation พร้อมตัวเลข
+- [ ] valid มีเฉพาะ row-count/asymmetry และ close-range diagnostic ที่ลงทะเบียนไว้ ไม่มีกราฟ
+  หรือสถิติ mean/return/delta/volatility/autocorrelation
 - [ ] บันทึกว่า valid ของสองหุ้นมีจำนวนแถวไม่เท่ากัน พร้อมอธิบายว่ามาจาก exclusion ที่ไม่สมมาตร
 - [ ] ระบุแล้วว่าจะสร้าง 1 โมเดลต่อ symbol รวม 2 โมเดล ไม่ pool ข้าม symbol
 - **Cross-cutting gate**

@@ -203,9 +203,8 @@ check ระดับค่าของ test ไม่ได้รันซ้�
 
 1. **ราคา ADVANC ใน valid 113 จาก 312 แถว (36.2%) สูงกว่าค่าสูงสุดที่ train เคยเห็น**
    (train max 240.00 · valid max 304.00 · อัตราส่วน 1.267) ส่วน KBANK อยู่ในช่วงของ train
-   ทั้งหมด — โมเดลที่ทำนายระดับราคาตรง ๆ และ extrapolate ไม่ได้ (tree-based ทุกตัว)
-   ทำนายเกิน 240 บาทไม่ได้เลย นี่คือเหตุผลหลักที่ Phase 3 ต้องเตรียม parameterization
-   ทั้งสองแบบ และ Phase 4 ต้องเลือกด้วยตัวเลขจาก validation
+   ทั้งหมด — Random Forest ที่ทำนายระดับราคาตรง ๆ มีข้อจำกัดด้าน extrapolation นี่คือเหตุผลหลัก
+   ที่ Phase 3 ต้องเตรียม parameterization ทั้งสองแบบ และ Phase 4 ต้องเลือกด้วยตัวเลขจาก validation
 2. `close` มี autocorrelation lag 1 ที่ 0.9978 (KBANK) และ 0.9919 (ADVANC) ส่วน `delta`
    อยู่ที่ 0.0173 และ −0.0527 — baseline "ราคาปิดเมื่อวาน" จะแข็งแรงมาก
 3. `prev_gap_days` สูงสุด 6 วัน (สงกรานต์ 2022 แถวถัดไปคือ `2022-04-18`) มัธยฐาน 1 วัน
@@ -224,6 +223,22 @@ check ระดับค่าของ test ไม่ได้รันซ้�
 **Exit checklist:** ครบทุกข้อ รวม cross-cutting gate C1–C4 (ไม่มี dependency ใหม่ —
 `matplotlib` อยู่ใน `requirements.txt` ที่ root อยู่แล้ว · ไม่แตะ `requirements.txt` ·
 ไม่สร้าง venv ใน `src/task3/` · ไม่แตะ `.env.example` ที่ root)
+
+### Remediation หลัง Phase 2 audit — 2026-08-26
+
+- ตอกหมุด policy ว่า EDA เต็มรูปแบบและกราฟใช้ `train` เท่านั้น ส่วน `valid` ใช้เฉพาะ
+  row count/asymmetry, min/max ของ `close` และจำนวน/สัดส่วนแถวที่อยู่นอกช่วง train
+- นำ mean และ trade-date range ของ valid ออกจาก `price_ranges` และบันทึก allowlist ไว้ใน
+  `data_readiness.json` → `inspection_policy.valid.allowed_diagnostics`
+- `price_ranges()` ปฏิเสธ sealed split แม้ถูกส่งเข้ามาโดยตรง
+- Phase 2 จอง run directory แบบ exclusive ก่อนเขียน และ PNG เขียนผ่าน `write_new()`
+  การใช้ RUN_ID เดิมจึงไม่สามารถเปลี่ยนรูปหรือ artifact เดิมได้
+- Verification จาก working tree: Phase 2 tests 34/34 และทั้ง repo 87/87 ผ่าน · `compileall`
+  และ `git diff --check` ผ่าน · รัน Phase 2 กับ release จริงได้ `PASS` · การรัน RUN_ID เดิม
+  ได้ `FileExistsError` และ SHA-256 ของ PNG ทั้ง 5 ไฟล์ไม่เปลี่ยน
+
+canonical run และ checksum ที่บันทึกด้านบนยังเป็นหลักฐานของ code version เดิม การบันทึก
+canonical run ใหม่ต้องทำหลัง remediation ถูก commit เพื่อให้ `code_version` อ้างอิงได้ตรงตัว
 
 ---
 

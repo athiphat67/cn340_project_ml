@@ -16,6 +16,7 @@ import json
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, date, datetime
+from io import BytesIO
 from pathlib import Path
 from typing import Any
 
@@ -64,6 +65,12 @@ DEFAULT_MASTER_DIR = DEFAULT_SPLIT_DIR.parent / "master-prices-v1"
 INSPECTABLE_SPLITS = ("train", "valid")
 SEALED_SPLITS = ("test",)
 EDA_SPLIT = "train"
+VALID_DIAGNOSTICS = (
+    "row_count_by_symbol",
+    "trade_date_asymmetry",
+    "close_min_max",
+    "close_outside_train_range",
+)
 
 # The released schema, in order, from the split artifact the team approved. Duplicated
 # here on purpose: a readiness check that reads its expectation out of the file under
@@ -378,11 +385,16 @@ def train_summary(frame: pd.DataFrame) -> dict[str, Any]:
 
 
 def price_ranges(frames: Mapping[str, pd.DataFrame]) -> dict[str, Any]:
-    """Record how the close range moves between the splits this phase may read.
+    """Run the pre-registered close-range diagnostic on inspectable splits.
 
     A model fitted on one price regime is asked to predict another, so the shift is
-    a known limitation that has to carry numbers rather than a warning sentence.
+    a known limitation that has to carry numbers rather than a warning sentence. The
+    valid result is deliberately limited to min/max and train-range coverage; full EDA
+    remains train-only.
     """
+    sealed = sorted(set(frames) & set(SEALED_SPLITS))
+    if sealed:
+        raise SealedSplitError(f"Price diagnostics may not inspect sealed splits: {sealed}")
     by_split: dict[str, Any] = {}
     for split, frame in frames.items():
         ordered = order_rows(frame)
@@ -390,9 +402,6 @@ def price_ranges(frames: Mapping[str, pd.DataFrame]) -> dict[str, Any]:
             str(symbol): {
                 "min": round(float(group["close"].min()), 6),
                 "max": round(float(group["close"].max()), 6),
-                "mean": round(float(group["close"].mean()), 6),
-                "first_trade_date": str(group["trade_date"].min()),
-                "last_trade_date": str(group["trade_date"].max()),
             }
             for symbol, group in ordered.groupby("symbol", observed=True)
         }
@@ -503,7 +512,7 @@ def render_plots(frame: pd.DataFrame, directory: Path) -> dict[str, str]:
     Only the train split reaches this function, so no figure in the run directory can
     contain a value from valid or test.
     """
-    directory.mkdir(parents=True, exist_ok=True)
+    directory.mkdir(parents=True, exist_ok=False)
     ordered = compute_gaps(frame)
     groups = {str(symbol): group for symbol, group in ordered.groupby("symbol", observed=True)}
     written: list[Path] = []
@@ -572,9 +581,13 @@ def render_plots(frame: pd.DataFrame, directory: Path) -> dict[str, str]:
 
 
 def _save(figure: plt.Figure, path: Path) -> Path:
-    """Write one figure without embedding a timestamp, so reruns stay byte-identical."""
-    figure.savefig(path, dpi=PLOT_DPI, metadata=PLOT_METADATA)
-    plt.close(figure)
+    """Write one immutable PNG without embedding a timestamp."""
+    payload = BytesIO()
+    try:
+        figure.savefig(payload, format="png", dpi=PLOT_DPI, metadata=PLOT_METADATA)
+        write_new(path, payload.getvalue())
+    finally:
+        plt.close(figure)
     return path
 
 
@@ -611,6 +624,15 @@ def build_readiness_report(
         "checksums": dict(checksums),
         "schemas": dict(schemas),
         "row_counts": dict(row_counts),
+        "inspection_policy": {
+            "train": {"scope": "full_eda"},
+            "valid": {
+                "scope": "pre_registered_diagnostics_only",
+                "allowed_diagnostics": list(VALID_DIAGNOSTICS),
+                "plots_allowed": False,
+            },
+            "test": {"scope": "sealed_values", "first_value_inspection": "Phase 10 only"},
+        },
         "inspected_splits": dict(inspected),
         "sealed_splits": dict(sealed),
         "price_ranges": dict(ranges),
@@ -637,12 +659,15 @@ def build_readiness_report(
                 "evidence": "eda_train_summary.json → comparison",
             },
             {
-                "decision": "EDA reads train only; valid is inspected for readiness alone.",
-                "reason": (
-                    "Choosing features after looking at valid or test is leakage that passes"
-                    " through a human and no automated test can catch it."
+                "decision": (
+                    "Full EDA reads train only; valid is limited to readiness plus the"
+                    " pre-registered price-range and row-count diagnostics."
                 ),
-                "evidence": "sealed_splits",
+                "reason": (
+                    "The narrow valid diagnostics quantify regime coverage without exposing"
+                    " plots or additional distribution statistics that could steer features."
+                ),
+                "evidence": "inspection_policy",
             },
         ],
     }
@@ -659,6 +684,7 @@ def run_eda(
     """Phase 2 workload: verify the released splits, then explore the train split."""
     started = datetime.now(UTC)
     output_dir = config.output_dir(EDA_PHASE)
+    output_dir.mkdir(parents=True, exist_ok=False)
     split_dir = config.paths.split_dir
     checksums_file = checksums_path or split_dir / CHECKSUMS_FILENAME
     quality_file = quality_path or split_dir / QUALITY_FILENAME

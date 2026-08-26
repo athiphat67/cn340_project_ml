@@ -6,7 +6,9 @@
 code_version ของ run ที่อ้างถึงใน [`PHASE_LOG.md`](PHASE_LOG.md)
 
 > **ขอบเขตของข้อมูลในเอกสารนี้**
-> ทุกสถิติมาจาก `train` เท่านั้น ยกเว้นตาราง "ช่วงราคาระหว่าง split" ที่ใช้ `valid` ด้วย
+> EDA เต็มรูปแบบและกราฟทั้งหมดมาจาก `train` เท่านั้น `valid` ใช้เฉพาะ diagnostic ที่
+> ลงทะเบียนล่วงหน้า: row count/asymmetry, min/max ของ `close` และจำนวน/สัดส่วนแถวที่
+> อยู่นอกช่วง train โดยไม่คำนวณ mean, return, delta, volatility หรือ autocorrelation
 > **ไม่มีตัวเลขใดในเอกสารนี้คำนวณจากค่าใน `test.parquet`** — test ถูกตรวจแค่ checksum,
 > จำนวนแถวและ schema ซึ่งทั้งสามอย่างอ่านจาก metadata ของไฟล์ ไม่ใช่จากค่าในแถว
 
@@ -121,8 +123,8 @@ code_version ของ run ที่อ้างถึงใน [`PHASE_LOG.md`]
 
 | Symbol | train | valid |
 |---|---|---|
-| KBANK | 70.75 – 242.00 (mean 159.15) | 119.00 – 164.00 (mean 136.91) |
-| ADVANC | 142.00 – 240.00 (mean 192.47) | 195.00 – 304.00 (mean 237.86) |
+| KBANK | 70.75 – 242.00 | 119.00 – 164.00 |
+| ADVANC | 142.00 – 240.00 | 195.00 – 304.00 |
 
 **ข้อค้นพบที่สำคัญที่สุดของ Phase นี้:**
 
@@ -134,11 +136,11 @@ code_version ของ run ที่อ้างถึงใน [`PHASE_LOG.md`]
 ราคาปิดของ ADVANC ใน valid สูงกว่าทุกค่าที่เคยเห็นใน train ถึง 36.2% ของแถว และจุดสูงสุด
 สูงกว่า train max ถึง 26.7%
 
-> **ผลต่อ Phase 4:** โมเดลที่ทำนาย **ระดับราคาโดยตรง** และ extrapolate ไม่ได้ —
-> Random Forest, Gradient Boosting และ tree-based ทุกตัว — จะทำนายค่าเกิน 240 บาทไม่ได้เลย
-> ไม่ว่า feature จะดีแค่ไหน เพราะ prediction ของมันคือค่าเฉลี่ยของ leaf ที่มาจาก train
-> การ parameterize แบบ **delta** (`close_(t-1) + model(features)`) ไม่มีข้อจำกัดนี้
-> เพราะโมเดลเรียนส่วนต่างซึ่งอยู่ในช่วงเดียวกันทั้ง train และ valid
+> **ผลต่อ Phase 4:** โมเดลที่ทำนาย **ระดับราคาโดยตรง** และ extrapolate ไม่ได้ โดยเฉพาะ
+> Random Forest มีความเสี่ยงเมื่อ valid อยู่เหนือช่วง target ของ train เพราะ prediction ของมัน
+> มาจากค่าเฉลี่ยใน leaf ส่วนการ parameterize แบบ **delta**
+> (`close_(t-1) + model(features)`) ไม่มีเพดานระดับราคาแบบเดียวกัน เนื่องจากนำค่าที่โมเดลทำนาย
+> ไปบวกกับราคาปิดก่อนหน้า
 >
 > นี่คือ **สมมติฐานที่ต้องทดสอบใน Phase 4 ไม่ใช่ข้อสรุป** — Phase 2 ให้ได้แค่เหตุผลว่า
 > ทำไมต้องเตรียมทั้งสองแบบ การตัดสินต้องมาจากตัวเลข validation
@@ -184,12 +186,12 @@ quarantine ตั้งแต่ upstream ตาม `FINAL_REPORT_V1.md`
    ที่ไม่จำเป็น
 4. ข้อมูล 1,702 แถวต่อ symbol เพียงพอสำหรับโมเดล tabular ขนาดนี้
 
-### 6.2 EDA อ่าน train เท่านั้น · valid ตรวจแค่ readiness · test ปิดผนึก
+### 6.2 EDA เต็มรูปแบบอ่าน train เท่านั้น · valid จำกัด diagnostic · test ปิดผนึก
 
 การเลือก feature หลังจากเห็นกราฟของ valid หรือ test คือ leakage ที่ผ่านสมองคน
-ซึ่ง automated test จับไม่ได้และย้อนกลับไม่ได้ ตัวเลขของ valid ที่ปรากฏในเอกสารนี้จำกัดอยู่ที่
-**ช่วงราคาและจำนวนแถว** ซึ่งเป็นสิ่งที่ Phase 4 ต้องรู้เพื่อเลือก parameterization
-ไม่ใช่สถิติที่ใช้เลือก feature ได้
+ซึ่ง automated test จับไม่ได้และย้อนกลับไม่ได้ valid จึงใช้เฉพาะ row count/asymmetry,
+min/max ของ `close` และจำนวน/สัดส่วนแถวที่อยู่นอกช่วง train ตามรายการที่ลงทะเบียนไว้ก่อนรัน
+ไม่มีกราฟหรือสถิติ mean/return/delta/volatility/autocorrelation จาก valid
 
 ---
 
@@ -227,6 +229,6 @@ data/processed/task3/eda/<RUN_ID>/
 python -m src.task3.p02_data
 ```
 
-output ทุกไฟล์ รวมทั้ง PNG **เหมือนเดิมทุก byte** เมื่อรันซ้ำ เพราะ payload ไม่มี `run_id`
-หรือเวลาอยู่ข้างใน และ figure ถูกบันทึกโดยไม่ฝัง metadata ของเวลา ค่าที่ต่างกันระหว่าง run
-มีเฉพาะ `run_id` และ `created_at` ใน `run_manifest.json`
+เมื่อรันด้วย RUN_ID ใหม่ output ทุกไฟล์รวมทั้ง PNG **เหมือนเดิมทุก byte** เพราะ payload ไม่มี
+`run_id` หรือเวลาอยู่ข้างใน และ figure ไม่ฝัง metadata ของเวลา ส่วน RUN_ID เดิมถูกปฏิเสธ
+ก่อนเขียนไฟล์ใดเพื่อไม่ให้หลักฐานของ run ก่อนหน้าถูกเปลี่ยน
