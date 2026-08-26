@@ -25,7 +25,8 @@ code_version ของ run ที่อ้างถึงใน [`PHASE_LOG.md`]
 | แถวในเขต blind test (`>= 2026-09-26`) | ไม่มีใน train และ valid |
 | Primary key `(symbol, trade_date)` | ไม่ซ้ำ และไม่มีค่า null ในทั้งสอง split |
 
-รวม **26/26 checks ผ่าน** บันทึกใน `data_readiness.json` → `checks`
+รวม **28/28 checks ผ่าน** บันทึกใน `data_readiness.json` → `checks`
+(ระดับไฟล์ 4 ข้อ × 3 split และระดับค่า 8 ข้อ × 2 split ที่เปิดอ่านได้)
 
 ### test ถูกปิดผนึกอย่างไร
 

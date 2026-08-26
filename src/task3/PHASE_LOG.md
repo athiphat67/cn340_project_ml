@@ -122,6 +122,111 @@ schema จริงของ V1 มี 8 คอลัมน์ที่ matrix �
 
 ---
 
-## Phase 2 ขึ้นไป
+## Phase 2 — Data Readiness และ Exploration
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **PASS** |
+| RUN_ID | `20260826T120029078042Z` |
+| Phase slug | `phase-2-eda` |
+| code_version | `12a0ce957770b87ef7edae874df87006d04900c6` |
+| Python | 3.11.15 |
+| Warnings | ไม่มี |
+| Module | `src/task3/data.py` |
+| รายงานฉบับเต็ม | [`EDA_REPORT.md`](EDA_REPORT.md) |
+| Artifact | `data/processed/task3/eda/<RUN_ID>/` |
+
+**Input checksums**
+
+```text
+configs/default.yaml
+  3572f6d43fb10716e9d7ead88069919f6a41a9d0241552c358019d92b40cbadf
+data/final_data/master-prices-v1-splits/train.parquet
+  39b4f02fef25ef642dd3f282a0180881421fe336639ed3018cae27630d3d4620
+data/final_data/master-prices-v1-splits/valid.parquet
+  6ef485358ea1821314ebe48a5f439af1ef27102e380c5655e9330924f584f33d
+data/final_data/master-prices-v1-splits/test.parquet
+  4354f660ade6d343ca425f5a59c5bd25659965e051ed8e3333a5450fe636ccd6
+data/final_data/master-prices-v1-splits/split_checksums.json
+  be2c7f2d122d28e679d7ac40acfc93d7b8b37e1385f9a695548d3f18c443e466
+data/final_data/master-prices-v1-splits/split_quality.json
+  02745c2a68b02f6479bf66246298bfd2fcee374c6caeb4473892943c274ed60d
+data/final_data/master-prices-v1/master_prices_v1.exclusions.jsonl
+  9ff1f0da24706ac7a0733ea985a221dd127fcf38950cce3557dc4180eaff03c1
+```
+
+checksum ของ 3 split ที่ run นี้คำนวณได้ ตรงกับที่ประกาศไว้ใน `split_checksums.json` ทั้งสามไฟล์
+
+**Output checksums**
+
+```text
+data_readiness.json                        937cba5c117856691e2cb5a32b1981b8825acaf01710c80e08833b5cbd9122c1
+eda_train_summary.json                     1a3845ebcc9619749a4af420416a91ff4fe5058aa0bcee3f171e914e7c89fe5d
+gap_distribution.json                      913bba9dc4735f34bf667cdbb1aa7afae1e9d96a00064153514f1938061943d5
+plots/close_history_train.png              b1ef3e7e7983051b2a1b1caf6fb52783c5c774e0c662bf3f48fc4f8edc10da0c
+plots/close_distribution_train.png         7f3cb2b94bb584723fcace6dea9b9330306c0c64267b1c27a1ab188a0a47d86d
+plots/daily_return_distribution_train.png  2b362ca5a29233a94c6312f0c0baff54d349466c53285d0f6614b66c9a79c4a6
+plots/gap_distribution_train.png           4c3b62c052a19b7204cd3ba61d279e2f3015719061eabf20ebded26ef350a953
+plots/level_vs_delta_train.png             87eac0b762d8daa637e94a4a31131190de5fab60519f93ccb530588fa64c9531
+```
+
+ต่างจาก Phase 1 ตรงที่ output ของ Phase นี้ **ไม่มี `run_id` อยู่ข้างใน** และ figure ถูกบันทึก
+โดยไม่ฝัง metadata ของเวลา checksum ด้านบนจึงเป็นค่าคงที่ที่ตรวจซ้ำได้ การรันซ้ำจะได้ไฟล์
+เหมือนเดิมทุก byte ยกเว้น `run_id` กับ `created_at` ใน `run_manifest.json` — ยืนยันแล้วด้วย
+การรัน 2 ครั้งแล้ว `cmp` ทุกไฟล์รวม PNG
+
+**Checks ที่ผ่าน 28/28**
+
+| ระดับ | จำนวน | ครอบคลุม |
+|---|---:|---|
+| ระดับไฟล์ (metadata) | 4 × 3 split | checksum · schema ตรงลำดับ · ไม่มีคอลัมน์ต้องห้าม · จำนวนแถวจาก footer |
+| ระดับค่า | 8 × 2 split | จำนวนแถวที่โหลด · แยกตาม symbol · `interval` เป็น `1d` · `is_complete` เป็น true · ไม่มีแถวในเขต blind test · primary key ไม่ซ้ำ · ไม่มี null · มีครบสอง symbol |
+
+ระดับค่ารันเฉพาะ `train` และ `valid` — `test` ไม่ถูกเปิดอ่าน
+
+**test ถูกปิดผนึกในระดับโค้ด ไม่ใช่ข้อตกลง**
+
+`load_split()` ยก `SealedSplitError` เมื่อถูกขอ `test` มีเทสต์ยืนยันว่า `SEALED_SPLITS == ("test",)`
+และ `price_ranges()` ไม่เคยรายงาน split ที่ถูกปิดผนึก
+
+```bash
+grep -rn "test" src/task3/*.py | grep -i parquet
+```
+
+คืนบรรทัดเดียวคือ docstring ที่อธิบายการปิดผนึก ไม่มีบรรทัดใดอ่านค่าใน `test.parquet`
+
+check ระดับค่าของ test ไม่ได้รันซ้ำ แต่ **รับมาจาก release** โดยอ้าง `split_quality.json`
+ของ artifact เดียวกัน บันทึกไว้ที่ `data_readiness.json` → `sealed_splits.test.inherited_checks`
+เมื่อ checksum ของไฟล์ตรง ก็เป็นไฟล์เดียวกับที่ผ่าน check เหล่านั้นจริง
+
+**ข้อค้นพบที่มีผลต่อ Phase ถัดไป**
+
+1. **ราคา ADVANC ใน valid 113 จาก 312 แถว (36.2%) สูงกว่าค่าสูงสุดที่ train เคยเห็น**
+   (train max 240.00 · valid max 304.00 · อัตราส่วน 1.267) ส่วน KBANK อยู่ในช่วงของ train
+   ทั้งหมด — โมเดลที่ทำนายระดับราคาตรง ๆ และ extrapolate ไม่ได้ (tree-based ทุกตัว)
+   ทำนายเกิน 240 บาทไม่ได้เลย นี่คือเหตุผลหลักที่ Phase 3 ต้องเตรียม parameterization
+   ทั้งสองแบบ และ Phase 4 ต้องเลือกด้วยตัวเลขจาก validation
+2. `close` มี autocorrelation lag 1 ที่ 0.9978 (KBANK) และ 0.9919 (ADVANC) ส่วน `delta`
+   อยู่ที่ 0.0173 และ −0.0527 — baseline "ราคาปิดเมื่อวาน" จะแข็งแรงมาก
+3. `prev_gap_days` สูงสุด 6 วัน (สงกรานต์ 2022 แถวถัดไปคือ `2022-04-18`) มัธยฐาน 1 วัน
+   และ 4.06% ของแถวมี gap เกิน 3 วัน — lag ทุกตัวต้องนับเป็นแถว ไม่ใช่วันปฏิทิน
+4. valid มี ADVANC 312 แถว KBANK 289 แถว ต่างกัน 23 แถว กระทบกับ 25 วันที่มีข้อมูล
+   symbol เดียว — reconcile กับ exclusion ledger ได้ 23 วัน อีก 2 วัน (`2023-09-12`,
+   `2023-10-11`) มาจากแถว OHLC ผิดกฎ 4 แถวที่ quarantine ตั้งแต่ upstream
+   ห้ามสร้าง feature ที่อ้างอิงราคาของอีก symbol ในวันเดียวกัน
+5. ตัดสินแล้วว่า **สร้าง 1 โมเดลต่อ symbol รวม 2 โมเดล ไม่ pool ข้าม symbol** — ระดับราคา
+   คนละช่วง (valid: KBANK 119–164 · ADVANC 195–304) และ std ของผลตอบแทนรายวันต่างกัน
+   (1.90% กับ 1.27%)
+
+**เทสต์:** `tests/test_task3_data.py` 31 เทสต์ · ทั้ง repo 84 เทสต์ผ่านทั้งหมด
+เทสต์ที่ต้องใช้ artifact จริงจะ skip เองเมื่อ checkout ไม่มีไฟล์ release
+
+**Exit checklist:** ครบทุกข้อ รวม cross-cutting gate C1–C4 (ไม่มี dependency ใหม่ —
+`matplotlib` อยู่ใน `requirements.txt` ที่ root อยู่แล้ว · ไม่แตะ `requirements.txt` ·
+ไม่สร้าง venv ใน `src/task3/` · ไม่แตะ `.env.example` ที่ root)
+
+---
+
+## Phase 3 ขึ้นไป
 
 ยังไม่เริ่ม ดูขอบเขตแต่ละ Phase ใน [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
