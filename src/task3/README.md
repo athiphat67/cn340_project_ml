@@ -39,7 +39,7 @@
 | 0 | Project scaffolding | `p00_config.py`, `utils.py` | ✅ เสร็จ |
 | 1 | Design และ problem framing | `p00_config.py --phase design` | ✅ เสร็จ |
 | 2 | Data readiness และ EDA | `p02_data.py` | ✅ เสร็จ |
-| 3 | Target definition | `p03_targets.py` | ⬜ ยังไม่เริ่ม |
+| 3 | Target definition | `p03_targets.py` | ✅ เสร็จ |
 | 4 | Baseline และ target parameterization | `p04_baselines.py` | ⬜ ยังไม่เริ่ม |
 | 5 | Feature engineering | `p05_features.py` | ⬜ ยังไม่เริ่ม |
 | 6 | Preprocessing | `p06_preprocess.py` | ⬜ ยังไม่เริ่ม |
@@ -58,6 +58,7 @@ src/task3/
 ├── p00_config.py  # Phase 0-1 — โหลด config + .env, RUN_ID, seed, logging, paths, argparse
 │                  #             และ workload ของ scaffold กับ design
 ├── p02_data.py    # Phase 2   — readiness ของ split ที่ release แล้ว + EDA บน train
+├── p03_targets.py  # Phase 3   — สร้าง target level/delta จาก Master V1 ก่อนแบ่ง split
 └── utils.py       # cross-cutting — checksum, JSON, atomic write, run manifest
                    #             ไม่ import config เพื่อกัน circular
 ```
@@ -97,6 +98,16 @@ Phase 2 — ตรวจรับ dataset และทำ EDA เต็มรู
 python -m src.task3.p02_data
 ```
 
+Phase 3 — สร้าง target level และ delta จาก Final Master V1 ทั้งชุดก่อน apply split:
+
+```bash
+python -m src.task3.p03_targets
+```
+
+ผลลัพธ์อยู่ที่ `data/processed/task3/target/<RUN_ID>/` ประกอบด้วย `target_spec.json`,
+`target_stats.json` และ `run_manifest.json` โดย `target_stats.json` เก็บ value statistics
+เฉพาะ train/valid; test เก็บเฉพาะจำนวนแถวจนกว่าจะถึง Phase 10
+
 `p02_data.py` **ปฏิเสธการอ่านค่าใน `test.parquet`** ด้วย `SealedSplitError` — test ถูกตรวจแค่
 checksum, จำนวนแถวและ schema ซึ่งอ่านจาก metadata ของไฟล์ ค่าจริงจะเปิดดูครั้งแรกที่ Phase 10
 
@@ -135,8 +146,12 @@ data/processed/task3/<phase-slug>/<RUN_ID>/
 `data/processed/*` ถูก `.gitignore` ทั้งหมด artifact จึงอยู่ **local เท่านั้น** สิ่งที่ commit คือ
 โค้ด เทสต์ และสรุปใน [`PHASE_LOG.md`](PHASE_LOG.md)
 
-การเขียน artifact ใช้โหมด `x` เสมอ การรันซ้ำด้วย `--run-id` เดิมจะ `FileExistsError`
-เพื่อกันการเขียนทับหลักฐานของ run ก่อนหน้า
+Phase 2 จอง run directory แบบ exclusive ก่อนเขียน และไฟล์ artifact รวม PNG ใช้การเขียน
+แบบ exclusive การรัน Phase 2 ซ้ำด้วย `--run-id` เดิมจึงเกิด `FileExistsError`
+ก่อนเปลี่ยนหลักฐานเดิม
+
+Phase 3 อ่าน Final Master V1 และตรวจ SHA-256 จาก manifest/checksum ก่อนสร้าง target โดยไม่แก้
+master dataset และไม่เขียน target columns กลับเข้า release เดิม
 
 ## Environment variables
 

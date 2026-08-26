@@ -271,6 +271,67 @@ dataset ไม่ใช่ของโค้ด และ output checksum ก็
 
 ---
 
-## Phase 3 ขึ้นไป
+## Phase 3 — Target Definition
 
-ยังไม่เริ่ม ดูขอบเขตแต่ละ Phase ใน [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **PASS** |
+| RUN_ID | `20260826T133625972073Z` |
+| Phase slug | `phase-3-target-definition` |
+| code_version | `7e4ee636a6762a338c2eec1fd58efb9dfa85b0b7+uncommitted` |
+| Python | 3.11 |
+| Warnings | ไม่มี |
+| Module | `src/task3/p03_targets.py` |
+| Artifact | `data/processed/task3/target/20260826T133625972073Z/` |
+
+### Contract และวิธีสร้าง
+
+- Reporting target ยังคงเป็น `y_t = close_t` บน raw price scale หน่วย THB ตาม config
+  (`same_day_raw_close`)
+- สร้าง `close_prev`, `target_level` และ `target_delta` จาก Final Master V1 ทั้งชุดก่อน
+  apply chronological split boundary
+- `close_prev` ใช้แถวซื้อขายก่อนหน้าใน symbol เดียวกัน ไม่ใช่การลบวันปฏิทิน
+- เตรียมทั้ง level และ delta แต่ยังไม่เลือก parameterization; การเลือกทำใน Phase 4 ด้วย valid
+- `target_stats.json` เปิด value statistics เฉพาะ train/valid ส่วน test บันทึกเฉพาะ row counts
+  เพื่อไม่เปิดเผย test distribution ก่อน Phase 10
+
+### Input และจำนวนแถว
+
+Master V1 checksum ที่ตรวจตรงทั้ง manifest และ checksums release:
+
+```text
+data/final_data/master-prices-v1/master_prices_v1.parquet
+f1e3f2e6d2e759ae275771bf044fc86f4d235a1b2e8e9d402288e20e3190d223
+```
+
+| Split | Source rows | Usable target rows | Dropped rows |
+|---|---:|---:|---:|
+| train | 3,404 | 3,402 | 2 |
+| valid | 601 | 601 | 0 |
+| test | 716 | 716 | 0 |
+| **รวม** | **4,721** | **4,719** | **2** |
+
+สองแถวที่ตัดคือแถวแรกของ `KBANK` และ `ADVANC` ใน Master V1 ซึ่งไม่มี previous trading
+row และทั้งคู่อยู่ใน train แถวแรกของ valid และ test ยังคงมี `close_prev` จากแถวก่อนหน้า
+ข้าม boundary ได้ครบ
+
+### Validation และ artifacts
+
+ตรวจผ่าน **9/9 checks** ได้แก่ target columns, level formula, same-symbol lag, delta formula,
+การตัดเฉพาะแถวแรกของแต่ละ symbol, ตำแหน่งแถวที่ตัด, split counts, boundary carry-over และ
+reconstruction โดย `reconstruction_max_abs_error = 0.0`
+
+```text
+target_spec.json  56a84ebc4984f6ee409c42ad86dbdfea46880fbc660a9104333a3c4c0ea8ef75
+target_stats.json 2e3c4adaa6cc93bb776dad8cfa66664b9c88ad8aacf5cd99bbe6719f53a5e106
+```
+
+`target_spec.json` เก็บสูตร, reporting scale, split policy, dropped-row reason, leakage
+guards และ validation evidence ส่วน `target_stats.json` เก็บสถิติ delta แยก symbol สำหรับ
+train/valid เพื่อใช้ตัดสินใจใน Phase 4
+
+**Exit checklist:** ผ่านตาม contract ของ Phase 3 และ cross-cutting gates ที่ตรวจใน working
+tree: มี docstring/type hints, ไม่มี dependency ใหม่, master ไม่ถูกแก้, target ถูกสร้างก่อน
+split และมี unit/integration tests ใน `tests/test_task3_p03_targets.py`
+
+Phase ถัดไปคือ **Phase 4 — Baseline และ Target Parameterization Decision**
