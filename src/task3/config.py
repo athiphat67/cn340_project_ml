@@ -13,10 +13,19 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any
 
+import pyarrow.parquet as parquet
 import yaml
 from dotenv import load_dotenv
 
-from .utils import build_run_manifest, file_sha256, resolve_code_version, write_run_manifest
+from .utils import (
+    build_run_manifest,
+    file_sha256,
+    json_bytes,
+    load_json,
+    resolve_code_version,
+    write_new,
+    write_run_manifest,
+)
 
 
 PACKAGE_DIR = Path(__file__).resolve().parent
@@ -39,6 +48,36 @@ SPLITS = ("train", "valid", "test")
 INTERVAL = "1d"
 SHARED_REQUIREMENTS_LINE = "-r ../../requirements.txt"
 SCAFFOLD_PHASE = "scaffold"
+DESIGN_PHASE = "design"
+
+DEFAULT_ACCEPTANCE_ROOT = REPO_ROOT / "data" / "processed" / "acceptance"
+FIELDS_MATRIX_FILENAME = "fields_at_cutoff_matrix.json"
+CONTRACT_FILENAME = "contract_confirmation.json"
+PRICE_FIELDS = ("open", "high", "low", "close", "volume")
+
+# Values the team approved for Task 3. They are duplicated here on purpose: Phase 1
+# has to *confirm* the contract, and a confirmation that reads its own expectation
+# from the file under test would accept any future drift silently.
+CONTRACT_EXPECTATIONS: dict[str, Any] = {
+    "target_name": "same_day_raw_close",
+    "target_type": "regression",
+    "target_unit": "THB",
+    "price_basis": "raw",
+    "timezone": "Asia/Bangkok",
+    "scheduled_time": "15:45:00",
+    "deadline_exclusive": "16:00:00",
+    "target_trade_date": "same_day",
+    "require_complete_bars": True,
+    "blind_test_start": "2026-09-26",
+}
+
+FIELD_GROUPS = {
+    ("APPROVED", "next_prediction_day"): "usable_from_prior_bars",
+    ("APPROVED", "calendar_date"): "join_key",
+    ("APPROVED_GATE", "query_time"): "gate",
+    ("APPROVED_AS_IDENTIFIER", "with_daily_bar"): "identifier",
+    ("APPROVED_AUDIT", "with_daily_bar"): "audit_only",
+}
 
 
 def new_run_id(now: datetime | None = None) -> str:
@@ -86,6 +125,7 @@ class RunIdFilter(logging.Filter):
         self.run_id = run_id
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Stamp the record with this run's id and keep it."""
         record.run_id = self.run_id
         return True
 
@@ -193,6 +233,8 @@ class Task3Config:
     paths: Paths
     symbols: tuple[str, ...]
     intervals: tuple[str, ...]
+    timezone: str
+    canonical_price_basis: str
     evaluation_splits: Mapping[str, Mapping[str, date]]
     target: Mapping[str, Any]
     prediction: Mapping[str, Any]
@@ -259,6 +301,8 @@ def load_task3_config(
         ),
         symbols=symbols,
         intervals=intervals,
+        timezone=data_section.get("timezone", ""),
+        canonical_price_basis=data_section.get("canonical_price_basis", ""),
         evaluation_splits=parse_evaluation_splits(config),
         target=target,
         prediction=config.get("prediction", {}),
@@ -325,12 +369,166 @@ def scaffold_checks(config: Task3Config) -> tuple[dict[str, bool], list[str]]:
     return checks, warnings
 
 
-def main() -> int:
-    """Prove the scaffold works end to end by writing a Phase 0 run manifest."""
-    parser = build_arg_parser(__doc__ or "Task 3 scaffold")
-    args = parser.parse_args()
-    config = config_from_args(args)
-    logger = configure_logging(run_id=config.run_id, level=config.log_level)
+def latest_acceptance_dir(root: Path = DEFAULT_ACCEPTANCE_ROOT) -> Path:
+    """Return the newest point-in-time acceptance run that carries the field matrix.
+
+    RUN_IDs are UTC timestamps, so the newest directory is the last one in sort order.
+    """
+    candidates = sorted(
+        directory
+        for directory in root.glob("*")
+        if (directory / FIELDS_MATRIX_FILENAME).is_file()
+    )
+    if not candidates:
+        raise FileNotFoundError(f"No {FIELDS_MATRIX_FILENAME} found under {root}")
+    return candidates[-1]
+
+
+def group_fields_at_cutoff(matrix: Mapping[str, Mapping[str, Any]]) -> dict[str, list[str]]:
+    """Group every dataset field by what Task 3 may do with it at the 15:45 cutoff."""
+    groups: dict[str, list[str]] = {
+        "usable_from_prior_bars": [],
+        "join_key": [],
+        "gate": [],
+        "identifier": [],
+        "audit_only": [],
+        "forbidden": [],
+        "not_present": [],
+        "unclassified": [],
+    }
+    for field, entry in matrix.items():
+        status = entry.get("status")
+        available_when = entry.get("available_when")
+        if status == "NOT_APPROVED":
+            group = "forbidden"
+        elif status == "NOT_PRESENT":
+            group = "not_present"
+        elif status == "AUDIT_ONLY":
+            group = "audit_only"
+        else:
+            group = FIELD_GROUPS.get((status, available_when), "unclassified")
+        groups[group].append(field)
+    return {group: sorted(fields) for group, fields in groups.items()}
+
+
+def read_v1_schema_fields(path: Path) -> list[str]:
+    """Return the column names of a released split file without loading its rows."""
+    return list(parquet.read_schema(path).names)
+
+
+def contract_checks(
+    *,
+    config: Task3Config,
+    groups: Mapping[str, list[str]],
+    schema_fields: list[str] | None,
+) -> dict[str, bool]:
+    """Check the loaded config and field matrix against the approved contract."""
+    target = config.target
+    prediction = config.prediction
+    windows = config.evaluation_splits
+    blind_test = prediction.get("blind_test", {})
+    expected = CONTRACT_EXPECTATIONS
+    return {
+        "target_matches_contract": (
+            target.get("name") == expected["target_name"]
+            and target.get("type") == expected["target_type"]
+            and target.get("unit") == expected["target_unit"]
+        ),
+        "price_basis_is_raw": config.canonical_price_basis == expected["price_basis"],
+        "cutoff_matches_contract": (
+            prediction.get("scheduled_time") == expected["scheduled_time"]
+            and prediction.get("deadline_exclusive") == expected["deadline_exclusive"]
+            and prediction.get("target_trade_date") == expected["target_trade_date"]
+        ),
+        "require_complete_bars": prediction.get("require_complete_bars") is True,
+        "splits_are_contiguous": (
+            windows["train"]["end_date_exclusive"] == windows["valid"]["start_date"]
+            and windows["valid"]["end_date_exclusive"] == windows["test"]["start_date"]
+        ),
+        "test_ends_where_blind_test_starts": (
+            windows["test"]["end_date_exclusive"].isoformat()
+            == blind_test.get("start_date")
+            == expected["blind_test_start"]
+        ),
+        "timezone_matches_contract": config.timezone == expected["timezone"],
+        "price_fields_are_prior_bar_only": all(
+            field in groups["usable_from_prior_bars"] for field in PRICE_FIELDS
+        ),
+        "adjusted_close_forbidden": "adjusted_close" in groups["forbidden"],
+        "adjusted_close_absent_from_v1_schema": (
+            schema_fields is not None and "adjusted_close" not in schema_fields
+        ),
+        "no_fundamental_fields": "fundamental_fields" in groups["not_present"],
+        "every_field_classified": not groups["unclassified"],
+    }
+
+
+def build_contract_confirmation(
+    *,
+    config: Task3Config,
+    matrix_path: Path,
+    matrix: Mapping[str, Mapping[str, Any]],
+    schema_path: Path | None,
+    schema_fields: list[str] | None,
+) -> dict[str, Any]:
+    """Build the Phase 1 confirmation that freezes what Task 3 may use at the cutoff."""
+    groups = group_fields_at_cutoff(matrix)
+    checks = contract_checks(config=config, groups=groups, schema_fields=schema_fields)
+    return {
+        "run_id": config.run_id,
+        "phase": "phase-1-design",
+        "sources": {
+            str(config.paths.config_path): config.config_sha256,
+            str(config.paths.symbols_path): config.symbols_sha256,
+            str(matrix_path): file_sha256(matrix_path),
+            **({str(schema_path): file_sha256(schema_path)} if schema_path else {}),
+        },
+        "contract": {
+            "target": dict(config.target),
+            "price_basis": config.canonical_price_basis,
+            "symbols": list(config.symbols),
+            "intervals": list(config.intervals),
+            "timezone": config.timezone,
+            "prediction": {
+                "scheduled_time": config.prediction.get("scheduled_time"),
+                "deadline_exclusive": config.prediction.get("deadline_exclusive"),
+                "target_trade_date": config.prediction.get("target_trade_date"),
+                "require_complete_bars": config.prediction.get("require_complete_bars"),
+                "blind_test": dict(config.prediction.get("blind_test", {})),
+            },
+            "evaluation_splits": {
+                split: {
+                    "start_date": window["start_date"].isoformat(),
+                    "end_date_exclusive": window["end_date_exclusive"].isoformat(),
+                }
+                for split, window in config.evaluation_splits.items()
+            },
+        },
+        "fields_at_cutoff": groups,
+        "v1_schema_fields": schema_fields,
+        "schema_fields_not_in_matrix": (
+            sorted(set(schema_fields) - set(matrix)) if schema_fields is not None else None
+        ),
+        "checks": checks,
+        "design_constraints": [
+            "At 15:45 no bar of the prediction day exists, so every feature must come from"
+            " completed prior daily bars only.",
+            "adjusted_close is NOT_APPROVED and absent from the V1 schema; it may be neither"
+            " feature nor target.",
+            "The dataset carries no fundamental field; any future one must be joined on"
+            " publication time, not period end.",
+            "is_complete is a gate: a row enters the pipeline only when it is true.",
+            "retrieved_at and raw_record_id are lineage only and must never become features.",
+            "Trading rows are not evenly spaced, so lags are row-based and must be read as"
+            " previous trading days, not calendar days.",
+            "Schema columns the matrix does not classify are dataset metadata and lineage;"
+            " they stay non-features until the team classifies them explicitly.",
+        ],
+    }
+
+
+def run_scaffold(config: Task3Config, logger: logging.Logger) -> int:
+    """Phase 0 workload: prove the scaffold works by writing a run manifest."""
     started = datetime.now(UTC)
     output_dir = config.output_dir(SCAFFOLD_PHASE)
     logger.info(
@@ -383,6 +581,112 @@ def main() -> int:
     )
     print(manifest_path)
     return 0 if status != "FAIL" else 1
+
+
+def run_design(
+    config: Task3Config,
+    logger: logging.Logger,
+    *,
+    acceptance_dir: Path | None = None,
+    acceptance_root: Path = DEFAULT_ACCEPTANCE_ROOT,
+) -> int:
+    """Phase 1 workload: confirm the approved contract and freeze cutoff availability."""
+    started = datetime.now(UTC)
+    output_dir = config.output_dir(DESIGN_PHASE)
+    source_dir = acceptance_dir or latest_acceptance_dir(acceptance_root)
+    matrix_path = source_dir / FIELDS_MATRIX_FILENAME
+    train_path = config.paths.split_file("train")
+    logger.info(
+        "workload=%s acceptance_dir=%s matrix=%s output=%s",
+        DESIGN_PHASE,
+        source_dir,
+        matrix_path,
+        output_dir,
+    )
+
+    matrix = load_json(matrix_path)
+    warnings: list[str] = []
+    schema_path: Path | None = train_path if train_path.is_file() else None
+    schema_fields = read_v1_schema_fields(train_path) if schema_path else None
+    if schema_path is None:
+        warnings.append(f"Released split file not found, schema unverified: {train_path}")
+
+    confirmation = build_contract_confirmation(
+        config=config,
+        matrix_path=matrix_path,
+        matrix=matrix,
+        schema_path=schema_path,
+        schema_fields=schema_fields,
+    )
+    checks = confirmation["checks"]
+    contract_ok = all(
+        value for name, value in checks.items() if name != "adjusted_close_absent_from_v1_schema"
+    )
+    if all(checks.values()):
+        status = "PASS"
+    elif contract_ok and schema_path is None:
+        status = "PASS_WITH_WARNINGS"
+    else:
+        status = "FAIL"
+        warnings.append(
+            "Contract confirmation failed: "
+            + ", ".join(sorted(name for name, value in checks.items() if not value))
+        )
+
+    contract_path = output_dir / CONTRACT_FILENAME
+    write_new(contract_path, json_bytes(confirmation))
+    manifest = build_run_manifest(
+        run_id=config.run_id,
+        phase="phase-1-design",
+        code_version=config.code_version,
+        config_sha256=config.config_sha256,
+        inputs={
+            str(config.paths.config_path): config.config_sha256,
+            str(config.paths.symbols_path): config.symbols_sha256,
+            str(matrix_path): file_sha256(matrix_path),
+            **({str(train_path): file_sha256(train_path)} if schema_path else {}),
+        },
+        outputs={CONTRACT_FILENAME: file_sha256(contract_path)},
+        seed=config.seed,
+        status=status,
+        warnings=warnings,
+        extra={"checks": checks, "acceptance_dir": str(source_dir)},
+    )
+    manifest_path = write_run_manifest(output_dir, manifest)
+    elapsed = (datetime.now(UTC) - started).total_seconds()
+    logger.info(
+        "workload=%s status=%s contract=%s manifest=%s elapsed_seconds=%.3f",
+        DESIGN_PHASE,
+        status,
+        contract_path,
+        manifest_path,
+        elapsed,
+    )
+    print(contract_path)
+    return 0 if status != "FAIL" else 1
+
+
+def main() -> int:
+    """Run one scaffold-level workload: Phase 0 evidence or Phase 1 contract confirmation."""
+    parser = build_arg_parser(__doc__ or "Task 3 scaffold")
+    parser.add_argument(
+        "--phase",
+        choices=(SCAFFOLD_PHASE, DESIGN_PHASE),
+        default=SCAFFOLD_PHASE,
+        help="scaffold writes Phase 0 evidence; design writes the Phase 1 contract",
+    )
+    parser.add_argument(
+        "--acceptance-dir",
+        type=Path,
+        default=None,
+        help="Point-in-time acceptance run to read; defaults to the newest one",
+    )
+    args = parser.parse_args()
+    config = config_from_args(args)
+    logger = configure_logging(run_id=config.run_id, level=config.log_level)
+    if args.phase == DESIGN_PHASE:
+        return run_design(config, logger, acceptance_dir=args.acceptance_dir)
+    return run_scaffold(config, logger)
 
 
 if __name__ == "__main__":

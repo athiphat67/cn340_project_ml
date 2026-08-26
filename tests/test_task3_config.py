@@ -12,12 +12,17 @@ from unittest import mock
 
 from src.task3 import config as task3_config
 from src.task3.config import (
+    CONTRACT_FILENAME,
     DEFAULT_CONFIG_PATH,
     DEFAULT_SYMBOLS_PATH,
+    FIELDS_MATRIX_FILENAME,
     LOGGER_NAME,
     Paths,
     build_arg_parser,
+    build_contract_confirmation,
     configure_logging,
+    group_fields_at_cutoff,
+    latest_acceptance_dir,
     load_task3_config,
     new_run_id,
     parse_evaluation_splits,
@@ -28,6 +33,21 @@ from src.task3.utils import build_run_manifest, file_sha256, json_bytes, write_n
 
 
 MISSING_ENV = Path("does-not-exist.env")
+
+
+def acceptance_available() -> bool:
+    """Local acceptance and split artifacts are gitignored, so a clone may lack them."""
+    try:
+        latest_acceptance_dir()
+    except FileNotFoundError:
+        return False
+    return task3_config.DEFAULT_SPLIT_DIR.joinpath("train.parquet").is_file()
+
+
+REAL_ARTIFACTS = acceptance_available()
+NEEDS_ARTIFACTS = unittest.skipUnless(
+    REAL_ARTIFACTS, "Released acceptance/split artifacts are not present in this checkout"
+)
 REQUIRED_MANIFEST_FIELDS = (
     "run_id",
     "phase",
@@ -255,13 +275,130 @@ class UtilsTests(unittest.TestCase):
             )
 
 
+APPROVED_MATRIX = {
+    "timestamp": {"status": "APPROVED_AS_IDENTIFIER", "available_when": "with_daily_bar"},
+    "trade_date": {"status": "APPROVED", "available_when": "calendar_date"},
+    "open": {"status": "APPROVED", "available_when": "next_prediction_day"},
+    "high": {"status": "APPROVED", "available_when": "next_prediction_day"},
+    "low": {"status": "APPROVED", "available_when": "next_prediction_day"},
+    "close": {"status": "APPROVED", "available_when": "next_prediction_day"},
+    "volume": {"status": "APPROVED", "available_when": "next_prediction_day"},
+    "is_complete": {"status": "APPROVED_GATE", "available_when": "query_time"},
+    "retrieved_at": {"status": "AUDIT_ONLY", "available_when": "backfill_retrieval_time"},
+    "adjusted_close": {"status": "NOT_APPROVED", "available_when": "after_verification"},
+    "raw_record_id": {"status": "APPROVED_AUDIT", "available_when": "with_daily_bar"},
+    "fundamental_fields": {"status": "NOT_PRESENT", "available_when": "not_applicable"},
+}
+
+
+class FieldsAtCutoffTests(unittest.TestCase):
+    def test_groups_every_field_by_what_task3_may_do_with_it(self):
+        groups = group_fields_at_cutoff(APPROVED_MATRIX)
+
+        self.assertEqual(
+            groups["usable_from_prior_bars"], ["close", "high", "low", "open", "volume"]
+        )
+        self.assertEqual(groups["forbidden"], ["adjusted_close"])
+        self.assertEqual(groups["not_present"], ["fundamental_fields"])
+        self.assertEqual(groups["gate"], ["is_complete"])
+        self.assertEqual(groups["audit_only"], ["raw_record_id", "retrieved_at"])
+        self.assertEqual(groups["unclassified"], [])
+
+    def test_an_unknown_status_is_reported_instead_of_silently_allowed(self):
+        groups = group_fields_at_cutoff({"mystery": {"status": "NEW", "available_when": "?"}})
+
+        self.assertEqual(groups["unclassified"], ["mystery"])
+
+    @NEEDS_ARTIFACTS
+    def test_reads_the_released_acceptance_matrix_of_the_repository(self):
+        source = latest_acceptance_dir()
+        matrix = json.loads((source / FIELDS_MATRIX_FILENAME).read_text(encoding="utf-8"))
+        groups = group_fields_at_cutoff(matrix)
+
+        self.assertEqual(matrix["adjusted_close"]["status"], "NOT_APPROVED")
+        self.assertEqual(matrix["fundamental_fields"]["status"], "NOT_PRESENT")
+        self.assertEqual(groups["unclassified"], [])
+        for field in ("open", "high", "low", "close", "volume"):
+            self.assertIn(field, groups["usable_from_prior_bars"])
+
+    def test_latest_acceptance_dir_requires_a_matrix_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "20260101T000000000000Z").mkdir()
+
+            with self.assertRaises(FileNotFoundError):
+                latest_acceptance_dir(Path(directory))
+
+
+@NEEDS_ARTIFACTS
+class ContractConfirmationTests(unittest.TestCase):
+    def build(self, *, matrix=None, schema_fields=("open", "close")):
+        with mock.patch.dict("os.environ", {}, clear=True):
+            config = load_task3_config(env_path=MISSING_ENV, code_version="test-version")
+        matrix_path = latest_acceptance_dir() / FIELDS_MATRIX_FILENAME
+        return build_contract_confirmation(
+            config=config,
+            matrix_path=matrix_path,
+            matrix=matrix if matrix is not None else APPROVED_MATRIX,
+            schema_path=None,
+            schema_fields=list(schema_fields) if schema_fields is not None else None,
+        )
+
+    def test_confirms_the_approved_contract(self):
+        confirmation = self.build()
+
+        checks = confirmation["checks"]
+        self.assertTrue(all(checks.values()), checks)
+        self.assertEqual(confirmation["contract"]["target"]["name"], "same_day_raw_close")
+        self.assertEqual(confirmation["contract"]["price_basis"], "raw")
+        self.assertEqual(
+            confirmation["contract"]["prediction"]["scheduled_time"], "15:45:00"
+        )
+        self.assertEqual(
+            confirmation["contract"]["prediction"]["deadline_exclusive"], "16:00:00"
+        )
+        self.assertTrue(confirmation["contract"]["prediction"]["require_complete_bars"])
+        self.assertEqual(
+            confirmation["contract"]["evaluation_splits"]["test"]["end_date_exclusive"],
+            "2026-09-26",
+        )
+
+    def test_fails_when_adjusted_close_survives_in_the_schema(self):
+        confirmation = self.build(schema_fields=("open", "close", "adjusted_close"))
+
+        self.assertFalse(confirmation["checks"]["adjusted_close_absent_from_v1_schema"])
+
+    def test_fails_when_a_price_field_becomes_same_day_available(self):
+        matrix = dict(APPROVED_MATRIX)
+        matrix["close"] = {"status": "APPROVED", "available_when": "query_time"}
+
+        confirmation = self.build(matrix=matrix)
+
+        self.assertFalse(confirmation["checks"]["price_fields_are_prior_bar_only"])
+        self.assertFalse(confirmation["checks"]["every_field_classified"])
+
+    def test_fails_when_adjusted_close_is_no_longer_forbidden(self):
+        matrix = dict(APPROVED_MATRIX)
+        matrix["adjusted_close"] = {"status": "APPROVED", "available_when": "next_prediction_day"}
+
+        confirmation = self.build(matrix=matrix)
+
+        self.assertFalse(confirmation["checks"]["adjusted_close_forbidden"])
+
+    def test_records_schema_columns_the_matrix_does_not_classify(self):
+        confirmation = self.build(schema_fields=("open", "close", "symbol", "raw_file"))
+
+        self.assertEqual(
+            confirmation["schema_fields_not_in_matrix"], ["raw_file", "symbol"]
+        )
+
+
 class ScaffoldEntryPointTests(unittest.TestCase):
     def tearDown(self):
         logger = logging.getLogger(LOGGER_NAME)
         for handler in list(logger.handlers):
             logger.removeHandler(handler)
 
-    def run_scaffold(self, output_root: Path, run_id: str) -> int:
+    def run_scaffold(self, output_root: Path, run_id: str, *extra: str) -> int:
         argv = [
             "src.task3.config",
             "--output-root",
@@ -270,6 +407,7 @@ class ScaffoldEntryPointTests(unittest.TestCase):
             run_id,
             "--code-version",
             "test-version",
+            *extra,
         ]
         with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(io.StringIO()):
             return task3_config.main()
@@ -301,6 +439,28 @@ class ScaffoldEntryPointTests(unittest.TestCase):
 
             with self.assertRaises(FileExistsError):
                 self.run_scaffold(output_root, run_id)
+
+
+    @NEEDS_ARTIFACTS
+    def test_design_phase_writes_the_contract_confirmation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output_root = Path(directory)
+            run_id = "20260826T093000123456Z"
+
+            exit_code = self.run_scaffold(output_root, run_id, "--phase", "design")
+
+            run_dir = output_root / "design" / run_id
+            confirmation = json.loads(
+                (run_dir / CONTRACT_FILENAME).read_text(encoding="utf-8")
+            )
+            manifest = json.loads((run_dir / "run_manifest.json").read_text(encoding="utf-8"))
+            self.assertEqual(exit_code, 0)
+            self.assertEqual(manifest["status"], "PASS")
+            self.assertEqual(manifest["phase"], "phase-1-design")
+            self.assertIn(CONTRACT_FILENAME, manifest["outputs"])
+            self.assertTrue(all(confirmation["checks"].values()), confirmation["checks"])
+            self.assertNotIn("adjusted_close", confirmation["v1_schema_fields"])
+            self.assertEqual(confirmation["fields_at_cutoff"]["forbidden"], ["adjusted_close"])
 
 
 if __name__ == "__main__":
