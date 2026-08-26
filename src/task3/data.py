@@ -221,7 +221,7 @@ def value_checks(
     key = frame[["symbol", "trade_date"]]
     expected = expected_counts[split]
     return {
-        "row_count_matches_report": len(frame) == sum(expected.values()),
+        "rows_loaded_match_report": len(frame) == sum(expected.values()),
         "counts_by_symbol_match_report": row_counts_by_symbol(frame) == dict(expected),
         "interval_is_daily_only": bool((frame["interval"] == INTERVAL).all()),
         "all_bars_complete": bool(frame["is_complete"].all()),

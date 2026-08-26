@@ -173,6 +173,19 @@ class ValueCheckTests(unittest.TestCase):
 
         self.assertTrue(all(checks.values()), checks)
 
+    def test_the_loaded_row_count_check_has_its_own_key(self):
+        """It must not collide with the footer-level count check in the readiness report."""
+        checks = self.value_checks(self.frame)
+
+        self.assertIn("rows_loaded_match_report", checks)
+        self.assertNotIn("row_count_matches_report", checks)
+
+    def test_a_short_frame_is_caught(self):
+        checks = self.value_checks(self.frame.iloc[:-1])
+
+        self.assertFalse(checks["rows_loaded_match_report"])
+        self.assertFalse(checks["counts_by_symbol_match_report"])
+
     def test_a_blind_test_row_is_caught(self):
         frame = self.frame.copy()
         frame.loc[frame.index[0], "trade_date"] = BLIND_TEST_START
