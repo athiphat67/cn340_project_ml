@@ -1,0 +1,88 @@
+"""Shared dataset assembly for Task 2 experiments and prediction (P4.5/P5).
+
+Features and targets are computed on the chronologically combined frame so
+boundary rows see prior-split history, then sliced by manifest windows — the
+same contract as :func:`task2.load_data.load_combined_dataset`. No scaler is
+fitted here; every candidate scales from its own training fold only.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+
+from task2.config import get_section
+from task2.features import build_features, complete_cases, enabled_features
+from task2.load_data import combine_splits, load_split_frames
+from task2.models.torch_gru import make_windows
+from task2.split import assign_split_labels, load_windows
+from task2.target import build_target
+
+SPLIT_LABELS = ("train", "valid", "test")
+
+
+def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:
+    """Build the per-symbol feature/target dataset sliced by manifest windows.
+
+    Returns ``X``/``y`` per split plus the full ordered arrays (``X_all``,
+    ``y_all``, ``labels_all``, ``timestamps_all``) that sequence models need so
+    windows may reach back across split boundaries into legitimate history.
+    """
+    data_cfg = get_section(cfg, "data")
+    interval = str(data_cfg.get("interval", "1d"))
+    frames = load_split_frames(data_cfg["split_dir"], dict(data_cfg["split_files"]), interval=interval)
+    combined = combine_splits(frames)
+    sub = combined[combined["symbol"] == symbol].reset_index(drop=True)
+    if sub.empty:
+        raise ValueError(f"no rows for symbol {symbol} in splits")
+
+    groups = get_section(cfg, "features").get("groups_enabled")
+    feats = build_features(sub, groups)
+    target = build_target(sub)
+    idx = complete_cases(feats, target)
+
+    X_all = feats.loc[idx].reset_index(drop=True)
+    y_all = target.loc[idx].astype(int).reset_index(drop=True)
+    stamps = sub.loc[idx, "timestamp"].reset_index(drop=True)
+    windows = load_windows(data_cfg["manifest_path"])
+    labels_all = assign_split_labels(stamps, windows).to_numpy()
+
+    out: dict = {
+        "symbol": symbol,
+        "interval": interval,
+        "feature_names": list(X_all.columns),
+        "groups_enabled": list(enabled_features(groups)),
+        "windows": windows,
+        "n_rows": int(len(X_all)),
+        "X_all": X_all,
+        "y_all": y_all.to_numpy(),
+        "labels_all": labels_all,
+        "timestamps_all": stamps,
+    }
+    for label in SPLIT_LABELS:
+        mask = labels_all == label
+        if not mask.any():
+            raise ValueError(f"empty '{label}' slice for {symbol}; check manifest windows")
+        out[label] = {"X": X_all[mask].reset_index(drop=True), "y": y_all[mask]}
+    out["train_up_share"] = float(out["train"]["y"].mean())
+    return out
+
+
+def gru_window_dataset(ds: dict, seq_len: int) -> dict[str, dict[str, np.ndarray]]:
+    """Slice GRU windows by the split label of each window's target row.
+
+    Window ``i`` covers rows ``[i-seq_len, i-1]`` and predicts row ``i``; rows
+    are all finite (complete cases), so window ``j`` maps to row ``j+seq_len``
+    and label alignment is asserted rather than assumed.
+    """
+    Xw, yw = make_windows(ds["X_all"], ds["y_all"], seq_len)
+    expected = len(ds["y_all"]) - seq_len
+    assert len(Xw) == expected, "window/label misalignment after finite-row filtering"
+    labels_w = ds["labels_all"][seq_len:]
+    out: dict[str, dict[str, np.ndarray]] = {}
+    for label in SPLIT_LABELS:
+        mask = labels_w == label
+        out[label] = {"X": Xw[mask], "y": yw[mask]}
+        if len(out[label]["y"]) == 0:
+            raise ValueError(f"empty '{label}' window slice; need more rows than seq_len={seq_len}")
+    return out

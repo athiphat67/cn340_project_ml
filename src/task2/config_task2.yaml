@@ -1,0 +1,50 @@
+# Task 2 configuration - Up/Down classification (KBANK, ADVANC).
+# All changeable experiment values live here, never in source code.
+
+data:
+  interval: "1d"
+  timezone: "Asia/Bangkok"
+  symbols: [KBANK, ADVANC]
+  split_dir: "master-prices-v1-splits"
+  manifest_path: "master-prices-v1-splits/split_manifest.json"
+  split_files:
+    train: "train.parquet"
+    valid: "valid.parquet"
+    test: "test.parquet"
+
+# Fallback fractions for fixture-based experiments only; the real pipeline
+# uses the manifest windows above.
+splits:
+  train_frac: 0.70
+  val_frac: 0.15
+
+features:
+  # Owner decision 2026-08-25: stoch_k14, vol_ratio_5_20, atr14_pct dropped;
+  # gap_atr keeps a hidden ATR(14) normalizer that is never exposed.
+  groups_enabled: [momentum, trend, oscillator, volatility, volume, calendar, gap]
+
+seed: 42
+
+paths:
+  reports_dir: "reports"
+  experiments_dir: "experiments"
+  artifacts_dir: "artifacts"
+  predictions_dir: "../../../data/predictions"
+
+evaluation:
+  threshold: 0.5
+
+training:
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 200
+  patience: 20
+
+models:
+  mlp:
+    dropout: 0.2
+  gru:
+    seq_len: 20
+    hidden_size: 64
+    num_layers: 1
