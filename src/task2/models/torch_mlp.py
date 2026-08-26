@@ -74,6 +74,7 @@ def train_mlp(
         "history": result["history"],
         "n_features": n_features,
         "dropout": dropout,
+        "pos_weight": result.get("pos_weight"),
     }
     return model, bundle
 

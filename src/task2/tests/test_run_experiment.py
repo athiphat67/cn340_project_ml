@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from conftest import build_split_env, make_test_config
-from task2.run_experiment import LEADERBOARD_COLUMNS, main as run_main
+from task2.run_experiment import LEADERBOARD_COLUMNS, LEADERBOARD_FILE, main as run_main
 
 
 @pytest.fixture(scope="module")
@@ -17,7 +17,7 @@ def module_env(tmp_path_factory):
 
 
 def _read_leaderboard(cfg_path: Path):
-    path = cfg_path.parent / "reports" / "leaderboard.csv"
+    path = cfg_path.parent / "reports" / LEADERBOARD_FILE
     lines = path.read_text(encoding="utf-8").strip().splitlines()
     header = lines[0].split(",")
     rows = [dict(zip(header, line.split(","))) for line in lines[1:]]
@@ -27,7 +27,7 @@ def _read_leaderboard(cfg_path: Path):
 def _experiment_records(cfg_path: Path, model: str, seed: int):
     exp_dir = cfg_path.parent / "experiments"
     records = []
-    for path in sorted(exp_dir.glob(f"*_KBANK_{model}.json")):
+    for path in sorted(exp_dir.glob(f"*_KBANK_{model}_v2.json")):
         record = json.loads(path.read_text(encoding="utf-8"))
         if record["seed"] == seed:
             records.append(record)
@@ -41,7 +41,7 @@ class TestMlpRun:
         records = _experiment_records(module_env, "mlp", 42)
         assert len(records) == 2
         first, second = records
-        for key in ("val_metrics", "test_metrics", "train_up_share", "config_hash", "device"):
+        for key in ("val_metrics", "test_metrics", "train_up_share", "config_hash", "device", "threshold"):
             assert first[key] == second[key], f"non-reproducible {key}"
 
         rows = _read_leaderboard(module_env)
@@ -49,12 +49,14 @@ class TestMlpRun:
         assert list(rows[0].keys()) == LEADERBOARD_COLUMNS
         assert rows[0]["val_balanced_accuracy"] == rows[1]["val_balanced_accuracy"]
         assert rows[0]["test_balanced_accuracy"] == rows[1]["test_balanced_accuracy"]
+        assert rows[0]["val_threshold"] == rows[1]["val_threshold"]
         assert 0.0 <= float(rows[0]["test_balanced_accuracy"]) <= 1.0
 
     def test_experiment_record_metadata(self, module_env):
         records = _experiment_records(module_env, "mlp", 42)
         record = records[0]
         assert record["task"] == "task2"
+        assert record["pipeline_version"] == "v2"
         assert record["symbol"] == "KBANK"
         assert record["feature_groups_enabled"]
         assert set(record["split_windows"]) == {"train", "valid", "test"}
@@ -66,6 +68,10 @@ class TestMlpRun:
         assert {"accuracy", "f1_up", "balanced_accuracy", "confusion_matrix", "n_samples"} <= set(val)
         assert val["n_samples"] > 0
 
+        assert "threshold" in record
+        assert 0.30 <= record["threshold"] <= 0.70
+        assert "pos_weight" in record
+
 
 class TestGruRun:
     def test_gru_trains_and_scores_validation(self, module_env):
@@ -75,6 +81,7 @@ class TestGruRun:
         metrics = records[0]["val_metrics"]
         assert 0.0 <= metrics["balanced_accuracy"] <= 1.0
         assert Path(records[0]["bundle_path"]).exists()
+        assert "threshold" in records[0]
 
 
 class TestUnimplementedModels:

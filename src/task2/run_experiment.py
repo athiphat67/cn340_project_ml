@@ -5,13 +5,10 @@ Usage::
     python -m task2.run_experiment --config config_task2.yaml \
         --model mlp --symbol KBANK --seed 42
 
-Every run appends one row to ``reports/leaderboard.csv`` and writes an
-experiment JSON plus a joblib model bundle. Per owner decision (2026-08-26)
-each run also evaluates the test split immediately, filling the ``test_*``
-leaderboard columns and the JSON ``test_metrics`` — this deliberately
-overrides build guide §P4.5 step 4 / §5 rule 4 (one-shot test).
-Implemented models: ``mlp``, ``gru`` — the remaining guide §0.10 lineup raises
-a clean error until built.
+Every run appends one row to ``reports/leaderboard_v2.csv`` and writes an
+experiment JSON plus a joblib model bundle.  Per owner decision (2026-08-26)
+each run evaluates the test split immediately at the validation-selected
+threshold.  Implemented models: ``mlp``, ``gru``.
 """
 
 from __future__ import annotations
@@ -23,8 +20,10 @@ import json
 import subprocess
 from pathlib import Path
 
+import numpy as np
+
 from task2.config import config_hash, get_section, load_config
-from task2.evaluate import evaluate
+from task2.evaluate import evaluate, select_threshold
 from task2.models import torch_training as tt
 from task2.models.torch_gru import load_model_from_bundle as load_gru_bundle
 from task2.models.torch_gru import train_gru
@@ -39,14 +38,17 @@ LEADERBOARD_COLUMNS = [
     "val_balanced_accuracy",
     "val_accuracy",
     "val_f1_up",
+    "val_threshold",
     "test_balanced_accuracy",
     "test_accuracy",
+    "pos_weight",
     "seed",
     "config_hash",
     "commit",
 ]
 MODEL_CHOICES = ["majority", "logreg", "svm", "rf", "hgb", "lgbm", "xgb", "knn", "mlp", "gru"]
 IMPLEMENTED_MODELS = ("mlp", "gru")
+LEADERBOARD_FILE = "leaderboard_v2.csv"
 
 
 def git_commit() -> str:
@@ -63,13 +65,22 @@ def git_commit() -> str:
         return "unknown"
 
 
+def _build_threshold_grid(cfg: dict) -> list[float]:
+    """Build the sweep grid from evaluation.threshold_sweep config."""
+    sweep = get_section(cfg, "evaluation").get("threshold_sweep", {})
+    start = float(sweep.get("start", 0.30))
+    stop = float(sweep.get("stop", 0.70))
+    step = float(sweep.get("step", 0.02))
+    grid = np.arange(start, stop + step * 0.5, step).round(4).tolist()
+    return grid
+
+
 def _run_torch_candidate(model_name: str, symbol: str, cfg: dict, seed: int, device: str | None):
     ds = assemble_symbol_dataset(cfg, symbol)
     training_cfg = get_section(cfg, "training")
     model_cfg = dict(get_section(get_section(cfg, "models"), model_name))
     resolved = tt.resolve_device(device)
     tt.set_all_seeds(seed)
-    threshold = float(cfg["evaluation"]["threshold"])
 
     if model_name == "mlp":
         model, bundle = train_mlp(
@@ -100,9 +111,17 @@ def _run_torch_candidate(model_name: str, symbol: str, cfg: dict, seed: int, dev
 
         valid_X, test_X = windows["valid"]["X"], windows["test"]["X"]
 
-    val_metrics = evaluate(ds["valid"]["y"], proba_of(valid_X), threshold=threshold)
+    grid = _build_threshold_grid(cfg)
+    thr_metric = get_section(cfg, "evaluation").get("threshold_metric", "balanced_accuracy")
+    selected = select_threshold(ds["valid"]["y"], proba_of(valid_X), grid, primary_metric=thr_metric)
+    threshold = selected["threshold"]
+    val_metrics = selected["metrics"]
+
     test_metrics = evaluate(ds["test"]["y"], proba_of(test_X), threshold=threshold)
-    return model, bundle, ds, val_metrics, test_metrics, str(resolved)
+
+    pw = bundle.get("pos_weight")
+
+    return model, bundle, ds, val_metrics, test_metrics, str(resolved), threshold, pw
 
 
 def get_symbol(cfg: dict) -> str:
@@ -139,12 +158,19 @@ def run_experiment(config_path: str, symbol: str, model: str, seed: int | None, 
     experiments_dir = Path(paths["experiments_dir"])
     reports_dir = Path(paths["reports_dir"])
 
-    _, bundle, ds, val_metrics, test_metrics, device_used = _run_torch_candidate(model, symbol, cfg, seed, device)
+    _, bundle, ds, val_metrics, test_metrics, device_used, threshold, pw = _run_torch_candidate(
+        model, symbol, cfg, seed, device,
+    )
 
-    bundle_path = tt.save_bundle(bundle, artifacts_dir / f"{stamp}_{symbol}_{model}.joblib")
+    bundle["threshold"] = threshold
+    if ds.get("winsorizer_state") is not None:
+        bundle["winsorizer"] = ds["winsorizer_state"]
+    bundle_path = tt.save_bundle(bundle, artifacts_dir / f"{stamp}_{symbol}_{model}_v2.joblib")
 
+    features_cfg = get_section(cfg, "features")
     record = {
         "task": "task2",
+        "pipeline_version": "v2",
         "symbol": symbol,
         "model": model,
         "seed": seed,
@@ -156,7 +182,12 @@ def run_experiment(config_path: str, symbol: str, model: str, seed: int | None, 
         "split_windows": ds["windows"],
         "split_counts": {label: int(len(ds[label]["y"])) for label in ("train", "valid", "test")},
         "train_up_share": ds["train_up_share"],
-        "threshold": float(cfg["evaluation"]["threshold"]),
+        "threshold": threshold,
+        "threshold_sweep": get_section(cfg, "evaluation").get("threshold_sweep"),
+        "threshold_metric": get_section(cfg, "evaluation").get("threshold_metric", "balanced_accuracy"),
+        "pos_weight": pw,
+        "winsorize_config": features_cfg.get("winsorize"),
+        "rolling_zscore_config": features_cfg.get("rolling_zscore"),
         "hyperparameters": {
             "training": get_section(cfg, "training"),
             "model": dict(get_section(get_section(cfg, "models"), model)),
@@ -168,11 +199,12 @@ def run_experiment(config_path: str, symbol: str, model: str, seed: int | None, 
         "bundle_path": str(bundle_path),
     }
     experiments_dir.mkdir(parents=True, exist_ok=True)
-    json_path = experiments_dir / f"{stamp}_{symbol}_{model}.json"
+    json_path = experiments_dir / f"{stamp}_{symbol}_{model}_v2.json"
     json_path.write_text(json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
 
+    pw_str = f"{pw:.6f}" if pw is not None else ""
     append_leaderboard_row(
-        reports_dir / "leaderboard.csv",
+        reports_dir / LEADERBOARD_FILE,
         {
             "run_ts": record["created_at"],
             "symbol": symbol,
@@ -180,8 +212,10 @@ def run_experiment(config_path: str, symbol: str, model: str, seed: int | None, 
             "val_balanced_accuracy": f"{val_metrics['balanced_accuracy']:.6f}",
             "val_accuracy": f"{val_metrics['accuracy']:.6f}",
             "val_f1_up": f"{val_metrics['f1_up']:.6f}",
+            "val_threshold": f"{threshold:.6f}",
             "test_balanced_accuracy": f"{test_metrics['balanced_accuracy']:.6f}",
             "test_accuracy": f"{test_metrics['accuracy']:.6f}",
+            "pos_weight": pw_str,
             "seed": seed,
             "config_hash": record["config_hash"],
             "commit": record["git_commit"],
@@ -209,6 +243,8 @@ def main(argv: list[str] | None = None) -> int:
     test = record["test_metrics"]
     print(
         f"[{args.symbol}/{args.model}] "
+        f"threshold={record['threshold']:.4f} "
+        f"pos_weight={record['pos_weight'] or 'N/A'} | "
         f"val_balanced_accuracy={val['balanced_accuracy']:.4f} val_accuracy={val['accuracy']:.4f} | "
         f"test_balanced_accuracy={test['balanced_accuracy']:.4f} test_accuracy={test['accuracy']:.4f}"
     )

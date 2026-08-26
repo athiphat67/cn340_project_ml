@@ -205,7 +205,18 @@ def make_test_config(output_root: Path, env: dict, training: dict | None = None)
             "split_files": {"train": "train.parquet", "valid": "valid.parquet", "test": "test.parquet"},
         },
         "features": {
-            "groups_enabled": ["momentum", "trend", "oscillator", "volatility", "volume", "calendar", "gap"]
+            "groups_enabled": ["momentum", "trend", "oscillator", "volatility", "volume", "gap"],
+            "winsorize": {
+                "enabled": True,
+                "lower_quantile": 0.01,
+                "upper_quantile": 0.99,
+                "columns": ["r1", "r2", "r5", "r20", "mom_diff_1_5", "gap", "gap_atr", "gap_rv_ratio", "vol_z20", "vol_trend5"],
+            },
+            "rolling_zscore": {
+                "enabled": False,
+                "window": 60,
+                "columns": ["rv5", "dist_sma20"],
+            },
         },
         "seed": 7,
         "paths": {
@@ -214,9 +225,13 @@ def make_test_config(output_root: Path, env: dict, training: dict | None = None)
             "artifacts_dir": str(output_root / "artifacts"),
             "predictions_dir": str(output_root / "predictions"),
         },
-        "evaluation": {"threshold": 0.5},
+        "evaluation": {
+            "threshold": 0.5,
+            "threshold_sweep": {"start": 0.40, "stop": 0.60, "step": 0.10},
+            "threshold_metric": "balanced_accuracy",
+        },
         "training": training
-        or {"lr": 0.003, "weight_decay": 0.0001, "batch_size": 64, "max_epochs": 4, "patience": 2},
+        or {"pos_weight": False, "lr": 0.003, "weight_decay": 0.0001, "batch_size": 64, "max_epochs": 4, "patience": 2},
         "models": {
             "mlp": {"dropout": 0.1},
             "gru": {"seq_len": 20, "hidden_size": 16, "num_layers": 1},

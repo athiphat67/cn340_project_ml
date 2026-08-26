@@ -9,6 +9,12 @@ Zone discipline:
 Owner decision (2026-08-25): stoch_k14, vol_ratio_5_20 and atr14_pct are
 excluded from the feature matrix. Wilder ATR(14) is still computed internally
 as the volatility normalizer for ``gap_atr`` but never exposed as a column.
+
+Owner decision (2026-08-26): dist_sma50, sma_spread_10_30 (trend overlap
+with dist_sma20), rv20 (redundant with rv5), r3 and r10 (low-signal lags),
+and dow_sin/dow_cos (non-predictive calendar) are removed.  New features:
+mom_diff_1_5 (weekly momentum differential, applies to both symbols) and
+gap_rv_ratio (gap normalised by short-term realised vol).
 """
 
 from __future__ import annotations
@@ -17,20 +23,20 @@ import numpy as np
 import pandas as pd
 
 GROUP_FEATURES: dict[str, list[str]] = {
-    "momentum": ["r1", "r2", "r3", "r5", "r10", "r20"],
-    "trend": ["dist_sma20", "dist_sma50", "sma_spread_10_30"],
+    "momentum": ["r1", "r2", "r5", "r20", "mom_diff_1_5"],
+    "trend": ["dist_sma20"],
     "oscillator": ["rsi14"],
-    "volatility": ["rv5", "rv20"],
+    "volatility": ["rv5"],
     "volume": ["vol_z20", "vol_trend5"],
-    "calendar": ["dow_sin", "dow_cos"],
-    "gap": ["gap", "gap_atr"],
+    "gap": ["gap", "gap_atr", "gap_rv_ratio"],
 }
 
 ZONE_A_GROUPS = [g for g in GROUP_FEATURES if g != "gap"]
 ZONE_B_GROUP = "gap"
-MOMENTUM_LAGS = [1, 2, 3, 5, 10, 20]
+MOMENTUM_LAGS = [1, 2, 5, 20]
 RSI_PERIOD = 14
 ATR_PERIOD = 14
+FEAT_EPS = 1e-8
 
 
 def enabled_features(groups_enabled: list[str] | None = None) -> list[str]:
@@ -81,18 +87,14 @@ def _symbol_features(sub: pd.DataFrame) -> pd.DataFrame:
     for k in MOMENTUM_LAGS:
         out[f"r{k}"] = close.shift(k) / close.shift(k + 1) - 1.0
 
-    sma10 = close.rolling(10).mean()
     sma20 = close.rolling(20).mean()
-    sma30 = close.rolling(30).mean()
-    sma50 = close.rolling(50).mean()
     out["dist_sma20"] = (close / sma20 - 1.0).shift(1)
-    out["dist_sma50"] = (close / sma50 - 1.0).shift(1)
-    out["sma_spread_10_30"] = ((sma10 - sma30) / sma30).shift(1)
 
     out["rsi14"] = _wilder_rsi(close).shift(1)
 
     out["rv5"] = ret1.rolling(5).std().shift(1)
-    out["rv20"] = ret1.rolling(20).std().shift(1)
+
+    out["mom_diff_1_5"] = out["r1"] - out["r5"]
 
     vol_ma20 = volume.rolling(20).mean()
     vol_sd20 = volume.rolling(20).std()
@@ -103,14 +105,10 @@ def _symbol_features(sub: pd.DataFrame) -> pd.DataFrame:
         log_volume.rolling(5).mean() - log_volume.rolling(20).mean()
     ).shift(1)
 
-    weekday = pd.to_datetime(sub["timestamp"]).dt.weekday.astype("float64")
-    angle = 2.0 * np.pi * weekday / 5.0
-    out["dow_sin"] = np.sin(angle)
-    out["dow_cos"] = np.cos(angle)
-
     out["gap"] = open_ / close.shift(1) - 1.0
     atr_pct_prev = _atr_pct(high, low, close).shift(1)
     out["gap_atr"] = out["gap"] / atr_pct_prev.replace(0.0, np.nan)
+    out["gap_rv_ratio"] = out["gap"] / (out["rv5"] + FEAT_EPS)
 
     return pd.DataFrame(out, index=sub.index)
 
@@ -119,7 +117,7 @@ def build_features(df: pd.DataFrame, groups_enabled: list[str] | None = None) ->
     """Build the feature matrix aligned to ``df``'s index.
 
     ``df`` must contain ``symbol, timestamp, open, high, low, close, volume``.
-    Computation is grouped per symbol so no value crosses symbols. Warmup rows
+    Computation is grouped per symbol so no value crosses symbols.  Warmup rows
     contain NaN; use :func:`complete_cases` before training.
     """
     needed = {"symbol", "timestamp", "open", "high", "low", "close", "volume"}
@@ -140,3 +138,77 @@ def complete_cases(features: pd.DataFrame, target: pd.Series | None = None) -> p
     if target is not None:
         mask &= target.notna()
     return features.index[mask]
+
+
+class Winsorizer:
+    """Clip columns to quantile bounds fitted on the training fold only.
+
+    Quantiles are computed with ``np.nanquantile`` so NaN rows (warmup) are
+    ignored during fitting.  Only columns present in both the config and the
+    fitted DataFrame are clipped.
+    """
+
+    def __init__(self, lower_q: float = 0.01, upper_q: float = 0.99, columns: list[str] | None = None) -> None:
+        self.lower_q = lower_q
+        self.upper_q = upper_q
+        self.columns = list(columns or [])
+        self.lower_: np.ndarray | None = None
+        self.upper_: np.ndarray | None = None
+
+    def fit(self, X: pd.DataFrame) -> "Winsorizer":
+        cols = [c for c in self.columns if c in X.columns]
+        if not cols:
+            raise ValueError("no winsorize columns found in data")
+        vals = X[cols].to_numpy(dtype="float64")
+        self.columns = cols
+        self.lower_ = np.nanquantile(vals, self.lower_q, axis=0)
+        self.upper_ = np.nanquantile(vals, self.upper_q, axis=0)
+        return self
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        if self.lower_ is None or self.upper_ is None:
+            raise RuntimeError("Winsorizer must be fitted before transform")
+        out = X.copy()
+        for i, col in enumerate(self.columns):
+            if col in out.columns:
+                out[col] = out[col].clip(lower=self.lower_[i], upper=self.upper_[i])
+        return out
+
+    def state(self) -> dict:
+        return {
+            "lower_q": self.lower_q,
+            "upper_q": self.upper_q,
+            "columns": self.columns,
+            "lower": self.lower_.tolist() if self.lower_ is not None else None,
+            "upper": self.upper_.tolist() if self.upper_ is not None else None,
+        }
+
+    @classmethod
+    def from_state(cls, state: dict) -> "Winsorizer":
+        instance = cls(
+            lower_q=state["lower_q"],
+            upper_q=state["upper_q"],
+            columns=state["columns"],
+        )
+        instance.lower_ = np.asarray(state["lower"], dtype="float64") if state["lower"] is not None else None
+        instance.upper_ = np.asarray(state["upper"], dtype="float64") if state["upper"] is not None else None
+        return instance
+
+
+def rolling_zscore(frame: pd.DataFrame, columns: list[str], window: int = 60) -> pd.DataFrame:
+    """Trailing-window z-normalisation; each row uses only rows <= t (causal).
+
+    Applied after feature construction and before ``complete_cases``.  The
+    rolling window is evaluated on the feature column itself, which already
+    contains only past-derived information; including the current row in the
+    normaliser does not leak the target.
+    """
+    out = frame.copy()
+    for col in columns:
+        if col not in out.columns:
+            continue
+        roll = out[col].rolling(window, min_periods=window)
+        mean = roll.mean()
+        std = roll.std()
+        out[col] = (out[col] - mean) / std.replace(0.0, np.nan)
+    return out

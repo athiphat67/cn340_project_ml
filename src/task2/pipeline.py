@@ -1,9 +1,10 @@
 """Shared dataset assembly for Task 2 experiments and prediction (P4.5/P5).
 
 Features and targets are computed on the chronologically combined frame so
-boundary rows see prior-split history, then sliced by manifest windows — the
-same contract as :func:`task2.load_data.load_combined_dataset`. No scaler is
-fitted here; every candidate scales from its own training fold only.
+boundary rows see prior-split history, then sliced by manifest windows -- the
+same contract as :func:`task2.load_data.load_combined_dataset`.  Winsoriser
+and rolling z-score transforms are applied between feature construction and
+complete-case filtering.
 """
 
 from __future__ import annotations
@@ -12,7 +13,13 @@ import numpy as np
 import pandas as pd
 
 from task2.config import get_section
-from task2.features import build_features, complete_cases, enabled_features
+from task2.features import (
+    Winsorizer,
+    build_features,
+    complete_cases,
+    enabled_features,
+    rolling_zscore,
+)
 from task2.load_data import combine_splits, load_split_frames
 from task2.models.torch_gru import make_windows
 from task2.split import assign_split_labels, load_windows
@@ -36,16 +43,40 @@ def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:
     if sub.empty:
         raise ValueError(f"no rows for symbol {symbol} in splits")
 
-    groups = get_section(cfg, "features").get("groups_enabled")
-    feats = build_features(sub, groups)
+    features_cfg = get_section(cfg, "features")
+    groups = features_cfg.get("groups_enabled")
+    feats_raw = build_features(sub, groups)
+
+    windows = load_windows(data_cfg["manifest_path"])
+    labels_full = assign_split_labels(sub["timestamp"], windows)
+    train_mask = (labels_full == "train").to_numpy()
+
+    wins_state = None
+    wins_cfg = features_cfg.get("winsorize", {})
+    if wins_cfg.get("enabled", False):
+        cols = wins_cfg["columns"]
+        wins = Winsorizer(
+            lower_q=float(wins_cfg.get("lower_quantile", 0.01)),
+            upper_q=float(wins_cfg.get("upper_quantile", 0.99)),
+            columns=cols,
+        )
+        wins.fit(feats_raw.loc[train_mask])
+        feats = wins.transform(feats_raw)
+        wins_state = wins.state()
+    else:
+        feats = feats_raw
+
+    rz_cfg = features_cfg.get("rolling_zscore", {})
+    if rz_cfg.get("enabled", False):
+        feats = rolling_zscore(feats, rz_cfg["columns"], int(rz_cfg.get("window", 60)))
+
     target = build_target(sub)
     idx = complete_cases(feats, target)
 
     X_all = feats.loc[idx].reset_index(drop=True)
     y_all = target.loc[idx].astype(int).reset_index(drop=True)
     stamps = sub.loc[idx, "timestamp"].reset_index(drop=True)
-    windows = load_windows(data_cfg["manifest_path"])
-    labels_all = assign_split_labels(stamps, windows).to_numpy()
+    labels_all = labels_full.loc[idx].to_numpy()
 
     out: dict = {
         "symbol": symbol,
@@ -58,6 +89,7 @@ def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:
         "y_all": y_all.to_numpy(),
         "labels_all": labels_all,
         "timestamps_all": stamps,
+        "winsorizer_state": wins_state,
     }
     for label in SPLIT_LABELS:
         mask = labels_all == label

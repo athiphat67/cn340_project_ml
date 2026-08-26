@@ -1,6 +1,13 @@
-"""Evaluation metrics for Task 2 (build guide section 5)."""
+"""Evaluation metrics for Task 2 (build guide section 5).
+
+``select_threshold`` sweeps a grid of decision thresholds on validation data
+and returns the one maximising a chosen metric (default: balanced accuracy,
+tie-break: overall accuracy).
+"""
 
 from __future__ import annotations
+
+from typing import Sequence
 
 import numpy as np
 import pandas as pd
@@ -55,3 +62,30 @@ def monthly_breakdown(index, y_true, y_pred) -> pd.DataFrame:
             }
         )
     return pd.DataFrame(rows)
+
+
+def select_threshold(
+    y_true,
+    proba,
+    grid: Sequence[float],
+    primary_metric: str = "balanced_accuracy",
+    tie_break: str = "accuracy",
+) -> dict:
+    """Pick the decision threshold maximising ``primary_metric`` on validation data.
+
+    ``tie_break`` is used when two thresholds achieve the same primary score.
+    Returns a dict with ``threshold`` and the ``metrics`` at that threshold.
+    """
+    best_score = (-1.0, -1.0)
+    best_threshold = float(grid[0]) if grid else 0.5
+    best_metrics: dict | None = None
+    for t in grid:
+        metrics = evaluate(y_true, proba, threshold=float(t))
+        score = (metrics[primary_metric], metrics[tie_break])
+        if score > best_score:
+            best_score = score
+            best_threshold = float(t)
+            best_metrics = metrics
+    if best_metrics is None:
+        best_metrics = evaluate(y_true, proba, threshold=best_threshold)
+    return {"threshold": best_threshold, "metrics": best_metrics}

@@ -77,7 +77,8 @@ def predict_latest(cfg: dict, symbol: str | None = None) -> dict:
     ds = assemble_symbol_dataset(cfg, symbol)
     cutoff_ts = pd.Timestamp(ds["timestamps_all"].iloc[-1])
     proba_up = _score_latest(bundle, ds)
-    threshold = float(get_section(cfg, "evaluation")["threshold"])
+    eval_cfg = get_section(cfg, "evaluation")
+    threshold = float(bundle.get("threshold", eval_cfg.get("threshold", 0.5)))
     record = {
         "date": cutoff_ts.date().isoformat(),
         "symbol": symbol,

@@ -12,16 +12,21 @@ data:
     valid: "valid.parquet"
     test: "test.parquet"
 
-# Fallback fractions for fixture-based experiments only; the real pipeline
-# uses the manifest windows above.
 splits:
   train_frac: 0.70
   val_frac: 0.15
 
 features:
-  # Owner decision 2026-08-25: stoch_k14, vol_ratio_5_20, atr14_pct dropped;
-  # gap_atr keeps a hidden ATR(14) normalizer that is never exposed.
-  groups_enabled: [momentum, trend, oscillator, volatility, volume, calendar, gap]
+  groups_enabled: [momentum, trend, oscillator, volatility, volume, gap]
+  winsorize:
+    enabled: true
+    lower_quantile: 0.01
+    upper_quantile: 0.99
+    columns: [r1, r2, r5, r20, mom_diff_1_5, gap, gap_atr, gap_rv_ratio, vol_z20, vol_trend5]
+  rolling_zscore:
+    enabled: true
+    window: 60
+    columns: [rv5, dist_sma20]
 
 seed: 42
 
@@ -33,8 +38,11 @@ paths:
 
 evaluation:
   threshold: 0.5
+  threshold_sweep: {start: 0.30, stop: 0.70, step: 0.02}
+  threshold_metric: balanced_accuracy
 
 training:
+  pos_weight: true
   lr: 0.001
   weight_decay: 0.0001
   batch_size: 64

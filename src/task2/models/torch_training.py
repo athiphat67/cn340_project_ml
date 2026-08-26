@@ -87,10 +87,27 @@ def train_torch_classifier(
     seed: int,
     device: torch.device,
 ) -> dict:
-    """Generic binary trainer; returns best weights plus loss history."""
+    """Generic binary trainer; returns best weights plus loss history.
+
+    When ``training_cfg["pos_weight"]`` is truthy, ``BCEWithLogitsLoss`` is
+    weighted by ``N_down / N_up`` computed from the training fold so the
+    minority ``Up`` class contributes proportionally more to the gradient.
+    """
     set_all_seeds(seed)
     model = model.to(device)
-    loss_fn = nn.BCEWithLogitsLoss()
+
+    pos_weight_enabled = bool(training_cfg.get("pos_weight", False))
+    if pos_weight_enabled:
+        y_np = np.asarray(y_train, dtype="float64")
+        n_down = float((y_np == 0).sum())
+        n_up = float((y_np == 1).sum())
+        pw_scalar = n_down / max(n_up, 1.0)
+        pos_w = torch.tensor([pw_scalar], dtype=torch.float32, device=device)
+        loss_fn = nn.BCEWithLogitsLoss(pos_weight=pos_w)
+    else:
+        pw_scalar = None
+        loss_fn = nn.BCEWithLogitsLoss()
+
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=float(training_cfg["lr"]),
@@ -146,6 +163,7 @@ def train_torch_classifier(
         "best_val_loss": best_val_loss,
         "epochs_trained": len(history),
         "history": history,
+        "pos_weight": pw_scalar,
     }
 
 

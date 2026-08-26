@@ -120,6 +120,7 @@ def train_gru(
         "seq_len": int(shape_train[1]),
         "hidden_size": hidden_size,
         "num_layers": num_layers,
+        "pos_weight": result.get("pos_weight"),
     }
     return model, bundle
 
