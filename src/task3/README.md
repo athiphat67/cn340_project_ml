@@ -4,6 +4,7 @@
 
 คู่มือการพัฒนาโมเดลแบบเต็มอยู่ที่ [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
 และบันทึกผลของแต่ละ Phase อยู่ที่ [`PHASE_LOG.md`](PHASE_LOG.md)
+ผล EDA ของ Phase 2 อยู่ที่ [`EDA_REPORT.md`](EDA_REPORT.md)
 เอกสารนี้เป็นสรุปขอบเขตและวิธีใช้งานโค้ด ไม่ใช่ที่เก็บกฎ — กฎอยู่ในคู่มือและ `AGENTS.md`
 
 ## ขอบเขต
@@ -37,7 +38,7 @@
 |---|---|---|---|
 | 0 | Project scaffolding | `config.py`, `utils.py` | ✅ เสร็จ |
 | 1 | Design และ problem framing | `config.py --phase design` | ✅ เสร็จ |
-| 2 | Data readiness และ EDA | `data.py` | ⬜ ยังไม่เริ่ม |
+| 2 | Data readiness และ EDA | `data.py` | ✅ เสร็จ |
 | 3 | Target definition | `targets.py` | ⬜ ยังไม่เริ่ม |
 | 4 | Baseline และ target parameterization | `baselines.py` | ⬜ ยังไม่เริ่ม |
 | 5 | Feature engineering | `features.py` | ⬜ ยังไม่เริ่ม |
@@ -53,6 +54,7 @@
 src/task3/
 ├── config.py    # โหลด config + .env, RUN_ID, seed, logging, paths, argparse ที่ใช้ร่วมกัน
 │                # และ workload ของ Phase 0 (scaffold) กับ Phase 1 (design)
+├── data.py      # Phase 2 — readiness ของ split ที่ release แล้ว + EDA บน train
 └── utils.py     # checksum, JSON, atomic write, run manifest — ไม่ import config เพื่อกัน circular
 ```
 
@@ -79,6 +81,21 @@ Phase 1 — ยืนยัน contract และรายการฟิลด�
 ```bash
 python -m src.task3.config --phase design
 ```
+
+Phase 2 — ตรวจรับ dataset และทำ EDA บน train:
+
+```bash
+python -m src.task3.data
+```
+
+`data.py` **ปฏิเสธการอ่านค่าใน `test.parquet`** ด้วย `SealedSplitError` — test ถูกตรวจแค่
+checksum, จำนวนแถวและ schema ซึ่งอ่านจาก metadata ของไฟล์ ค่าจริงจะเปิดดูครั้งแรกที่ Phase 10
+
+| Argument เพิ่มของ `data.py` | ค่า default |
+|---|---|
+| `--checksums` | `<split-dir>/split_checksums.json` |
+| `--quality` | `<split-dir>/split_quality.json` |
+| `--exclusions` | `data/final_data/master-prices-v1/master_prices_v1.exclusions.jsonl` |
 
 Argument ที่ทุก module ใช้ร่วมกัน (ดูทั้งหมดด้วย `--help`):
 
