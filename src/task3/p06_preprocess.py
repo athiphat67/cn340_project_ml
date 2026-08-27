@@ -133,7 +133,7 @@ def _registry_columns(
     ]
     registered = {str(item["name"]) for item in registry}
     mapped = set(continuous) | set(calendar)
-    if not continuous or not calendar or mapped != registered:
+    if (not continuous and not calendar) or mapped != registered:
         missing = sorted(registered - mapped)
         raise PreprocessingError(
             "Registry semantic types do not map every feature: "
@@ -165,15 +165,19 @@ def build_pipeline(
         continuous_transformer = "passthrough"
     else:  # Guarded by MODEL_FAMILIES; retained as a defensive exhaustiveness check.
         raise PreprocessingError(f"No preprocessing mapping for: {model_family!r}")
-    preprocessor = ColumnTransformer(
-        transformers=[
-            ("continuous", continuous_transformer, continuous),
+    transformers: list[tuple[str, Any, list[str]]] = []
+    if continuous:
+        transformers.append(("continuous", continuous_transformer, continuous))
+    if calendar:
+        transformers.append(
             (
                 "calendar",
                 OneHotEncoder(handle_unknown="ignore", sparse_output=False),
                 calendar,
-            ),
-        ],
+            )
+        )
+    preprocessor = ColumnTransformer(
+        transformers=transformers,
         remainder="drop",
         verbose_feature_names_out=False,
     )

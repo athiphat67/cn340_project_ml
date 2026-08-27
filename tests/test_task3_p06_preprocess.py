@@ -40,6 +40,27 @@ class MissingValueTests(PreprocessingTestCase):
 
 
 class PipelineMappingTests(PreprocessingTestCase):
+    def test_pipeline_accepts_bundle_without_calendar_features(self):
+        frame = self.usable_frame().loc[lambda value: value["symbol"] == "KBANK"]
+        bundle = features.feature_bundle_spec()["F0"]
+        registry = [
+            item for item in features.feature_registry() if item["name"] in bundle
+        ]
+        pipeline = preprocess.build_pipeline(
+            "ridge",
+            DummyRegressor(),
+            registry=registry,
+        )
+
+        pipeline.fit(frame[bundle], frame["target_delta"])
+        transformed = pipeline.named_steps["preprocess"].transform(frame[bundle])
+
+        self.assertEqual(transformed.shape, (len(frame), 1))
+        self.assertEqual(
+            pipeline.named_steps["preprocess"].get_feature_names_out().tolist(),
+            ["close_lag_1"],
+        )
+
     def test_scaled_and_tree_pipelines_follow_registry_semantics(self):
         frame = self.usable_frame().loc[lambda value: value["symbol"] == "KBANK"]
         feature_columns = list(features.feature_names())

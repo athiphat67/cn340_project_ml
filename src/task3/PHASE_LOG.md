@@ -534,8 +534,60 @@ preprocessing_spec.json   59fd5fb997c64b31ac24c8110e909fa3e66900d888e733e3b4b642
 fit_scope_proof.json      bb2b3dadb6f12aafda1601b00ed2412b32e50e647e4437a97a0ca87aa6ac848d
 ```
 
-**Verification:** `tests/test_task3_p06_preprocess.py` 7/7 ผ่าน, Pipeline serialize/load
+**Verification:** `tests/test_task3_p06_preprocess.py` 8/8 ผ่าน, Pipeline serialize/load
 ให้ prediction เท่าเดิม, transform ไม่ refit scaler/encoder, unknown calendar ไม่ทำให้ fail
-และทั้ง repository ผ่าน 127/127 tests
+และ bundle F0–F2 ที่ไม่มี calendar สร้าง Pipeline จาก selected registry ได้โดยไม่รับ feature เกิน
 
-Phase ถัดไปคือ **Phase 7 — Training และ Experiment Tracking**
+---
+
+## Phase 7 — Training และ Experiment Tracking
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **PASS** |
+| RUN_ID | `20260827T080027710718Z` (local verification run) |
+| Phase slug | `phase-7-training-and-experiment-tracking` |
+| Python | 3.11.15 |
+| code_version | `ab12b31110806961b130624a6a16956a232c2ce7+uncommitted` |
+| Parameterization | `delta` |
+| External valid values used | `false` |
+| Test values used | `false` |
+
+Phase 7 ใช้ Ridge screen cumulative bundles F0–F4 แยกต่อ symbol บน 5 shared date-based
+expanding folds แล้ว freeze bundle ก่อนเทียบ Ridge, Random Forest, Gradient Boosting และ MLP
+โมเดล stochastic รัน seeds 42/43/44 และทุก trial fit preprocessing ภายใน fold ผ่าน Pipeline
+
+**Bundle screen — median train-fold skill เทียบ naive**
+
+| Symbol | F0 | F1 | F2 | F3 | F4 | เลือก |
+|---|---:|---:|---:|---:|---:|---|
+| ADVANC | -0.005204 | -0.008931 | -0.008889 | -0.038511 | -0.041834 | F0 |
+| KBANK | -0.004772 | -0.023454 | -0.025784 | -0.047596 | -0.077677 | F0 |
+
+F0 (`close_lag_1`) ได้คะแนนดีที่สุดทั้งสอง symbol จึงเลือกโดยไม่ต้องใช้ simplicity tie-break
+feature ที่เพิ่มใน F1–F4 ยังไม่แสดง incremental value บน train folds
+
+**Initial model comparison**
+
+- ทำ 5 bundle trials + 10 model/seed trials ต่อ symbol รวม 30 trials
+- candidate ทุก family มี median fold skill ติดลบทุก seed จึงยังไม่มีหลักฐานว่าชนะ naive
+- Ridge เป็นอันดับแรกของทั้งสอง symbol; MLP เป็นอันดับถัดไป ส่วน RF/GB แย่กว่า
+- ทั้ง 30 final-train fits ผ่าน ไม่มี `ConvergenceWarning`
+- OOF แต่ละ trial มี 1,419 แถว ครบ folds 1–5 ไม่มี key ซ้ำ และ delta reconstruct กลับ raw close ได้ตรง
+
+**Artifacts และ verification ของ run จริง**
+
+```text
+experiments.jsonl      e19cb6339d7ec20f68407a85f4077e65e3cb55da9aebd263dcc054fbdd7e4973
+model_checksums.json   6685994fdf4a2c43dfa73a1583af54faf4f19ddf2397f334d03db4794416053f
+models/*.joblib        30 files
+oof_predictions/*.parquet  30 files
+```
+
+ตรวจ SHA-256 ของ output ทั้ง 62 รายการตรง manifest, OOF completeness/reconstruction ผ่าน
+และ manifest ไม่มี `features_valid.parquet` หรือ `test.parquet` ใน input paths
+`tests/test_task3_p07_train.py` ผ่าน 4/4 และทั้ง repository ผ่าน 132/132 tests;
+`compileall`, CLI `--help` และ `git diff --check` ผ่าน
+
+Phase ถัดไปคือ **Phase 8 — Tuning และ Model Selection** โดยใช้ผล train-CV นี้กำหนด
+ไม่เกิน 2 model families ต่อ symbol และยังไม่เปิด external valid จนกว่า finalists จะ freeze
