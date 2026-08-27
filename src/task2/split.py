@@ -38,7 +38,9 @@ def time_split(index: Sequence, train_frac: float, val_frac: float) -> tuple[lis
 def load_windows(manifest_path: str | Path) -> dict[str, dict[str, str]]:
     """Read split date windows from a split manifest JSON.
 
-    Returns ``{"train": {"start": ..., "end_exclusive": ...}, ...}``.
+    Returns ``{"train": {"start": ..., "end_exclusive": ...}, ...}``.  The
+    window labels come from the manifest itself, so a train/valid-only
+    manifest yields exactly those two windows (no hard-coded ``test``).
     """
     manifest_path = Path(manifest_path)
     if not manifest_path.is_file():
@@ -47,8 +49,7 @@ def load_windows(manifest_path: str | Path) -> dict[str, dict[str, str]]:
         manifest = json.load(handle)
     windows_raw = manifest["windows"]
     windows: dict[str, dict[str, str]] = {}
-    for label in ("train", "valid", "test"):
-        window = windows_raw[label]
+    for label, window in windows_raw.items():
         start_key = "start_date"
         end_key = "end_date_exclusive"
         if start_key not in window or end_key not in window:
