@@ -1,4 +1,4 @@
-# Task 3 — Phase 4 Model Selection Record
+# Task 3 — Model Selection Record
 
 ## Decision
 
@@ -42,3 +42,34 @@ candidate models ใน Phase ถัดไป ไม่ใช่เหตุผ�
 หลักฐานเต็มอยู่ใน local artifact
 `data/processed/task3/baseline/20260826T135434776969Z/` และเกณฑ์ที่ freeze อยู่ใน
 [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md)
+
+## Phase 8 final selection
+
+Canonical local run `20260827T091539899271Z` เลือก Ridge และ MLP เป็นสอง family สำหรับ
+ทั้ง ADVANC และ KBANK จาก Phase 7 ranking แล้วประเมิน frozen search space 6 configurations
+ต่อ family รวม 12 configurations ต่อ symbol Default configuration จาก Phase 7 ถูกนับรวม
+ใน budget และ search ใช้ train rolling-origin folds เท่านั้น
+
+เลือก configuration ที่มี train-CV skill สูงสุดของแต่ละ family เป็น finalist และ freeze model,
+preprocessing, feature และ checksum ก่อนอ่าน external valid หนึ่ง batch:
+
+| Symbol | Finalist | Train-CV median skill | Valid MAE | Valid skill | Block-bootstrap CI | ผ่านครบ |
+|---|---|---:|---:|---:|---|---|
+| ADVANC | Ridge `alpha=1000` | -0.00435579 | 2.43005100 | -0.00955514 | [-0.03934219, -0.00723468] | ไม่ผ่าน |
+| ADVANC | MLP `(64,32)` | -0.00622651 | 2.57522450 | -0.06986690 | [-0.27414145, -0.06876463] | ไม่ผ่าน |
+| KBANK | Ridge `alpha=1000` | -0.00193283 | 1.29998004 | -0.00051726 | [-0.00304860, 0.00168815] | ไม่ผ่าน |
+| KBANK | MLP `(64,)` | -0.00310138 | 1.30126390 | -0.00150537 | [-0.00871490, 0.00491360] | ไม่ผ่าน |
+
+ทุก finalist มี statistical gate, practical gate และ stability gate เป็น `false` จึงไม่มี ML
+model ใดผ่านเกณฑ์ที่ freeze ไว้ ผลเลือกสุดท้ายคือ **NaivePersistence** (`prediction =
+close_prev`) สำหรับทั้งสอง symbol:
+
+| Symbol | Selected | Valid MAE | Valid MASE | Valid skill |
+|---|---|---:|---:|---:|
+| ADVANC | NaivePersistence | 2.40705128 | 1.35778287 | 0.00000000 |
+| KBANK | NaivePersistence | 1.29930796 | 0.69984890 | 0.00000000 |
+
+Finalist manifest ถูก freeze เวลา `2026-08-27T09:15:54.665258+00:00` ก่อนเปิด valid เวลา
+`2026-08-27T09:15:54.665655+00:00` Validation ถูกอ่านหนึ่ง batch ไม่มี protocol deviation
+และไม่มี test values หรือ test features ถูกอ่าน/materialize หลักฐานเต็มอยู่ใน local artifact
+`data/processed/task3/selection/20260827T091539899271Z/`

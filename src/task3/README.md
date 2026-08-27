@@ -46,7 +46,7 @@
 | 5 | Feature engineering | `p05_features.py` | ✅ เสร็จ |
 | 6 | Preprocessing | `p06_preprocess.py` | ✅ เสร็จ |
 | 7 | Training และ experiment tracking | `p07_train.py` | ✅ เสร็จ |
-| 8 | Tuning และ model selection | `p08_tune.py` | ⬜ ยังไม่เริ่ม |
+| 8 | Tuning และ model selection | `p08_tune.py` | ✅ เสร็จ |
 | 9 | Leakage และ behavioral audit | `p09_audit.py` | ⬜ ยังไม่เริ่ม |
 | 10 | Final evaluation และ reporting | `p10_evaluate.py` | ⬜ ยังไม่เริ่ม |
 
@@ -74,8 +74,8 @@ Phase 1 ไม่มี module ของตัวเอง เพราะเป
   สร้าง test features ครั้งแรก และห้ามปรับโมเดลหลังเห็น test
 
 รายละเอียดที่เป็น source of truth อยู่ใน [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
-และ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md) โดย Phase 5–7 implement แล้ว ส่วน
-Phase 8–10 ยังเป็นเอกสาร protocol ที่อนุมัติแล้วแต่ยังไม่ implement
+และ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md) โดย Phase 5–8 implement แล้ว ส่วน
+Phase 9–10 ยังเป็นเอกสาร protocol ที่อนุมัติแล้วแต่ยังไม่ implement
 
 ## โครงสร้างโค้ด
 
@@ -89,6 +89,7 @@ src/task3/
 ├── p05_features.py  # Phase 5  — causal features + registry + cutoff/test-seal evidence
 ├── p06_preprocess.py # Phase 6 — Pipeline mapping + fold fit-scope proof
 ├── p07_train.py   # Phase 7    — bundle screen + candidate training + experiment tracking
+├── p08_tune.py    # Phase 8    — bounded tuning + finalist freeze + validation selection
 └── utils.py       # cross-cutting — checksum, JSON, atomic write, run manifest
                    #             ไม่ import config เพื่อกัน circular
 ```
@@ -226,6 +227,19 @@ python -m src.task3.p07_train
 `experiments.jsonl`, OOF Parquet ต่อ trial, fitted Pipeline `.joblib`,
 `model_checksums.json` และ `run_manifest.json` Phase นี้ทำ 5 bundle-screen trials และ
 10 model/seed trials ต่อ symbol รวม 30 trials โดยไม่อ่าน external valid หรือ test
+
+Phase 8 — tune สอง family ที่ดีที่สุดและเลือกโมเดลด้วย external valid หนึ่ง batch:
+
+```bash
+python -m src.task3.p08_tune
+```
+
+ผลลัพธ์อยู่ที่ `data/processed/task3/selection/<RUN_ID>/` ประกอบด้วย tuning/stability
+report, finalist manifest, validation access ledger, train-only slice spec, serialized finalists,
+validation predictions และ `selected_model.json` Search ใช้ 12 configurations ต่อ symbol
+โดยนับ default จาก Phase 7 แล้ว freeze finalist ก่อนอ่าน valid สำหรับ canonical run ปัจจุบัน
+ไม่มี ML finalist ผ่าน acceptance gates จึงเลือก naive persistence ให้ทั้ง ADVANC และ KBANK
+โดยยังไม่อ่านหรือ materialize test features
 
 ## Environment variables
 

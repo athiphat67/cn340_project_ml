@@ -591,3 +591,75 @@ oof_predictions/*.parquet  30 files
 
 Phase ถัดไปคือ **Phase 8 — Tuning และ Model Selection** โดยใช้ผล train-CV นี้กำหนด
 ไม่เกิน 2 model families ต่อ symbol และยังไม่เปิด external valid จนกว่า finalists จะ freeze
+
+---
+
+## Phase 8 — Tuning และ Model Selection
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **PASS** |
+| RUN_ID | `20260827T091539899271Z` (local verification run) |
+| Phase slug | `phase-8-tuning-and-model-selection` |
+| Python | 3.11.15 |
+| code_version | `e82efa9532df81155809d2617cdbef52028fbedc+uncommitted` |
+| Parameterization | `delta` |
+| External valid access | หนึ่ง batch หลัง freeze finalists |
+| Test values used | `false` |
+
+Phase 8 เลือก Ridge และ MLP เป็น top 2 families ของทั้งสอง symbol จาก Phase 7 จากนั้นใช้
+frozen ordered search space 6 configurations ต่อ family รวม 12 configurations ต่อ symbol
+โดย default configuration จาก Phase 7 นับรวม budget Search และ preprocessing fit ใช้ train
+rolling-origin 5 folds เท่านั้น ไม่มี valid อยู่ใน hyperparameter search
+
+**Finalists ที่ freeze จาก train-CV**
+
+| Symbol | Finalist | Train-CV median skill | Positive folds | Seed-skill std |
+|---|---|---:|---:|---:|
+| ADVANC | Ridge `alpha=1000` | -0.00435579 | 1/5 | 0.00000000 |
+| ADVANC | MLP `(64,32)`, `alpha=0.001`, lr `0.001` | -0.00622651 | 1/5 | 0.00178200 |
+| KBANK | Ridge `alpha=1000` | -0.00193283 | 0/5 | 0.00000000 |
+| KBANK | MLP `(64,)`, `alpha=0.001`, lr `0.001` | -0.00310138 | 0/5 | 0.00149723 |
+
+ทุก finalist fit สำเร็จทุก fold/seed และไม่มี `ConvergenceWarning` แต่ median skill ต่ำกว่า
+stability threshold `0.02` และ positive folds ต่ำกว่า 4/5 จึงไม่ผ่าน stability gate
+
+**External validation และ acceptance gates**
+
+| Symbol | Finalist | Valid MAE | Skill | Bootstrap 95% CI | Statistical | Practical | Stability |
+|---|---|---:|---:|---|---|---|---|
+| ADVANC | Ridge | 2.43005100 | -0.00955514 | [-0.03934219, -0.00723468] | fail | fail | fail |
+| ADVANC | MLP | 2.57522450 | -0.06986690 | [-0.27414145, -0.06876463] | fail | fail | fail |
+| KBANK | Ridge | 1.29998004 | -0.00051726 | [-0.00304860, 0.00168815] | fail | fail | fail |
+| KBANK | MLP | 1.30126390 | -0.00150537 | [-0.00871490, 0.00491360] | fail | fail | fail |
+
+ไม่มี finalist ผ่านครบสาม gate จึงเลือก naive persistence ตาม frozen fallback:
+
+| Symbol | Selected | Valid MAE | Valid MASE | Valid skill |
+|---|---|---:|---:|---:|
+| ADVANC | NaivePersistence | 2.40705128 | 1.35778287 | 0.00000000 |
+| KBANK | NaivePersistence | 1.29930796 | 0.69984890 | 0.00000000 |
+
+Finalist manifest ถูกเขียนและ hash เวลา `2026-08-27T09:15:54.665258+00:00` ก่อนอ่าน valid
+เวลา `2026-08-27T09:15:54.665655+00:00` Validation ถูกอ่านหนึ่ง batch 312 แถว ADVANC และ
+289 แถว KBANK ไม่มี protocol deviation ส่วน `slice_spec.json` freeze percentile 33.3/66.7
+ของ `return_std_20` จาก train และ gap bins `1`, `2–3`, `>=4` แล้ว
+
+**Artifacts**
+
+```text
+tuning_report.json              90ce65b66ac6ae0bf7778b7e09137445d86ab0394deade3f5fbceae3747090a2
+stability_report.json           4b3ebb34cd86533fd7355ea835a22d52592c70803956e1cc54069264cbaff7c3
+validation_access_ledger.json   af66aac95cf62e54b80638919e8633e05157833dca28bace352397194fc01c5f
+finalist_manifest.json          6fc556654c166a07af5785e22893e544d3c0966e01d98d1f75cc859de2a7901d
+slice_spec.json                 c2f7abdf790fa10e1d9c6c30c9019356a7c4481bbd2eb4db5842d4fd06be19b0
+selected_model.json             5458f90813923a0bc74f580207999f5f8ad2b99036e42c09fcc49944952aa4b8
+```
+
+ตรวจ SHA-256 ของ output ทั้ง 14 รายการตรง manifest ไม่มี `test.parquet` ใน input paths และ
+manifest บันทึก `test_values_used: false`, `test_features_materialized: false`
+`tests/test_task3_p08_tune.py` ผ่าน 11/11, Task 3 ผ่าน 119/119 และทั้ง repository ผ่าน 143/143;
+`compileall`, CLI `--help` และ `git diff --check` ผ่าน
+
+Phase ถัดไปคือ **Phase 9 — Leakage และ Behavioral Audit** โดยต้อง audit selected naive
+fallback และ frozen ML finalists ตาม protocol ก่อนเปิด test ใน Phase 10
