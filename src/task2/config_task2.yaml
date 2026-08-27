@@ -1,5 +1,12 @@
 # Task 2 configuration - Up/Down classification (KBANK, ADVANC).
 # All changeable experiment values live here, never in source code.
+#
+# Pipeline variant v2: 13 grouped features + winsorize + rolling z-score +
+# validation threshold sweep + positive-class weighted loss. Train split is
+# used for fitting, validation for threshold/model selection; the test split
+# was removed on 2026-08-27 to prevent test leakage.
+
+pipeline_version: "v2"
 
 data:
   interval: "1d"
@@ -10,7 +17,6 @@ data:
   split_files:
     train: "train.parquet"
     valid: "valid.parquet"
-    test: "test.parquet"
 
 splits:
   train_frac: 0.70
