@@ -103,7 +103,8 @@ class TestFeatureReport:
     def test_drift_statistic_bounded(self, tmp_path):
         X, y, labels = _report_inputs(seed=1)
         report = plot_feature_report(X, y, labels, tmp_path, symbol="D")
-        drift = report["worst_train_test_drift"]
+        drift = report["worst_holdout_drift"]
+        assert drift["split"] == "test"
         assert drift["feature"] in X.columns
         assert 0.0 <= drift["ks"] <= 1.0
 
