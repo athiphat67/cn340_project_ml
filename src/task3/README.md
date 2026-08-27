@@ -44,7 +44,7 @@
 | 3 | Target definition | `p03_targets.py` | ✅ เสร็จ |
 | 4 | Baseline และ target parameterization | `p04_baselines.py` | ✅ เสร็จ |
 | 5 | Feature engineering | `p05_features.py` | ✅ เสร็จ |
-| 6 | Preprocessing | `p06_preprocess.py` | ⬜ ยังไม่เริ่ม |
+| 6 | Preprocessing | `p06_preprocess.py` | ✅ เสร็จ |
 | 7 | Training และ experiment tracking | `p07_train.py` | ⬜ ยังไม่เริ่ม |
 | 8 | Tuning และ model selection | `p08_tune.py` | ⬜ ยังไม่เริ่ม |
 | 9 | Leakage และ behavioral audit | `p09_audit.py` | ⬜ ยังไม่เริ่ม |
@@ -74,8 +74,8 @@ Phase 1 ไม่มี module ของตัวเอง เพราะเป
   สร้าง test features ครั้งแรก และห้ามปรับโมเดลหลังเห็น test
 
 รายละเอียดที่เป็น source of truth อยู่ใน [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
-และ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md) โดย Phase 5 implement แล้ว ส่วน
-Phase 6–10 ยังเป็นเอกสาร protocol ที่อนุมัติแล้วแต่ยังไม่ implement
+และ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md) โดย Phase 5–6 implement แล้ว ส่วน
+Phase 7–10 ยังเป็นเอกสาร protocol ที่อนุมัติแล้วแต่ยังไม่ implement
 
 ## โครงสร้างโค้ด
 
@@ -87,6 +87,7 @@ src/task3/
 ├── p03_targets.py  # Phase 3   — สร้าง target level/delta จาก Master V1 ก่อนแบ่ง split
 ├── p04_baselines.py # Phase 4  — freeze baseline + เลือก level/delta ด้วย validation
 ├── p05_features.py  # Phase 5  — causal features + registry + cutoff/test-seal evidence
+├── p06_preprocess.py # Phase 6 — Pipeline mapping + fold fit-scope proof
 └── utils.py       # cross-cutting — checksum, JSON, atomic write, run manifest
                    #             ไม่ import config เพื่อกัน circular
 ```
@@ -202,6 +203,17 @@ python -m src.task3.p05_features
 bundles F0–F4, `features_train.parquet`, `features_valid.parquet`, cutoff proof, warm-up
 report, test-seal attestation และ `run_manifest.json` ฟีเจอร์ทั้งหมดสร้างภายใน symbol จาก
 แถวก่อนหน้าเท่านั้น; test features จะสร้างครั้งแรกใน Phase 10
+
+Phase 6 — freeze preprocessing mapping และพิสูจน์ fit scope ของทุก fold:
+
+```bash
+python -m src.task3.p06_preprocess
+```
+
+ผลลัพธ์อยู่ที่ `data/processed/task3/preprocess/<RUN_ID>/` ประกอบด้วย
+`preprocessing_spec.json`, `fit_scope_proof.json` และ `run_manifest.json` โดย Ridge/MLP
+ใช้ `RobustScaler`, tree ใช้ continuous passthrough และทุกโมเดล one-hot ฟีเจอร์ปฏิทิน
+learned transformer fit เฉพาะ fold-train หรือ final train; valid ใช้ transform เท่านั้น
 
 ## Environment variables
 

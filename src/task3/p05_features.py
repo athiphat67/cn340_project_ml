@@ -22,7 +22,6 @@ import pandas as pd
 import pyarrow.parquet as parquet
 
 from .p00_config import (
-    DEFAULT_SPLIT_DIR,
     Task3Config,
     build_arg_parser,
     config_from_args,
@@ -32,6 +31,7 @@ from .p03_targets import (
     FINAL_MASTER_FILENAME,
     MASTER_CHECKSUMS_FILENAME,
     MASTER_MANIFEST_FILENAME,
+    add_targets,
     default_master_dir,
     verify_master_checksum,
 )
@@ -67,7 +67,10 @@ EXPECTED_MASTER_COLUMNS = (
 MARKET_COLUMNS = ("open", "high", "low", "close", "volume")
 CALENDAR_ALLOWLIST = frozenset({"day_of_week", "month", "prev_gap_days"})
 FEATURE_WARMUP_ROWS = 21
-FLOAT_TOLERANCE = 1e-12
+EXPECTED_MAX_PREV_GAP_DAYS = 6
+FORBIDDEN_FEATURE_SOURCES = frozenset(
+    {"adjusted_close", "retrieved_at", "raw_record_id", "raw_file", "raw_sha256"}
+)
 
 
 class FeatureError(ValueError):
@@ -157,9 +160,9 @@ def feature_registry() -> list[dict[str, Any]]:
     f4_bundles = ("F4",)
     entries = [
         _market_entry("close_lag_1", "close.shift(1) ภายใน symbol", 1, "THB", ("F0", "F1", "F2", "F3", "F4"), "core", ("close",), "ราคาปิดแถวก่อนหน้าเพื่อเป็น persistence control"),
-        _market_entry("close_lag_2", "close.shift(2) ภายใน symbol", 1, "THB", all_bundles, "core", ("close",), "ราคาปิดย้อนหลังเพื่อจับ persistence หลาย lag"),
-        _market_entry("close_lag_5", "close.shift(5) ภายใน symbol", 1, "THB", all_bundles, "core", ("close",), "ราคาปิดย้อนหลังหนึ่งสัปดาห์ซื้อขายโดยประมาณ"),
-        _market_entry("close_lag_10", "close.shift(10) ภายใน symbol", 1, "THB", all_bundles, "core", ("close",), "ราคาปิดย้อนหลังเพื่อจับ momentum ระยะกลาง"),
+        _market_entry("close_lag_2", "close.shift(2) ภายใน symbol", 1, "THB", all_bundles, "core", ("close",), "ราคาปิดย้อนหลังเพื่อจับ persistence หลาย lag", min_source_lag=2),
+        _market_entry("close_lag_5", "close.shift(5) ภายใน symbol", 1, "THB", all_bundles, "core", ("close",), "ราคาปิดย้อนหลังหนึ่งสัปดาห์ซื้อขายโดยประมาณ", min_source_lag=5),
+        _market_entry("close_lag_10", "close.shift(10) ภายใน symbol", 1, "THB", all_bundles, "core", ("close",), "ราคาปิดย้อนหลังเพื่อจับ momentum ระยะกลาง", min_source_lag=10),
         _market_entry("close_delta_1", "close.shift(1) - close.shift(2) ภายใน symbol", 2, "THB", all_bundles, "core", ("close",), "การเปลี่ยนแปลงราคาล่าสุด"),
         _market_entry("close_delta_5", "close.shift(1) - close.shift(6) ภายใน symbol", 6, "THB", all_bundles, "core", ("close",), "การเปลี่ยนแปลงสะสมระยะสั้น"),
         _market_entry("return_1", "close.shift(1) / close.shift(2) - 1 ภายใน symbol", 2, "ratio", all_bundles, "core", ("close",), "ผลตอบแทนแถวล่าสุดแบบ scale-free"),
@@ -168,8 +171,8 @@ def feature_registry() -> list[dict[str, Any]]:
         _market_entry("close_ma_20", "close.shift(1).rolling(20, min_periods=20).mean() ภายใน symbol", 20, "THB", all_bundles, "core", ("close",), "ค่าเฉลี่ยราคาย้อนหลังเพื่อจับแนวโน้มกลาง"),
         _market_entry("close_to_ma_5", "close.shift(1) / close_ma_5 - 1 ภายใน symbol", 5, "ratio", all_bundles, "core", ("close",), "ระยะห่างจากค่าเฉลี่ยสั้นเพื่อจับ mean reversion"),
         _market_entry("close_to_ma_20", "close.shift(1) / close_ma_20 - 1 ภายใน symbol", 20, "ratio", all_bundles, "core", ("close",), "ระยะห่างจากค่าเฉลี่ยกลางเพื่อจับ mean reversion"),
-        _market_entry("return_std_5", "return_1.shift(1).rolling(5, min_periods=5).std(ddof=1) ภายใน symbol", 6, "ratio", f2_bundles, "core", ("close",), "ความผันผวนผลตอบแทนระยะสั้น"),
-        _market_entry("return_std_20", "return_1.shift(1).rolling(20, min_periods=20).std(ddof=1) ภายใน symbol", 21, "ratio", f2_bundles, "core", ("close",), "ความผันผวนผลตอบแทนระยะกลาง"),
+        _market_entry("return_std_5", "close.pct_change().shift(1).rolling(5, min_periods=5).std(ddof=1) ภายใน symbol", 6, "ratio", f2_bundles, "core", ("close",), "ความผันผวนผลตอบแทนระยะสั้น"),
+        _market_entry("return_std_20", "close.pct_change().shift(1).rolling(20, min_periods=20).std(ddof=1) ภายใน symbol", 21, "ratio", f2_bundles, "core", ("close",), "ความผันผวนผลตอบแทนระยะกลาง"),
         _market_entry("range_1", "(high.shift(1)-low.shift(1)) / close.shift(1) ภายใน symbol", 1, "ratio", f2_bundles, "core", ("high", "low", "close"), "ช่วง high-low ของแท่งก่อนหน้าเทียบกับราคา"),
         _market_entry("body_1", "(close.shift(1)-open.shift(1)) / open.shift(1) ภายใน symbol", 1, "ratio", f2_bundles, "core", ("close", "open"), "ทิศทางและขนาด body ของแท่งก่อนหน้า"),
         _calendar_entry("prev_gap_days", "trade_date - previous trade_date ภายใน symbol", 1, f3_bundles, "อายุของข้อมูลตลาดแถวก่อนหน้าในวันปฏิทิน"),
@@ -243,12 +246,11 @@ def _build_symbol_features(group: pd.DataFrame) -> tuple[pd.DataFrame, dict[str,
     high = group["high"]
     low = group["low"]
     volume = group["volume"]
-    close_prev = close.shift(1)
+    close_prev = group["close_prev"]
     close_lag_2 = close.shift(2)
     close_lag_5 = close.shift(5)
     close_lag_10 = close.shift(10)
     group["close_lag_1"] = close_prev
-    group["close_prev"] = close_prev
     group["close_lag_2"] = close_lag_2
     group["close_lag_5"] = close_lag_5
     group["close_lag_10"] = close_lag_10
@@ -276,8 +278,6 @@ def _build_symbol_features(group: pd.DataFrame) -> tuple[pd.DataFrame, dict[str,
     group["volume_change_1"] = _safe_ratio(volume.shift(1), volume.shift(2), audit, "volume_change_1") - 1.0
     volume_ma_20 = volume.shift(1).rolling(20, min_periods=20).mean()
     group["volume_to_ma_20"] = _safe_ratio(volume.shift(1), volume_ma_20, audit, "volume_to_ma_20") - 1.0
-    group["target_level"] = close
-    group["target_delta"] = close - close_prev
     return group, audit
 
 
@@ -297,6 +297,7 @@ def build_features(frame: pd.DataFrame) -> pd.DataFrame:
     if source.duplicated(subset=["symbol", "trade_date"]).any():
         raise FeatureError("Feature input has duplicate (symbol, trade_date) rows")
     source = source.sort_values(["symbol", "trade_date"], kind="stable").reset_index(drop=True)
+    source = add_targets(source)
     built_groups: list[pd.DataFrame] = []
     audit_by_symbol: dict[str, dict[str, int]] = {}
     for symbol, group in source.groupby("symbol", sort=True, observed=True):
@@ -315,6 +316,18 @@ def drop_warmup(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
     missing = [column for column in names if column not in frame.columns]
     if missing:
         raise FeatureError(f"Cannot drop warm-up; missing features: {missing}")
+    denominator_audit = frame.attrs.get("denominator_audit", {})
+    denominator_failures = {
+        symbol: {name: count for name, count in audit.items() if count > 0}
+        for symbol, audit in denominator_audit.items()
+    }
+    denominator_failures = {
+        symbol: failures
+        for symbol, failures in denominator_failures.items()
+        if failures
+    }
+    if denominator_failures:
+        raise FeatureError(f"Invalid denominator values: {denominator_failures}")
     source = frame.sort_values(["symbol", "trade_date"], kind="stable").reset_index(drop=True)
     kept_groups: list[pd.DataFrame] = []
     warmup_rows: dict[str, int] = {}
@@ -322,7 +335,7 @@ def drop_warmup(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
         group = group.reset_index(drop=True)
         valid_mask = group[names].notna().all(axis=1)
         first_valid = int(valid_mask.to_numpy().argmax()) if valid_mask.any() else len(group)
-        if first_valid < FEATURE_WARMUP_ROWS:
+        if first_valid != FEATURE_WARMUP_ROWS:
             raise FeatureError(
                 f"Warm-up contract expected {FEATURE_WARMUP_ROWS} rows for {symbol}, got {first_valid}"
             )
@@ -337,17 +350,13 @@ def drop_warmup(frame: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, Any]]:
         raise FeatureError("No rows remain after warm-up")
     result = pd.concat(kept_groups, ignore_index=True)
     result.attrs.update(frame.attrs)
-    result.attrs["denominator_audit_after_warmup"] = {
-        symbol: {name: 0 for name in audit}
-        for symbol, audit in frame.attrs.get("denominator_audit", {}).items()
-    }
     report = {
         "warmup_rows_by_symbol": warmup_rows,
         "warmup_policy": f"Drop rows before the first finite row; expected maximum warm-up is {FEATURE_WARMUP_ROWS} rows.",
         "rows_before": int(len(frame)),
         "rows_after": int(len(result)),
-        "denominator_audit": frame.attrs.get("denominator_audit", {}),
-        "denominator_audit_passed": True,
+        "denominator_audit": denominator_audit,
+        "denominator_audit_passed": not denominator_failures,
     }
     return result, report
 
@@ -367,6 +376,42 @@ def verify_cutoff(frame: pd.DataFrame, *, test_start: date) -> dict[str, Any]:
         "rows_at_or_after_test_start": violations,
         "passed": True,
     }
+
+
+def cutoff_feature_checks(
+    registry: Sequence[Mapping[str, Any]],
+) -> list[dict[str, Any]]:
+    """Return an explicit cutoff-availability check for every registered feature."""
+    checks: list[dict[str, Any]] = []
+    for item in registry:
+        feature_class = item["feature_class"]
+        market_lag_ok = feature_class != "market_data" or item["min_source_lag"] >= 1
+        calendar_allowlisted = (
+            feature_class != "calendar" or item["name"] in CALENDAR_ALLOWLIST
+        )
+        forbidden_sources_absent = not (
+            set(item["source_fields"]) & FORBIDDEN_FEATURE_SOURCES
+        )
+        passed = bool(
+            market_lag_ok
+            and calendar_allowlisted
+            and item["available_at_cutoff"]
+            and forbidden_sources_absent
+        )
+        checks.append(
+            {
+                "name": item["name"],
+                "feature_class": feature_class,
+                "min_source_lag": item["min_source_lag"],
+                "lookback_rows": item["lookback_rows"],
+                "market_lag_ok": market_lag_ok,
+                "calendar_allowlisted": calendar_allowlisted,
+                "available_at_cutoff": item["available_at_cutoff"],
+                "forbidden_sources_absent": forbidden_sources_absent,
+                "passed": passed,
+            }
+        )
+    return checks
 
 
 def _read_pretest_history(
@@ -440,6 +485,22 @@ def run_features(
     built = build_features(history)
     cutoff = verify_cutoff(built, test_start=config.evaluation_splits["test"]["start_date"])
     usable, warmup = drop_warmup(built)
+    train_window = config.evaluation_splits["train"]
+    train_history = built.loc[
+        (built["trade_date"] >= train_window["start_date"])
+        & (built["trade_date"] < train_window["end_date_exclusive"])
+    ]
+    max_prev_gap_days = {
+        str(symbol): int(value)
+        for symbol, value in train_history.groupby(
+            "symbol", observed=True
+        )["prev_gap_days"].max().items()
+    }
+    if any(value != EXPECTED_MAX_PREV_GAP_DAYS for value in max_prev_gap_days.values()):
+        raise FeatureError(
+            "prev_gap_days maximum differs from frozen Phase 2 evidence: "
+            f"{max_prev_gap_days}"
+        )
     split_frames: dict[str, pd.DataFrame] = {}
     split_counts: dict[str, dict[str, int]] = {}
     for split in ("train", "valid"):
@@ -481,6 +542,9 @@ def run_features(
         FEATURE_VALID_FILENAME: file_sha256(valid_path),
     }
 
+    per_feature_checks = cutoff_feature_checks(registry)
+    if not all(item["passed"] for item in per_feature_checks):
+        raise FeatureError("One or more feature cutoff checks failed")
     cutoff_proof = {
         "phase": PHASE_SLUG,
         "source_order": "pre-test history -> symbol/date sort -> causal feature construction -> warm-up drop -> train/valid boundary",
@@ -493,7 +557,13 @@ def run_features(
             "all_available_at_cutoff": all(item["available_at_cutoff"] for item in registry),
             "features_before_test_boundary": cutoff["passed"],
             "denominator_audit_passed": warmup["denominator_audit_passed"],
+            "prev_gap_matches_phase2": all(
+                value == EXPECTED_MAX_PREV_GAP_DAYS
+                for value in max_prev_gap_days.values()
+            ),
         },
+        "feature_checks": per_feature_checks,
+        "max_prev_gap_days_by_symbol": max_prev_gap_days,
         "registry_sha256": registry_sha,
         "rows_after_warmup_by_split": {split: int(len(frame)) for split, frame in split_frames.items()},
         "test_values_materialized": False,
@@ -508,6 +578,9 @@ def run_features(
         "test_features_materialized": False,
         "test_boundary": config.evaluation_splits["test"]["start_date"].isoformat(),
         "source_filter": loading["row_filter"],
+        "source_rows_materialized": loading["source_rows"],
+        "source_counts_by_symbol": loading["source_counts_by_symbol"],
+        "max_trade_date_materialized": loading["max_trade_date_loaded"],
         "artifacts": {
             FEATURE_TRAIN_FILENAME: {"rows": int(len(split_frames["train"])), "max_trade_date": split_frames["train"]["trade_date"].max().isoformat()},
             FEATURE_VALID_FILENAME: {"rows": int(len(split_frames["valid"])), "max_trade_date": split_frames["valid"]["trade_date"].max().isoformat()},

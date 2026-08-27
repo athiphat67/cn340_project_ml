@@ -88,6 +88,15 @@ class FeatureRegistryTests(unittest.TestCase):
             else:
                 self.assertIn(item["name"], features.CALENDAR_ALLOWLIST)
 
+        self.assertEqual(by_name["close_lag_1"]["min_source_lag"], 1)
+        self.assertEqual(by_name["close_lag_2"]["min_source_lag"], 2)
+        self.assertEqual(by_name["close_lag_5"]["min_source_lag"], 5)
+        self.assertEqual(by_name["close_lag_10"]["min_source_lag"], 10)
+        self.assertEqual(
+            by_name["return_std_20"]["formula"],
+            "close.pct_change().shift(1).rolling(20, min_periods=20).std(ddof=1) ภายใน symbol",
+        )
+
     def test_bundle_spec_is_cumulative_and_close_lag_matches_phase4_name(self):
         bundles = features.feature_bundle_spec()
 
@@ -110,6 +119,11 @@ class CausalFeatureTests(FeatureTestCase):
         self.assertAlmostEqual(kbank.loc[2, "range_1"], 1.5 / 100.5)
         self.assertAlmostEqual(kbank.loc[2, "body_1"], 0.25 / 100.25)
         self.assertEqual(kbank.loc[2, "prev_gap_days"], 1)
+        np.testing.assert_allclose(
+            kbank["close_lag_1"],
+            kbank["close_prev"],
+            equal_nan=True,
+        )
 
     def test_prefix_equivalence_and_future_mutation(self):
         source = self.frame()
@@ -118,8 +132,14 @@ class CausalFeatureTests(FeatureTestCase):
         prefix = source[source["trade_date"] <= target_date]
         prefix_features = features.build_features(prefix)
         mutated = source.copy()
-        mutated.loc[mutated["trade_date"] > target_date, "close"] = 999999.0
-        mutated.loc[mutated["trade_date"] > target_date, "volume"] = 1.0
+        future_rows = mutated["trade_date"] > target_date
+        mutated.loc[future_rows, ["open", "high", "low", "close", "volume"]] = [
+            999998.0,
+            999999.0,
+            1.0,
+            999997.0,
+            1.0,
+        ]
         mutated_features = features.build_features(mutated)
 
         feature_columns = list(features.feature_names())
@@ -156,18 +176,19 @@ class CausalFeatureTests(FeatureTestCase):
     def test_cross_symbol_and_input_order_are_isolated(self):
         source = self.frame()
         baseline = features.build_features(source)
-        mutated = source.copy()
-        mutated.loc[mutated["symbol"] == "ADVANC", "close"] += 10000.0
-        changed = features.build_features(mutated)
         reversed_input = features.build_features(source.sample(frac=1.0, random_state=7))
         feature_columns = list(features.feature_names())
+        for mutated_symbol, isolated_symbol in (("ADVANC", "KBANK"), ("KBANK", "ADVANC")):
+            mutated = source.copy()
+            mutated.loc[mutated["symbol"] == mutated_symbol, "close"] += 10000.0
+            changed = features.build_features(mutated)
+            expected = baseline[baseline["symbol"] == isolated_symbol].sort_values("trade_date")
+            actual = changed[changed["symbol"] == isolated_symbol].sort_values("trade_date")
+            np.testing.assert_allclose(expected[feature_columns], actual[feature_columns])
         for symbol in ("KBANK", "ADVANC"):
-            left = baseline[baseline["symbol"] == symbol].sort_values("trade_date")
-            right = changed[changed["symbol"] == symbol].sort_values("trade_date")
+            expected = baseline[baseline["symbol"] == symbol].sort_values("trade_date")
             shuffled = reversed_input[reversed_input["symbol"] == symbol].sort_values("trade_date")
-            if symbol == "KBANK":
-                np.testing.assert_allclose(left[feature_columns], right[feature_columns])
-            np.testing.assert_allclose(left[feature_columns], shuffled[feature_columns])
+            np.testing.assert_allclose(expected[feature_columns], shuffled[feature_columns])
 
     def test_prev_gap_uses_current_date_minus_previous_date(self):
         source = self.frame().loc[lambda frame: frame["trade_date"] <= date(2024, 1, 5)].copy()
@@ -194,6 +215,17 @@ class CausalFeatureTests(FeatureTestCase):
         feature_columns = list(features.feature_names())
         self.assertFalse(usable[feature_columns].isna().any().any())
         self.assertTrue(np.isfinite(usable[feature_columns].to_numpy()).all())
+
+    def test_invalid_denominator_stops_phase_instead_of_extending_warmup(self):
+        source = self.frame()
+        invalid_row = (source["symbol"] == "KBANK") & (
+            source["trade_date"] == date(2024, 1, 7)
+        )
+        source.loc[invalid_row, "open"] = 0.0
+        built = features.build_features(source)
+
+        with self.assertRaisesRegex(features.FeatureError, "Invalid denominator"):
+            features.drop_warmup(built)
 
     def test_verify_cutoff_rejects_test_rows(self):
         built = features.build_features(self.frame())
@@ -235,10 +267,20 @@ class FeatureArtifactTests(unittest.TestCase):
                 },
             )
             seal = json.loads((output_dir / features.TEST_SEAL_FILENAME).read_text())
+            cutoff = json.loads((output_dir / features.CUTOFF_PROOF_FILENAME).read_text())
             manifest = json.loads((output_dir / "run_manifest.json").read_text())
             self.assertFalse(seal["test_features_materialized"])
+            self.assertEqual(seal["source_rows_materialized"], 4005)
+            self.assertEqual(seal["max_trade_date_materialized"], "2025-02-25")
             self.assertFalse(manifest["test_values_used"])
             self.assertEqual(manifest["evaluated_splits"], ["train", "valid"])
+            self.assertEqual(
+                cutoff["max_prev_gap_days_by_symbol"],
+                {"ADVANC": 6, "KBANK": 6},
+            )
+            self.assertTrue(cutoff["checks"]["prev_gap_matches_phase2"])
+            self.assertEqual(len(cutoff["feature_checks"]), 22)
+            self.assertTrue(all(item["passed"] for item in cutoff["feature_checks"]))
             for name in (features.FEATURE_TRAIN_FILENAME, features.FEATURE_VALID_FILENAME):
                 written = pd.read_parquet(output_dir / name)
                 self.assertLess(

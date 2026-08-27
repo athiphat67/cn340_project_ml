@@ -4,9 +4,9 @@
 ไฟล์นี้ commit เพื่อให้ตรวจย้อนได้โดยไม่ต้องมี `data/processed/` ซึ่งถูก `.gitignore`
 
 **วิธีอ่าน:** ทุกตัวเลขในไฟล์นี้คัดมาจาก `run_manifest.json` ของ run จริง ไม่ใช่ค่าที่พิมพ์เอง
-run ที่บันทึกไว้รันบน working tree ที่สะอาด `code_version` จึงเป็น commit hash เต็มโดยไม่มี
-`+uncommitted` ต่อท้าย การรันซ้ำจะได้ `run_id` ใหม่เสมอ และไฟล์ผลลัพธ์จะเหมือนเดิมทุก byte
-ยกเว้นฟิลด์ `run_id` กับ `created_at`
+canonical run ที่ commit แล้วใช้ working tree สะอาด ส่วน local verification run ที่เกิดก่อน
+commit จะระบุ `+uncommitted` ตรง ๆ การรันซ้ำจะได้ `run_id` ใหม่เสมอ และไฟล์ผลลัพธ์จะเหมือนเดิม
+ทุก byte ยกเว้นฟิลด์ `run_id` กับ `created_at`
 
 ---
 
@@ -467,9 +467,10 @@ Phase 4 decision: ADVANC และ KBANK ใช้ delta และ reference mod
 | รายการ | ค่า |
 |---|---|
 | สถานะ | ✅ **PASS** |
-| RUN_ID | `20260826T170000000000Z` (local verification run) |
+| RUN_ID | `20260826T190000000000Z` (local verification run) |
 | Phase slug | `phase-5-features` |
 | Python | 3.11.15 |
+| code_version | `baeb8bdadc4138453a1c8ac1e389bf298c67b1d6+uncommitted` |
 | Evaluated splits | `train`, `valid` เท่านั้น |
 | Test values used | `false` |
 | Artifact | `data/processed/task3/features/<RUN_ID>/` |
@@ -489,10 +490,52 @@ Phase 5 implement `p05_features.py` ตาม protocol ที่ freeze แล�
 
 **Verification**
 
-- `tests/test_task3_p05_features.py`: 11/11 ผ่าน
+- `tests/test_task3_p05_features.py`: 12/12 ผ่าน
 - Final Master V1 CLI run: PASS
 - causal checks: prefix, future mutation, current-row mutation, cross-symbol isolation,
   input-order invariance, train-to-valid carryover, finite output และ cutoff/test seal ผ่าน
+- review fix ยืนยัน exact `min_source_lag`, denominator เป็น blocking gate, target ใช้ logic
+  กลางจาก Phase 3, `prev_gap_days` train maximum เท่ากับ Phase 2 ที่ 6 วัน และ cutoff proof
+  มีผลตรวจครบทั้ง 22 features
 
-Phase ถัดไปคือ **Phase 6 — Preprocessing** โดยต้อง fit learned preprocessing ภายในแต่ละ
-rolling-origin fold ตาม `MODEL_DEVELOPMENT_GUIDE.md`
+---
+
+## Phase 6 — Preprocessing
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ✅ **PASS** |
+| RUN_ID | `20260826T191000000000Z` (local verification run) |
+| Phase slug | `phase-6-preprocessing` |
+| Python | 3.11.15 |
+| code_version | `baeb8bdadc4138453a1c8ac1e389bf298c67b1d6+uncommitted` |
+| Input Phase 5 | `20260826T190000000000Z` |
+| Test values used | `false` |
+
+Phase 6 ใช้ feature registry เป็นตัวกำหนด column mapping: continuous 20 ตัวและ calendar
+categorical 2 ตัว (`day_of_week`, `month`) Ridge/MLP ใช้ `RobustScaler`; Random Forest และ
+Gradient Boosting ใช้ continuous passthrough; ทุก family ใช้
+`OneHotEncoder(handle_unknown="ignore")` กับ calendar
+
+**Fit-scope evidence**
+
+- 5 shared date-based expanding folds × 2 symbols × 2 preprocessing strategies = 20 fold fits
+- final train 2 symbols × 2 strategies = 4 fits ก่อน transform-only external valid
+- ทุก fit บันทึก row count, date range และ SHA-256 ของ `symbol × trade_date` indices
+- ไม่มี imputation, feature selection, winsorization หรือตัด outlier
+- train-only Tukey outer-fence diagnostic พบ extreme returns 10 แถวใน ADVANC และ 25 แถว
+  ใน KBANK; เก็บ train ครบ 1,681 แถวต่อ symbol
+- `test.parquet` และ test features ไม่ถูกอ่านหรือ materialize
+
+**Artifacts**
+
+```text
+preprocessing_spec.json   59fd5fb997c64b31ac24c8110e909fa3e66900d888e733e3b4b642ac1349a939
+fit_scope_proof.json      bb2b3dadb6f12aafda1601b00ed2412b32e50e647e4437a97a0ca87aa6ac848d
+```
+
+**Verification:** `tests/test_task3_p06_preprocess.py` 7/7 ผ่าน, Pipeline serialize/load
+ให้ prediction เท่าเดิม, transform ไม่ refit scaler/encoder, unknown calendar ไม่ทำให้ fail
+และทั้ง repository ผ่าน 127/127 tests
+
+Phase ถัดไปคือ **Phase 7 — Training และ Experiment Tracking**
