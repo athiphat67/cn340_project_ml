@@ -5,6 +5,10 @@ boundary rows see prior-split history, then sliced by manifest windows -- the
 same contract as :func:`task2.load_data.load_combined_dataset`.  Winsoriser
 and rolling z-score transforms are applied between feature construction and
 complete-case filtering.
+
+Splits are taken from the config ``data.split_files`` (currently ``train`` and
+``valid`` only after the 2026-08-27 bake-off restart removed the test split),
+so no row from a split outside the configured files can enter the dataset.
 """
 
 from __future__ import annotations
@@ -17,7 +21,7 @@ from task2.features import (
     Winsorizer,
     build_features,
     complete_cases,
-    enabled_features,
+    resolve_features,
     rolling_zscore,
 )
 from task2.load_data import combine_splits, load_split_frames
@@ -25,19 +29,20 @@ from task2.models.torch_gru import make_windows
 from task2.split import assign_split_labels, load_windows
 from task2.target import build_target
 
-SPLIT_LABELS = ("train", "valid", "test")
-
 
 def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:
     """Build the per-symbol feature/target dataset sliced by manifest windows.
 
-    Returns ``X``/``y`` per split plus the full ordered arrays (``X_all``,
-    ``y_all``, ``labels_all``, ``timestamps_all``) that sequence models need so
-    windows may reach back across split boundaries into legitimate history.
+    Returns ``X``/``y`` per configured split plus the full ordered arrays
+    (``X_all``, ``y_all``, ``labels_all``, ``timestamps_all``) that sequence
+    models need so windows may reach back across split boundaries into
+    legitimate history.  ``splits`` lists the slice keys actually produced
+    (the configured ``data.split_files``).
     """
     data_cfg = get_section(cfg, "data")
     interval = str(data_cfg.get("interval", "1d"))
-    frames = load_split_frames(data_cfg["split_dir"], dict(data_cfg["split_files"]), interval=interval)
+    split_files = dict(data_cfg["split_files"])
+    frames = load_split_frames(data_cfg["split_dir"], split_files, interval=interval)
     combined = combine_splits(frames)
     sub = combined[combined["symbol"] == symbol].reset_index(drop=True)
     if sub.empty:
@@ -45,7 +50,9 @@ def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:
 
     features_cfg = get_section(cfg, "features")
     groups = features_cfg.get("groups_enabled")
-    feats_raw = build_features(sub, groups)
+    feature_names = features_cfg.get("feature_names")
+    feats_raw = build_features(sub, groups, feature_names)
+    resolved = resolve_features(groups, feature_names)
 
     windows = load_windows(data_cfg["manifest_path"])
     labels_full = assign_split_labels(sub["timestamp"], windows)
@@ -78,12 +85,14 @@ def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:
     stamps = sub.loc[idx, "timestamp"].reset_index(drop=True)
     labels_all = labels_full.loc[idx].to_numpy()
 
+    split_labels = list(split_files.keys())
     out: dict = {
         "symbol": symbol,
         "interval": interval,
         "feature_names": list(X_all.columns),
-        "groups_enabled": list(enabled_features(groups)),
+        "feature_groups_enabled": list(resolved),
         "windows": windows,
+        "splits": split_labels,
         "n_rows": int(len(X_all)),
         "X_all": X_all,
         "y_all": y_all.to_numpy(),
@@ -91,7 +100,7 @@ def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:
         "timestamps_all": stamps,
         "winsorizer_state": wins_state,
     }
-    for label in SPLIT_LABELS:
+    for label in split_labels:
         mask = labels_all == label
         if not mask.any():
             raise ValueError(f"empty '{label}' slice for {symbol}; check manifest windows")
@@ -112,7 +121,7 @@ def gru_window_dataset(ds: dict, seq_len: int) -> dict[str, dict[str, np.ndarray
     assert len(Xw) == expected, "window/label misalignment after finite-row filtering"
     labels_w = ds["labels_all"][seq_len:]
     out: dict[str, dict[str, np.ndarray]] = {}
-    for label in SPLIT_LABELS:
+    for label in ds["splits"]:
         mask = labels_w == label
         out[label] = {"X": Xw[mask], "y": yw[mask]}
         if len(out[label]["y"]) == 0:
