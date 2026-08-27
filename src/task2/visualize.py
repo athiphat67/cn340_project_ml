@@ -265,8 +265,13 @@ def plot_feature_report(
 
     train_mask = labels == "train"
     test_mask = labels == "test"
-    if train_mask.sum() < 10 or test_mask.sum() < 5:
-        raise ValueError("need >=10 train and >=5 test rows for the feature report")
+    if train_mask.sum() < 10:
+        raise ValueError("need >=10 train rows for the feature report")
+    present_splits = [s for s in ("train", "valid", "test") if (labels == s).any()]
+    holdout_label = "test" if test_mask.sum() >= 5 else "valid"
+    holdout_mask = labels == holdout_label
+    if holdout_mask.sum() < 5:
+        raise ValueError(f"need >=5 '{holdout_label}' rows for the feature report")
 
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -277,7 +282,7 @@ def plot_feature_report(
     fig, axes = plt.subplots(nrows, ncols, figsize=(4 * ncols, 2.6 * nrows), squeeze=False)
     for i, feat in enumerate(features):
         ax = axes[i // ncols][i % ncols]
-        for split in ("train", "valid", "test"):
+        for split in present_splits:
             vals = X.loc[labels == split, feat].to_numpy(dtype="float64")
             centers, dens = smooth_density(vals)
             if len(centers):
@@ -373,7 +378,7 @@ def plot_feature_report(
     for feat in features:
         drift[feat] = ks_statistic(
             X.loc[train_mask, feat].to_numpy(dtype="float64"),
-            X.loc[test_mask, feat].to_numpy(dtype="float64"),
+            X.loc[holdout_mask, feat].to_numpy(dtype="float64"),
         )
     worst_feature = max(drift, key=lambda f: drift[f])
 
@@ -390,14 +395,14 @@ def plot_feature_report(
         "max_abs_label_rho": {"feature": rho_label.abs().idxmax(), "value": float(rho_label.abs().max())},
         "redundant_pairs": redundant_pairs,
         "perfect_separation": [{"feature": f, "train_accuracy": sep_scores[f]} for f in perfect_sep],
-        "worst_train_test_drift": {"feature": worst_feature, "ks": drift[worst_feature]},
+        "worst_holdout_drift": {"split": holdout_label, "feature": worst_feature, "ks": drift[worst_feature]},
         "separation_scores": sep_scores,
         "ks_drift": drift,
     }
 
     lines = [
         f"Rows: train={int(train_mask.sum())}, valid={int((labels == 'valid').sum())}, "
-        f"test={int(test_mask.sum())}; features={len(features)}",
+        f"holdout={holdout_label}:{int(holdout_mask.sum())}; features={len(features)}",
         "",
         f"{'❌' if report['gate_stop'] else '✅'} leakage gate: "
         f"{'STOP — investigate before any modeling' if report['gate_stop'] else 'PASS'}",
@@ -408,8 +413,8 @@ def plot_feature_report(
         "",
         f"Max |ρ(feature,label)|: {report['max_abs_label_rho']['value']:.3f} "
         f"({report['max_abs_label_rho']['feature']})",
-        f"Worst train/test drift (KS): {report['worst_train_test_drift']['ks']:.3f} "
-        f"({report['worst_train_test_drift']['feature']})",
+        f"Worst train/{holdout_label} drift (KS): {report['worst_holdout_drift']['ks']:.3f} "
+        f"({report['worst_holdout_drift']['feature']})",
         f"Redundant pairs (|ρ|>{PAIRWISE_RHO_FLAG}): {len(redundant_pairs)}",
     ]
     for a, b, rho in redundant_pairs:
