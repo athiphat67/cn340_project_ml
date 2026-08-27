@@ -47,7 +47,7 @@ Task 2 is a **binary classification** problem: predict whether a stock's close w
                → flags_*.md               (shared trainer: models/torch_training.py)
                                           → artifacts/*.joblib   (model bundle)
                                           → experiments/*.json   (run record)
-                                          → reports/leaderboard.csv
+                                          → reports/leaderboard_v{version}.csv
                                           → evaluate.py          (metrics)
 
                     └─────────────────────  production  ─────────────────────┘
@@ -59,8 +59,9 @@ Two entry points drive everything:
 
 | Entry point | Command | What it does |
 |---|---|---|
-| `generate_reports.py` | `python -m task2.generate_reports` | Offline diagnostics + leakage gates (must pass before modeling) |
-| `run_experiment.py` | `python -m task2.run_experiment --model mlp --symbol KBANK` | Train one candidate, record everything |
+| `generate_reports.py` | `python -m task2.generate_reports --config task2/config_task2.yaml` | Offline diagnostics + leakage gates (must pass before modeling) |
+| `run_experiment.py` | `python -m task2.run_experiment --config ... --model mlp --symbol KBANK --seed 42` | Train one candidate, record everything |
+| `compare_reports.py` | `python -m task2.compare_reports --config task2/config_task2.yaml` | v1-vs-v2 comparison on train/val metrics |
 | `predict.py` (library) | called from Python | Score the latest day with a trained bundle, append to predictions CSV |
 
 ---
@@ -71,10 +72,10 @@ Two entry points drive everything:
 
 | Folder | Role | Git status |
 |---|---|---|
-| `master-prices-v1-splits/` | **Immutable input.** The chronologically split dataset (train/valid/test parquet) plus the split manifest, checksums, quality report and `SPLIT_REPORT.md`. Never edit; regenerate upstream if the split changes. | tracked (untracked file, intended for commit) |
+| `master-prices-v1-splits/` | **Immutable input.** The chronologically split dataset (train/valid parquet; test removed 2026-08-27 to fix bake-off leakage) plus the split manifest, checksums, quality report and `SPLIT_REPORT.md`. Never edit; regenerate upstream if the split changes. | tracked (untracked file, intended for commit) |
 | `models/` | Python package with the two ANN implementations and the shared trainer. **Source code, not weights** — trained weights go to `artifacts/`. | tracked |
 | `tests/` | pytest suite with deterministic synthetic fixtures (no real market data needed). | tracked |
-| `reports/` | **Generated.** Diagnostics/feature PNGs, data & feature flag reports, `leaderboard.csv`. | gitignored |
+| `reports/` | **Generated.** Diagnostics/feature PNGs, data & feature flag reports, `leaderboard_v{version}.csv`, `comparison_train_val.md`. | gitignored |
 | `experiments/` | **Generated.** One JSON record per training run (full reproducibility metadata). | gitignored |
 | `artifacts/` | **Generated.** Trained model bundles (`*.joblib`). | gitignored |
 | `.venv/` | Local Python 3.11 virtual environment for this task. Not part of the pipeline. | gitignored |
@@ -189,11 +190,11 @@ Shared trainer implementing the frozen trainer rules (build guide P4):
 The bake-off runner (one command = one candidate = one complete record).
 
 - Validates the model is implemented (`mlp`, `gru`) and the symbol is configured; unimplemented guide models (`majority`, `logreg`, `svm`, `rf`, `hgb`, `lgbm`, `xgb`, `knn`) raise a clean `NotImplementedError`.
-- `_run_torch_candidate()` — assembles the dataset, trains, then evaluates **validation and test** (per owner decision 2026-08-26 this deliberately overrides the build guide's one-shot-test rule — see Section 8 caveats).
+- `_run_torch_candidate()` — assembles the dataset, trains, evaluates **train and validation**, and selects the threshold on validation. The test split is never touched by the bake-off runner.
 - Writes three artifacts:
-  1. `artifacts/{stamp}_{symbol}_{model}.joblib` — the model bundle;
-  2. `experiments/{stamp}_{symbol}_{model}.json` — full record: split windows, feature list, hyperparameters, val/test metrics, `config_hash`, git commit, bundle path;
-  3. appends one row to `reports/leaderboard.csv` (run timestamp, symbol, model, val/test balanced accuracy & accuracy, val F1-up, seed, config hash, commit).
+  1. `artifacts/{stamp}_{symbol}_{model}_{version}.joblib` — the model bundle (`version` = config `pipeline_version`, `v1`/`v2`);
+  2. `experiments/{stamp}_{symbol}_{model}_{version}.json` — full record: split windows, feature list, hyperparameters, train/val metrics, `config_hash`, git commit, bundle path;
+  3. appends one row to `reports/leaderboard_{version}.csv` (run timestamp, symbol, model, pipeline version, train/val balanced accuracy & accuracy, train/val F1-up, val threshold, pos weight, seed, config hash, commit).
 
 #### `evaluate.py`
 Metric definitions (build guide §5).
@@ -210,7 +211,7 @@ CLI that runs the P1.5/P2.5 panels **on the real splits** and enforces the Secti
 All plotting + quantified flag logic (thresholds from build guide §3; every flag is measured, not eyeballed).
 
 - `plot_data_diagnostics()` — six-panel PNG (close history, return histogram with σ/skew/kurtosis, rolling 20-day vol, log volume, per-year Up share, weekday×month heatmap) + `flags_{symbol}_{interval}.md`.
-- `plot_feature_report()` — per-feature KDE overlays by split, correlation heatmap with red-flagged cells (pair |ρ| > 0.95, label |ρ| > 0.40), top-8 label-correlation violins, ACF of `r1`/`gap`, single-feature separation scores, train→test KS drift + `flags_features_{symbol}.md`.
+- `plot_feature_report()` — per-feature KDE overlays by split, correlation heatmap with red-flagged cells (pair |ρ| > 0.95, label |ρ| > 0.40), top-8 label-correlation violins, ACF of `r1`/`gap`, single-feature separation scores, train→holdout KS drift (holdout = test when the test split is present, otherwise validation) + `flags_features_{symbol}.md`.
 - Deliberately scipy-free (own KS statistic, gaussian-smoothed histograms).
 
 ### 4.8 Production path
@@ -233,7 +234,7 @@ The cutoff-aware live prediction path (P5), append-only.
 
 ## 5. End-to-End Walkthrough
 
-**สรุป:** หนึ่งคำสั่ง run_experiment = โหลดข้อมูล → สร้าง feature/target → ฝึกโมเดล → ประเมิน val/test → บันทึก 3 artifacts ที่ trace กลับมาได้ทั้งหมด
+**สรุป:** หนึ่งคำสั่ง run_experiment = โหลดข้อมูล → สร้าง feature/target → ฝึกโมเดล → ประเมิน train/val → บันทึก 3 artifacts ที่ trace กลับมาได้ทั้งหมด
 
 What happens when you run:
 
@@ -242,9 +243,9 @@ python -m task2.run_experiment --config config_task2.yaml --model mlp --symbol K
 ```
 
 1. `load_config()` parses the YAML, resolves paths, stamps `config_hash`.
-2. `assemble_symbol_dataset()` → `load_split_frames` validates the three parquets against the contract → `combine_splits` merges them chronologically → `build_features` (18 Zone-A/B columns) and `build_target` (Up/Down) on the combined frame → `complete_cases` drops warmup NaNs → `assign_split_labels` tags rows via manifest windows → `{train, valid, test}` slices.
+2. `assemble_symbol_dataset()` → `load_split_frames` validates the split parquets against the manifest → `combine_splits` merges them chronologically → `build_features` (resolved by config: v1 = 18 explicit features, v2 = 13 grouped features) and `build_target` (Up/Down) on the combined frame → `complete_cases` drops warmup NaNs → `assign_split_labels` tags rows via manifest windows → configured `{train, valid}` slices (no test).
 3. `train_mlp()` seeds everything, fits the `Standardizer` on **train only**, trains with early stopping on validation loss, restores best weights.
-4. `evaluate()` scores validation and test at threshold 0.5.
+4. `evaluate()` scores train and validation (at the config threshold, or a threshold swept on validation); `train_metrics` reports under-fitting context.
 5. `save_bundle()` writes the joblib bundle; the experiment JSON (full metadata + metrics) is written; one leaderboard row is appended.
 6. Later, `predict_latest()` reloads the newest bundle, rebuilds the feature row for the latest day through the **same** pipeline code, and appends one prediction record.
 
@@ -262,7 +263,7 @@ Reproducibility chain: any `experiments/*.json` → `config_hash` (exact config)
 | Features never see day-`t` close/high/low/volume | `features.py` Zone A `.shift(1)` discipline; Zone B limited to day-`t` open |
 | GRU windows never touch their target row | `make_windows` explicit assertion (`window reached the target row` fails loudly) |
 | Scaler fitted on training data only | `Standardizer` fit in `train_mlp`/`train_gru` on train fold; state travels inside the bundle |
-| Model/hyperparameter selection on validation only | Trainer early-stops on **validation** loss; leaderboard separates val/test columns |
+| Model/hyperparameter selection on validation only | Trainer early-stops on **validation** loss; bake-off leaderboard records train/val only |
 | Bad data cannot enter the pipeline | `load_data.validate_schema` raises `DataContractError` |
 | Modeling cannot start on broken labels/features | `generate_reports` STOP gates (exit 1): Up share outside 35–65%, feature-label \|ρ\| > 0.40, perfect separation |
 | Predictions are append-only and versioned | `predict.py` never rewrites rows; every record carries `model_version` + `cutoff_ts` |
@@ -281,37 +282,45 @@ python -m pip install -r src/task2/requirements_task2.txt
 
 cd src
 
-# 1. diagnostics + leakage gates (must print "ALL GATES PASS")
+# 1. diagnostics + leakage gates, per variant (must print "ALL GATES PASS")
 python -m task2.generate_reports --config task2/config_task2.yaml
+python -m task2.generate_reports --config task2/config_task2_v1.yaml
 
-# 2. train one candidate (writes bundle + experiment JSON + leaderboard row)
+# 2. train one candidate (writes bundle + experiment JSON + leaderboard_v{version}.csv row)
 python -m task2.run_experiment --config task2/config_task2.yaml --model mlp --symbol KBANK --seed 42
-python -m task2.run_experiment --config task2/config_task2.yaml --model gru --symbol ADVANC --seed 42
+python -m task2.run_experiment --config task2/config_task2_v1.yaml --model gru --symbol ADVANC --seed 42
 
-# 3. one live prediction (appends to data/predictions/)
+# 3. bake-off comparison (v1 vs v2, train/val metrics)
+python -m task2.compare_reports --config task2/config_task2.yaml
+
+# 4. one live prediction (appends to data/predictions/)
 python -c "from task2.config import load_config; from task2.predict import predict_latest; print(predict_latest(load_config('task2/config_task2.yaml'), 'KBANK'))"
 
-# 4. tests (synthetic data only, no network)
+# 5. tests (synthetic data only, no network)
 python -m pytest task2/tests -q
 ```
 
 ---
 
-## 8. Current Results Snapshot (2026-08-25 runs, seed 42, commit 200c23f)
+## 8. Current Results Snapshot (restart 2026-08-27, train/val only, seed 42)
 
-**สรุป:** MLP ใช้งานได้จริง (ชนะ baseline แบบทาย Down ล้วน) ส่วน GRU พัง — ทาย Down ทุกวัน; ตีความตัวเลข test ต้องชื่นบาบเพราะ protocol ปัจจุบันประเมิน test ทุกครั้งที่รัน
+**สรุป:** ตัวเลขทั้งหมดเป็น train/val เท่านั้น (ยกเลิกการรันทดสอบ test — fix leakage พบว่า run ก่อนหน้านี้ประเมิน test ทุกครั้ง). MLP ชนะ GRU เกือบทุกตัว; GRU v1 ทาย Down ล้วน (f1_up=0)
 
-| Symbol | Model | Val bal-acc | Val acc | Test bal-acc | Test acc |
-|---|---|---:|---:|---:|---:|
-| KBANK | mlp | 0.6934 | 0.6955 | 0.6380 | 0.6480 |
-| ADVANC | mlp | 0.7005 | 0.7212 | 0.5922 | 0.6034 |
-| KBANK | gru | 0.5000 | 0.5363 | 0.5000 | 0.5363 |
-| ADVANC | gru | 0.5000 | 0.5833 | 0.4985 | 0.5447 |
+| Pipeline | Symbol | Model | Train bal-acc | Val bal-acc | Val acc | Val F1-up | Val thr |
+|---|---|---|---|---:|---:|---:|---:|---:|
+| v1 | KBANK | mlp | 0.6802 | 0.6934 | 0.6955 | 0.6692 | 0.50 |
+| v1 | ADVANC | mlp | 0.6637 | 0.7005 | 0.7212 | 0.6329 | 0.50 |
+| v1 | KBANK | gru | 0.5063 | 0.5000 | 0.5363 | 0.0000 | 0.50 |
+| v1 | ADVANC | gru | 0.5037 | 0.5000 | 0.5833 | 0.0000 | 0.50 |
+| v2 | KBANK | mlp | 0.6686 | **0.7197** | 0.7232 | 0.6923 | 0.58 |
+| v2 | ADVANC | mlp | 0.6257 | 0.6720 | 0.6955 | 0.5923 | 0.58 |
+| v2 | KBANK | gru | 0.5695 | 0.5493 | 0.5675 | 0.3902 | 0.52 |
+| v2 | ADVANC | gru | 0.5229 | 0.5495 | 0.5064 | 0.5769 | 0.48 |
 
 Context and caveats when reading these numbers:
 
-- **All-Down baseline** scores ≈ 53.6% (KBANK) / 54.7% (ADVANC) test accuracy. The MLP's lift is real (~+11pp / ~+5.6pp); the GRU's "accuracy" is exactly the baseline.
-- **GRU collapse:** both GRU runs degenerated to predicting (almost) all Down (ADVANC validation confusion matrix `[[182, 0], [130, 0]]`, `f1_up = 0.0`). Suspected causes: 43/57 class imbalance with unweighted loss + fixed 0.5 threshold. Do not select the GRU for live use in its current state.
-- **Val → test drop** (−5.5pp KBANK, −10.8pp ADVANC) is consistent with the measured train→test feature drift (KS ≈ 0.27–0.29) — expect live performance closer to the test column than the validation column.
-- **Protocol note:** per owner decision (2026-08-26), `run_experiment` evaluates the test split on **every** run, deliberately overriding the build guide's one-shot-test rule. Repeated iteration therefore makes leaderboard `test_*` numbers progressively optimistic; the honest final metric is the live-period hit rate from `data/predictions/` vs actuals.
-- Single seed (42) per config — variance across seeds is not yet measured.
+- **v2 beats v1 on every head-to-head except ADVANC-MLP**, where v1-MLP is better on validation (0.7005 vs 0.6720). Best per symbol: KBANK = v2-MLP (0.7197), ADVANC = v1-MLP (0.7005). Full table in `reports/comparison_train_val.md`.
+- **GRU collapse (v1):** both v1 GRU runs degenerated to predicting (almost) all Down (`f1_up = 0.0`). Suspected causes: class imbalance with unweighted loss + fixed 0.5 threshold. v2 (weighted loss + threshold sweep) rescues the GRU: KBANK 0.5493, ADVANC 0.5495 val bal-acc, non-zero F1-up. Do not select v1-GRU for live use.
+- **Gate status:** v1 passes P2.5; v2 fires the feature-label STOP gate on KBANK (`gap_atr` ρ = 0.409 > 0.40) — resolve before trusting v2-KBANK results.
+- **Leakage fix:** the test split previously entered the model selection loop (test evaluated every run). The pipeline now trains on train, selects thresholds on validation, and never touches test; single-seed results are recorded only for train/val.
+- Single seed (42) per variant — variance across seeds is not yet measured.

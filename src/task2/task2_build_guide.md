@@ -226,16 +226,21 @@ Exit          GRU trained on fixtures; validation score recorded like any other 
 
 ### P4.5 — Model Bake-off Protocol & Leaderboard
 
-All candidates run through the identical protocol, one at a time:
+All candidates run through the identical protocol, one at a time, choosing a
+variant config (`pipeline_version: "v1"` = 18-feature baseline, `"v2"` =
+13-feature + transforms process):
 
-1. `run_experiment.py --model {majority|logreg|svm|rf|hgb|lgbm|xgb|knn|mlp|gru} --symbol {KBANK|ADVANC} --seed N`
-2. Every run appends one row to `reports/leaderboard.csv`:
-   `run_ts, symbol, model, val_balanced_accuracy, val_accuracy, val_f1_up, test_balanced_accuracy*, test_accuracy*, seed, config_hash, commit`
-   (`test_*` columns stay empty until final reporting pass).
+1. `run_experiment.py --config {config_task2_v1.yaml|config_task2.yaml|...} --model {majority|logreg|svm|rf|hgb|lgbm|xgb|knn|mlp|gru} --symbol {KBANK|ADVANC} --seed N`
+2. Every run appends one row to `reports/leaderboard_v{version}.csv`:
+   `run_ts, symbol, model, pipeline_version, train_balanced_accuracy, train_accuracy, train_f1_up, val_balanced_accuracy, val_accuracy, val_f1_up, val_threshold, pos_weight, seed, config_hash, commit`.
+   All metrics are computed on the **train** and **validation** splits only;
+   the test split is never touched by the bake-off runner.
 3. Ranking per symbol: sort by `val_balanced_accuracy` desc. Eligibility requires beating BOTH baselines on validation. Ties break toward the simpler model.
-4. Test set is evaluated once per model only during the final reporting pass, then frozen.
-5. After the leaderboard is complete, the owner may optionally activate the parked
-   soft-vote ensemble of the top-3 eligible models (sklearn `VotingClassifier`, same gates).
+4. After both variant leaderboards are complete, run `compare_reports.py --config ...`
+   to regenerate `reports/comparison_train_val.md` (train/val metrics per
+   variant, per symbol, with the best model flagged).
+5. The owner may optionally activate the parked soft-vote ensemble of the top-3
+   eligible models (sklearn `VotingClassifier`, same gates).
 
 ### P5 — Production Path
 
@@ -244,12 +249,13 @@ Files:
 ```text
 src/task2/predict.py           predict_latest(config)  # cutoff-aware; appends to data/predictions/
 src/task2/run_experiment.py    CLI: --config --symbol --model {majority,logreg,svm,rf,hgb,lgbm,xgb,knn,mlp,gru} --seed
-                               writes experiments/{ts}_{symbol}_{model}.json
+                               writes experiments/{ts}_{symbol}_{model}_{version}.json
+src/task2/compare_reports.py   reads leaderboard_v1.csv + leaderboard_v2.csv -> reports/comparison_train_val.md
 ```
 
 Prediction record columns: `date, symbol, task=task2, model_name, model_version, proba_up, pred_label, cutoff_ts, created_at`. Never rewrite an existing prediction row.
 
-Experiment JSON records: task, symbol, feature groups enabled, data periods, split fractions/boundaries, seed, full hyperparameters, validation AND test metrics, git commit hash.
+Experiment JSON records: task, symbol, pipeline version, feature groups enabled, data periods, split fractions/boundaries, seed, full hyperparameters, train AND validation metrics (no test metrics), git commit hash.
 
 Exit criteria: end-to-end run on fixtures produces predictions CSV + experiment JSON reproducibly (two runs, same seed → identical outputs).
 
