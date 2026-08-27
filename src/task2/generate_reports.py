@@ -72,6 +72,9 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     config_path = args.config or str(Path(__file__).with_name("config_task2.yaml"))
 
+    def ascii_only(text: str) -> str:
+        return text.encode("ascii", "replace").decode("ascii")
+
     results = generate_all(config_path)
     for result in results:
         diag = result["diagnostics"]
@@ -79,13 +82,13 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[{result['symbol']}] rows={diag['n_rows']} sigma={diag['sigma_daily']['value']:.4%} "
               f"up_share={diag['up_share']['value']:.3%} big_moves={diag['big_moves_over_7pct']['count']} "
               f"max_abs_label_rho={feat['max_abs_label_rho']['value']:.3f} "
-              f"worst_ks={feat['worst_train_test_drift']['ks']:.3f}")
+              f"worst_{feat['worst_holdout_drift']['split']}_drift={feat['worst_holdout_drift']['ks']:.3f}")
 
     blockers = [reason for result in results for reason in result["stop_reasons"]]
     if blockers:
         print("GATES FAILED - modeling must STOP:")
         for reason in blockers:
-            print(f"    - {reason}")
+            print(f"    - {ascii_only(reason)}")
         return 1
     print("ALL GATES PASS - bake-off may proceed")
     return 0
