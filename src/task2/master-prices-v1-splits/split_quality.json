@@ -18,13 +18,11 @@
     "valid": {
       "KBANK": 289,
       "ADVANC": 312
-    },
-    "test": {
-      "KBANK": 358,
-      "ADVANC": 358
     }
   },
+  "rows_total_included": 4019,
   "reserved_rows": 0,
+  "note": "2026-08-27: test split excluded from the bake-off (prevent test leakage); rows_total_included = train + valid.",
   "source_quality": {
     "status": "PASS",
     "checks": {

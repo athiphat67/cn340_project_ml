@@ -7,7 +7,7 @@
   },
   "outputs": {
     "train.parquet": "39b4f02fef25ef642dd3f282a0180881421fe336639ed3018cae27630d3d4620",
-    "valid.parquet": "6ef485358ea1821314ebe48a5f439af1ef27102e380c5655e9330924f584f33d",
-    "test.parquet": "4354f660ade6d343ca425f5a59c5bd25659965e051ed8e3333a5450fe636ccd6"
-  }
+    "valid.parquet": "6ef485358ea1821314ebe48a5f439af1ef27102e380c5655e9330924f584f33d"
+  },
+  "note": "2026-08-27: test.parquet removed from outputs - test split excluded from the bake-off to prevent test leakage."
 }
