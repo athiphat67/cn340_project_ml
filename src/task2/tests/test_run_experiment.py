@@ -41,16 +41,16 @@ class TestMlpRun:
         records = _experiment_records(module_env, "mlp", 42)
         assert len(records) == 2
         first, second = records
-        for key in ("val_metrics", "test_metrics", "train_up_share", "config_hash", "device", "threshold"):
+        for key in ("val_metrics", "train_metrics", "train_up_share", "config_hash", "device", "threshold"):
             assert first[key] == second[key], f"non-reproducible {key}"
 
         rows = _read_leaderboard(module_env)
         assert len(rows) == 2
         assert list(rows[0].keys()) == LEADERBOARD_COLUMNS
         assert rows[0]["val_balanced_accuracy"] == rows[1]["val_balanced_accuracy"]
-        assert rows[0]["test_balanced_accuracy"] == rows[1]["test_balanced_accuracy"]
+        assert rows[0]["train_balanced_accuracy"] == rows[1]["train_balanced_accuracy"]
         assert rows[0]["val_threshold"] == rows[1]["val_threshold"]
-        assert 0.0 <= float(rows[0]["test_balanced_accuracy"]) <= 1.0
+        assert 0.0 <= float(rows[0]["train_balanced_accuracy"]) <= 1.0
 
     def test_experiment_record_metadata(self, module_env):
         records = _experiment_records(module_env, "mlp", 42)
@@ -71,6 +71,14 @@ class TestMlpRun:
         assert "threshold" in record
         assert 0.30 <= record["threshold"] <= 0.70
         assert "pos_weight" in record
+
+    def test_bakeoff_never_touches_test_split(self, module_env):
+        records = _experiment_records(module_env, "mlp", 42)
+        record = records[0]
+        assert "test_metrics" not in record, "test metrics must not be recorded in the bake-off"
+        assert {"train_metrics", "val_metrics"} <= set(record)
+        assert "test_balanced_accuracy" not in LEADERBOARD_COLUMNS
+        assert {"train_balanced_accuracy", "val_balanced_accuracy"} <= set(LEADERBOARD_COLUMNS)
 
 
 class TestGruRun:
