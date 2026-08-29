@@ -47,7 +47,7 @@
 | 6 | Preprocessing | `p06_preprocess.py` | ✅ เสร็จ |
 | 7 | Training และ experiment tracking | `p07_train.py` | ✅ เสร็จ |
 | 8 | Tuning และ model selection | `p08_tune.py` | ✅ เสร็จ |
-| 9 | Leakage และ behavioral audit | `p09_audit.py` | ⬜ ยังไม่เริ่ม |
+| 9 | Leakage และ behavioral audit | `p09_audit.py` | ⚠️ implement แล้ว / gate ยังไม่ผ่าน |
 | 10 | Final evaluation และ reporting | `p10_evaluate.py` | ⬜ ยังไม่เริ่ม |
 
 Phase 1 ไม่มี module ของตัวเอง เพราะเป็นงานยืนยัน contract ที่ใช้ config อยู่แล้ว
@@ -74,8 +74,8 @@ Phase 1 ไม่มี module ของตัวเอง เพราะเป
   สร้าง test features ครั้งแรก และห้ามปรับโมเดลหลังเห็น test
 
 รายละเอียดที่เป็น source of truth อยู่ใน [`MODEL_DEVELOPMENT_GUIDE.md`](MODEL_DEVELOPMENT_GUIDE.md)
-และ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md) โดย Phase 5–8 implement แล้ว ส่วน
-Phase 9–10 ยังเป็นเอกสาร protocol ที่อนุมัติแล้วแต่ยังไม่ implement
+และ [`ACCEPTANCE_CRITERIA.md`](ACCEPTANCE_CRITERIA.md) โดย Phase 5–9 implement แล้ว แต่
+canonical Phase 9 run ยัง fail shuffled-target gate จึงยังห้ามเริ่ม Phase 10
 
 ## โครงสร้างโค้ด
 
@@ -90,6 +90,7 @@ src/task3/
 ├── p06_preprocess.py # Phase 6 — Pipeline mapping + fold fit-scope proof
 ├── p07_train.py   # Phase 7    — bundle screen + candidate training + experiment tracking
 ├── p08_tune.py    # Phase 8    — bounded tuning + finalist freeze + validation selection
+├── p09_audit.py   # Phase 9    — leakage, shuffled-target, lag-copy + behavioral audit
 └── utils.py       # cross-cutting — checksum, JSON, atomic write, run manifest
                    #             ไม่ import config เพื่อกัน circular
 ```
@@ -240,6 +241,18 @@ validation predictions และ `selected_model.json` Search ใช้ 12 confi
 โดยนับ default จาก Phase 7 แล้ว freeze finalist ก่อนอ่าน valid สำหรับ canonical run ปัจจุบัน
 ไม่มี ML finalist ผ่าน acceptance gates จึงเลือก naive persistence ให้ทั้ง ADVANC และ KBANK
 โดยยังไม่อ่านหรือ materialize test features
+
+Phase 9 — audit leakage และพฤติกรรมก่อนเปิด sealed test:
+
+```bash
+python -m src.task3.p09_audit
+```
+
+ผลลัพธ์อยู่ที่ `data/processed/task3/audit/<RUN_ID>/` เป็นรายงาน feature/causal audit,
+shuffled target, lag-copy, behavioral tests, ablation และ test-untouched attestation
+canonical run ปัจจุบันผ่านทุก gate ยกเว้น shuffled-target ของ ADVANC finalists: โมเดลที่
+shuffle target ไม่มี positive skill และ delta correlation ใกล้ศูนย์ แต่ MAE กลับต่ำกว่า
+unshuffled finalists ที่อ่อนอยู่แล้ว จึงคงสถานะ `FAIL` ตามเกณฑ์ที่ freeze และยังไม่เปิด test
 
 ## Environment variables
 

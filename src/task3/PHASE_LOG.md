@@ -663,3 +663,59 @@ manifest บันทึก `test_values_used: false`, `test_features_materializ
 
 Phase ถัดไปคือ **Phase 9 — Leakage และ Behavioral Audit** โดยต้อง audit selected naive
 fallback และ frozen ML finalists ตาม protocol ก่อนเปิด test ใน Phase 10
+
+---
+
+## Phase 9 — Leakage และ Behavioral Audit
+
+| รายการ | ค่า |
+|---|---|
+| สถานะ | ❌ **FAIL — ห้ามเริ่ม Phase 10** |
+| RUN_ID | `20260827T114157417765Z` (canonical local verification run) |
+| Phase slug | `phase-9-leakage-and-behavioral-audit` |
+| Selected model gate | naive persistence ทั้ง ADVANC และ KBANK |
+| Test values used | `false` |
+| Test features materialized | `false` |
+
+Phase 9 map feature registry ครบ 22/22 ตัวกับ fields-at-cutoff matrix และ replay causal suite
+ผ่านครบ: prefix equivalence, future/current mutation, cross-symbol isolation, input-order
+invariance, train-valid carryover, finite output, registry checksum และ Phase 5 validation replay
+ตรงกัน Boundary re-check ตรวจ 3,963 train/valid rows และ Parquet outputs ที่ manifest ประกาศ
+จาก Phase 5, 7, 8 ครบ 36 files โดยวันที่ล่าสุดคือ `2025-02-25` ซึ่งยังอยู่ก่อน test boundary
+`2025-02-26`; train/valid ไม่ซ้อนกันและไม่มี blind-test row
+
+**Shuffled-target gate — จุดที่ไม่ผ่าน**
+
+| Symbol | Finalist | Shuffled skill | Delta corr | Shuffled MAE | Unshuffled MAE | ผล |
+|---|---|---:|---:|---:|---:|---|
+| ADVANC | Ridge | -0.00321494 | -0.04070186 | 2.41478981 | 2.43005100 | fail |
+| ADVANC | MLP | -0.02895533 | 0.03138257 | 2.47674825 | 2.57522450 | fail |
+| KBANK | Ridge | -0.00520838 | -0.04427901 | 1.30607525 | 1.29998004 | pass |
+| KBANK | MLP | -0.01001943 | -0.03663159 | 1.31232628 | 1.30126390 | pass |
+
+ทั้งสี่ shuffled models ไม่มี positive skill และ `abs(delta correlation) <= 0.10` แต่ ADVANC
+สองตัว fail เงื่อนไข `shuffled_mae >= unshuffled_mae` เพราะ unshuffled finalists เดิมแย่กว่า
+โมเดลที่ shuffle แล้ว จึงไม่ลด threshold ย้อนหลังและคง Phase 9 เป็น FAIL แม้ลักษณะนี้ไม่ได้
+ชี้ leakage โดยตรง Selected naive behavioral gate ผ่าน invariance, constant-price tolerance
+และ coherent `+10 THB` shift 100% พร้อม equivariance error เป็นศูนย์ทั้งสอง symbol; frozen
+finalists ทั้งสี่ก็ผ่าน behavioral diagnostics ส่วน ablation เป็น `NOT_APPLICABLE` เพราะ F0
+มีเพียง `close_lag_1` และการถอดออกจะเหลือ input ว่าง
+
+**Artifacts**
+
+```text
+leakage_audit.json
+shuffled_target_report.json
+lag_copy_report.json
+behavioral_tests.json
+ablation_report.json
+test_untouched_attestation.json
+run_manifest.json
+```
+
+`test_untouched_attestation.json` ผ่านตามหลักฐาน manifest/checksum/access attestation และ
+บันทึกข้อจำกัดชัดเจนว่าไม่ใช่ OS-level historical access audit Master V1 ถูกอ่านผ่าน PyArrow
+filter `trade_date < 2025-02-26` และ materialize สูงสุดถึง `2025-02-25` เท่านั้น
+
+ต้อง review สาเหตุ/นิยาม shuffled-target gate และรับอนุมัติแนวทางแก้ก่อนทำ run ใหม่;
+ห้ามเปิด test หรือเริ่ม Phase 10 ขณะที่ `leakage_audit.json` ยังเป็น `FAIL`
