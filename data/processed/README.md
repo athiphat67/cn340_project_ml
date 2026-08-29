@@ -18,6 +18,27 @@
 - เก็บ schema ของข้อมูล เช่น `timestamp`, `symbol`, `open`, `high`, `low`, `close`, `volume`
 - หากเปลี่ยนขั้นตอน preprocessing ควรสร้าง version หรือไฟล์ใหม่ เพื่อให้ reproduce ผลได้
 
+## iTick 30m prototype
+
+รายละเอียดการใช้งาน, timezone/session policy และ checklist อยู่ที่
+[`itick/README.md`](itick/README.md).
+
+Run `20260826T143255Z-filtered` สร้างจาก raw iTick run `20260826T143255Z` สำหรับ
+`ADVANC` และ `KBANK` โดยใช้ raw K-line fields (`t,o,h,l,c,v,tu`) และเก็บ Parquet พร้อม
+metadata/lineage กลับไปยัง raw file และ SHA-256 เดิม
+
+- `t` จาก iTick เป็น Unix milliseconds ที่ตีความเป็น UTC แล้วแปลงเป็น `Asia/Bangkok`
+- `timestamp` เป็นเวลาเริ่มต้นของ bar และ `bar_end` เพิ่ม 30 นาทีเพื่อใช้ตรวจ completeness
+- เก็บ `session`, `is_regular_session` และ bar นอก regular session ไว้ ไม่ลบทิ้งเงียบ ๆ
+- filter เฉพาะ requested range 500 วันใน processed; raw ยังคงข้อมูลเดิมทั้งหมด
+- output: `data/processed/itick/30m/20260826T143255Z-filtered/{ADVANC,KBANK}.parquet`
+- สถานะ `PASS_WITH_WARNINGS`: iTick ยังเป็น prototype และ 30m ยังไม่ผ่าน Phase 2 final-source gate
+
+การจัด session อ้างอิงเวลา SET: pre-open, morning, intermission, afternoon, pre-close และ
+off-hour ตาม [SET Trading Hours](https://www.set.or.th/en/market/information/trading-procedure/trading-hours)
+จึงต้องใช้เฉพาะ `is_regular_session=true` เมื่อ downstream ต้องการ regular AOM session
+และต้องตรวจ bar-label/finalization เพิ่มก่อนใช้กับ prediction cutoff
+
 ## Current Phase 5 release
 
 Normalization run `20260825T125500000000Z` ใช้ Phase 3 raw run
