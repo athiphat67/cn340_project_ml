@@ -6,6 +6,8 @@
 
 - [`DATA_SOURCES.md`](DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
 - [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
+- [`SETSMART_SOURCE_EVALUATION.md`](SETSMART_SOURCE_EVALUATION.md) — ผลประเมิน SETSMART และ Hybrid source plan ที่รอ approval
+- [`MASTER_DATASET_V1_1_PLAN.md`](MASTER_DATASET_V1_1_PLAN.md) — แผนสร้าง master dataset v1.1 แยกตาม 10 Data Phase
 - [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
 - [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
 - [`MONITORING.md`](MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
