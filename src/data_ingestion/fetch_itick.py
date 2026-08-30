@@ -1,4 +1,4 @@
-"""Probe or download iTick historical K-lines without creating a master dataset."""
+"""Probe or download iTick K-lines and optionally build processed 30-minute data."""
 
 from __future__ import annotations
 
@@ -12,6 +12,8 @@ import urllib.request
 from urllib.error import HTTPError, URLError
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+from .data_paths import PROCESSED_ITICK, RAW_ITICK, RAW_ITICK_PROBE
 
 
 FREE_API_URL = "https://api-free.itick.org/stock/kline"
@@ -90,7 +92,7 @@ def inspect_response(payload: bytes) -> dict:
     if not isinstance(rows, list):
         raise ValueError("iTick response field 'data' is not a list")
     timestamps = [row.get("t") for row in rows if row.get("t") is not None]
-    required = {"t", "o", "h", "l", "c", "v"}
+    required = {"t", "o", "h", "l", "c", "v", "tu"}
     missing_fields = sorted(required - set(rows[0])) if rows else []
     return {
         "response_code": parsed.get("code"),
@@ -278,8 +280,9 @@ def run_probe(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output-root", type=Path, default=Path("data/raw/itick_probe"))
+    parser.add_argument("--output-root", type=Path, default=RAW_ITICK_PROBE)
     parser.add_argument("--download", action="store_true", help="Download full paginated raw data")
+    parser.add_argument("--normalize", action="store_true", help="Build one clean master dataset after --download")
     parser.add_argument("--symbols", nargs="+", default=list(SYMBOLS))
     parser.add_argument("--intervals", nargs="+", choices=tuple(K_TYPES), default=list(K_TYPES))
     parser.add_argument(
@@ -289,27 +292,36 @@ def main() -> int:
         default=[0, 60, 365, 1095, 1825],
         help="Anchor points in days before now.",
     )
-    parser.add_argument("--limit", type=int, default=10)
-    parser.add_argument("--delay", type=float, default=1.0)
+    parser.add_argument("--limit", type=int, help="Rows per request (default: 500 download, 10 probe)")
+    parser.add_argument("--delay", type=float, help="Seconds between requests (default: 12 download, 1 probe)")
     parser.add_argument("--timeout", type=int, default=30)
     parser.add_argument("--lookback-days-download", type=int, default=500)
     parser.add_argument("--retries", type=int, default=3)
     parser.add_argument("--resume-dir", type=Path, help="Reuse an interrupted download directory")
+    parser.add_argument("--processed-root", type=Path, default=PROCESSED_ITICK)
     args = parser.parse_args()
+    if args.normalize and not args.download:
+        parser.error("--normalize requires --download")
     if args.download:
         run_dir, manifest = run_download(
-            Path("data/raw/itick") if args.output_root == Path("data/raw/itick_probe") else args.output_root,
+            RAW_ITICK if args.output_root == RAW_ITICK_PROBE else args.output_root,
             symbols=tuple(args.symbols), interval=tuple(args.intervals)[0],
-            lookback_days=args.lookback_days_download, limit=args.limit,
-            delay_seconds=args.delay, timeout=args.timeout, retries=args.retries,
+            lookback_days=args.lookback_days_download, limit=args.limit or 500,
+            delay_seconds=12.0 if args.delay is None else args.delay, timeout=args.timeout, retries=args.retries,
             base_url=os.environ.get("ITICK_API_BASE_URL", FREE_API_URL),
             resume_dir=args.resume_dir,
         )
+        if args.normalize:
+            from .normalize_itick_30m import normalize_run
+
+            processed_dir, processed_report = normalize_run(run_dir, args.processed_root)
+            manifest["processed_output"] = str(processed_dir)
+            manifest["processed_status"] = processed_report["status"]
     else:
         run_dir, manifest = run_probe(
             args.output_root, symbols=tuple(args.symbols), intervals=tuple(args.intervals),
-            lookbacks_days=tuple(args.lookbacks_days), limit=args.limit,
-            delay_seconds=args.delay, timeout=args.timeout,
+            lookbacks_days=tuple(args.lookbacks_days), limit=args.limit or 10,
+            delay_seconds=1.0 if args.delay is None else args.delay, timeout=args.timeout,
             base_url=os.environ.get("ITICK_API_BASE_URL", FREE_API_URL),
         )
     print(run_dir)

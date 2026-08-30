@@ -4,12 +4,12 @@
 
 ## เอกสารอ้างอิงส่วนกลาง
 
-- [`DATA_SOURCES.md`](DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
-- [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
-- [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
-- [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
-- [`MONITORING.md`](MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
-- [`KNOWLEDGE.md`](KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
+- [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
+- [`docs/DATA_DISCOVERY.md`](docs/DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
+- [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
+- [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
+- [`docs/MONITORING.md`](docs/MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
+- [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
 
 เอกสารเหล่านี้เป็น source of truth สำหรับงาน data discovery ส่วน README ของแต่ละ data stage เป็น source of truth สำหรับวิธีจัดเก็บข้อมูลใน stage นั้น
 
@@ -34,6 +34,27 @@ data/predictions/  prediction และ actual ที่บันทึกภา
 | `raw/` | เก็บข้อมูลจากแหล่งข้อมูลภายนอกตามต้นฉบับ | ไม่ได้ |
 | `processed/` | เก็บข้อมูลที่ผ่าน validation และ preprocessing | สร้าง version ใหม่เมื่อเปลี่ยนขั้นตอน |
 | `predictions/` | เก็บผล prediction ของแต่ละ model/run | ไม่ควรเขียนทับผลเดิม |
+| `docs/` | contract, source policy, reproducibility และ evidence guide | แก้ผ่าน review พร้อม code ที่เกี่ยวข้อง |
+
+```text
+data/
+├── docs/                 # กติกา, contract และคู่มือกลาง
+├── raw/                  # immutable provider responses
+│   ├── itick/<run-id>/
+│   ├── yahoo/<run-id>/
+│   └── probe/
+│       ├── itick-probe/<run-id>/
+│       └── source-comparison/<run-id>/
+├── processed/            # clean datasets และ local evidence
+│   ├── itick/            # canonical 30m files + feature-readiness flag
+│   ├── daily/            # normalized daily datasets
+│   ├── master/           # approved master datasets/splits
+│   └── reports/          # validation, reconciliation, release, monitoring
+└── predictions/
+```
+
+Timestamp folders มีเฉพาะ immutable raw run และ report evidence; canonical dataset ไม่ซ้อน
+interval/run-id ซ้ำใน path. ไฟล์ data ที่สร้างขึ้นถูก ignore โดย Git.
 
 ## Master dataset contract
 
@@ -55,7 +76,7 @@ interval, open, high, low, close, volume, is_complete, retrieved_at
 
 ถ้าใช้ข้อมูลภายนอก เช่น SET Index หรือหุ้นอีกตัวเป็น feature ต้องระบุ source และวิธีจับคู่ timestamp ให้ชัดเจน
 
-รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md)
+รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md)
 
 Phase 1 contract ได้รับอนุมัติเมื่อ `2026-08-25`: ใช้ raw price, interval `30m`/`1d`, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่เลือกใช้ Yahoo historical `1d` ย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC`; SET ใช้ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume` ส่วน `30m` ยัง deferred และยังไม่ผ่าน final-source gate
 
@@ -98,7 +119,7 @@ missing/schema drift เป็นศูนย์ และ freshness ผ่า�
 Phase 4/6 และ final-release approval ที่ยังไม่ปิด
 
 Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลังผู้ใช้อนุมัติ exclusion-based release:
-ส่งมอบ 4,721 แถวใน `data/final_data/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
+ส่งมอบ 4,721 แถวใน `data/processed/master/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
 zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
 ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `30m` ยัง deferred
 
@@ -110,7 +131,7 @@ Derived split files สร้างจาก Final Master V1 โดยไม่�
 - `valid`: `2023-08-26` ถึง `2025-02-25` — KBANK 289; ADVANC 312
 - `test`: `2025-02-26` ถึง `2026-08-25` — KBANK 358; ADVANC 358
 
-ไฟล์และ evidence อยู่ใน `data/final_data/master-prices-v1-splits/` โดย split ใช้
+ไฟล์และ evidence อยู่ใน `data/processed/master/master-prices-v1-splits/` โดย split ใช้
 `trade_date` แบบ chronological, ใช้ boundary เดียวกันทั้งสอง symbol และกัน blind test
 ตั้งแต่ `2026-09-26` ไม่ให้ปะปนกับ test
 

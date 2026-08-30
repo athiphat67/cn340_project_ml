@@ -20,24 +20,9 @@
 
 ## iTick 30m prototype
 
-รายละเอียดการใช้งาน, timezone/session policy และ checklist อยู่ที่
-[`itick/README.md`](itick/README.md).
-
-Run `20260826T143255Z-filtered` สร้างจาก raw iTick run `20260826T143255Z` สำหรับ
-`ADVANC` และ `KBANK` โดยใช้ raw K-line fields (`t,o,h,l,c,v,tu`) และเก็บ Parquet พร้อม
-metadata/lineage กลับไปยัง raw file และ SHA-256 เดิม
-
-- `t` จาก iTick เป็น Unix milliseconds ที่ตีความเป็น UTC แล้วแปลงเป็น `Asia/Bangkok`
-- `timestamp` เป็นเวลาเริ่มต้นของ bar และ `bar_end` เพิ่ม 30 นาทีเพื่อใช้ตรวจ completeness
-- เก็บ `session`, `is_regular_session` และ bar นอก regular session ไว้ ไม่ลบทิ้งเงียบ ๆ
-- filter เฉพาะ requested range 500 วันใน processed; raw ยังคงข้อมูลเดิมทั้งหมด
-- output: `data/processed/itick/30m/20260826T143255Z-filtered/{ADVANC,KBANK}.parquet`
-- สถานะ `PASS_WITH_WARNINGS`: iTick ยังเป็น prototype และ 30m ยังไม่ผ่าน Phase 2 final-source gate
-
-การจัด session อ้างอิงเวลา SET: pre-open, morning, intermission, afternoon, pre-close และ
-off-hour ตาม [SET Trading Hours](https://www.set.or.th/en/market/information/trading-procedure/trading-hours)
-จึงต้องใช้เฉพาะ `is_regular_session=true` เมื่อ downstream ต้องการ regular AOM session
-และต้องตรวจ bar-label/finalization เพิ่มก่อนใช้กับ prediction cutoff
+คู่มือ iTick, schema, session/cutoff policy, checklist และคำสั่งเดียวสำหรับสร้าง raw → processed
+อยู่ที่ [`../raw/itick/README.md`](../raw/itick/README.md). iTick `30m` ยังเป็น prototype และ
+ยังไม่ผ่าน Phase 2 final-source gate
 
 ## Current Phase 5 release
 
@@ -45,8 +30,8 @@ Normalization run `20260825T125500000000Z` ใช้ Phase 3 raw run
 `20260825T121909129585Z` และ Phase 4 validation
 `20260825T123355776656Z` เป็น input ผลลัพธ์เป็น Parquet แยกตาม symbol:
 
-- `yahoo_chart/1d/20260825T125500000000Z/KBANK.parquet` — 2,432 rows
-- `yahoo_chart/1d/20260825T125500000000Z/ADVANC.parquet` — 2,434 rows
+- `daily/20260825T125500000000Z/KBANK.parquet` — 2,432 rows
+- `daily/20260825T125500000000Z/ADVANC.parquet` — 2,434 rows
 - ตัด quarantine `OHLC_RANGE` 4 rows; ไม่มี imputation, forward-fill หรือ deduplication
 - ทุก row มี `raw_record_id`, `raw_file` และ `raw_sha256` สำหรับ traceability
 - เก็บ raw price และ `adjusted_close` แยกคอลัมน์; ไม่สร้าง feature หรือ target
@@ -68,7 +53,7 @@ corporate actions และ cross-source evidence แล้ว แต่ยั�
 - SET sample overlap 117 rows ต่อ symbol มี close difference = 0
 - Yahoo corporate-action events 40 รายการถูกเก็บเป็น discovery evidence แต่ยังไม่ verified กับ SET ครบถ้วน
 
-หลักฐานอยู่ใน `data/processed/reconciliation/20260825T130000000000Z/` ได้แก่
+หลักฐานอยู่ใน `data/processed/reports/reconciliation-20260825T130000000000Z/` ได้แก่
 `reconciliation_report.json`, `calendar_reference.json`, `source_reconciliation.json`,
 `corporate_action_ledger.json` และ `anomaly_resolution.jsonl`
 
@@ -100,7 +85,7 @@ Acceptance run `20260825T133000000000Z` replay cutoff `2026-08-25 15:45 Asia/Ban
 - blind-test boundary `2026-09-26` ไม่ถูกล่วงล้ำ
 - `retrieved_at` เป็น audit timestamp เท่านั้น และ `adjusted_close` ยังไม่ approved สำหรับ feature/target
 
-Evidence อยู่ใน `data/processed/acceptance/20260825T133000000000Z/` และ Phase 9
+Evidence อยู่ใน `data/processed/reports/acceptance-20260825T133000000000Z/` และ Phase 9
 reproducibility work ทำต่อได้บน draft แต่ final release ยังถูก block ด้วย corporate-action warning
 
 ## Phase 9 reproducibility evidence
@@ -114,7 +99,7 @@ reconciliation inputs เดิมแล้ว:
 - task-team load smoke test, secret scan, input/output checksum และ config capture ผ่าน
 - reproduction instructions และ changelog ถูกสร้างใน release evidence directory
 
-Artifact อยู่ใน `data/processed/releases/20260825T134500000000Z/`; สถานะยังเป็น
+Artifact อยู่ใน `data/processed/reports/release-20260825T134500000000Z/`; สถานะยังเป็น
 `PASS_WITH_WARNINGS` และ `release_approved=false`
 
 ## Phase 10 refresh monitoring baseline
@@ -128,13 +113,13 @@ Monitor run `20260825T141500000000Z` เปรียบเทียบ Phase 3 i
 - Phase 4 validation, Phase 6 reconciliation และ Phase 9 reproducibility evidence ยัง non-blocking
 - `new_dataset_version_required=false` และ contract-change approval เป็น `NOT_REQUIRED`
 
-Evidence อยู่ใน `data/processed/monitoring/20260825T141500000000Z/` แบบ private ignored
-artifact รายละเอียดการรันและ change-control policy อยู่ใน `data/MONITORING.md`
+Evidence อยู่ใน `data/processed/reports/monitoring-20260825T141500000000Z/` แบบ private ignored
+artifact รายละเอียดการรันและ change-control policy อยู่ใน `data/docs/MONITORING.md`
 
 ## Final Master Dataset V1
 
 Final version `master-prices-v1` ได้รับอนุมัติเมื่อ `2026-08-25` และถูกสร้างจาก Phase 7 draft
 ที่ผ่าน Phase 8 leakage acceptance และ Phase 9 deterministic rebuild โดย final schema ใช้ raw
 unadjusted OHLCV และตัด `adjusted_close` ออก จำนวนคงเหลือ 4,721 แถวหลัง exclusion ที่บันทึกไว้
-ครบ โฟลเดอร์ส่งมอบแบบ clean อยู่ที่ `data/final_data/master-prices-v1/`; raw, processed draft
+ครบ โฟลเดอร์ส่งมอบแบบ clean อยู่ที่ `data/processed/master/master-prices-v1/`; raw, processed draft
 และ evidence เดิมไม่ถูกลบหรือเขียนทับ

@@ -10,7 +10,7 @@ from src.data_ingestion import fetch_itick
 
 def payload(*timestamps):
     return json.dumps({"code": 0, "data": [
-        {"t": timestamp, "o": 1, "h": 2, "l": 1, "c": 2, "v": 3}
+        {"t": timestamp, "o": 1, "h": 2, "l": 1, "c": 2, "v": 3, "tu": 6}
         for timestamp in timestamps
     ]}).encode()
 

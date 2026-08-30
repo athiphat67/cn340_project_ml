@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
+from .data_paths import PROCESSED_DAILY
 from .fetch_and_compare import write_new
 from .fetch_yahoo_daily import sha256_hex
 from .validate_yahoo_daily import is_incomplete_daily_row
@@ -203,7 +204,7 @@ def normalize_run(
     quarantine_keys = {
         (item["symbol"], item["timestamp"]) for item in quarantine_entries
     }
-    output_dir = output_root / phase3["source"] / phase3["interval"] / normalization_id
+    output_dir = output_root / normalization_id
     output_dir.mkdir(parents=True, exist_ok=False)
 
     column_mapping = {
@@ -359,7 +360,7 @@ def main() -> int:
     parser.add_argument("--phase3-manifest", type=Path, required=True)
     parser.add_argument("--validation-dir", type=Path, required=True)
     parser.add_argument(
-        "--output-root", type=Path, default=Path("data/processed")
+        "--output-root", type=Path, default=PROCESSED_DAILY
     )
     parser.add_argument("--normalization-id", required=True)
     args = parser.parse_args()

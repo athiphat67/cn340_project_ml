@@ -73,6 +73,7 @@ Primary key = symbol + interval + timestamp
 | `close` | decimal | ไม่ได้ใน complete bar | ราคา raw/unadjusted ปิดหรือราคาสุดท้ายของ bar ตามนิยาม source |
 | `volume` | integer หรือ decimal ตาม spec | ไม่ได้ใน complete bar | จำนวนหน่วยซื้อขาย; ต้องระบุว่า source รวม auction/trade report/odd lot หรือไม่ |
 | `is_complete` | boolean | ไม่ได้ | `true` เมื่อ bar ปิดแล้วและผ่าน completeness rule |
+| `is_set_trading_window` | boolean | ไม่ได้สำหรับ iTick `30m` | `true` เมื่อ bar label อยู่ในช่วง SET `09:30–16:30` รวม opening/closing labels |
 | `retrieved_at` | timezone-aware datetime | ไม่ได้ | เวลาที่ดึงข้อมูล เพื่อ audit และ point-in-time analysis |
 
 ควรใช้ decimal หรือ integer ที่รักษาค่าเดิมจาก source ห้ามลด precision ระหว่าง raw ingestion
