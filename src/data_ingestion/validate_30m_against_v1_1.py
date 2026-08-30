@@ -50,6 +50,16 @@ def rollup(bars: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def graded_dataset_name(intraday_dir: Path) -> str:
+    """Name the dataset actually graded, not the one the grader was first written for."""
+    manifest = intraday_dir / "manifest.json"
+    if manifest.exists():
+        return json.loads(manifest.read_text(encoding="utf-8")).get(
+            "dataset_version", intraday_dir.name
+        )
+    return intraday_dir.name
+
+
 def grade(daily_path: Path, intraday_dir: Path) -> dict[str, Any]:
     daily = [row for row in rows_of(daily_path)]
     daily_by_key = {(row["symbol"], row["trade_date"]): row for row in daily}
@@ -115,7 +125,7 @@ def grade(daily_path: Path, intraday_dir: Path) -> dict[str, Any]:
         "created_at": datetime.now(UTC).isoformat(),
         "reference_dataset": "master-prices-v1-1",
         "reference_path": str(daily_path),
-        "graded_dataset": "master-prices-30m-v1",
+        "graded_dataset": graded_dataset_name(intraday_dir),
         "comparison_window": {"start": window_start.isoformat(), "end": window_end.isoformat()},
         "coverage": {
             "reference_symbol_days_in_window": len(reference_in_window),
