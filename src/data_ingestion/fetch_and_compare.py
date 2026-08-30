@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from .data_paths import RAW_PROBES
 
 SYMBOLS = {
     "KBANK": {"yahoo": "KBANK.BK", "google": "KBANK:BKK"},
@@ -296,7 +297,7 @@ def main() -> int:
     parser.add_argument(
         "--output-root",
         type=Path,
-        default=Path("data/raw/source_comparison"),
+        default=RAW_PROBES / "source-comparison",
         help="Ignored raw-data directory used for immutable run folders.",
     )
     parser.add_argument(

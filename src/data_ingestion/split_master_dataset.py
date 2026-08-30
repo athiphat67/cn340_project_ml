@@ -15,6 +15,7 @@ import pyarrow.parquet as parquet
 import yaml
 
 from .build_master_dataset import SYMBOLS, json_bytes, load_json
+from .data_paths import PROCESSED_MASTER
 from .fetch_and_compare import write_new
 
 
@@ -299,7 +300,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--master-dir", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("data/final_data"))
+    parser.add_argument("--output-root", type=Path, default=PROCESSED_MASTER)
     parser.add_argument("--dataset-version", default="master-prices-v1-splits")
     parser.add_argument("--code-version", required=True)
     args = parser.parse_args()

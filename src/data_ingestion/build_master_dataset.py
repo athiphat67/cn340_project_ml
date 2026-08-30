@@ -12,6 +12,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
+from .data_paths import PROCESSED_MASTER
 from .fetch_and_compare import write_new
 from .fetch_yahoo_daily import sha256_hex
 
@@ -272,7 +273,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--normalized-dir", type=Path, required=True)
     parser.add_argument("--reconciliation-dir", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("data/processed/master"))
+    parser.add_argument("--output-root", type=Path, default=PROCESSED_MASTER)
     parser.add_argument("--dataset-version", required=True)
     args = parser.parse_args()
     output_dir, manifest = build_master_dataset(

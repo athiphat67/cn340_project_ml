@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pyarrow.parquet as parquet
 
+from .data_paths import PROCESSED_REPORTS
 from .fetch_and_compare import write_new
 
 
@@ -285,7 +286,7 @@ def main() -> int:
     parser.add_argument("--phase3-manifest", type=Path, required=True)
     parser.add_argument("--validation-dir", type=Path, required=True)
     parser.add_argument("--comparison-dir", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=Path("data/processed/reconciliation"))
+    parser.add_argument("--output-root", type=Path, default=PROCESSED_REPORTS)
     parser.add_argument("--reconciliation-id", required=True)
     args = parser.parse_args()
     output_dir, report = reconcile_run(

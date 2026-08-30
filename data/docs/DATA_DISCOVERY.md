@@ -127,7 +127,7 @@ PyPI ระบุ Python 3.11 compatibility สำหรับรุ่นปั
 
 วันที่ดึงรอบที่ใช้สรุปผล: `2026-08-25T10:52:49Z` (`17:52:49` เวลาไทย)
 
-รัน local ที่ `data/raw/source_comparison/20260825T105249Z/` โดยใช้
+รัน local ที่ `data/raw/probe/source-comparison/20260825T105249Z/` โดยใช้
 [`src/data_ingestion/fetch_and_compare.py`](../src/data_ingestion/fetch_and_compare.py)
 และไม่ติดตั้ง dependency เพิ่ม Raw response ถูกเก็บแบบ timestamped และเปิดไฟล์ด้วยโหมด
 ห้ามเขียนทับ โฟลเดอร์นี้ถูก `.gitignore` ป้องกันไม่ให้ commit ข้อมูล vendor
@@ -201,7 +201,7 @@ Evidence:
 - SET has 117 daily rows per symbol from `2026-02-25` through `2026-08-24`
 - Yahoo and SET close values match 117/117 overlapping days for both symbols
 - Raw response, source URLs, retrieval time and comparison summary are recorded in
-  `data/raw/source_comparison/20260825T105249Z/` (local ignored artifact)
+  `data/raw/probe/source-comparison/20260825T105249Z/` (local ignored artifact)
 
 Warnings and open issues:
 
@@ -238,7 +238,7 @@ Warnings and open issues:
 Phase 3 run `20260825T121909129585Z` ดึง Yahoo daily raw data ช่วง `2016-08-25` ถึง
 `2026-08-25` สำเร็จทั้งสองหุ้น ได้ 2,435 แถวต่อหุ้น ไม่มี null OHLCV หรือ timestamp ซ้ำ
 Raw response, per-symbol manifest, SHA-256 checksum และ retrieval log อยู่ใน
-`data/raw/yahoo_chart/1d/` ซึ่งเป็น private ignored artifact ขั้นถัดไปคือ Phase 4 ตรวจ raw
+`data/raw/yahoo/<run-id>/` ซึ่งเป็น private ignored artifact ขั้นถัดไปคือ Phase 4 ตรวจ raw
 quality และสร้าง anomaly ledger โดยยังห้าม normalize หรือแก้สี่ OHLC anomalies แบบเงียบ ๆ
 
 ## Phase 4 raw-validation handoff
@@ -322,4 +322,4 @@ drift Raw checksum ตรง manifest, freshness ถึง `2026-08-25` ผ่�
 แทนการรอ corporate-action verification: ตัด OHLC-invalid 4 แถวและ zero-volume 145 แถว,
 ตัด `adjusted_close` ออกจาก final schema และยอมรับช่องว่างที่บันทึกใน exclusion ledger
 ผลลัพธ์มี 4,721 แถว (KBANK 2,349; ADVANC 2,372), status `PASS` และอยู่ใน
-`data/final_data/master-prices-v1/` พร้อม final report และ reproducibility evidence
+`data/processed/master/master-prices-v1/` พร้อม final report และ reproducibility evidence

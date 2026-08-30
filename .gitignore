@@ -35,11 +35,13 @@ htmlcov/
 # Downloaded and generated datasets
 data/raw/*
 !data/raw/README.md
+!data/raw/itick/
+data/raw/itick/*
+!data/raw/itick/README.md
 data/processed/*
 !data/processed/README.md
 data/predictions/*
 !data/predictions/README.md
-data/final_data/**
 
 # Trained models and experiment artifacts
 models/

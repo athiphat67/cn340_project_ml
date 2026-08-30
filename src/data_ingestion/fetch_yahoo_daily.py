@@ -17,6 +17,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
+from .data_paths import RAW_YAHOO
 from .fetch_and_compare import USER_AGENT, write_new
 
 
@@ -236,9 +237,9 @@ def run_ingestion(
 ) -> tuple[Path, dict[str, Any]]:
     """Run one immutable extraction and return its run manifest."""
     interval = config["source"]["interval"]
-    run_dir = output_root / interval / "_runs" / run_id
+    run_dir = output_root / run_id
     symbol_dirs = {
-        item["symbol"]: output_root / interval / item["symbol"] / run_id
+        item["symbol"]: run_dir / item["symbol"]
         for item in config["symbols"]
     }
     targets = [run_dir, *symbol_dirs.values()]
@@ -374,7 +375,7 @@ def main() -> int:
     parser.add_argument(
         "--output-root",
         type=Path,
-        default=Path("data/raw/yahoo_chart"),
+        default=RAW_YAHOO,
         help="Ignored private raw-data root.",
     )
     parser.add_argument("--run-id", help="Immutable run identifier; defaults to UTC timestamp.")

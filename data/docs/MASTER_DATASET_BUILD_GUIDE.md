@@ -773,7 +773,7 @@ Approved by: big
 Reviewed at: 2026-08-25
 Inputs: Yahoo Chart samples, SET historical-trading samples, Google Finance quote snapshots
 Outputs: source suitability decision, symbol mapping, comparison audit, deferred 30m scope
-Evidence/links: data/DATA_DISCOVERY.md; data/DATA_SOURCES.md; data/raw/source_comparison/20260825T105249Z/
+Evidence/links: data/docs/DATA_DISCOVERY.md; data/docs/DATA_SOURCES.md; data/raw/probe/source-comparison/20260825T105249Z/
 Warnings: four unresolved OHLC anomalies; no full-range fallback is accepted as a coursework exception; no final 30m source
 Open issues: Phase 4 reconciliation/quarantine for the four OHLC anomalies; 30m independent fallback, bar semantics and pre-cutoff stability
 Next phase authorized: yes for 1d; no for 30m final release
@@ -790,7 +790,7 @@ Approved by: big
 Reviewed at: 2026-08-25
 Inputs: configs/default.yaml; configs/symbols.yaml; Yahoo Chart endpoint
 Outputs: immutable raw responses, per-symbol manifests, retrieval log and run manifest
-Evidence/links: data/raw/yahoo_chart/1d/_runs/20260825T121909129585Z/ (private ignored artifact)
+Evidence/links: data/raw/yahoo/20260825T121909129585Z/ (private ignored artifact)
 Coverage: KBANK 2,435 rows and ADVANC 2,435 rows; 2016-08-25 through 2026-08-25
 Checks: no null OHLCV rows; no duplicate timestamps; raw SHA-256 values verified
 Warnings: four known Yahoo OHLC anomalies must be reconciled or quarantined in Phase 4
@@ -828,7 +828,7 @@ Approved by: big
 Reviewed at: 2026-08-25
 Inputs: Phase 3 run 20260825T121909129585Z; Phase 4 validation 20260825T123355776656Z
 Outputs: canonical per-symbol Parquet, transformation manifest, column mapping, cleaning report, quarantine report and raw-to-normalized lineage
-Evidence/links: data/processed/yahoo_chart/1d/20260825T125500000000Z/ (private ignored artifact)
+Evidence/links: data/processed/daily/20260825T125500000000Z/ (private ignored artifact)
 Coverage: 4,870 input rows; 4,866 normalized rows; KBANK 2,432 and ADVANC 2,434
 Checks: canonical schema, Asia/Bangkok timestamp, trade_date, precision-preserving decimals, deterministic deduplication, no imputation/forward-fill, lineage and post-transform Parquet readback
 Warnings: four Phase 4 OHLC_RANGE rows excluded; 145 ZERO_VOLUME rows retained in the warning ledger
@@ -847,7 +847,7 @@ Approved by: big
 Reviewed at: 2026-08-25
 Inputs: Phase 5 normalized release 20260825T125500000000Z; Phase 4 validation 20260825T123355776656Z; SET comparison sample 20260825T105249Z
 Outputs: calendar reference, source reconciliation report, corporate-action ledger and anomaly-resolution ledger
-Evidence/links: data/processed/reconciliation/20260825T130000000000Z/ (private ignored artifact)
+Evidence/links: data/processed/reports/reconciliation-20260825T130000000000Z/ (private ignored artifact)
 Checks: 4 OHLC failures remain quarantined, 117 SET overlap rows per symbol have zero close differences, source precedence and volume semantics are documented
 Warnings: 145 zero-volume rows found; 14 symbol-rows match known 2026 SET holidays and 131 remain unresolved provider warnings; 40 Yahoo corporate-action events remain unverified against the complete official SET ledger
 Open issues: full historical SET calendar/corporate-action verification and a policy decision for unresolved provider zero-volume rows
@@ -884,7 +884,7 @@ Approved by: big
 Reviewed at: 2026-08-25
 Inputs: Phase 7 draft master master-prices-v1-draft-20260825T131500000000Z
 Outputs: point-in-time acceptance report, cutoff replay, leakage-risk checklist and fields-at-cutoff matrix
-Evidence/links: data/processed/acceptance/20260825T133000000000Z/ (private ignored artifact)
+Evidence/links: data/processed/reports/acceptance-20260825T133000000000Z/ (private ignored artifact)
 Replay: 2026-08-25 15:45 Asia/Bangkok; 4,719 of 4,721 rows available; same-day rows excluded for KBANK and ADVANC; latest available trade date is 2026-08-24 for both symbols
 Checks: no same-day/future/incomplete rows, historical truncation stability passed, blind-test boundary respected and both symbol replays passed
 Warnings: retrieved_at is a 2026 backfill audit timestamp rather than proof of original historical availability; adjusted_close is not approved until corporate actions are verified
@@ -903,7 +903,7 @@ Approved by: not approved as final
 Reviewed at: 2026-08-25
 Inputs: Phase 5 normalized 20260825T125500000000Z; Phase 6 reconciliation 20260825T130000000000Z; Phase 7 master draft; Phase 8 acceptance 20260825T133000000000Z; configs/default.yaml; configs/symbols.yaml
 Outputs: release manifest, reproducibility report, input/output checksums, load smoke test, reproduction instructions, changelog and rebuilt master
-Evidence/links: data/processed/releases/20260825T134500000000Z/ (private ignored artifact); data/REPRODUCIBILITY.md
+Evidence/links: data/processed/reports/release-20260825T134500000000Z/ (private ignored artifact); data/docs/REPRODUCIBILITY.md
 Rebuild: 4,721 rows; schema and symbol counts match; canonical and rebuilt SHA-256 both 39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c
 Checks: deterministic rebuild, task load, secret scan, point-in-time acceptance, checksum/config capture all pass
 Warnings: Phase 9 code is recorded as 3f49c01+uncommitted-phase9; corporate-action verification remains incomplete
@@ -925,7 +925,7 @@ Approved by: big for Phase 10 execution; final release not approved
 Reviewed at: 2026-08-25
 Inputs: Phase 3 run 20260825T121909129585Z; prior Yahoo snapshot 20260825T105249Z; Phase 4 validation; Phase 6 reconciliation; Phase 9 release 20260825T134500000000Z
 Outputs: refresh report/manifest, data-freshness report, revision/backfill log, schema-drift report, incident log and change-approval record
-Evidence/links: data/processed/monitoring/20260825T141500000000Z/ (private ignored artifact); data/MONITORING.md
+Evidence/links: data/processed/reports/monitoring-20260825T141500000000Z/ (private ignored artifact); data/docs/MONITORING.md
 Checks: 4,870 overlap rows; raw checksums match; duplicate/revision/backfill/missing rows = 0; schema stable; freshness through 2026-08-25; previous release reproducible
 Version decision: new_dataset_version_required=false; existing raw and release were not mutated
 Warnings: Phase 4, Phase 6 and Phase 9 remain PASS_WITH_WARNINGS; release is not approved as final
@@ -944,7 +944,7 @@ Approved by: big
 Reviewed at: 2026-08-25
 Inputs: Phase 7 draft master-prices-v1-draft-20260825T131500000000Z; Phase 8 acceptance 20260825T133000000000Z; Phase 9 evidence 20260825T134500000000Z; configs/default.yaml; configs/symbols.yaml
 Outputs: master_prices_v1.parquet, manifest, quality, coverage, lineage, exclusions, checksums, reproduction, approval and FINAL_REPORT_V1.md
-Evidence/links: data/final_data/master-prices-v1/ (private ignored artifact); data/REPRODUCIBILITY.md
+Evidence/links: data/processed/master/master-prices-v1/ (private ignored artifact); data/docs/REPRODUCIBILITY.md
 Rows: raw 4,870; OHLC quarantine 4; zero-volume exclusions 145; final 4,721 (KBANK 2,349; ADVANC 2,372)
 Policy: raw unadjusted OHLCV; adjusted_close omitted; no imputation/forward-fill; documented gaps accepted; 30m deferred
 Checks: schema/key/order/completeness/lineage, positive volume, leakage acceptance and byte-identical rebuild pass
@@ -965,6 +965,6 @@ Reviewed at: 2026-08-25
 Policy: chronological trade_date split with shared boundaries; target before split; learned preprocessing fit on train only
 Boundaries: train < 2023-08-26; valid 2023-08-26 to < 2025-02-26; test 2025-02-26 to < 2026-09-26; blind test starts 2026-09-26
 Expected rows: train 3,404; valid 601; test 716; reserved blind rows 0 in current V1
-Evidence/links: data/final_data/master-prices-v1-splits/ (private ignored artifact); data/REPRODUCIBILITY.md
+Evidence/links: data/processed/master/master-prices-v1-splits/ (private ignored artifact); data/docs/REPRODUCIBILITY.md
 Next phase authorized: yes for Task 1–3 model development
 ```

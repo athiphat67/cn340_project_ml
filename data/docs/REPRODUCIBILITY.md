@@ -16,9 +16,9 @@ ignored artifact และห้ามเผยแพร่ต่อสาธา
 
 ## Inputs
 
-- Normalized release: `data/processed/yahoo_chart/1d/20260825T125500000000Z/`
-- Reconciliation evidence: `data/processed/reconciliation/20260825T130000000000Z/`
-- Point-in-time acceptance: `data/processed/acceptance/20260825T133000000000Z/`
+- Normalized release: `data/processed/daily/20260825T125500000000Z/`
+- Reconciliation evidence: `data/processed/reports/reconciliation-20260825T130000000000Z/`
+- Point-in-time acceptance: `data/processed/reports/acceptance-20260825T133000000000Z/`
 - Config: `configs/default.yaml`, `configs/symbols.yaml`
 
 ## Rebuild
@@ -35,8 +35,8 @@ python -m pip install -r requirements.txt
 
 ```bash
 python -m src.data_ingestion.build_master_dataset \
-  --normalized-dir data/processed/yahoo_chart/1d/20260825T125500000000Z \
-  --reconciliation-dir data/processed/reconciliation/20260825T130000000000Z \
+  --normalized-dir data/processed/daily/20260825T125500000000Z \
+  --reconciliation-dir data/processed/reports/reconciliation-20260825T130000000000Z \
   --dataset-version <new-immutable-version>
 ```
 
@@ -45,8 +45,8 @@ python -m src.data_ingestion.build_master_dataset \
 ```bash
 python -m src.data_ingestion.finalize_master_dataset \
   --draft-dir data/processed/master/master-prices-v1-draft-20260825T131500000000Z \
-  --acceptance-dir data/processed/acceptance/20260825T133000000000Z \
-  --release-evidence-dir data/processed/releases/20260825T134500000000Z \
+  --acceptance-dir data/processed/reports/acceptance-20260825T133000000000Z \
+  --release-evidence-dir data/processed/reports/release-20260825T134500000000Z \
   --config configs/default.yaml \
   --config configs/symbols.yaml \
   --output-root <empty-output-root> \
@@ -78,14 +78,14 @@ Python, PyArrow และ code version ก่อน
 
 ```bash
 python -m src.data_ingestion.split_master_dataset \
-  --master-dir data/final_data/master-prices-v1 \
+  --master-dir data/processed/master/master-prices-v1 \
   --config configs/default.yaml \
-  --output-root data/final_data \
+  --output-root data/processed/master \
   --dataset-version master-prices-v1-splits \
   --code-version <git-commit-or-working-tree-label>
 ```
 
-ผลลัพธ์อยู่ใน `data/final_data/master-prices-v1-splits/` และต้องได้:
+ผลลัพธ์อยู่ใน `data/processed/master/master-prices-v1-splits/` และต้องได้:
 
 - train: KBANK 1,702 / ADVANC 1,702
 - valid: KBANK 289 / ADVANC 312

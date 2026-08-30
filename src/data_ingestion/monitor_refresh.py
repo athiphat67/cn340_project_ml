@@ -10,6 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from .data_paths import PROCESSED_REPORTS
 from .fetch_and_compare import write_new
 from .validate_yahoo_daily import REQUIRED_FIELDS, yahoo_rows
 
@@ -409,7 +410,7 @@ def main() -> int:
     parser.add_argument("--validation-report", type=Path, required=True)
     parser.add_argument("--reconciliation-report", type=Path, required=True)
     parser.add_argument(
-        "--output-root", type=Path, default=Path("data/processed/monitoring")
+        "--output-root", type=Path, default=PROCESSED_REPORTS
     )
     parser.add_argument("--monitor-id", required=True)
     parser.add_argument(
