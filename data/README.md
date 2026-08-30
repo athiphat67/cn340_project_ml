@@ -125,6 +125,39 @@ Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลั�
 zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
 ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `30m` ยัง deferred
 
+## 30m acceptance (v1.1)
+
+`master-prices-30m-v1-1` ปิด gate ที่เคย deferred ไปสองข้อ หลักฐานอยู่ใน
+`data/final_data/master-prices-30m-v1-1-acceptance/` แยกจาก release เพื่อไม่ให้ไบต์ของ
+release เปลี่ยน bundle จึง pin checksum ของชุดที่ตรวจไว้ ถ้า release ถูกแก้ acceptance
+จะใช้ไม่ได้ทันทีแทนที่จะสืบทอดสถานะเดิมเงียบ ๆ
+
+- **SET holiday gate** — ใช้ daily master v1.1 เป็นปฏิทิน SET ที่เชื่อถือได้ ทั้ง 609 symbol-day
+  ผ่าน ไม่มีวันหยุด ไม่มีเสาร์อาทิตย์ และ `trade_date` ตรงกับวันที่ของ bar label ทุกแถว
+- **Bar-label gate** — label อยู่บน grid `09:30–16:30` ทุกแถว, `bar_end` เท่ากับ label + 30 นาที,
+  `session` และ `is_set_trading_window` ตรงกับกฎใน `normalize_itick_30m` ทุกแถว
+- **Point-in-time gate** — replay cutoff 313 วัน ผ่านครบ 10 check
+
+Cutoff อ่านจาก `configs/default.yaml` โดยตรง: `prediction.scheduled_time` = `15:45` คือ cutoff
+ของ feature ส่วน `deadline_exclusive` = `16:00` เป็นเวลาที่ prediction ต้องส่งเสร็จ ไม่ใช่ cutoff
+กฎ availability คือ
+
+```text
+is_complete and trade_date <= prediction_date
+and (trade_date < prediction_date or bar_end <= cutoff)
+```
+
+bar ตัดสินทีละแท่งด้วย `bar_end` ไม่ใช่ทีละวันด้วย `trade_date` แบบ daily master ผลคือ
+label `15:30`, `16:00`, `16:30` ใช้เป็น feature ไม่ได้เลย: สองตัวแรกปิดหลัง cutoff และตัวสุดท้าย
+คือ pre-close auction ที่ก่อร่างค่าที่เรากำลังทำนาย เหลือ **6,178 แถวที่ใช้เป็น feature ได้**
+จาก 8,005 แถว หรือวันละ 9–11 แท่ง
+
+Target อ่านจาก daily master เสมอ ไม่ใช่จาก bar `16:30`
+
+**สิ่งที่ยังไม่ปิด** — source gate ของ 30m ยัง deferred เพราะการตรงกับ daily master ไม่ใช่การ
+ยืนยันอิสระ และ `volume`/`turnover_value` ยังไม่อนุมัติเป็น feature เพราะ scope ของ iTick volume
+ยังไม่ยืนยันกับ SET (ไม่ตรง 45 วัน coverage ratio `0.67`–`1.93` ซึ่งไม่ใช่ตัวคูณคงที่)
+
 ## V1 evaluation split
 
 Derived split files สร้างจาก Final Master V1 โดยไม่แก้ master parquet เดิม:

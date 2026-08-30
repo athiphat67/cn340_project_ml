@@ -106,6 +106,30 @@ python -m unittest discover -s tests -v
 symbol counts เท่ากันทั้งคู่ และ Parquet SHA-256 ตรงกับ manifest หากต่างให้หยุด release และ
 ตรวจ input checksum, config, Python, PyArrow และ code version ก่อน
 
+### 9. 30m acceptance (master-prices-30m-v1-1)
+
+รันตามลำดับนี้ ทั้งสามคำสั่งอ่านอย่างเดียวจาก release และเขียนหลักฐานลงไดเรกทอรีแยก
+release จึงคง byte เดิมและ `checksums.json` ยังตรง
+
+```bash
+python -m src.data_ingestion.verify_30m_calendar_and_grid --output data/final_data/master-prices-30m-v1-1-acceptance/calendar_and_grid_gate.json
+```
+
+```bash
+python -m src.data_ingestion.point_in_time_acceptance_30m --output-dir data/final_data/master-prices-30m-v1-1-acceptance
+```
+
+```bash
+python -m src.data_ingestion.finalize_30m_acceptance
+```
+
+cutoff มาจาก `configs/default.yaml` (`prediction.scheduled_time`) ไม่ได้ hardcode ถ้าต้องการ
+ทดลอง cutoff อื่นให้ใช้ `--cutoff 16:00:00` ซึ่งจะบันทึกไว้ในรายงานว่า override แล้ว
+
+ผลที่ต้องได้: gate ทั้งสองสถานะ `PASS_WITH_WARNINGS`, PIT check ผ่านครบ 10 ข้อ,
+`feature_eligible_rows` เท่ากับ 6,178 จาก 8,005 แถว และ `graded_dataset_checksums`
+ใน bundle ต้องตรงกับ `checksums.json` ของ release
+
 ## Acceptance gates ที่ finalizer บังคับ
 
 | # | Gate | เกณฑ์ |
