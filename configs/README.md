@@ -39,3 +39,25 @@ Phase 3 กำหนด historical window เป็น `2016-08-25` ถึง `2
 primary source และเก็บ provider symbol (`KBANK.BK`, `ADVANC.BK`) ใน `symbols.yaml` ค่าเหล่านี้
 ถูกอ่านโดย `src.data_ingestion.fetch_yahoo_daily`; หากเปลี่ยน source, symbol, interval หรือช่วง
 ข้อมูล ต้องผ่าน change approval ก่อนแก้ config
+
+## Contract v1.1 — SETSMART เป็น authoritative source
+
+อนุมัติเมื่อ `2026-08-29` โดย big หลักฐานและเหตุผลอยู่ใน
+[`../data/SETSMART_SOURCE_EVALUATION.md`](../data/SETSMART_SOURCE_EVALUATION.md)
+แผนการ build อยู่ใน [`../data/MASTER_DATASET_V1_1_PLAN.md`](../data/MASTER_DATASET_V1_1_PLAN.md)
+
+- `data.setsmart_source` — SETSMART EOD API อ่านโดย `src.data_ingestion.fetch_setsmart_eod`
+- `data.source_precedence` — กติกาเลือก record เมื่อมีสอง source; `setsmart_eod` ชนะตั้งแต่
+  `2021-01-01` ส่วน `yahoo_chart` ใช้เฉพาะช่วงก่อนหน้าและมีสถานะเป็น backfill
+- `data.historical_source` (Yahoo) **ไม่ถูกลบ** เพราะยังต้องใช้ backfill ช่วง 2016–2020
+
+จุดที่ต้องระวัง:
+
+- **`setsmart_source.coverage` มีช่วงของตัวเองแยกจาก `historical_coverage`** เพราะ package
+  ของ SETSMART ย้อนหลังได้แค่ 5 ปี ไม่ถึง `2016-08-25` ที่ contract กำหนด
+- **`package_history_start` เลื่อนไปข้างหน้าทุกเดือนมกราคม** เมื่อขึ้นปี 2027 ต้องแก้เป็น
+  `2022-01-01` และช่วงปี 2021 จะดึงใหม่ไม่ได้อีก ต้องพึ่ง raw archive ที่เก็บไว้แล้วเท่านั้น
+- **ห้ามใส่ api-key ใน YAML** `fetch_setsmart_eod` จะ raise ถ้าเจอ key ใน config; key อยู่ใน
+  `.env` ผ่าน `SETSMART_API_KEY` เท่านั้น
+- `symbols.yaml` ระบุ `source_symbols.setsmart_eod` ไว้ตรง ๆ แม้จะเท่ากับ canonical symbol
+  เพื่อไม่ให้ต้องเดาจาก default ในโค้ด

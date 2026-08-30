@@ -1,9 +1,13 @@
 contract:
-  version: "1.0"
-  approved_on: "2026-08-25"
+  version: "1.1"
+  approved_on: "2026-08-29"
   owner: "big"
   reviewer: "Claude Code"
   approver: "big"
+  # v1.1 changes the authoritative price source to SETSMART from 2021-01-01 onward.
+  # Rationale and evidence: data/SETSMART_SOURCE_EVALUATION.md
+  # Build plan: data/MASTER_DATASET_V1_1_PLAN.md
+  supersedes: "1.0"
 
 data:
   symbols:
@@ -33,6 +37,8 @@ data:
       end_date_exclusive: "2026-09-26"
     blind_test:
       start_date: "2026-09-26"
+  # Backfill only from contract v1.1 onward: yahoo_chart covers 2016-08-25 to
+  # 2020-12-31, the window SETSMART's Investor package does not reach.
   historical_source:
     name: "yahoo_chart"
     endpoint: "https://query1.finance.yahoo.com/v8/finance/chart/{source_symbol}"
@@ -45,6 +51,34 @@ data:
     volume_semantics: "yahoo_reported_daily_volume"
     fallback: null
     storage_policy: "private_coursework_repository"
+  # Authoritative source from 2021-01-01. The Investor package keeps five years of
+  # history, so package_history_start moves forward every January and requests that
+  # start before it are rejected by the provider outright.
+  setsmart_source:
+    name: "setsmart_eod"
+    endpoint: "https://www.setsmart.com/api/listed-company-api/eod-price-by-symbol"
+    interval: "1d"
+    adjusted_price_flags:
+      - "N"
+      - "Y"
+    canonical_adjusted_price_flag: "N"
+    max_years_per_request: 6
+    package_history_start: "2021-01-01"
+    coverage:
+      start_date: "2021-01-01"
+      end_date: "2026-08-25"
+    volume_semantics: "setsmart_total_volume"
+    storage_policy: "private_coursework_repository"
+    redistribution: "prohibited_without_written_permission"
+    api_key_env: "SETSMART_API_KEY"
+  # One canonical record per symbol + interval + trade_date. The first matching rule
+  # wins; never interpolate across the 2021-01-01 seam.
+  source_precedence:
+    - source: "setsmart_eod"
+      start_date: "2021-01-01"
+    - source: "yahoo_chart"
+      start_date: "2016-08-25"
+      end_date_exclusive: "2021-01-01"
   canonical_price_basis: "raw"
   retain_adjusted_fields_when_available: true
   storage_format: "parquet"

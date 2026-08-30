@@ -179,7 +179,7 @@ cn340_project_ml/
 - Blind test: ตั้งแต่ `2026-09-26` เป็นต้นไป
 
 การ split ใช้ `trade_date` แบบ chronological และไม่ใส่คอลัมน์ `split` กลับเข้า master dataset
-ไฟล์แยกและ evidence อยู่ใน `data/final_data/master-prices-v1-splits/` เมื่อสร้างแล้ว
+ไฟล์แยกและ evidence อยู่ใน `data/processed/master/master-prices-v1-splits/` เมื่อสร้างแล้ว
 
 ### Metrics
 
@@ -282,7 +282,7 @@ freshness ถึง `2026-08-25` ผ่าน และ Phase 9 release ยั�
 version ใหม่ คำเตือนเดิมจาก Phase 4/6, corporate actions และ final approval ยังคงอยู่
 
 Final Master Dataset V1 ได้รับอนุมัติเมื่อ `2026-08-25` ด้วย exclusion-based policy และส่งมอบ
-ใน `data/final_data/master-prices-v1/` จำนวน 4,721 แถว (KBANK 2,349; ADVANC 2,372)
+ใน `data/processed/master/master-prices-v1/` จำนวน 4,721 แถว (KBANK 2,349; ADVANC 2,372)
 โดยตัด OHLC-invalid 4 แถวและ zero-volume 145 แถวออกแบบ traceable, ไม่ทำ imputation และ
 ตัด `adjusted_close` ออกจาก final schema เนื่องจาก corporate-action verification ยังไม่ครบ
 Release มีสถานะ `PASS`, ผ่าน leakage/reproducibility gates และมี `FINAL_REPORT_V1.md` พร้อม

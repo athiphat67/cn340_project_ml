@@ -24,6 +24,49 @@ third-party candidate สำหรับงานทดลองเท่าน�
 ข้อเสนอข้างต้นเป็นการประเมินจาก coverage, ความเป็นเจ้าของข้อมูล และข้อจำกัดการเข้าถึง
 ไม่ใช่การอนุมัติ source ของทีม
 
+## Source decision ที่ใช้จริงใน Master Dataset V1.1
+
+ตัดสินและอนุมัติแล้วเมื่อ `2026-08-29` สำหรับ contract version `1.1` แทนที่ V1 ที่ใช้ Yahoo
+อย่างเดียว หลักฐานเชิงตัวเลขอยู่ใน [`SETSMART_SOURCE_EVALUATION.md`](SETSMART_SOURCE_EVALUATION.md)
+และแผนสร้างอยู่ใน [`MASTER_DATASET_V1_1_PLAN.md`](MASTER_DATASET_V1_1_PLAN.md)
+
+| ช่วงวัน | Source | ฐานะ | เหตุผล |
+|---|---|---|---|
+| `2021-01-01` เป็นต้นไป | `setsmart_eod` (Investor package) | **authoritative** | ทางการ ครบทุกวันทำการ และให้ปฏิทิน SET ที่ถูกต้อง |
+| `2016-08-25` ถึง `2020-12-31` | `yahoo_chart` | backfill | SETSMART Investor package เก็บย้อนหลังแค่ 5 ปี ไปไม่ถึง |
+
+กฎการเลือก record อยู่ใน `data.source_precedence` ของ `configs/default.yaml` โดยกฎแรกที่ตรงชนะ
+และ **ห้าม interpolate ข้ามรอยต่อ `2021-01-01` ทุกกรณี**
+
+### สิ่งที่ SETSMART แก้ได้ซึ่ง Yahoo แก้ไม่ได้
+
+| ประเด็น | Yahoo (V1) | SETSMART (V1.1) |
+|---|---|---|
+| ปฏิทินการซื้อขาย | อนุมานจาก volume | รายการวันที่ทางการจาก SET |
+| วันที่ Yahoo ส่งมาแต่ SET ไม่ได้เปิด | ปนอยู่ในชุดข้อมูล 7 วัน/symbol | ตัดออกด้วย `NON_TRADING_DAY_PER_SET_CALENDAR` |
+| วันที่ใช้ไม่ได้เพราะ zero-volume | KBANK 80 วัน / ADVANC 57 วัน | 0 วัน |
+| `close` ที่ไม่ตรงกับ SET | KBANK 6 วัน / ADVANC 3 วัน | เป็นค่าอ้างอิง |
+| Label Task 1 ที่ผิด | 8 วัน | 0 |
+| จำนวนแถวต่อ symbol | 2,349 / 2,372 (ไม่เท่ากัน) | 2,429 เท่ากันทั้งคู่ |
+
+### Corporate action
+
+`adjustedPriceFlag=N` เท่ากับ `=Y` ทุกแถวครบ 1,369 วัน × 2 symbol และ Yahoo รายงาน `splits = 0`
+ตลอด 2016-2026 จึงสรุปว่า **KBANK และ ADVANC ไม่มี split, par change หรือ rights issue เลย**
+ราคา raw จึงเท่ากับ adjusted และไม่ต้องปรับย้อนหลัง `benefit_sign` (XD) 24 เหตุการณ์ต่อ symbol
+เก็บไว้ใน corporate-action ledger ของ Phase 6 เป็น feature และหลักฐาน
+
+ความเท่ากันนี้ถูกบังคับเป็น gate ใน `reconcile_phase6` ถ้าวันใดต่างกันจะ **fail แล้วหยุด** เพื่อ
+บังคับให้ทบทวน adjustment policy ก่อน release ไม่ใช่เดินหน้าเงียบ ๆ
+
+### ข้อจำกัดที่รับไว้
+
+- SETSMART Investor package เก็บย้อนหลัง 5 ปีและ window เลื่อนทุกมกราคม ข้อมูลปี 2021 จะหลุด
+  เมื่อขึ้นปี 2027 raw payload archive ไว้แล้วแต่ต้อง backup นอกเครื่องด้วย
+- ปฏิทินก่อน `2021-01-01` ยังเป็น `provider_inferred` ไม่มีแหล่งทางการยืนยัน
+- SETSMART อยู่ภายใต้ licence `personal_use_only` — **ห้าม commit, push หรือส่งต่อ** ทั้ง raw
+  payload และ dataset ที่ได้
+
 ## Symbol mapping
 
 | ระบบ | KASIKORNBANK | ADVANCED INFO SERVICE | หลักฐาน/หมายเหตุ |
@@ -305,8 +348,9 @@ SET ก่อน การตั้งค่านี้เป็นข้อเ
 ## Current coursework data policy
 
 1. ใช้ SET symbol `KBANK` และ `ADVANC` เป็น canonical symbols เสมอ
-2. ใช้ yfinance เฉพาะสร้างตัวอย่าง EOD pipeline อย่างรวดเร็ว โดยเก็บ raw และ adjusted series
-   แยกกันและเทียบ sample กับ SET
+2. ตั้งแต่ V1.1 ใช้ `setsmart_eod` เป็น authoritative source ตั้งแต่ `2021-01-01` และใช้
+   `yahoo_chart` เป็น backfill เฉพาะช่วงก่อนหน้าเท่านั้น ไม่ใช้ Yahoo เป็น prototype อีกต่อไป
+   สำหรับช่วงที่ SETSMART ครอบคลุม
 3. ขอราคา/สิทธิ์จาก SET สำหรับ OAQ, Tick Data และ Security Profile & CA ก่อนตัดสินใจ interval
 4. ตรวจว่าทีมมี Settrade Open API ผ่านโบรกเกอร์หรือไม่ และทดสอบ Python 3.11, candlestick
    retention, rate limit และ cutoff-time reliability ใน sandbox
