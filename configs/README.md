@@ -20,6 +20,7 @@
 data:
   intervals:
     - "1d"
+    - "30m"
   timezone: "Asia/Bangkok"
 prediction:
   scheduled_time: "15:45:00"
@@ -28,8 +29,9 @@ prediction:
 
 เวลา `16:00:00` เป็น deadline แบบ exclusive จึงต้องสร้าง prediction สำเร็จก่อนเวลานี้ รายละเอียด target และ feature ต้องสอดคล้องกับ data schema ที่ทีมประกาศใช้ร่วมกัน
 
-บน branch Phase 3 ปัจจุบัน config เลือก `1d` เป็น release interval เดียว ส่วน `30m` ยังเป็น
-ช่วงที่ defer ไว้สำหรับ Phase 2 version ใหม่และไม่ควรนำมาใช้สร้าง master dataset ของ branch นี้
+V1 ใช้ daily `1d` เป็น release หลัก ส่วน Task 3 V2 ใช้ `30m` จาก
+`master-prices-30m-v1-1` ซึ่งเป็น prototype ที่แยก version และมี checksum pin ของตัวเอง
+ภายใต้ `src/task3/versions2/` ห้ามนำ 30m ไปปะปนกับ protocol ของ V1
 
 Evaluation split ของ Final Master Dataset V1 ถูกกำหนดเป็น chronological shared boundaries ใน
 `default.yaml`: train ถึง `2023-08-25`, valid ตั้งแต่ `2023-08-26` ถึง `2025-02-25`, และ test
@@ -43,8 +45,8 @@ primary source และเก็บ provider symbol (`KBANK.BK`, `ADVANC.BK`) �
 ## Contract v1.1 — SETSMART เป็น authoritative source
 
 อนุมัติเมื่อ `2026-08-29` โดย big หลักฐานและเหตุผลอยู่ใน
-[`../data/SETSMART_SOURCE_EVALUATION.md`](../data/SETSMART_SOURCE_EVALUATION.md)
-แผนการ build อยู่ใน [`../data/MASTER_DATASET_V1_1_PLAN.md`](../data/MASTER_DATASET_V1_1_PLAN.md)
+[`../data/docs/SETSMART_SOURCE_EVALUATION.md`](../data/docs/SETSMART_SOURCE_EVALUATION.md)
+แผนการ build อยู่ใน [`../data/docs/MASTER_DATASET_V1_1_PLAN.md`](../data/docs/MASTER_DATASET_V1_1_PLAN.md)
 
 - `data.setsmart_source` — SETSMART EOD API อ่านโดย `src.data_ingestion.fetch_setsmart_eod`
 - `data.source_precedence` — กติกาเลือก record เมื่อมีสอง source; `setsmart_eod` ชนะตั้งแต่

@@ -226,7 +226,7 @@ data/processed/task3/eda/<RUN_ID>/
 ทั้งหมดถูก `.gitignore` — รันคำสั่งนี้เพื่อสร้างใหม่
 
 ```bash
-python -m src.task3.p02_data
+python -m src.task3.versions1.p02_data
 ```
 
 เมื่อรันด้วย RUN_ID ใหม่ output ทุกไฟล์รวมทั้ง PNG **เหมือนเดิมทุก byte** เพราะ payload ไม่มี

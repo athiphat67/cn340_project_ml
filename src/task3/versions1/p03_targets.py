@@ -6,7 +6,7 @@ row of validation and test, which is known information at the 15:45 cutoff.
 
 Run from the repository root::
 
-    python -m src.task3.p03_targets
+    python -m src.task3.versions1.p03_targets
 """
 
 from __future__ import annotations

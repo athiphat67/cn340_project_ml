@@ -29,7 +29,7 @@ from .utils import (
 
 
 PACKAGE_DIR = Path(__file__).resolve().parent
-REPO_ROOT = PACKAGE_DIR.parents[1]
+REPO_ROOT = PACKAGE_DIR.parents[2]
 ENV_PATH = PACKAGE_DIR / ".env"
 REQUIREMENTS_PATH = PACKAGE_DIR / "requirements_task3.txt"
 DEFAULT_CONFIG_PATH = REPO_ROOT / "configs" / "default.yaml"
@@ -46,7 +46,7 @@ RUN_ID_FORMAT = "%Y%m%dT%H%M%S%fZ"
 LOGGER_NAME = "src.task3"
 SPLITS = ("train", "valid", "test")
 INTERVAL = "1d"
-SHARED_REQUIREMENTS_LINE = "-r ../../requirements.txt"
+SHARED_REQUIREMENTS_LINE = "-r ../../../requirements.txt"
 SCAFFOLD_PHASE = "scaffold"
 DESIGN_PHASE = "design"
 
@@ -87,7 +87,7 @@ def new_run_id(now: datetime | None = None) -> str:
 
 
 def load_env(env_path: Path = ENV_PATH) -> None:
-    """Load Task 3 environment variables from ``src/task3/.env`` if present.
+    """Load Task 3 V1 environment variables from ``src/task3/versions1/.env`` if present.
 
     Existing process variables win, so a shell override stays authoritative and
     no secret ever needs to reach a config file.

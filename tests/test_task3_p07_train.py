@@ -12,8 +12,8 @@ from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Ridge
 from sklearn.neural_network import MLPRegressor
 
-from src.task3 import p07_train as training
-from src.task3.p00_config import load_task3_config
+from src.task3.versions1 import p07_train as training
+from src.task3.versions1.p00_config import load_task3_config
 
 
 class Phase7ProtocolTests(unittest.TestCase):

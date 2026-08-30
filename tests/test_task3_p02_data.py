@@ -7,10 +7,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.task3 import p00_config as task3_config
-from src.task3 import p02_data as task3_data
-from src.task3.p00_config import load_task3_config
-from src.task3.p02_data import (
+from src.task3.versions1 import p00_config as task3_config
+from src.task3.versions1 import p02_data as task3_data
+from src.task3.versions1.p00_config import load_task3_config
+from src.task3.versions1.p02_data import (
     BLIND_TEST_START,
     CHECKSUMS_FILENAME,
     EXPECTED_ROW_COUNTS,

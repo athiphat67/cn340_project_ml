@@ -5,7 +5,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.task3 import p08_tune as tuning
+from src.task3.versions1 import p08_tune as tuning
 
 
 class Phase8ProtocolTests(unittest.TestCase):

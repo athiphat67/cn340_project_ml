@@ -16,9 +16,10 @@ data:
   market: "SET"
   currency: "THB"
   timezone: "Asia/Bangkok"
-  # Current Phase 3 branch release. The approved 30m contract remains deferred.
+  # V1 remains a daily release; Task 3 V2 uses the separately pinned 30m prototype.
   intervals:
     - "1d"
+    - "30m"
   trading_calendar: "SET"
   historical_coverage:
     strategy: "fixed_window"
@@ -35,6 +36,18 @@ data:
     test:
       start_date: "2025-02-26"
       end_date_exclusive: "2026-09-26"
+    blind_test:
+      start_date: "2026-09-26"
+  evaluation_splits_30m:
+    train:
+      start_date: "2025-04-28"
+      end_date_exclusive: "2026-02-11"
+    valid:
+      start_date: "2026-02-11"
+      end_date_exclusive: "2026-05-20"
+    test:
+      start_date: "2026-05-20"
+      end_date_exclusive: "2026-08-26"
     blind_test:
       start_date: "2026-09-26"
   # Backfill only from contract v1.1 onward: yahoo_chart covers 2016-08-25 to

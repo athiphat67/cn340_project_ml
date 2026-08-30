@@ -8,13 +8,13 @@ metadata และช่วงเวลาจาก config จึงไม่เ
 สร้างภาพใหม่จาก repository root ด้วยคำสั่ง:
 
 ```bash
-python -m src.task3.eda_14_plots
+python -m src.task3.versions1.eda_14_plots
 ```
 
 หรือระบุโฟลเดอร์ปลายทางเอง:
 
 ```bash
-python -m src.task3.eda_14_plots --output-dir src/task3/eda_images
+python -m src.task3.versions1.eda_14_plots --output-dir src/task3/versions1/eda_images
 ```
 
 การรันซ้ำจะ refresh เฉพาะไฟล์ PNG 14 ชื่อเดิมในโฟลเดอร์นี้

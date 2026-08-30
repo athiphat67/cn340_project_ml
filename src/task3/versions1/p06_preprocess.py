@@ -6,7 +6,7 @@ while fold-validation and external validation are transform-only.
 
 Run from the repository root::
 
-    python -m src.task3.p06_preprocess
+    python -m src.task3.versions1.p06_preprocess
 """
 
 from __future__ import annotations

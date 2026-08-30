@@ -7,7 +7,7 @@ selected bundle.  External validation and test values remain unopened.
 
 Run from the repository root::
 
-    python -m src.task3.p07_train
+    python -m src.task3.versions1.p07_train
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@ validation is used only for comparison and target-parameterization selection.
 
 Run from the repository root::
 
-    python -m src.task3.p04_baselines
+    python -m src.task3.versions1.p04_baselines
 """
 
 from __future__ import annotations

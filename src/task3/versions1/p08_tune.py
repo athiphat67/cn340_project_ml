@@ -7,7 +7,7 @@ Historical test values and test features remain sealed.
 
 Run from the repository root::
 
-    python -m src.task3.p08_tune
+    python -m src.task3.versions1.p08_tune
 """
 
 from __future__ import annotations

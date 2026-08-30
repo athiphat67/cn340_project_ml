@@ -3,7 +3,7 @@
 เอกสารนี้เป็นคู่มือสร้างโมเดลของ **Task 3 เท่านั้น** โดยแบ่งงานเป็น Phase ตาม lifecycle ของโปรเจกต์
 ตั้งแต่วางโครงโค้ดจนถึงรายงานผลบน test set
 
-โครงสร้างและระดับความเข้มงวดของเอกสารนี้อ้างอิง [`data/MASTER_DATASET_BUILD_GUIDE.md`](../../data/MASTER_DATASET_BUILD_GUIDE.md)
+โครงสร้างและระดับความเข้มงวดของเอกสารนี้อ้างอิง [`data/docs/MASTER_DATASET_BUILD_GUIDE.md`](../../../data/docs/MASTER_DATASET_BUILD_GUIDE.md)
 ซึ่งใช้สร้าง Final Master Dataset V1 มาแล้ว ส่วนการจัดหมวดความรู้อ้างอิงหลักสูตร
 [Made With ML](https://madewithml.com/) โดย **ไม่ได้ลอกลำดับบทเรียนมาเป็น Phase ตรง ๆ**
 เหตุผลอยู่ในหัวข้อ [การอ้างอิง Made With ML](#การอ้างอิง-made-with-ml)
@@ -31,14 +31,14 @@
 
 | เอกสาร | ใช้ตอน |
 |---|---|
-| [`README.md`](../../README.md) | ภาพรวมโจทย์ §1, การแบ่งข้อมูลและ metric §4, กติกา leakage §5 |
-| [`AGENTS.md`](../../AGENTS.md) | approval workflow, ML correctness gates, secrets/data policy |
-| [`CONTRIBUTING.md`](../../CONTRIBUTING.md) | §7 กติกา ML, §8 artifacts, §9 dependency, §10 experiment log |
-| [`src/task3/README.md`](README.md) | ขอบเขตและนิยาม target ของ Task 3 |
-| [`data/README.md`](../../data/README.md) | data contract, V1 evaluation split, กติกา leakage |
-| [`data/DATA_DICTIONARY.md`](../../data/DATA_DICTIONARY.md) | schema, validation gates, downstream target contract §183 |
-| [`data/KNOWLEDGE.md`](../../data/KNOWLEDGE.md) | ความรู้ระดับโปรเจกต์และ financial-data pitfalls |
-| [`configs/README.md`](../../configs/README.md) | กติกาการใช้ config และค่าที่ต้องตกลงร่วมกัน |
+| [`README.md`](../../../README.md) | ภาพรวมโจทย์ §1, การแบ่งข้อมูลและ metric §4, กติกา leakage §5 |
+| [`AGENTS.md`](../../../AGENTS.md) | approval workflow, ML correctness gates, secrets/data policy |
+| [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) | §7 กติกา ML, §8 artifacts, §9 dependency, §10 experiment log |
+| [`src/task3/versions1/README.md`](README.md) | ขอบเขตและนิยาม target ของ Task 3 |
+| [`data/README.md`](../../../data/README.md) | data contract, V1 evaluation split, กติกา leakage |
+| [`data/docs/DATA_DICTIONARY.md`](../../../data/docs/DATA_DICTIONARY.md) | schema, validation gates, downstream target contract §183 |
+| [`data/docs/KNOWLEDGE.md`](../../../data/docs/KNOWLEDGE.md) | ความรู้ระดับโปรเจกต์และ financial-data pitfalls |
+| [`configs/README.md`](../../../configs/README.md) | กติกาการใช้ config และค่าที่ต้องตกลงร่วมกัน |
 | `data/final_data/master-prices-v1/FINAL_REPORT_V1.md` | ข้อจำกัดของ dataset ที่ยอมรับแล้ว (local, ไม่ tracked) |
 
 ---
@@ -121,7 +121,7 @@ Preprocess→ Training →  Tuning   →  Leakage &   →  Final Evaluation
 
 | เรื่อง | กติกาในโปรเจกต์นี้ |
 |---|---|
-| **Logging** | ใช้ `logging` จาก standard library ตั้งค่าที่ `src/task3/p00_config.py` เขียน log ที่ระดับ workflow (entry point) ไม่ใช่ใน helper function ตามหลักของ Made With ML ที่ว่า ถ้ารู้สึกอยากใส่ log ใน utility function แปลว่า function นั้นควรถูกแตกย่อย |
+| **Logging** | ใช้ `logging` จาก standard library ตั้งค่าที่ `src/task3/versions1/p00_config.py` เขียน log ที่ระดับ workflow (entry point) ไม่ใช่ใน helper function ตามหลักของ Made With ML ที่ว่า ถ้ารู้สึกอยากใส่ log ใน utility function แปลว่า function นั้นควรถูกแตกย่อย |
 | **สิ่งที่ต้อง log ทุก run** | `run_id`, ชื่อ workload, input path, จำนวนแถวเข้า/ออก, status, เวลาที่ใช้ |
 | **สิ่งที่ห้าม log** | ค่าใด ๆ จาก `.env`, path ที่มี credential, ข้อมูลที่ระบุตัวบุคคล |
 | **Documentation** | docstring + type hints ทุก public function — "Code tells you how, comments tell you why" |
@@ -140,7 +140,7 @@ Made With ML แบ่งการทดสอบเป็น 3 ชั้น เ
 | ชั้น | Made With ML ใช้ | โปรเจกต์นี้ใช้ | เหตุผล |
 |---|---|---|---|
 | **Code** | `pytest` + fixtures + parametrize + coverage | `unittest` ใน `tests/test_task3_*.py` | repo มีเทสต์ 11 ไฟล์ที่ใช้ `unittest` ทั้งหมด และ import แบบ `from src.<pkg>.<module> import <fn>` การเปลี่ยนไป pytest เป็น dependency change |
-| **Data** | Great Expectations | assertion function ใน `src/task3/p02_data.py` + เทสต์คู่ | Great Expectations เป็น dependency ใหม่ |
+| **Data** | Great Expectations | assertion function ใน `src/task3/versions1/p02_data.py` + เทสต์คู่ | Great Expectations เป็น dependency ใหม่ |
 | **Models** | behavioral testing: invariance / directional / minimum functionality | **ใช้แนวคิดตรง ๆ** ดู Phase 9 | แปลงเป็นเวอร์ชัน regression ได้ดี |
 
 **กติกา:**
@@ -156,7 +156,7 @@ Made With ML แบ่งการทดสอบเป็น 3 ชั้น เ
 python -m unittest discover -s tests -v
 ```
 
-⚠️ **CI ปัจจุบันไม่ได้รันเทสต์** — [`.github/workflows/ci.yml`](../../.github/workflows/ci.yml) ทำเพียง
+⚠️ **CI ปัจจุบันไม่ได้รันเทสต์** — [`.github/workflows/ci.yml`](../../../.github/workflows/ci.yml) ทำเพียง
 install dependencies, verify imports และ `compileall -q src` ดังนั้นการรันเทสต์เป็นความรับผิดชอบ
 ของผู้พัฒนาก่อนเปิด Pull Request การเพิ่ม test job เข้า CI เป็นข้อเสนอที่ควรยกให้ทีมพิจารณา
 
@@ -195,7 +195,7 @@ Made With ML บอกว่า reproducibility ต้อง version ทั้�
 **RUN_ID:** UTC timestamp รูปแบบ `YYYYMMDDTHHMMSSffffffZ` แบบเดียวกับ data pipeline
 สร้างครั้งเดียวต่อการรันหนึ่งครั้งและใช้เป็นชื่อโฟลเดอร์ output
 
-**Seed:** อ่านจาก config ทุกจุด ห้าม hard-code ในโค้ด กำหนดผ่าน `src/task3/p00_config.py`
+**Seed:** อ่านจาก config ทุกจุด ห้าม hard-code ในโค้ด กำหนดผ่าน `src/task3/versions1/p00_config.py`
 และส่งต่อไปยัง `random_state` ของทุก estimator
 
 **ตรวจทุก Phase:** เขียน `run_manifest.json` ครบ field · input SHA-256 ตรงกับ Phase ก่อนหน้า · รันซ้ำด้วย run id ใหม่แล้วได้ผลเหมือนเดิม (ยกเว้นเวลาและ run id)
@@ -206,13 +206,13 @@ Made With ML บอกว่า reproducibility ต้อง version ทั้�
 
 #### Virtual environment
 
-ใช้ `.venv` **ตัวเดียวที่ root ของ repository** ตาม [`CONTRIBUTING.md`](../../CONTRIBUTING.md) §1
-**ห้ามสร้าง venv แยกใน `src/task3/`** เพราะจะทำให้คำสั่งใน Quick Start ของ `README.md` ใช้ไม่ได้
-และทำให้ import `from src.task3....` ในเทสต์ที่ root ทำงานไม่ตรงกัน
+ใช้ `.venv` **ตัวเดียวที่ root ของ repository** ตาม [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) §1
+**ห้ามสร้าง venv แยกใน `src/task3/versions1/`** เพราะจะทำให้คำสั่งใน Quick Start ของ `README.md` ใช้ไม่ได้
+และทำให้ import `from src.task3.versions1....` ในเทสต์ที่ root ทำงานไม่ตรงกัน
 
 ```bash
 source .venv/bin/activate
-python -m pip install -r src/task3/requirements_task3.txt
+python -m pip install -r src/task3/versions1/requirements_task3.txt
 ```
 
 #### Dependency
@@ -220,9 +220,9 @@ python -m pip install -r src/task3/requirements_task3.txt
 | ประเภท | ใส่ที่ไหน |
 |---|---|
 | Dependency ที่ทุก task ใช้ร่วม | `requirements.txt` — **Task 3 ห้ามแก้ไฟล์นี้ฝ่ายเดียว** ต้องแจ้งทีมก่อน |
-| Dependency ที่ Task 3 ใช้คนเดียว | `src/task3/requirements_task3.txt` **ใต้บรรทัด** `# Add Task 3-only dependencies below this line.` |
+| Dependency ที่ Task 3 ใช้คนเดียว | `src/task3/versions1/requirements_task3.txt` **ใต้บรรทัด** `# Add Task 3-only dependencies below this line.` |
 
-ไฟล์ `src/task3/requirements_task3.txt` ขึ้นต้นด้วย `-r ../../requirements.txt` อยู่แล้ว
+ไฟล์ `src/task3/versions1/requirements_task3.txt` ขึ้นต้นด้วย `-r ../../../requirements.txt` อยู่แล้ว
 จึงติดตั้ง shared dependencies ให้อัตโนมัติ **ห้ามลบบรรทัดนั้น**
 
 ขั้นตอนบังคับก่อนเพิ่ม dependency ใด ๆ (ตาม `CONTRIBUTING.md` §9):
@@ -245,15 +245,15 @@ python -m pip install -r src/task3/requirements_task3.txt
 
 | ไฟล์ | ใช้ทำอะไร |
 |---|---|
-| `src/task3/.env.example` | เก็บ **ชื่อ** ตัวแปรและค่าตัวอย่างที่ไม่เป็นความลับของ Task 3 เท่านั้น |
-| `src/task3/.env` | ค่าจริงในเครื่องผู้พัฒนา — ถูก `.gitignore` ห้าม commit |
+| `src/task3/versions1/.env.example` | เก็บ **ชื่อ** ตัวแปรและค่าตัวอย่างที่ไม่เป็นความลับของ Task 3 เท่านั้น |
+| `src/task3/versions1/.env` | ค่าจริงในเครื่องผู้พัฒนา — ถูก `.gitignore` ห้าม commit |
 | `.env.example` ที่ root | ตัวแปรระดับ repo — **Task 3 ห้ามเพิ่มตัวแปรของตัวเองที่นี่** |
 
-- โหลดด้วย `python-dotenv` ใน `src/task3/p00_config.py` เท่านั้น ไม่กระจายไปหลายไฟล์
+- โหลดด้วย `python-dotenv` ใน `src/task3/versions1/p00_config.py` เท่านั้น ไม่กระจายไปหลายไฟล์
 - ห้ามพิมพ์ค่า secret ลง log, error message, เทสต์ หรือ artifact
 - ห้ามใส่ API key หรือ secret ใน YAML — `configs/README.md` ระบุไว้ชัด
 - Task 3 ตามสถาปัตยกรรมปัจจุบัน **ไม่ต้องใช้ credential ใด ๆ** เพราะอ่านจากไฟล์ Parquet ที่ release แล้ว
-  ถ้าอนาคตต้องใช้ ให้เพิ่มชื่อตัวแปรใน `src/task3/.env.example` พร้อมคำอธิบาย
+  ถ้าอนาคตต้องใช้ ให้เพิ่มชื่อตัวแปรใน `src/task3/versions1/.env.example` พร้อมคำอธิบาย
 - ถ้าเผลอ commit secret ให้หยุดใช้ทันที แจ้งทีม และ revoke หรือ rotate การลบไฟล์ออกจาก
   commit ล่าสุดไม่ได้ลบ secret ออกจาก history ที่ push ไปแล้ว
 
@@ -261,7 +261,7 @@ python -m pip install -r src/task3/requirements_task3.txt
 
 | แก้ได้ | ต้องขออนุมัติทีมก่อน |
 |---|---|
-| `src/task3/**` | `configs/default.yaml` — กระทบทุก task |
+| `src/task3/versions1/**` | `configs/default.yaml` — กระทบทุก task |
 | `tests/test_task3_*.py` | `requirements.txt` — shared |
 | `data/processed/task3/**` (local) | `src/data_ingestion/**` — pipeline ที่ปิดงานแล้ว |
 | | `data/final_data/**` — release ที่อนุมัติแล้ว ถือเป็น read-only |
@@ -334,7 +334,7 @@ python -m pip install -r src/task3/requirements_task3.txt
 ที่มีอยู่แล้วในโปรเจกต์
 
 ```text
-src/task3/
+src/task3/versions1/
 ├── __init__.py
 ├── p00_config.py      # Phase 0-1  configs/default.yaml + .env, seed, paths, RUN_ID, logging
 ├── p02_data.py        # Phase 2    โหลด split + readiness/checksum checks
@@ -362,8 +362,8 @@ tests/
 ```
 
 **กติกาการตั้งชื่อ:** module ของ Phase ไหนขึ้นต้นด้วย `p<เลข Phase สองหลัก>_` เพื่อให้
-`ls src/task3/` เรียงตามลำดับการทำงานจริง ใช้ `p` นำหน้าเพราะ **Python import ชื่อ module
-ที่ขึ้นต้นด้วยตัวเลขไม่ได้** — `00_config.py` จะทำให้ `from src.task3.00_config import ...`
+`ls src/task3/versions1/` เรียงตามลำดับการทำงานจริง ใช้ `p` นำหน้าเพราะ **Python import ชื่อ module
+ที่ขึ้นต้นด้วยตัวเลขไม่ได้** — `00_config.py` จะทำให้ `from src.task3.versions1.00_config import ...`
 เป็น SyntaxError ส่วน `utils.py` ไม่ใส่เลขเพราะเป็น cross-cutting ไม่ได้เป็นของ Phase ใด
 
 ### กติกาของ module
@@ -378,7 +378,7 @@ tests/
 ### รูปแบบการเรียก
 
 ```bash
-python -m src.task3.p<NN>_<module> --config configs/default.yaml --code-version "$(git rev-parse --short HEAD)"
+python -m src.task3.versions1.p<NN>_<module> --config configs/default.yaml --code-version "$(git rev-parse --short HEAD)"
 ```
 
 ### ที่เก็บ artifact
@@ -397,13 +397,13 @@ data/processed/task3/<phase-slug>/<RUN_ID>/
 
 ## 1. ต้องทำอะไร
 
-- สร้าง `src/task3/__init__.py`, `p00_config.py`, `utils.py`
+- สร้าง `src/task3/versions1/__init__.py`, `p00_config.py`, `utils.py`
 - `p00_config.py` ต้องทำได้: อ่าน `configs/default.yaml` และ `configs/symbols.yaml`, โหลด `.env`
   ของ Task 3, สร้าง `RUN_ID`, กำหนด `SEED`, ตั้งค่า logging, ให้ path ของ input/output
 - `utils.py` ต้องมี: `file_sha256`, `json_bytes`, `write_new` (ห้ามเขียนทับไฟล์เดิม),
   `build_run_manifest`
 - วางโครง `argparse` ให้ทุก module ที่จะสร้างในภายหลัง
-- ตรวจว่า `src/task3/requirements_task3.txt` ยังมี `-r ../../requirements.txt` และ
+- ตรวจว่า `src/task3/versions1/requirements_task3.txt` ยังมี `-r ../../../requirements.txt` และ
   ยังไม่มี dependency เพิ่ม
 
 ## 2. ทำไปเพื่ออะไร
@@ -432,20 +432,20 @@ global memory), **linear execution** (ไม่มีปัญหารัน ce
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/__init__.py` | ทำให้ package import ได้ |
-| `src/task3/p00_config.py` | โหลด YAML + `.env`, `RUN_ID`, `SEED`, logging, paths |
-| `src/task3/utils.py` | checksum, json, atomic write, run manifest |
+| `src/task3/versions1/__init__.py` | ทำให้ package import ได้ |
+| `src/task3/versions1/p00_config.py` | โหลด YAML + `.env`, `RUN_ID`, `SEED`, logging, paths |
+| `src/task3/versions1/utils.py` | checksum, json, atomic write, run manifest |
 | `tests/test_task3_p00_config.py` | ทดสอบการอ่าน config, การสร้าง RUN_ID, seed |
 
 ## 5. Output ที่ต้องได้
 
-- `src/task3/{__init__,config,utils}.py` (commit)
+- `src/task3/versions1/{__init__,config,utils}.py` (commit)
 - `tests/test_task3_p00_config.py` (commit)
 - `data/processed/task3/scaffold/<RUN_ID>/run_manifest.json` — พิสูจน์ว่า pipeline เขียน manifest ได้
 
 ## 6. Exit checklist
 
-- [ ] `python -c "import src.task3.p00_config"` ทำงานบน Python 3.11
+- [ ] `python -c "import src.task3.versions1.p00_config"` ทำงานบน Python 3.11
 - [ ] `python -m compileall -q src` ผ่าน (เป็นเช็คเดียวกับที่ CI รัน)
 - [ ] เรียก `--help` ของ module ได้และแสดง argument ครบ
 - [ ] `SEED` และ path ทั้งหมดอ่านจาก config ไม่มี hard-code ในโค้ด
@@ -456,7 +456,7 @@ global memory), **linear execution** (ไม่มีปัญหารัน ce
   - [ ] C1 — docstring และ type hints ครบทุก public function
   - [ ] C2 — `python -m unittest discover -s tests` ผ่านทั้งหมด
   - [ ] C3 — เขียน `run_manifest.json` ได้
-  - [ ] C4 — ไม่มี dependency ใหม่ · ไม่แก้ `requirements.txt` · ไม่สร้าง venv ใน `src/task3/` · ไม่แตะ `.env.example` ที่ root
+  - [ ] C4 — ไม่มี dependency ใหม่ · ไม่แก้ `requirements.txt` · ไม่สร้าง venv ใน `src/task3/versions1/` · ไม่แตะ `.env.example` ที่ root
 
 ---
 
@@ -507,7 +507,7 @@ Made With ML › Systems design บอกว่าต้องตอบคำถ
 
 ## 4. เขียน code ที่ไหน
 
-Phase นี้ **ไม่มีโค้ดใหม่** เป็นงานอ่านและยืนยัน อาจเขียน script สั้น ๆ ใน `src/task3/p00_config.py`
+Phase นี้ **ไม่มีโค้ดใหม่** เป็นงานอ่านและยืนยัน อาจเขียน script สั้น ๆ ใน `src/task3/versions1/p00_config.py`
 เพื่อ dump ค่า contract ออกมาเป็น JSON สำหรับตรวจสอบ
 
 ## 5. Output ที่ต้องได้
@@ -583,7 +583,7 @@ Phase นี้ **ไม่มีโค้ดใหม่** เป็นงา�
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p02_data.py` | `load_split()`, `verify_checksums()`, `assert_schema()`, `compute_gaps()` |
+| `src/task3/versions1/p02_data.py` | `load_split()`, `verify_checksums()`, `assert_schema()`, `compute_gaps()` |
 | `tests/test_task3_p02_data.py` | ทดสอบว่า assertion จับ schema ผิด, checksum ไม่ตรง และแถว blind test ได้ |
 
 ## 5. Output ที่ต้องได้
@@ -592,7 +592,7 @@ Phase นี้ **ไม่มีโค้ดใหม่** เป็นงา�
 - `data/processed/task3/eda/<RUN_ID>/eda_train_summary.json` — สถิติของ train แยกตาม symbol
 - `data/processed/task3/eda/<RUN_ID>/gap_distribution.json`
 - `data/processed/task3/eda/<RUN_ID>/plots/*.png`
-- `src/task3/EDA_REPORT.md` (commit) — สรุปสั้น พร้อมข้อสังเกตที่มีผลต่อการออกแบบ
+- `src/task3/versions1/EDA_REPORT.md` (commit) — สรุปสั้น พร้อมข้อสังเกตที่มีผลต่อการออกแบบ
 
 ## 6. Exit checklist
 
@@ -601,7 +601,7 @@ Phase นี้ **ไม่มีโค้ดใหม่** เป็นงา�
 - [ ] schema ครบ 18 คอลัมน์ และไม่มี `adjusted_close` / `target` / `feature` / `split`
 - [ ] `interval` เป็น `1d` และ `is_complete` เป็น `true` ทั้งหมด
 - [ ] ไม่มีแถวที่ `trade_date` อยู่ในเขต blind test
-- [ ] **`grep -rn "test" src/task3/ | grep -i parquet` ยืนยันว่าไม่มีโค้ดใน Phase นี้อ่านค่าใน `test.parquet`** และผ่าน code review อีกชั้น
+- [ ] **`grep -rn "test" src/task3/versions1/ | grep -i parquet` ยืนยันว่าไม่มีโค้ดใน Phase นี้อ่านค่าใน `test.parquet`** และผ่าน code review อีกชั้น
 - [ ] มีตาราง gap distribution แยกตาม symbol
 - [ ] บันทึกความต่างของช่วงราคาระหว่าง split ไว้เป็น known limitation พร้อมตัวเลข
 - [ ] valid มีเฉพาะ row-count/asymmetry และ close-range diagnostic ที่ลงทะเบียนไว้ ไม่มีกราฟ
@@ -713,7 +713,7 @@ feature ก่อนเข้าโมเดลแล้ว inverse กลับ
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p03_targets.py` | `build_target_level()`, `build_target_delta()`, `reconstruct_from_delta()`, `target_stats()` |
+| `src/task3/versions1/p03_targets.py` | `build_target_level()`, `build_target_delta()`, `reconstruct_from_delta()`, `target_stats()` |
 | `tests/test_task3_p03_targets.py` | ทดสอบ reconstruct ตรง 100%, ทดสอบว่าไม่ข้าม symbol, ทดสอบว่าแถวแรกของ valid/test ยังมี `close_(t-1)` เมื่อสร้างจาก master ทั้งชุด, ทดสอบการตัดแถวแรกสุดของ symbol |
 
 ## 5. Output ที่ต้องได้
@@ -835,7 +835,7 @@ MASE เทียบกับ lag-1 naive
 
 ### 4.4 Freeze acceptance criteria
 
-เขียน `src/task3/ACCEPTANCE_CRITERIA.md` แล้ว commit **ก่อน** เริ่ม Phase 7
+เขียน `src/task3/versions1/ACCEPTANCE_CRITERIA.md` แล้ว commit **ก่อน** เริ่ม Phase 7
 
 > **Protocol amendment 2026-08-26:** canonical Phase 4 run ใช้ paired row bootstrap เป็น
 > diagnostic ตาม implementation เดิม หลัง research review และก่อน implement Phase 5
@@ -957,7 +957,7 @@ delta เป็น stationary โดยอัตโนมัติ — ควา
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p04_baselines.py` | `naive()`, `drift()`, `mean_delta()`, `train_scale()`, `mase()`, `skill_score()`, `paired_bootstrap_ci()`, `compare_parameterization()` |
+| `src/task3/versions1/p04_baselines.py` | `naive()`, `drift()`, `mean_delta()`, `train_scale()`, `mase()`, `skill_score()`, `paired_bootstrap_ci()`, `compare_parameterization()` |
 | `tests/test_task3_p04_baselines.py` | ทดสอบว่า `mase()` ใช้ตัวหารจาก train เท่านั้น, ทดสอบ `skill_score()`, ทดสอบ `paired_bootstrap_ci()` ว่าให้ผลเดิมเมื่อ seed เดิม, ทดสอบว่า naive ไม่ fit อะไรจาก valid, ทดสอบ edge case แถวแรก |
 
 ## 5. Output ที่ต้องได้
@@ -965,7 +965,7 @@ delta เป็น stationary โดยอัตโนมัติ — ควา
 - `data/processed/task3/baseline/<RUN_ID>/baseline_metrics.json` — ต่อ baseline × symbol × split (train, valid)
 - `data/processed/task3/baseline/<RUN_ID>/parameterization_comparison.json` — level vs delta
   พร้อม MAE, RMSE, MASE, ค่าสูงสุดที่ทำนายได้, ค่าสูงสุดจริง และ ค่าสูงสุดของ target ใน train
-- `src/task3/ACCEPTANCE_CRITERIA.md` (commit) — เกณฑ์ที่ freeze แล้ว
+- `src/task3/versions1/ACCEPTANCE_CRITERIA.md` (commit) — เกณฑ์ที่ freeze แล้ว
 
 ## 6. Exit checklist
 
@@ -1186,7 +1186,7 @@ access future rows" — feature registry กับ `cutoff_proof.json` คือ
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p05_features.py` | `build_features()`, `feature_registry()`, `verify_cutoff()`, `drop_warmup()` |
+| `src/task3/versions1/p05_features.py` | `build_features()`, `feature_registry()`, `verify_cutoff()`, `drop_warmup()` |
 | `tests/test_task3_p05_features.py` | causal test suite ตาม §5.6, กฎ registry, warm-up และ test seal |
 
 ## 5. Output ที่ต้องได้
@@ -1261,7 +1261,7 @@ corporate action ที่ยังแยกไม่สมบูรณ์ ห�
 
 ### 6.4 Seed
 
-`random_state` ของทุก estimator อ่านจาก config ผ่าน `src/task3/p00_config.py` ห้าม hard-code
+`random_state` ของทุก estimator อ่านจาก config ผ่าน `src/task3/versions1/p00_config.py` ห้าม hard-code
 
 ### 6.5 Fit scope และ feature selection
 
@@ -1296,7 +1296,7 @@ feature selectors, and learned preprocessing on training data only"
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p06_preprocess.py` | `build_pipeline()`, `assert_no_nan()`, `fit_scope_proof()` |
+| `src/task3/versions1/p06_preprocess.py` | `build_pipeline()`, `assert_no_nan()`, `fit_scope_proof()` |
 | `tests/test_task3_p06_preprocess.py` | ทดสอบ fit scope ต่อ fold, mapping continuous/calendar/tree, transform ไม่ fit ซ้ำ และ serialize/deserialize |
 
 ## 5. Output ที่ต้องได้
@@ -1424,7 +1424,7 @@ Made With ML ระบุประโยชน์ของ experiment tracking �
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p07_train.py` | `train_candidate()`, `run_experiments()`, `append_experiment_log()` |
+| `src/task3/versions1/p07_train.py` | `train_candidate()`, `run_experiments()`, `append_experiment_log()` |
 | `tests/test_task3_p07_train.py` | ทดสอบว่า experiment log มี field ครบ, ทดสอบว่า seed ถูกส่งต่อ, ทดสอบว่าไม่มีการอ่าน test |
 
 ## 5. Output ที่ต้องได้
@@ -1543,7 +1543,7 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p08_tune.py` | `time_series_search()`, `select_model()`, `stability_report()` |
+| `src/task3/versions1/p08_tune.py` | `time_series_search()`, `select_model()`, `stability_report()` |
 | `tests/test_task3_p08_tune.py` | ทดสอบว่า splitter ไม่สุ่มข้ามเวลา, ทดสอบกติกาการเลือก, ทดสอบกรณีแพ้ naive |
 
 ## 5. Output ที่ต้องได้
@@ -1555,7 +1555,7 @@ acceptance criteria ที่ freeze ไว้แล้วใน Phase 4
 - `data/processed/task3/selection/<RUN_ID>/slice_spec.json` — freeze volatility thresholds จาก
   train ต่อ symbol ที่ percentile 33.3/66.7 และ gap bins `1`, `2–3`, `>=4` วัน
 - `data/processed/task3/selection/<RUN_ID>/selected_model.json` — โมเดลที่เลือกต่อ symbol
-- `src/task3/MODEL_SELECTION.md` (commit) — สรุปการเลือกพร้อมเหตุผลเชิงข้อความ
+- `src/task3/versions1/MODEL_SELECTION.md` (commit) — สรุปการเลือกพร้อมเหตุผลเชิงข้อความ
 
 ## 6. Exit checklist
 
@@ -1713,7 +1713,7 @@ them as an improvement" — Phase นี้ทำให้ข้อนั้น�
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p09_audit.py` | `audit_features()`, `shuffled_target_test()`, `lag1_copy_test()`, `behavioral_tests()`, `ablation()` |
+| `src/task3/versions1/p09_audit.py` | `audit_features()`, `shuffled_target_test()`, `lag1_copy_test()`, `behavioral_tests()`, `ablation()` |
 | `tests/test_task3_p09_audit.py` | ทดสอบว่า audit จับ leakage สังเคราะห์ได้จริง เช่น ใส่ feature ที่เป็น `close_t` แล้วต้องถูกจับ |
 
 ## 5. Output ที่ต้องได้
@@ -1823,8 +1823,8 @@ metric บน valid และ test, uncertainty, ข้อจำกัด แล
 
 ### 10.6 ที่เก็บและ schema ของ prediction
 
-> ต้องตรงกับ [`data/predictions/README.md`](../../data/predictions/README.md) และ
-> [`src/task3/README.md`](README.md) ซึ่งระบุตรงกันว่า prediction เก็บที่ `data/predictions/`
+> ต้องตรงกับ [`data/predictions/README.md`](../../../data/predictions/README.md) และ
+> [`src/task3/versions1/README.md`](README.md) ซึ่งระบุตรงกันว่า prediction เก็บที่ `data/predictions/`
 > ไม่ใช่ `data/processed/`
 
 **ที่เก็บ:** `data/predictions/` ตามรูปแบบชื่อไฟล์ที่เอกสารต้นทางยกตัวอย่างไว้
@@ -1891,7 +1891,7 @@ fine-grained analysis และ slicing คือสิ่งที่แยก�
 
 | ไฟล์ | หน้าที่ |
 |---|---|
-| `src/task3/p10_evaluate.py` | sealed workflow, causal test-feature replay, metrics/slices/plots/model card |
+| `src/task3/versions1/p10_evaluate.py` | sealed workflow, causal test-feature replay, metrics/slices/plots/model card |
 | `tests/test_task3_p10_evaluate.py` | ทดสอบสูตร metric, frozen slice thresholds, test access guard และ artifact immutability |
 
 ## 5. Output ที่ต้องได้
@@ -1905,7 +1905,7 @@ fine-grained analysis และ slicing คือสิ่งที่แยก�
   และ **`data/predictions/ADVANC_regression_predictions.csv`** — schema ตาม §10.6
 - `data/processed/task3/final/<RUN_ID>/plots/*.png`
 - `data/processed/task3/final/<RUN_ID>/model_card_{KBANK,ADVANC}.json`
-- `src/task3/FINAL_REPORT_TASK3.md` (commit) — รูปแบบเดียวกับ `FINAL_REPORT_V1.md`
+- `src/task3/versions1/FINAL_REPORT_TASK3.md` (commit) — รูปแบบเดียวกับ `FINAL_REPORT_V1.md`
   ของ data pipeline
 
 ## 6. Exit checklist
@@ -1987,7 +1987,7 @@ Task 3 ถือว่าเสร็จตามขอบเขตเอกส�
 
 ### เอกสารตลาด
 
-- ดู [`data/KNOWLEDGE.md`](../../data/KNOWLEDGE.md) สำหรับ SET specification, trading hours,
+- ดู [`data/docs/KNOWLEDGE.md`](../../../data/docs/KNOWLEDGE.md) สำหรับ SET specification, trading hours,
   tick size และ corporate action
 
 ---

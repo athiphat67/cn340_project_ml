@@ -7,7 +7,7 @@ date windows, so it does not inspect test values.
 
 Run from the repository root::
 
-    python -m src.task3.eda_14_plots
+    python -m src.task3.versions1.eda_14_plots
 
 Use ``--output-dir`` to write the images somewhere else.  Re-running the command
 refreshes the 14 named PNG files in that directory.
@@ -325,7 +325,7 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
         "--output-dir",
         type=Path,
         default=PACKAGE_DIR / "eda_images",
-        help="Directory for the 14 PNG files (default: src/task3/eda_images)",
+        help="Directory for the 14 PNG files (default: src/task3/versions1/eda_images)",
     )
     return parser.parse_args(argv)
 

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import numpy as np
 import pandas as pd
 
-from src.task3 import p09_audit as audit
+from src.task3.versions1 import p09_audit as audit
 
 
 class Phase9FeatureAuditTests(unittest.TestCase):

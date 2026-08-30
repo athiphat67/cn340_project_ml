@@ -29,7 +29,7 @@
 | [9](#9-split-validation-and-test-seal-protocol) | Split, Validation and Test-Seal Protocol |
 | [10](#10-train-only-eda) | Train-Only EDA |
 | [11](#11-baselines) | Baselines |
-| [12](#12-feature-bundles-and-feature-registry) | Feature Bundles and Feature Registry |
+| [12](#12-feature-engineering--phenomenon-protocol-and-feature-registry) | Feature Engineering — Phenomenon Protocol and Feature Registry |
 | [13](#13-preprocessing) | Preprocessing |
 | [14](#14-candidate-models-and-trial-budget) | Candidate Models and Trial Budget |
 | [15](#15-development-loop) | Development Loop |
@@ -629,7 +629,7 @@ Per-symbol day counts:
 
 ### 9.4 Warm-up block
 
-Feature ที่มี cross-day lookback ยาวสุดคือ rolling 20 trading days (§12.4)
+Feature ที่มี cross-day lookback ยาวสุดคือ rolling 20 trading days (§12.11)
 จึงต้องมี warm-up ที่ **ทั้งสองหุ้นมีวันย้อนหลังครบ 20 วัน**
 
 ```text
@@ -746,6 +746,32 @@ horizon เป็น same-day และไม่ overlap ข้ามวัน �
 3. หลักฐานสนับสนุน separate vs pooled (§8.3)
 4. Outlier day ที่อาจครอบงำ MAE — ต้องรายงานแต่ **ห้ามลบทิ้ง**
 
+
+### 10.4 Pre-D1 exploratory signal screen — บันทึกไว้เพื่อความโปร่งใส
+
+รันเมื่อ `2026-08-30` บน **train เท่านั้น** (165 sample dates · 319 symbol-days) ก่อนเริ่ม D1
+เพื่อตอบคำถามนำของ §12 ว่า *phenomenon อะไรมีอยู่จริงในข้อมูลก่อน `15:45`*
+D1 ระบุไว้เองว่า feature hypothesis ต้องมาจาก train-only EDA (§15.1) การ screen นี้จึงอยู่ใน
+ขอบเขตที่ protocol อนุญาต — แต่ **มีต้นทุน** ที่ต้องประกาศ
+
+| รายการ | ค่า |
+|---|---|
+| Signals ที่ screen | 18 intraday + 7 SETSMART lag-1 + 3 index = **28** |
+| การทดสอบทั้งหมด | 28 × 2 symbols = **56 correlation tests** |
+| SE ของ `r` ที่ `n ≈ 160` | ≈ `0.08` |
+| False positive ที่คาดที่ α = 0.05 · \|r\| > 0.16 | ~2–3 ตัว |
+| Signals ที่ \|r\| > 0.20 ทั้งสอง symbol | **1 ตัว** (`last_bar_ret`) |
+
+**ผลผูกพัน**
+
+- ตัวเลขทั้งหมดเป็น **in-sample บน train** 🚫 ห้ามรายงานเป็น performance ในที่ใด
+- ทุก feature ที่ถูกเลือกเพราะ screen นี้ ต้องประกาศ `screen_derived: true` (§12.10)
+- 50 tests ต้องปรากฏใน multiple-testing ledger (§12.9) และใน §26
+- 🚫 screen นี้ **ไม่ใช่หลักฐานว่ามี phenomenon** เป็นเพียงการจัดลำดับความน่าสนใจ ·
+  หลักฐานเกิดจาก mechanism card + null tests (§12.8) + fold stability เท่านั้น
+- ผลเชิงตัวเลขทั้งหมดอยู่ใน §12.3 และต้องถูก reproduce เป็น artifact
+  `signal_screen_train.json` ใน D1
+
 ---
 
 ## 11. Baselines
@@ -801,9 +827,126 @@ B2 และ B3 ต้องการ lookback — คีย์ที่คำ�
 
 ---
 
-## 12. Feature Bundles and Feature Registry
+## 12. Feature Engineering — Phenomenon Protocol and Feature Registry
 
-### 12.1 กฎเหล็ก
+### 12.0 คำถามนำของ phase นี้
+
+> **"ข้อมูลก่อน `15:45` มี phenomenon อะไร ที่อาจบอก movement จาก anchor (`bar_end 15:30`)
+> ไปถึง official close ได้จริง?"**
+
+คำถามนี้ **ไม่ใช่** "ควรใส่ indicator ตัวไหน" — การเติม RSI / MACD / Bollinger โดยไม่มีกลไก
+รองรับ คือ random feature search ซึ่งบน 319 train symbol-days จะผลิต false discovery
+เร็วกว่าผลิต signal จริง ([Bailey et al., 2015](https://papers.ssrn.com/sol3/Papers.cfm?abstract_id=2326253))
+
+**ข้อเท็จจริงเชิงโครงสร้างที่ต้องรู้ก่อนตั้ง hypothesis ใด ๆ — ช่วงที่ทำนายยาวกว่าที่ชื่อบอก**
+
+ตรวจจาก train bars ทั้งหมด (`2026-08-30`) พบ `bar_end` 14 ค่าต่อวัน:
+
+```text
+eligible (bar_end <= 15:45)                    |  หลัง anchor — ห้ามใช้
+10:00 10:30 11:00 11:30 12:00 12:30 [13:00]    |  16:00  16:30  17:00
+14:00 14:30 15:00 15:30  ← anchor              |
+เฉลี่ย 10.18 แท่ง/วัน (9–11)                    |  3 แท่ง = ~1.5 ชั่วโมง
+```
+
+`target_gap` จึงเป็น **ผลรวมของการซื้อขายต่อเนื่องอีกประมาณ 1.5 ชั่วโมง บวกกับการประมูลปิด**
+ไม่ใช่ "ผลของ closing auction" อย่างเดียว ผลผูกพันสามข้อ:
+
+1. Hypothesis ที่อธิบายเฉพาะกลไก auction จะครอบคลุม target ได้เพียงบางส่วน
+2. **ข่าวและ order flow ที่มาถึงหลัง `15:30` คือ noise floor ที่ทำนายไม่ได้โดยนิยาม** —
+   ไม่มี feature ใดจากข้อมูลก่อน `15:45` เข้าถึงมันได้ ส่วนนี้กำหนดเพดานของ skill
+3. ยิ่งช่วงเวลายาว สัดส่วนของ noise ยิ่งมาก → เพดานยิ่งต่ำ (ดู §12.3)
+
+### 12.1 นิยามของ phenomenon — ต้องมีเจ้าของเสมอ
+
+Feature จะเข้า registry ได้ ต้องมาพร้อม **mechanism card** ครบสี่ช่อง เขียน **ก่อน** สร้าง feature
+
+| ช่อง | คำถามที่ต้องตอบ | ตัวอย่างที่ยอมรับได้ | ตัวอย่างที่ปฏิเสธ |
+|---|---|---|---|
+| **AGENT** | ใครคือคนที่ทำให้ราคาขยับ | market maker ที่ต้องคืนสถานะ inventory | "ตลาดมี momentum" |
+| **PRESSURE** | แรงซื้อขายนั้นเกิดจากอะไร และเป็น transient หรือ persistent | ผู้ต้องการสภาพคล่องเร่ง execute ก่อนปิด = transient | "indicator บอกว่า overbought" |
+| **PERSISTENCE** | ทำไมแรงนั้นถึงยังส่งผลข้ามไปถึงราคาปิด | inventory ถูกคืนภายในชั่วโมงสุดท้าย จึงเห็นเป็น reversal | "เพราะ backtest ได้ผลดี" |
+| **OBSERVABLE** | ทำไมข้อมูลก่อน `15:45` ถึงมองเห็นแรงนั้น | last-bar return + spread สะท้อนแรงกดชั่วคราว | "ลองแล้ว correlation สูง" |
+
+**กติกา** — mechanism card ที่ช่องใดช่องหนึ่งตอบว่า "เพราะข้อมูลบอกอย่างนั้น" ถือว่า **ไม่ผ่าน**
+นั่นคือคำอธิบายของ correlation ไม่ใช่คำอธิบายของ phenomenon
+
+### 12.2 Mechanism inventory — แหล่งที่มาที่เป็นไปได้ทั้งหมดของ `target_gap`
+
+| ID | กลไก | AGENT | เห็นได้ก่อน `15:45` | ทำนายได้ | สถานะใน V2 |
+|---|---|---|---|---|---|
+| **M1** | **Transient liquidity demand** — ผู้ต้องการสภาพคล่องเร่งซื้อขายท้ายวัน ดันราคาออกจาก fair value ชั่วคราว แล้วราคาถูกดึงกลับเมื่อผู้รับความเสี่ยงคืนสถานะ | impatient traders ↔ market makers | ✅ last-bar move, spread | 🟡 บางส่วน | **หลัก** → P1 |
+| **M2** | **Order-imbalance carry-over** — imbalance ที่ยังดูดซับไม่หมดก่อน `15:30` ไหลต่อถึงการปิด | สถาบันที่ execute แบบ schedule (VWAP/TWAP) | 🟡 เห็นได้เฉพาะร่องรอยบน price path — **ไม่มี order book ใน dataset** | 🟡 อ่อน | รอง → P2 |
+| **M3** | **Index & fund flow at the close** — passive fund ต้องซื้อขายที่ราคาปิดในวัน rebalance | index fund, ETF, index arb | ✅ ปฏิทินรู้ล่วงหน้าเป็นสัปดาห์ | ✅ เฉพาะวัน event | ❌ n น้อยเกิน → P4 diagnostic |
+| **M4** | **Post-anchor information arrival** — ข่าวบริษัท ข่าว macro order flow ใหม่ ที่มาถึงหลัง `15:30` | ทุกคน | ❌ **โดยนิยาม** | ❌ | **noise floor** |
+| **M5** | **Tick discreteness & bid-ask bounce** — anchor close ตกที่ bid หรือ offer แบบสุ่ม และ gap ถูกบังคับเป็นจำนวนเต็มของ tick | ไม่ใช่ agent — เป็นกลไกของตลาด | ✅ | ⚠️ **สร้าง correlation ปลอมได้** | **null ที่ต้องปฏิเสธ** → §12.8 |
+| **M6** | **Auction price discovery** — call auction รวม order book ที่กว้างและสมดุลกว่า continuous จึงพิมพ์ราคาที่ต่างจากการซื้อขายท้ายวัน | ทุกคน | 🟡 ทางอ้อม | 🟡 | รอง → P3 |
+
+**ข้อสรุปเชิงออกแบบ** — จากหกกลไก มีเพียง **M1 และ M6** ที่ (ก) มีร่องรอยในข้อมูลก่อน `15:45`
+(ข) ไม่ต้องใช้ order book และ (ค) มีตัวอย่างมากพอจะวัดได้ · M3 มีกลไกชัดที่สุดแต่ n น้อยเกินไป
+· M4 คือเพดาน · M5 ต้องถูกปฏิเสธก่อนจะอ้างว่าพบ M1
+
+### 12.3 หลักฐานที่มีอยู่แล้ว ณ ตอนเริ่ม D1 (train-only, `2026-08-30`)
+
+**(ก) Target เป็นปัญหา ±1 tick ไม่ใช่ปัญหา regression ต่อเนื่อง**
+
+ค่า tick มาจากตาราง SET: `100–200` → `0.50` · `200–400` → `1.00` · ใน train ราคา anchor
+อยู่ในแถบเดียวตลอด (KBANK `152.00`–`196.00` · ADVANC `270.00`–`385.00`) แต่ **ห้ามฝัง tick
+เป็นค่าคงที่ต่อ symbol** — ดูคำเตือนใน §12.11 ข้อ 5
+
+| | ADVANC (tick `1.00`) | KBANK (tick `0.50`) |
+|---|---:|---:|
+| `gap == 0` พอดี | **31.1%** | **33.5%** |
+| \|gap\| ≤ 1 tick | 79.5% | 83.5% |
+| \|gap\| ≤ 2 ticks | 95.0% | 96.2% |
+| MAE ของ B1 | `0.975` THB = **0.98 tick** | `0.437` THB = **0.87 tick** |
+| ทิศทาง up / flat / down | 34.8 / 31.1 / 34.2 % | 35.4 / 33.5 / 31.0 % |
+
+การกระจายเกือบสมมาตรและไม่มี drift — B1 แข็งแรงเพราะ **หนึ่งในสามของวัน gap เป็นศูนย์เป๊ะ**
+`skill = 0.02` แปลว่าต้องทำ MAE ดีขึ้น **0.02 tick** ซึ่งเทียบเท่าการทายถูกเพิ่มราว 2% ของวัน
+ว่าวันไหน "ไม่ขยับ" กับ "ขยับ 1 tick"
+
+**(ข) ผล screen 18 signals × 2 symbols (§10.4) — เรียงตาม \|r\| เฉลี่ย**
+
+| Signal | r KBANK | r ADVANC | fold sign consistency | skill ceiling |
+|---|---:|---:|---|---:|
+| **`last_bar_ret`** (แท่ง `15:00`→`15:30`) | **−0.217** | **−0.232** | **4/4 · 3/4** | 2.4% · 2.7% |
+| `accel` (แท่งสุดท้าย − แท่งก่อนหน้า) | −0.152 | −0.135 | 3/4 · 3/4 | 1.2% · 0.9% |
+| `momentum_decay` (afternoon − morning) | −0.061 | −0.151 | 3/4 · 3/4 | 0.2% · 1.1% |
+| `anchor_pos_in_range` | +0.014 | −0.147 | สลับเครื่องหมายข้าม symbol | ~0 |
+| `anchor_pos × last3_ret` | −0.062 | −0.032 | 3/4 · 2/4 | 0.2% |
+| `late_vol_ratio` (vol 3 แท่งท้าย ÷ vol ก่อนหน้า) | +0.015 | −0.053 | 2/4 · 2/4 | ~0 |
+| อีก 12 signals | ทั้งหมดมี \|r\| ≤ `0.17` และ **ไม่มีตัวใดผ่านทั้งสองเกณฑ์พร้อมกัน** (ขนาด \|r\| > `0.20` ทั้งสอง symbol · เครื่องหมายเสถียร ≥ 3/4 folds ทั้งสอง symbol) | | | |
+
+`skill_ceiling = 1 − √(1−r²)` คือเพดานของ MAE skill เมื่อรู้ค่า `r` ประชากรและใช้ linear เต็มที่
+**เพดานที่ดีที่สุดในข้อมูลชุดนี้คือ ~2.4–2.7% ซึ่งอยู่ที่เส้น practical threshold `0.02` พอดี**
+
+**(ค) Effect ที่เหลือรอดตัวเดียว เป็นแบบ magnitude-conditional**
+
+แยกตามขนาดการเคลื่อนไหวของแท่งสุดท้าย (หน่วย tick):
+
+| \|last-bar move\| | ADVANC n / r | mean gap ถ้าแท่งสุดท้ายขึ้น | KBANK n / r | mean gap ถ้าแท่งสุดท้ายขึ้น |
+|---|---|---|---|---|
+| `0` tick (ไม่ขยับ) | 72 / — | mean gap `+0.18` tick | 83 / — | mean gap `+0.12` tick |
+| `1` tick | 72 / `−0.086` | `−0.256` THB | 66 / `−0.331` | `−0.219` THB |
+| `> 1` tick | **17** / `−0.569` | `−0.500` THB (ลง → `+1.364`) | **9** / `−0.278` | `−0.250` THB (ลง → `+0.200`) |
+
+อ่านผลตรง ๆ:
+
+- ความสัมพันธ์ **เป็นลบ = reversal** ไม่ใช่ continuation — ขัดกับสัญชาตญาณ "ราคาวิ่งแรงท้ายวันแล้วไปต่อ"
+- effect **แรงขึ้นตามขนาดการเคลื่อนไหว** ซึ่งเข้ากับ M1 (transient pressure) มากกว่า M2
+- แต่ effect ที่แรงที่สุดตั้งอยู่บน **17 และ 9 วันเท่านั้น** → estimate จะไม่เสถียรข้าม fold แน่นอน
+  และ fold-stability gate (§16.4 Gate 3) จะเป็นข้อที่เข้มที่สุด
+- ความสัมพันธ์เป็น **non-linear** → Ridge เชิงเส้นจะ underfit; ต้องมี feature ที่เข้ารหัสความ
+  conditional นี้ตรง ๆ หรือปล่อยให้ tree จับ
+
+**(ง) SETSMART EOD lag-1 ที่มีอยู่แล้ว — ไม่มีอะไร**
+
+`spread_bps` (t−1) ให้ `r = −0.193` (ADVANC) / `−0.088` (KBANK) ไม่สอดคล้องข้าม symbol ·
+`close_vs_vwap`, `tr_share`, `turnover`, `value_z20`, `hl_range` ทั้งหมด \|r\| < 0.13 ·
+`nvdr_buy_value` / `nvdr_sell_value` / `nvdr_net_value` **null ทั้ง 319 แถวในหน้าต่าง V2**
+
+### 12.4 กติกาเหล็ก
 
 | # | กฎ |
 |---|---|
@@ -813,29 +956,105 @@ B2 และ B3 ต้องการ lookback — คีย์ที่คำ�
 | 4 | 🚫 ห้ามใช้ `official_close_t` ของวันเดียวกัน |
 | 5 | 🚫 ห้ามใช้ full-day high / low / volume |
 | 6 | 🚫 ห้ามใช้แท่งที่ `bar_end > 15:45` ของวันเดียวกัน |
-| 7 | 🚫 ห้ามใช้แท่ง label `15:30`, `16:00`, `16:30` ของวันเดียวกัน (pre-close auction) |
-| 8 | 🚫 ห้ามใช้ `volume`, `turnover_value` |
+| 7 | 🚫 ห้ามใช้แท่ง label `15:30`, `16:00`, `16:30` ของวันเดียวกัน (สามแท่งหลัง anchor) |
+| 8 | 🚫 ห้ามใช้ `volume`, `turnover_value` (R4 — ยังไม่ approved) |
 | 9 | 🚫 ห้ามใช้ `retrieved_at` |
 | 10 | 🚫 ห้ามใช้ `adjusted_close` (ไม่มีใน schema อยู่แล้ว) |
 | 11 | 🚫 ห้าม forward-fill วันหรือแท่งที่หาย |
 | 12 | 🚫 ห้ามทำ target-conditioned imputation |
 | 13 | Missing indicator ใช้ได้เฉพาะเมื่อสถานะ missing นั้น **รู้ได้จริง ณ cutoff** |
 | 14 | Feature selection ทำบน **train folds เท่านั้น** — valid/test ห้ามใช้เลือก feature |
+| **15** | **ทุก feature ต้องมี mechanism card (§12.1) ครบสี่ช่อง** — feature ที่อธิบาย AGENT ไม่ได้ ห้ามเข้า registry |
+| **16** | **ทุก phenomenon ต้องมี mechanical null อย่างน้อยหนึ่งตัว และต้องปฏิเสธ null ให้ได้ก่อน** จึงจะอ้างว่าพบ phenomenon (§12.8) |
+| **17** | **Feature ที่เกิดจาก screen ต้องประกาศ `screen_derived: true`** และถูกนับใน multiple-testing ledger (§12.9) |
+| **18** | **Tick normalization ใช้ได้กับ feature space เท่านั้น** — target และ metric ยังเป็น THB ตาม §6 และ §16 การเปลี่ยนหน่วยของ target = protocol ใหม่ (§24.3 ข้อ 4) |
 
-### 12.2 Cumulative bundles
+### 12.5 Phenomenon registry — ผูก mechanism เข้ากับ hypothesis
 
-```text
-BUNDLE_F0 = F0                    (3 features)
-BUNDLE_F1 = F0 + F1               (9 features)
-BUNDLE_F2 = F0 + F1 + F2         (14 features)
-BUNDLE_F3 = F0 + F1 + F2 + F3    (17 predictive features)
-```
+| P | Phenomenon | Mechanism | Hypotheses | Bundle | สถานะ |
+|---|---|---|---|---|---|
+| **P0** | Anchor & scale control | — | H00 | F0 | pre-registered |
+| **P1** | **Late-session transient-pressure reversal** | M1 | H01 (agnostic) → **H04 (directional)** | F1, **F4** | H04 ใหม่ |
+| **P2** | Intraday path shape / imbalance carry-over | M2 | H01, H02 | F1, F2 | pre-registered |
+| **P3** | **Zero-gap regime — วันที่ราคาปิด "ไม่ขยับ"** | M6 + M1 | **H05** | ~~F4~~ | **DEMOTED ที่ D3 — ตก null N5** |
+| **P4** | Regime persistence ของ gap | M1 สะสม | H03 | F3 | pre-registered |
+| **P5** | Market-wide vs idiosyncratic reversal | M1 ระดับตลาด | **H06** | — (รอ pin) | **ข้อมูลพร้อมแล้ว** (`master-index-30m-v1`) · ยังไม่ pin เข้า experiment |
+| **P6** | Index & fund flow calendar | M3 | **H07** | — | **diagnostic เท่านั้น** |
+| **N** | Bid-ask bounce & tick rounding | M5 | ไม่ใช่ hypothesis | — | null ที่ต้องปฏิเสธ §12.8 |
 
-มี **4 pre-registered bundles** และต้องรันครบทั้ง 4 ก่อนตัดสิน bundle ที่ชนะ
-โดยมี predictive features สูงสุด 17 ตัว การหยุดแบบ adaptive ของ S3 ใช้ได้กับ
-feature hypothesis ที่เพิ่มหลังจาก 4 bundles นี้เท่านั้น ห้ามใช้ตัด F0–F3 ที่ pre-register แล้ว
+**H04 — Late-session transient-pressure reversal** *(directional: ลบ)*
+AGENT: ผู้ต้องการสภาพคล่องที่เร่ง execute ช่วงท้าย vs ผู้รับความเสี่ยงที่ปล่อยสภาพคล่อง ·
+PRESSURE: transient — ราคาถูกดันออกจาก fair value เพื่อแลกกับความเร็ว ·
+PERSISTENCE: inventory ถูกคืนภายในชั่วโมงสุดท้าย และ auction พิมพ์ราคาที่ใกล้ fair value กว่า ·
+OBSERVABLE: การเคลื่อนไหวของแท่งสุดท้ายก่อน cutoff เป็นร่องรอยของแรงกดนั้น
+**Expected:** `corr(last_bar_move, target_gap) < 0` และ **\|effect\| เพิ่มตามขนาดการเคลื่อนไหว**
+**Falsification:** เครื่องหมายเป็นบวก · หรือเครื่องหมายไม่คงที่ ≥ 2/4 folds · หรือ **ปฏิเสธ N1 ไม่ได้**
 
-### 12.3 Feature registry
+**H05 — Zero-gap regime predictability**
+AGENT: ไม่มีใคร — วันที่ไม่มีแรงซื้อขายส่วนเกิน ·
+PRESSURE: ต่ำจนไม่ทำให้ auction เคลื่อนออกจากราคาสุดท้าย ·
+PERSISTENCE: ความเงียบมี autocorrelation ภายในวัน ·
+OBSERVABLE: จำนวนแท่งที่ราคาไม่เปลี่ยน, range แคบเป็น tick, realized vol ต่ำ
+**Expected:** วันที่ `n_flat_bars` สูงและ `range_ticks` ต่ำ มีโอกาส `gap = 0` สูงกว่าค่าเฉลี่ยฐาน
+(31–34%) อย่างมีนัย และการยิงตรงไปที่ `gap = 0` ในวันเหล่านั้นทำให้ MAE ดีกว่า B1
+**Falsification:** อัตรา `gap = 0` ในกลุ่มเงียบ ไม่ต่างจากฐาน · หรือความต่างมาจาก N3 (stale bar)
+**เหตุผลที่ hypothesis นี้คุ้มที่สุด:** มันโจมตี mass ตรงกลางของ distribution (หนึ่งในสามของวัน)
+ไม่ใช่หาง ซึ่งเป็นที่เดียวที่ skill 2% หาได้จริงบนตัวอย่างขนาดนี้
+
+**ผลจริงที่ D3 (`2026-08-30`) — ตก null N5 ทั้งสอง feature**
+
+| Feature | r vs `\|gap\|` ADVANC | r KBANK | fold signs ADVANC | ผล |
+|---|---:|---:|---|---|
+| `n_flat_bars_pre_cutoff` | `−0.068` | `−0.087` | `[+1, −1, −1, +1]` | เครื่องหมายไม่คงที่ |
+| `range_ticks` | `+0.215` | `+0.263` | `[−1, +1, −1, +1]` | เครื่องหมายไม่คงที่ · N4 ทำให้ ADVANC เหลือ `+0.022` |
+
+`range_ticks` มี correlation รวมที่ดูใช้ได้ (`+0.26` บน KBANK) และผ่าน N2/N3/N4 ของ KBANK
+**มีเพียง fold-stability null เท่านั้นที่จับได้** ว่ามันไม่เสถียร → ทั้งสอง feature ออกจาก
+predictive bundle ทุกตัว เหลือเป็น diagnostic ตาม §12.8
+
+**H06 — Market-wide vs idiosyncratic reversal** — *ข้อมูลพร้อมแล้ว ยังไม่ถูก pin*
+AGENT: แรงกดชั่วคราวระดับตลาด ไม่ใช่ระดับหุ้น ·
+PRESSURE: fund flow และ index arbitrage ที่ปิดสถานะพร้อมกันทั้งตลาดช่วงท้ายวัน ·
+PERSISTENCE: กลไกเดียวกับ M1 แต่เกิดที่ระดับดัชนี จึงสะท้อนลงหุ้นสมาชิกพร้อมกัน ·
+OBSERVABLE: การเคลื่อนไหวของดัชนีในแท่งสุดท้ายก่อน cutoff
+
+**สถานะข้อมูล (`2026-08-30`)** — `data/final_data/master-index-30m-v1` ถูก cut แล้วจาก
+iTick run `20260830T140740Z` มี `SET`, `SET50`, `SET100` · schema เหมือน
+`master-prices-30m-v1-1` ทุกคอลัมน์ · ครอบคลุม prediction dates ของ reference **313/313**
+· มีแท่ง anchor `bar_end 15:30` **312/313 วัน** (ขาดวันเดียวคือ `2025-06-26` ทั้งสามดัชนี)
+
+**Expected:** ถ้า reversal เป็นของตลาด `index_last_bar_move` ต้องสัมพันธ์กับ `target_gap`
+ในทิศ **ลบ** ขนาดใกล้เคียงกับ `last_bar_move` ของหุ้นเอง (`≈ −0.22`)
+
+**ผล screen บน train (`2026-08-30`, 6 tests เพิ่มใน ledger)**
+
+| วัด | ค่า |
+|---|---|
+| `corr` ระหว่างดัชนีทั้งสาม (last-bar move) | `0.948`–`0.969` — **collinear แทบสมบูรณ์** |
+| `corr(stock last-bar move, index last-bar move)` | KBANK `0.26`–`0.29` · ADVANC `0.41`–`0.42` |
+| **`corr(index last-bar move, stock gap_bps)`** | **ADVANC `+0.05`…`+0.07` · KBANK `+0.07`…`+0.10`** |
+
+`SE(r) ≈ 0.079` ที่ `n ≈ 160` → ค่าที่สังเกตได้อยู่ห่างจากค่าที่ H06 ทำนาย (`−0.22`) ประมาณ
+`3.6` SE · **H06 ถูก falsify ในทิศที่ทำนายไว้ ด้วยกำลังทางสถิติที่เพียงพอ**
+
+**ข้อสรุป** — reversal ที่พบใน P1 เป็น **idiosyncratic ไม่ใช่ market-wide** · ผลพลอยได้ที่สำคัญ
+คือ KBANK และ ADVANC นับเป็นหลักฐาน **สองชิ้นกึ่งอิสระ** ไม่ใช่ effect เดียวที่นับซ้ำ
+ซึ่งทำให้หลักฐานของ P1 แข็งแรงกว่าที่ประเมินไว้ตอนแรก
+
+**Caveat** — ตัวเลขนี้เป็น in-sample บน train ไม่มี fold CI · และในวันที่ดัชนีไม่มีแท่ง
+`bar_end 15:30` (1 วัน) การคำนวณ screen หยิบคู่แท่งผิด · implementation จริงต้อง assert
+`anchor bar_end == 15:30` แบบเดียวกับฝั่งหุ้น
+
+> 🚫 **ยังใช้ใน experiment ไม่ได้จนกว่าจะ pin** — ตาม §15.4 ข้อ 3 การเพิ่ม source ต้อง
+> ทำก่อน D1 เท่านั้น และต้อง (1) เพิ่ม checksum ของ `master-index-30m-v1` เข้า
+> `PINNED_DATASET_CHECKSUMS` (2) rerun F0–F8 (3) bump experiment version เป็น
+> `task3-30m-v2.1` · ถ้าเริ่ม D1 ไปแล้วค่อยเพิ่ม ต้องขึ้น V3 ทั้งชุด
+
+**H07 — Index & fund flow calendar** *(diagnostic เท่านั้น)*
+วัน index review effective / month-end / futures settlement มี n รวมไม่ถึง 10 ในหน้าต่าง train
+🚫 ห้ามเป็น predictive feature · ✅ ใช้เป็น slice ใน §20 และเป็นคำอธิบายของ outlier day
+
+### 12.6 Feature registry — pre-registered F0–F3 (ไม่แก้)
 
 **F0 — Anchor (3)**
 
@@ -876,44 +1095,159 @@ feature hypothesis ที่เพิ่มหลังจาก 4 bundles น�
 
 ข้อมูลต่อไปนี้ยังคงคำนวณและเก็บไว้เพื่อ QA, slice analysis และ missing-bar sensitivity
 แต่ **ห้ามใช้เป็น predictive input ใน V2**: `prev_gap_days`, `dow`, `month_sin`,
-`month_cos`, `n_eligible_bars`, `has_bar_1230`, `has_bar_1330` โดยเฉพาะ calendar
-encoding ยังไม่มีหลักฐานเพียงพอจากช่วงข้อมูลประมาณ 16 เดือน และ availability state
-อาจสะท้อน artifact ของแหล่งข้อมูลมากกว่า market mechanism
+`month_cos`, `n_eligible_bars`, `has_bar_1230`, `has_bar_1330`
 
-### 12.4 หมายเหตุการออกแบบที่ต้องบันทึก
+### 12.7 BUNDLE_F4 — ส่วนขยายแบบมีเงื่อนไข (ใหม่)
 
-1. `roll_gap_*` ทั้งสามตัวใช้ `target_gap` ของอดีต** ซึ่งรู้แล้วจริง ณ cutoff (gap ของ
-   วัน `t−1` รู้ตั้งแต่ปิดตลาดวัน `t−1`) แต่ **ต้อง shift(1) ก่อน rolling เสมอ** และต้องมี
-   unit test ยืนยัน (§17.1 check 7)
-2. `prev_gap_days`, calendar และ availability fields เป็น diagnostic/slice variables
-   เท่านั้น ไม่ใช่ predictive signal เพราะข้อมูลยังสั้นและมี source limitations
-3. **Division-by-zero policy** — ถ้า `pre_cutoff_high == pre_cutoff_low` ให้
-   `pre_cutoff_range_pct = 0.0` และ `anchor_pos_in_range = 0.5` · เป็นกฎ deterministic
-   ที่รู้ได้ ณ cutoff · ต้องบันทึกจำนวนเคสที่เกิด
-4. ค่า availability ที่รู้ ณ `15:45` ใช้ได้สำหรับ QA และ sensitivity analysis เท่านั้น
-   🚫 ห้ามให้มันขับ prediction และห้ามสร้าง indicator สำหรับสิ่งที่รู้หลัง cutoff
+Bundles ยังเป็น cumulative และยังต้องรัน F0–F3 ให้ครบก่อนตัดสินใด ๆ
 
-### 12.5 Registry schema
+```text
+BUNDLE_F0 = F0                       ( 3 features)
+BUNDLE_F1 = F0 + F1                  ( 9 features)
+BUNDLE_F2 = F0 + F1 + F2             (14 features)
+BUNDLE_F3 = F0 + F1 + F2 + F3        (17 features)   ← pre-registered เดิม จบที่นี่
+BUNDLE_F4 = BUNDLE_F3 + F4           (21 features)   ← ใหม่ · conditional
+BUNDLE_FOCUS = F0 + F4               ( 7 features)   ← ใหม่ · minimal test ของ P1+P3
+```
+
+**F4 — Transient pressure และ quiet-day state (4 predictive features)**
+
+| Feature | สูตร | Phenomenon | Unit | Lookback |
+|---|---|---|---|---|
+| `last_bar_move_ticks` | `(anchor − close(14:30)) / tick_size(anchor)` | P1 / H04 | tick | 0 |
+| `last_bar_move_ticks_capped` | `clip(last_bar_move_ticks, −3, +3)` | P1 / H04 | tick | 0 |
+| `n_flat_bars_pre_cutoff` | จำนวนแท่ง eligible ที่ `close == close` ของแท่งก่อนหน้า | P3 / H05 | count | 0 |
+| `range_ticks` | `(pre_cutoff_high − pre_cutoff_low) / tick_size(anchor)` | P3 / H05 | tick | 0 |
+
+- `tick_size(·)` มาจาก **ตาราง tick ของ SET** ซึ่งเป็นกฎสาธารณะที่คงที่และรู้ได้ ณ cutoff
+  ต้องเขียนเป็นฟังก์ชัน deterministic พร้อม unit test และบันทึก `tick_table_version` ใน registry
+- `last_bar_move_ticks_capped` มีเหตุผลจาก §12.3(ค): effect แรงสุดตั้งอยู่บน 17 และ 9 วัน
+  การ cap ที่ ±3 ticks จำกัดไม่ให้ไม่กี่วันครอบงำ coefficient ของ linear model
+- 🚫 F4 **ห้ามมีมากกว่า 4 features** และห้ามเพิ่มหลังเริ่ม D2
+
+**ขนาดจริงหลัง D3 (`2026-08-30`)** — H05 ถูก demote ทำให้ bundle ที่เข้า D5 หดลง
+ตัวเลข pre-registered ไม่ถูกแก้ย้อนหลัง ทั้งสองชุดถูกบันทึกคู่กันใน `effective_bundles.json`
+
+| Bundle | pre-registered | effective |
+|---|---:|---:|
+| `BUNDLE_F0`–`BUNDLE_F3` | 3 / 9 / 14 / 17 | ไม่เปลี่ยน |
+| `BUNDLE_F4` | 21 | **19** |
+| `BUNDLE_FOCUS` | 7 | **5** |
+
+**เงื่อนไขก่อนสร้าง F4**
+
+| # | เงื่อนไข |
+|---|---|
+| 1 | BUNDLE_F0–F3 ต้องรัน screen ครบและบันทึกผลแล้ว (S1) |
+| 2 | Mechanism card ของ H04 และ H05 ต้องเขียนครบและ hash ก่อนสร้าง feature |
+| 3 | ต้องมีงบเหลือหลังหักตาม §14.3 (ตัด tuning จาก 10 → 6) |
+| 4 | ต้องผ่าน null tests §12.8 ถึงจะอยู่ใน predictive bundle ได้ |
+
+### 12.8 Mechanical-null tests — N1–N5 (ใหม่ · บังคับ)
+
+> **หลักการ** — correlation ที่พบใน §12.3 อาจเกิดจากกลไกของตลาดล้วน ๆ โดยไม่มี phenomenon ใด
+> การอ้างว่า "พบ phenomenon" จึงต้องปฏิเสธคำอธิบายเชิงกลเหล่านี้ให้ได้ก่อน
+> ผลทั้งหมดเขียนลง `mechanism_audit.json` และรันใน D3 คู่กับ causal tests §17.1
+
+| # | Null — คำอธิบายที่ไม่ต้องมี phenomenon | วิธีปฏิเสธ | ถ้าปฏิเสธไม่ได้ |
+|---|---|---|---|
+| **N1** | **Bid-ask bounce** — `anchor` ตกที่ bid หรือ offer แบบสุ่ม ทำให้ `corr(last_bar_move, gap) < 0` เกิดขึ้นเองโดยไม่มีแรงกดใด | effect ต้องคงเครื่องหมายเดิมเมื่อจำกัดเฉพาะวันที่ \|last-bar move\| > 1 tick **และ** ต้องไม่หายไปเมื่อ control ด้วย `spread_bps` (t−1) | feature ถูกลดชั้นเป็น **diagnostic** ห้ามอยู่ใน predictive bundle |
+| **N2** | **Tick rounding** — `gap` ถูกบังคับให้เป็นจำนวนเต็มของ tick การถดถอยบน THB จึงจับ quantization | ทำซ้ำการวิเคราะห์ในหน่วย tick — เครื่องหมายและลำดับความแรงต้องไม่เปลี่ยน | ต้องรายงานว่า effect เป็น artifact ของหน่วย และห้ามอ้างเป็น market phenomenon |
+| **N3** | **Stale bar** — แท่งสุดท้ายไม่มีการซื้อขายจริง ราคาเป็นค่าเดิมที่ค้างอยู่ | แยกวันที่แท่งสุดท้ายมี `high == low` หรือ `close` ไม่เปลี่ยน ออกวิเคราะห์ต่างหาก และรายงานทั้งสองกลุ่ม | feature ต้องมี availability caveat และ H05 ต้องระบุว่าวัดความเงียบของตลาดหรือของ source |
+| **N4** | **Few-day dominance** — effect ถูกขับด้วยวันจำนวนน้อยมาก | ตัด 5 วันที่ \|gap\| สูงสุดต่อ symbol ออก แล้ว effect ต้องคงเครื่องหมายเดิม · ต้องรายงาน `n_days_driving_effect` | ประกาศชัดว่า effect ขับด้วย n วัน และ CI ต้องสะท้อนความไม่แน่นอนนั้น |
+| **N5** | **Screen selection** — effect เป็นผลของการเลือกที่ดีที่สุดจาก 50 tests (§10.4) | เครื่องหมายต้องคงที่ ≥ 3/4 folds **และ** mechanism card ต้องถูกเขียนและ hash ก่อนเห็นผล fold ที่เหลือ | นับเป็น exploratory finding เท่านั้น ห้ามอ้างใน conclusion ว่าเป็นหลักฐาน |
+
+**กติกา** — N1–N5 เป็น **hard gate ของ feature ไม่ใช่ของ model** feature ที่ปฏิเสธ null ไม่ได้
+ยัง build ได้และยังรายงานได้ แต่ **ต้องออกจาก predictive bundle** และย้ายไปเป็น diagnostic
+ผลของ N1–N5 ต้องปรากฏใน final report ทุกกรณี ไม่ว่าจะผ่านหรือไม่
+
+### 12.9 Multiple-testing ledger
+
+ทุก signal ที่เคยถูกนำไป correlate กับ target บน train ต้องถูกบันทึกใน
+`signal_screen_ledger.json` **ไม่ว่าจะถูกนำไปใช้หรือไม่**
+
+```json
+{
+  "signal": "late_vol_ratio",
+  "screened_at": "2026-08-30",
+  "phase": "pre-D1",
+  "target": "gap_bps",
+  "r_by_symbol": {"KBANK": 0.015, "ADVANC": -0.053},
+  "fold_sign_consistency": {"KBANK": 0.50, "ADVANC": 0.50},
+  "promoted_to_registry": false,
+  "reason": "no consistent sign; mechanism card fails PERSISTENCE"
+}
+```
+
+| กติกา | ค่า |
+|---|---|
+| จำนวน signal ที่ screen ไปแล้ว | **28** (18 intraday + 7 SETSMART lag-1 + 3 index) = 56 tests |
+| เพดานตลอดโปรเจกต์ | **40 signals** — เกินแล้วหยุด ไม่ขยาย |
+| ต้องรายงานใน §26 | จำนวน screen ทั้งหมด ไม่ใช่เฉพาะที่ใช้ |
+
+### 12.10 Registry schema
 
 `feature_registry.json` ต้องมีต่อ feature:
 
 ```json
 {
-  "name": "roll_gap_median_20",
-  "bundle": "F3",
-  "hypothesis_ids": ["H03"],
-  "formula": "median(target_gap[t-20 .. t-1]) per symbol, shift(1) before rolling",
-  "source_fields": ["master_prices_v1_1.close", "30m.close@bar_end<=15:45"],
-  "unit": "THB",
-  "lookback_trading_days": 20,
-  "min_source_lag_days": 1,
-  "availability_rule": "known at prior close; never uses official_close_t",
+  "name": "last_bar_move_ticks",
+  "bundle": "F4",
+  "phenomenon_id": "P1",
+  "hypothesis_ids": ["H04"],
+  "mechanism": {
+    "agent": "liquidity demanders vs risk-absorbing market makers",
+    "pressure": "transient — price concession paid for immediacy before the close",
+    "persistence": "inventory is unwound within the final session hour; the call auction prints closer to fair value",
+    "observable": "the final pre-cutoff bar move is the trace of that concession"
+  },
+  "expected_sign": "negative",
+  "null_tests": ["N1", "N2", "N4", "N5"],
+  "screen_derived": true,
+  "formula": "(last_eligible_close - close(14:30)) / tick_size(last_eligible_close)",
+  "source_fields": ["30m.close@bar_end<=15:45"],
+  "tick_table_version": "set-tick-2024-01",
+  "unit": "tick",
+  "lookback_trading_days": 0,
+  "min_source_lag_days": 0,
+  "availability_rule": "both bars close at or before 15:45; never uses official_close_t",
   "dtype": "float64",
   "na_policy": "row excluded from K if undefined; never imputed"
 }
 ```
 
 พร้อม `registry_sha256` ของทั้งไฟล์ ซึ่งต้องถูกอ้างในทุก experiment record
+
+### 12.11 หมายเหตุการออกแบบที่ต้องบันทึก
+
+1. `roll_gap_*` ทั้งสามตัวใช้ `target_gap` ของอดีต ซึ่งรู้แล้วจริง ณ cutoff (gap ของวัน `t−1`
+   รู้ตั้งแต่ปิดตลาดวัน `t−1`) แต่ **ต้อง shift(1) ก่อน rolling เสมอ** และต้องมี unit test
+   ยืนยัน (§17.1 check 7)
+2. `prev_gap_days`, calendar และ availability fields เป็น diagnostic/slice variables เท่านั้น
+3. **Division-by-zero policy** — ถ้า `pre_cutoff_high == pre_cutoff_low` ให้
+   `pre_cutoff_range_pct = 0.0`, `anchor_pos_in_range = 0.5` และ `range_ticks = 0.0` ·
+   เป็นกฎ deterministic ที่รู้ได้ ณ cutoff · ต้องบันทึกจำนวนเคสที่เกิด
+4. ค่า availability ที่รู้ ณ `15:45` ใช้ได้สำหรับ QA และ sensitivity analysis เท่านั้น
+5. **Tick size เป็นฟังก์ชันของราคา — และ ADVANC อยู่ใกล้ขอบแถบ**
+   ต้องคำนวณ `tick_size` **รายแถวจาก `last_eligible_close`** เสมอ (รู้ได้ ณ cutoff)
+   🚫 ห้ามคำนวณจาก `official_close` และ 🚫 ห้ามฝังเป็นค่าคงที่ต่อ symbol
+   ในหน้าต่าง train ราคา anchor สูงสุดของ ADVANC คือ `385.00` ซึ่งห่างจากขอบ `400`
+   (จุดที่ tick เปลี่ยนจาก `1.00` เป็น `2.00`) เพียง `15` THB · ถ้า valid หรือ test มีวันที่
+   ราคาข้ามขอบนี้ feature หน่วย tick จะเปลี่ยน scale ทันที ต้องมี unit test ครอบขอบทุกแถบ
+   และต้องนับจำนวนวันที่ข้ามแถบไว้ในรายงาน
+
+### 12.12 กติกา keep / drop
+
+ใช้กฎเดียวกับ §15.3 สำหรับทุก bundle · เพิ่มเงื่อนไขสำหรับ F4:
+
+```text
+keep(BUNDLE_F4) ⟺ median_skill(F4) − median_skill(F3) ≥ 0.005
+              AND fold-level skill ของ F4 ไม่แย่ลงมากกว่า 1 fold
+              AND null tests §12.8 ของทุก feature ใน F4 ผ่าน
+```
+
+ถ้า `BUNDLE_FOCUS` (7 features) ให้ skill ใกล้เคียงหรือดีกว่า `BUNDLE_F4` (21 features)
+ให้เลือก `BUNDLE_FOCUS` ตามหลัก simplicity ใน §15.3 และบันทึกเหตุผล
 
 ---
 
@@ -991,17 +1325,23 @@ ColumnTransformer([
 
 | ขั้น | งบ | หมายเหตุ |
 |---|---:|---|
-| Bundle screen (Ridge + GradientBoosting, 1 config × 4 bundles) | 8 | ทั้งสอง family เป็น sanity screen; เลือก bundle หลังดู performance, fold stability และ simplicity |
+| Bundle screen (Ridge + GradientBoosting, 1 config × 4 bundles F0–F3) | 8 | ทั้งสอง family เป็น sanity screen |
 | Pooled-vs-separate (Ridge, bundle ที่ชนะ) | 1 | pre-registered (§8.3) |
 | Price-level diagnostic (Ridge, F0) | 1 | pre-registered (§6.5) |
+| **Phenomenon block (Ridge + GB × `BUNDLE_F4` และ `BUNDLE_FOCUS`)** | **4** | **conditional §12.7** — รันเฉพาะเมื่อผ่านเงื่อนไขทั้ง 4 ข้อ |
 | Family screen (4 families × default config) | 4 | ใช้ bundle ที่ชนะ |
-| Tuning (≤ 2 families × ≤ 5 configs) | ≤ 10 | **รวม default จาก family screen แล้ว** |
-| **รวมสูงสุด** | **≤ 24 trials / symbol** | |
+| Tuning (≤ 2 families × ≤ 3 configs) | ≤ 6 | **ลดจาก 10** เพื่อจ่ายค่า phenomenon block |
+| **รวมสูงสุด** | **≤ 24 trials / symbol** | เพดานเดิม ไม่ขยาย |
+
+**เหตุผลที่ตัด tuning 10 → 6 แทนการขยายเพดาน** — §12.3 แสดงว่าเพดานของ skill บนข้อมูลชุดนี้
+อยู่ที่ ~2.4% การปรับ hyperparameter รอบที่ 4–10 บน `n = 319` เปลี่ยน MAE ได้น้อยกว่าการทดสอบ
+ว่ามี phenomenon จริงหรือไม่มาก และการขยายเพดาน trial จะเพิ่ม multiple-testing risk โดยตรง
+🚫 ถ้าเงื่อนไข §12.7 ไม่ผ่าน **ห้ามคืนงบ 4 trials นั้นให้ tuning** — ให้ปล่อยงบเหลือ
 
 **กติกา**
 
 - Model families ที่เข้า tuning: **ไม่เกิน 2 ต่อ symbol** เลือกจาก family screen (train-CV)
-- Hyperparameter configurations: **ไม่เกิน 5 ต่อ family ที่เลือก** · **ไม่เกิน 10 รวม**
+- Hyperparameter configurations: **ไม่เกิน 3 ต่อ family ที่เลือก** · **ไม่เกิน 6 รวม**
 - Search space ต้อง **ordered และ freeze ไว้ล่วงหน้า** ใน `search_space.json`
 - Stochastic models (RF, GB, MLP) ใช้ seeds `42, 43, 44` · deterministic (Ridge) รันครั้งเดียว
   และให้ seed std = 0 โดยนิยาม
@@ -1043,14 +1383,16 @@ ColumnTransformer([
 
 ```text
         ┌──────────────────────────────────────────────────────────┐
-        │  D0  freeze research hypothesis registry                  │
-        │  D1  ตั้ง feature hypothesis จาก train-only EDA           │
-        │  D2  สร้าง feature bundle (cumulative, ตาม §12)           │
-        │  D3  รัน causal / leakage tests (§17.1)  ── FAIL → หยุด   │
-        │  D4  ตรวจ cross-bundle sample-key parity                  │
-        │  D5  bundle screen: Ridge + GradientBoosting × 4 bundles  │
-        │  D6  เลือก bundleจาก performance + stability + simplicity │
-        │  D7  family screen / log ตาม §14.4                        │
+        │  D0  freeze research hypothesis registry (§12.5)           │
+        │  D1  mechanism card + registry entry + screen artifact     │
+        │      ── feature ที่ไม่มี AGENT → ตกที่นี่ ไม่ต้องสร้าง        │
+        │  D2  สร้าง feature bundle (cumulative, ตาม §12.6–12.7)     │
+        │  D3  causal tests §17.1  ── FAIL → หยุด                    │
+        │      + mechanical-null tests §12.8 ── FAIL → demote        │
+        │  D4  ตรวจ cross-bundle sample-key parity                   │
+        │  D5  bundle screen: Ridge + GB × bundles                   │
+        │  D6  เลือก bundle จาก performance + stability + simplicity │
+        │  D7  family screen / log ตาม §14.4                         │
         └───────────────┬──────────────────────────────────────────┘
                         │  ยังมีงบ bundle เหลือ และยังไม่ชน stop rule
                         └──► วนกลับ D1
@@ -1073,6 +1415,9 @@ ColumnTransformer([
 | 6 | ถ้าพบ leakage ใน D3 → หยุดทันที ย้อนไป §24.3 |
 | 7 | D0 ต้องสร้าง registry ก่อน D1; hypothesis ที่ไม่อยู่ใน registry ห้ามนำมาเป็น predictive feature |
 | 8 | Challenger ถ้ามี ต้องถูกระบุไว้ก่อน valid และห้ามใช้เลือกผล acceptance |
+| **9** | **ลำดับบังคับใน D1 คือ mechanism card → registry entry → สร้าง feature** ห้ามสลับ · การสร้าง feature ก่อนแล้วค่อยหาเหตุผลย้อนหลัง คือ HARKing และเป็นเหตุให้ feature ถูกปฏิเสธ |
+| **10** | **Null tests §12.8 เป็น gate ของ feature ไม่ใช่ของ model** — feature ที่ปฏิเสธ null ไม่ได้ ยังรายงานได้ แต่ต้องออกจาก predictive bundle |
+| **11** | **ทุก signal ที่ correlate กับ target ต้องลง ledger (§12.9)** ไม่ว่าจะใช้หรือไม่ · เพดาน 40 signals ตลอดโปรเจกต์ |
 
 ### 15.3 การตัดสิน keep / drop bundle
 
@@ -1084,7 +1429,12 @@ keep(F_{k+1})  ⟺  median_skill(F_{k+1}) − median_skill(F_k) ≥ 0.005
 ```
 
 มิฉะนั้น drop และคง `F_k` เป็น bundle ที่ชนะ แต่การตัดสินนี้ทำได้ **หลังรันครบ F0–F3**
-เท่านั้นสำหรับชุด pre-registered นี้
+เท่านั้นสำหรับชุด pre-registered นี้ · สำหรับ `BUNDLE_F4` และ `BUNDLE_FOCUS` ใช้เงื่อนไข
+เพิ่มเติมใน §12.12
+
+**Simplicity tie-break** — ถ้า bundle เล็กให้ skill ต่างจาก bundle ใหญ่ไม่เกิน `0.005`
+ให้เลือก **bundle ที่เล็กกว่าเสมอ** และบันทึกเหตุผล · บน `n = 319` train symbol-days
+การเพิ่ม feature มีต้นทุน variance ที่ไม่ปรากฏใน train-CV แต่จะปรากฏใน valid
 
 ### 15.4 การจัดสรรเวลาแบบงาน Quant Research
 
@@ -1246,6 +1596,8 @@ candidate เพิ่มเติมบน validation
 ## 17. Leakage and Behavioral Audits
 
 ทุก check ต้องเป็น **automated test** ที่รันซ้ำได้ ผลเขียนลง `leakage_audit.json`
+
+> §17 ตอบคำถามว่า **feature เห็นอนาคตหรือไม่** · คำถามที่ต่างออกไปคือ **correlation ที่พบอธิบายได้ด้วยกลไกของตลาดโดยไม่มี phenomenon หรือไม่** ซึ่งอยู่ใน mechanical-null tests §12.8 และเขียนลง `mechanism_audit.json` แยกไฟล์ · ทั้งสองชุดต้องรันใน D3 และไม่ทดแทนกัน
 
 ### 17.1 Data / point-in-time checks
 
@@ -1452,6 +1804,9 @@ version ใหม่ที่ **ห้ามเรียกว่า untouched h
 | `by_prev_gap` | `prev_gap_days` ∈ {1, 2–3, ≥4} |
 | `by_gap_sign` | `target_gap > 0` vs `≤ 0` |
 | `by_large_gap` | `\|target_gap\|` เกิน p90 ของ train |
+| `by_last_bar_move` | `\|last_bar_move_ticks\|` ∈ {`0`, `1`, `> 1`} — ขอบเขตเป็นจำนวน tick จึง **ไม่ต้องประมาณจาก train** · ทดสอบ P1 นอก train โดยตรง · ต้องมี `BUNDLE_F4` |
+| `by_quiet_day` | `n_flat_bars_pre_cutoff` ≥ median **จาก train** vs `<` median — ทดสอบ P3 · ต้องมี `BUNDLE_F4` |
+| `by_index_event` | วัน index review effective / month-end (H07) — **เฉพาะเมื่อมีปฏิทิน** และเป็น descriptive เท่านั้น (n < 10) |
 
 ### 20.2 กติกาการรายงาน slice
 
@@ -1504,7 +1859,7 @@ data/processed/task3_30m/<phase-slug>/<RUN_ID>/
 | F6 | `eda_report.json` + PNG 14 ภาพ |
 | F7 | `label_validation.json` |
 | F8 | `baseline_metrics.json`, `metric_freeze.json` |
-| D | `research_hypotheses.jsonl`, `feature_registry.json`, `features_train.parquet`, `cross_bundle_parity.json`, `experiments.jsonl`, `oof_predictions.parquet`, `model_checksums.json` |
+| D | `research_hypotheses.jsonl`, `signal_screen_train.json`, `signal_screen_ledger.json`, `feature_registry.json`, `tick_table.json`, `features_train.parquet`, `mechanism_audit.json`, `cross_bundle_parity.json`, `experiments.jsonl`, `oof_predictions.parquet`, `model_checksums.json` |
 | C | `freeze_manifest.json`, `features_valid.parquet`, `validation_predictions.parquet`, `validation_access_ledger.json`, `selected_model.json`, `final_refit_model.joblib`, `final_refit_artifact.json`, `leakage_audit.json`, `test_untouched_attestation.json`, `slice_spec.json` |
 | T | `sealed_evaluation_manifest.json`, `predictions_test.parquet`, `final_metrics.json`, `model_card.md`, `FINAL_REPORT_30M.md` |
 
@@ -1546,30 +1901,37 @@ data/processed/task3_30m/<phase-slug>/<RUN_ID>/
 
 ## 22. Implementation Map
 
-### 22.1 Module ที่เสนอ (ยังไม่สร้างในรอบนี้)
+### 22.1 Module map — สถานะจริง ณ `2026-08-30`
 
 ```text
 src/task3/versions2/
 ├── MODEL_DEVELOPMENT_GUIDE_30M.md   # เอกสารนี้ — source of truth
-├── v2_00_config.py    # config + .env, RUN_ID, seed, logging, paths, argparse
-├── v2_01_contract.py  # F0-F1  prerequisite check, checksum pin, contract + target spec
-├── v2_02_split.py     # F4-F5  PIT contract, split manifest, folds (calendar เท่านั้น)
-├── v2_03_eda.py       # F6     train-only EDA + 14 plots
-├── v2_04_target.py    # F7     anchor + target_gap + label validation
-├── v2_05_baselines.py # F8     B1-B4 + metric freeze
-├── research_hypotheses.jsonl # D0  pre-registered hypotheses and falsification criteria
-├── v2_06_features.py  # D1-D4  causal feature snapshot + registry + parity/causal tests
-├── v2_07_preprocess.py# D      pipeline mapping + fit-scope proof
-├── v2_08_train.py     # D5-D8  bundle/family screen + experiment log
-├── v2_09_select.py    # D9-C4  tuning, primary freeze, validation batch, selection
-├── v2_10_refit.py     # C5     train+valid final refit + artifact hash
-├── v2_11_audit.py     # C6     leakage + behavioral audit
-├── v2_12_evaluate.py  # T      sealed one-shot test + final report
-└── v2_utils.py        # checksum, atomic write, run manifest (ไม่ import config)
+├── PHASE_LOG_30M.md                # ✅ บันทึกผลราย phase (artifact ถูก gitignore)
+├── v2_00_config.py     ✅ config + paths + RUN_ID
+├── v2_01_contract.py   ✅ F0-F1  prerequisite check, checksum pin, contract + target spec
+├── v2_02_split.py      ✅ F2-F5  microstructure, acceptance, PIT replay, split manifest, folds
+├── v2_03_eda.py        ✅ F6-F7  train-only EDA + 14 plots + label validation
+├── v2_04_baselines.py  ✅ F8     B1-B4 + metric freeze
+├── v2_foundation.py    ✅ runner F0→F8 + foundation freeze manifest
+├── v2_utils.py         ✅ checksum, atomic write, run manifest (ไม่ import config)
+├── research_hypotheses.jsonl       ✅ D0  H00-H07 · authored, append-only
+├── signal_screen_ledger.jsonl      ✅ D1  28 signals / 56 tests (§12.9)
+├── v2_05_features.py   ✅ D0-D4  mechanism card → registry → bundle → causal + null tests
+├── v2_06_preprocess.py ✅ D      pipeline mapping + fit-scope proof (check 18)
+├── v2_07_train.py      ✅ D5-D7  bundle screen, bundle decision, experiment log
+├── v2_08_select.py     ✅ D8-D9  family screen, diagnostics, tuning, primary freeze
+├── v2_09_validate.py   ✅ C1-C4  materialize valid, validation batch, acceptance decision
+├── v2_10_refit.py      ✅ C5     train+valid final refit + artifact hash
+├── v2_11_audit.py      ✅ C6     leakage + behavioral audit
+└── v2_12_evaluate.py   ✅ T      sealed one-shot test + final report
 ```
 
 `v2_00_config.py` เป็น **ที่เดียว** ที่อ่าน `configs/default.yaml`, `configs/symbols.yaml`
 และ `.env` — module อื่นรับค่าผ่าน config object
+
+> หมายเหตุ — โครงจริงยุบ F7 ไว้ใน `v2_03_eda.py` และ F8 อยู่ใน `v2_04_baselines.py`
+> ซึ่งต่างจากแผนเดิมที่แยกเป็น `v2_04_target.py` + `v2_05_baselines.py` · เลขลำดับโมดูลที่เหลือ
+> จึงเลื่อนตามที่แสดงข้างบน
 
 ### 22.2 อะไร reuse จาก V1 ได้ อะไรต้องเขียนใหม่
 
@@ -1666,6 +2028,51 @@ def run_sealed_test(cfg):
     assert seal.ts < phash.ts < actual.ts                # §19.2
     return compute_metrics_and_slices(preds, actual)     # T6
 ```
+
+### 22.7 Pseudocode — mechanical-null tests (§12.8)
+
+```python
+def run_null_tests(feat, gap, anchor, spread_lag1, tick_size):
+    """train-only. คืน dict ต่อ null พร้อมหลักฐานตัวเลข ไม่ใช่แค่ PASS/FAIL"""
+    out = {}
+    move_ticks = feat["last_bar_move_ticks"]
+    r_all = corr(move_ticks, gap)
+
+    # N1 bid-ask bounce — effect ต้องรอดเมื่อการเคลื่อนไหวใหญ่กว่า 1 tick
+    big = move_ticks.abs() > 1.0
+    r_big = corr(move_ticks[big], gap[big])
+    r_ctrl = partial_corr(move_ticks, gap, control=spread_lag1)
+    out["N1"] = dict(r_all=r_all, r_big=r_big, n_big=int(big.sum()),
+                     r_controlled=r_ctrl,
+                     rejected=sign(r_big) == sign(r_all) and abs(r_ctrl) >= 0.5 * abs(r_all))
+
+    # N2 tick rounding — ทำซ้ำในหน่วย tick
+    r_ticks = corr(move_ticks, gap / tick_size)
+    out["N2"] = dict(r_thb=r_all, r_ticks=r_ticks,
+                     rejected=sign(r_ticks) == sign(r_all))
+
+    # N3 stale bar — แยกวันที่แท่งสุดท้ายไม่ขยับจริง
+    stale = feat["last_bar_high"] == feat["last_bar_low"]
+    out["N3"] = dict(n_stale=int(stale.sum()),
+                     r_active=corr(move_ticks[~stale], gap[~stale]),
+                     rejected=sign(corr(move_ticks[~stale], gap[~stale])) == sign(r_all))
+
+    # N4 few-day dominance — ตัด 5 วันที่ |gap| สูงสุด
+    keep = gap.abs().rank(ascending=False) > 5
+    r_trim = corr(move_ticks[keep], gap[keep])
+    out["N4"] = dict(r_trimmed=r_trim, n_days_driving_effect=int((~keep).sum()),
+                     rejected=sign(r_trim) == sign(r_all))
+
+    # N5 screen selection — เครื่องหมายต้องคงที่ >= 3/4 folds
+    signs = [sign(corr(move_ticks[f], gap[f])) for f in FOLDS]
+    out["N5"] = dict(fold_signs=signs,
+                     rejected=max(signs.count(1), signs.count(-1)) >= 3)
+    return out
+```
+
+`rejected=True` หมายถึง **ปฏิเสธ null ได้** = feature ยังอยู่ใน predictive bundle ต่อได้
+`rejected=False` หมายถึงอธิบายด้วยกลไกล้วนได้ → **demote เป็น diagnostic** (§12.8)
+ผลทุกตัวเขียนลง `mechanism_audit.json` และต้องปรากฏใน final report ไม่ว่าจะผ่านหรือไม่
 
 ---
 
@@ -1803,35 +2210,61 @@ Exit criteria · Failure/rollback · Valid/Test access**
 
 | | |
 |---|---|
-| Objective | ตรึง hypothesis, rationale, expected direction และ falsification criteria ก่อน D1 |
-| Inputs | `research_hypotheses.jsonl`, train-only EDA |
-| Actions | ตรวจ schema, unique hypothesis IDs, feature mapping และสถานะ `UNTESTED` |
+| Objective | ตรึง phenomenon, mechanism card, expected direction และ falsification criteria ก่อน D1 |
+| Inputs | `research_hypotheses.jsonl`, train-only EDA (§10), phenomenon registry §12.5 |
+| Actions | เขียน H04–H07 ตาม §12.5 ลง registry · ตรวจ schema, unique IDs, feature mapping และสถานะ `UNTESTED` · ตรวจว่าทุก hypothesis มี mechanism card ครบสี่ช่อง (§12.1) |
 | Outputs | `research_hypotheses.jsonl` ที่ถูก hash และอ้างใน experiment manifest |
-| Required checks | ทุก predictive feature อยู่ใน hypothesis อย่างน้อยหนึ่งรายการ |
+| Required checks | ทุก predictive feature อยู่ใน hypothesis อย่างน้อยหนึ่งรายการ · ทุก hypothesis มี `expected_sign` และ `null_tests` · H06 เข้า registry ได้เฉพาะเมื่อ `master-index-30m-v1` ถูก pin และ F0–F8 rerun แล้ว มิฉะนั้นคง `conditional` · H07 เป็น `diagnostic_only` |
 | Exit criteria | registry ผ่าน validation และ freeze ก่อนสร้าง D1 features |
 | Failure/rollback | schema หรือ feature mapping ไม่ผ่าน → หยุด ไม่สร้าง experiment |
 | Valid/Test access | ❌ |
 
-**D1–D3 — Feature Hypothesis, Bundle Build, Causal Tests** *(วนซ้ำต่อ bundle)*
+**D1 — Mechanism Card, Registry Entry และ Screen Artifact** *(วนซ้ำต่อ bundle)*
 
 | | |
 |---|---|
-| Objective | สร้าง bundle ถัดไปและพิสูจน์ว่าเป็น causal |
-| Inputs | EDA hypotheses, feature registry, train + warm-up |
-| Actions | เขียนสูตรลง registry · สร้าง feature · รัน causal tests §17.1 (check 1–18) |
-| Outputs | `feature_registry.json`, `features_train.parquet` |
-| Required checks | §17.1 ผ่านทุกข้อ · registry ครบทุก field §12.5 |
-| Exit criteria | causal tests ผ่าน 100% |
-| Failure/rollback | **FAIL ข้อใดข้อหนึ่ง → หยุดทันที** ห้ามเดินต่อ ไปที่ §24.3 |
+| Objective | ประกาศกลไกและสูตรของทุก feature **ก่อน** เขียนโค้ดสร้าง feature |
+| Inputs | phenomenon registry §12.5, train-only EDA, §12.3 evidence |
+| Actions | เขียน mechanism card (AGENT · PRESSURE · PERSISTENCE · OBSERVABLE) · เขียน entry ลง `feature_registry.json` ครบทุก field §12.10 · reproduce การ screen ของ §12.3 ให้เป็น artifact |
+| Outputs | `feature_registry.json`, `signal_screen_train.json`, `signal_screen_ledger.json` |
+| Required checks | ทุก card ตอบ AGENT ได้โดยไม่อ้าง "เพราะข้อมูลบอกอย่างนั้น" · `registry_sha256` ถูกบันทึก · ledger ยังไม่ถึงเพดาน 40 (§12.9) |
+| Exit criteria | registry ถูก hash **ก่อน** เริ่ม D2 |
+| Failure/rollback | card ไม่ผ่าน → feature นั้นตกไป ไม่ต้องสร้าง · ไม่ใช่การหยุดทั้ง phase |
+| Valid/Test access | ❌ |
+
+**D2 — Bundle Build**
+
+| | |
+|---|---|
+| Objective | สร้าง feature ตาม registry ให้ตรงสูตรทุกตัว |
+| Inputs | `feature_registry.json` ที่ hash แล้ว, train + warm-up bars, ตาราง tick ของ SET |
+| Actions | สร้าง `BUNDLE_F0` → `BUNDLE_F3` · สร้าง `BUNDLE_F4` และ `BUNDLE_FOCUS` เฉพาะเมื่อผ่านเงื่อนไขทั้ง 4 ข้อใน §12.7 |
+| Outputs | `features_train.parquet`, `tick_table.json` |
+| Required checks | จำนวน feature ต่อ bundle ตรงกับ §12.7 เป๊ะ · `tick_size` มี unit test · division-by-zero policy §12.11 ถูกบังคับใช้และนับเคส |
+| Exit criteria | ทุก bundle สร้างครบและ checksum บันทึกแล้ว |
+| Failure/rollback | จำนวน feature ไม่ตรง registry → หยุด ห้ามแก้ registry ย้อนหลังเพื่อให้ตรงโค้ด |
+| Valid/Test access | ❌ |
+
+**D3 — Causal Tests และ Mechanical-Null Tests**
+
+| | |
+|---|---|
+| Objective | พิสูจน์ว่า feature เป็น causal **และ** ว่า phenomenon ไม่ใช่ artifact เชิงกล |
+| Inputs | `features_train.parquet`, `feature_registry.json` |
+| Actions | รัน causal tests §17.1 (check 1–18) · รัน null tests §12.8 (N1–N5) ต่อ feature ที่ `screen_derived: true` หรืออยู่ใน F4 |
+| Outputs | `leakage_audit.json`, `mechanism_audit.json` |
+| Required checks | §17.1 ผ่านทุกข้อ · ผล N1–N5 ถูกบันทึกครบ **ไม่ว่าผ่านหรือไม่** พร้อม `n_days_driving_effect` |
+| Exit criteria | causal tests ผ่าน 100% · feature ที่ปฏิเสธ null ไม่ได้ ถูก **demote เป็น diagnostic** และถูกถอดออกจาก predictive bundle ก่อนไป D4 |
+| Failure/rollback | causal test **FAIL ข้อใดข้อหนึ่ง → หยุดทันที** ไปที่ §24.3 · null test fail = demote ไม่ใช่หยุด |
 | Valid/Test access | ❌ |
 
 **D4 — Cross-Bundle Sample-Key Parity**
 
 | | |
 |---|---|
-| Objective | ยืนยันว่า F0–F3 ถูกเปรียบเทียบกับชุดวันเดียวกันในทุก fold |
+| Objective | ยืนยันว่าทุก bundle ถูกเปรียบเทียบกับชุดวันเดียวกันในทุก fold |
 | Inputs | feature bundles, fold definitions |
-| Actions | ตรวจ `keys(F0) == keys(F1) == keys(F2) == keys(F3)` ต่อ fold และ symbol |
+| Actions | ตรวจ `keys(F0) == keys(F1) == keys(F2) == keys(F3)` และถ้ามี `== keys(F4) == keys(FOCUS)` ต่อ fold และ symbol |
 | Outputs | `cross_bundle_parity.json` |
 | Required checks | key count และ checksum เท่ากันทุก bundle; mismatch = FAIL |
 | Exit criteria | parity ผ่านก่อน bundle screen |
@@ -1843,12 +2276,11 @@ Exit criteria · Failure/rollback · Valid/Test access**
 | | |
 |---|---|
 | Objective | วัด bundle ด้วย 4 folds และตัดสิน keep/drop |
-| Inputs | bundle, folds, B1 |
-| Actions | รัน Ridge และ GradientBoosting บน F0–F3 ครบทุก bundle · fit ต่อ fold
-  (preprocessing fit ใน fold-train) · เทียบ B1 บน keys เดียวกัน · log |
+| Inputs | bundles, fold definitions, B1 |
+| Actions | รัน Ridge และ GradientBoosting บน `BUNDLE_F0`–`BUNDLE_F3` ครบทุก bundle · ถ้าเงื่อนไข §12.7 ผ่าน ให้รัน `BUNDLE_F4` และ `BUNDLE_FOCUS` ต่อ (phenomenon block, 4 trials) · fit ต่อ fold โดย preprocessing fit ใน fold-train · เทียบ B1 บน keys เดียวกัน · log ทุก trial |
 | Outputs | `experiments.jsonl`, `oof_predictions.parquet` |
-| Required checks | cross-bundle parity · sample-key parity · fit-scope proof · ทุก trial ถูก log |
-| Exit criteria | เลือก bundle จาก performance + fold stability + simplicity และบันทึกเหตุผล |
+| Required checks | cross-bundle parity · sample-key parity · fit-scope proof · ทุก trial ถูก log · จำนวน trial ที่ใช้ตรงกับ §14.3 |
+| Exit criteria | เลือก bundle จาก performance + fold stability + simplicity (§15.3) และบันทึกเหตุผล · ถ้า `BUNDLE_FOCUS` เสมอกับ `BUNDLE_F4` ภายใน `0.005` ให้เลือก `BUNDLE_FOCUS` |
 | Failure/rollback | ถ้าใช้งบ bundle ครบ → หยุดวน ไป D8 |
 | Valid/Test access | ❌ |
 
@@ -1858,11 +2290,11 @@ Exit criteria · Failure/rollback · Valid/Test access**
 |---|---|
 | Objective | เทียบ 4 families บน bundle ที่ชนะ แล้ว tune ≤ 2 families |
 | Inputs | bundle ที่ชนะ, `search_space.json` (freeze แล้ว) |
-| Actions | family screen 4 trials · เลือก ≤ 2 · tune ≤ 10 configs · seeds 42/43/44 |
+| Actions | family screen 4 trials · เลือก ≤ 2 families · tune **≤ 6 configs รวม** (§14.3) · seeds 42/43/44 |
 | Outputs | `experiments.jsonl` (ต่อ), `model_checksums.json` |
 | Required checks | งบ ≤ 24 trials/symbol · MLP `early_stopping=False` · failed runs ถูกนับ · ConvergenceWarning ถูก log |
 | Exit criteria | ใช้งบครบหรือชน stop rule §24.1 |
-| Failure/rollback | เกินงบ → หยุดทันที ไม่ขยาย search space |
+| Failure/rollback | เกินงบ → หยุดทันที ไม่ขยาย search space · 🚫 ห้ามคืนงบ phenomenon block ที่ไม่ได้ใช้มาเป็น tuning |
 | Valid/Test access | ❌ |
 
 **D9 — Freeze Primary Finalist**
@@ -1870,11 +2302,10 @@ Exit criteria · Failure/rollback · Valid/Test access**
 | | |
 |---|---|
 | Objective | freeze primary 1 configuration ต่อ symbol ก่อนแตะ valid |
-| Inputs | train-CV ranking |
-| Actions | เลือก primary ที่ train-CV เหมาะสมที่สุดต่อ symbol · optional challenger 1 ตัว
-  เพื่อ diagnostic เท่านั้น · serialize · hash |
+| Inputs | train-CV ranking, `mechanism_audit.json` |
+| Actions | เลือก primary ที่ train-CV เหมาะสมที่สุดต่อ symbol · optional challenger 1 ตัวเพื่อ diagnostic เท่านั้น · serialize · hash |
 | Outputs | `freeze_manifest.json` (รายการ 1–10 ตาม §18.2) |
-| Required checks | freeze timestamp ถูกบันทึก · checksum ครบ |
+| Required checks | freeze timestamp ถูกบันทึก · checksum ครบ · **ไม่มี feature ที่ปฏิเสธ null ไม่ได้ (§12.8) หลงเหลืออยู่ใน predictive bundle ของ primary** |
 | Exit criteria | `freeze_manifest.json` เขียนเสร็จ **ก่อน** เปิด valid |
 | Failure/rollback | ถ้าเผลออ่าน valid ก่อน freeze → ประกาศ protocol deviation, valid ไม่ unbiased อีก |
 | Valid/Test access | ❌ |
@@ -1903,8 +2334,7 @@ Exit criteria · Failure/rollback · Valid/Test access**
 |---|---|
 | Objective | ประเมิน primary บน valid **หนึ่ง batch** |
 | Inputs | frozen primary, optional diagnostic challenger, validation features |
-| Actions | predict → reconstruct → metrics + bootstrap · เขียน access ledger; challenger
-  ห้ามใช้เลือก acceptance |
+| Actions | predict → reconstruct → metrics + bootstrap · เขียน access ledger · challenger ห้ามใช้เลือก acceptance |
 | Outputs | `validation_predictions.parquet`, `validation_access_ledger.json` |
 | Required checks | ledger `accessed_at > frozen_at` · ไม่มี test artifact (§17.3) |
 | Exit criteria | อ่าน valid ครบ primary ใน batch เดียว |
@@ -1978,6 +2408,7 @@ Exit criteria · Failure/rollback · Valid/Test access**
 | S3 | เพิ่ม feature hypothesis ใหม่ **สองรอบติดต่อกัน** แล้ว train-CV skill ไม่เพิ่มอย่างเสถียร (§15.3); ใช้ไม่ได้ตัด pre-registered F0–F3 ก่อนรันครบ |
 | S4 | Gain ต่ำกว่า practical threshold (`0.02`) |
 | S5 | ใช้ trial budget รวมครบ (≤ 24 ต่อ symbol) |
+| S11 | Screen ledger ถึงเพดาน **40 signals** (§12.9) — หยุด screen ไม่ขยาย |
 
 ### 24.2 Stop rules — หยุดเพราะพบปัญหา
 
@@ -1988,6 +2419,7 @@ Exit criteria · Failure/rollback · Valid/Test access**
 | S8 | **Split contamination** — split ซ้อนกัน, มี blind-test row, test artifact โผล่ก่อนเวลา |
 | S9 | **Artifact mismatch** — checksum ไม่ตรงที่บันทึกไว้ |
 | S10 | **ผลดีเกินจริง** — `skill > 0.30` → สงสัย leakage ก่อนเสมอ ห้ามดีใจ ให้ audit |
+| S12 | **ปฏิเสธ mechanical null ไม่ได้** (§12.8) — ไม่ใช่การหยุดทั้งโครงการ แต่ feature นั้น **ต้องออกจาก predictive bundle ทันที** และถูกลดชั้นเป็น diagnostic |
 
 ### 24.3 กติกาที่ห้ามละเมิด
 
@@ -2070,8 +2502,12 @@ Exit criteria · Failure/rollback · Valid/Test access**
 - [x] Pre-registered bundles ทั้ง 4 ถูกกำหนดให้รันครบก่อน bundle selection
 - [x] Bundle selection ใช้ Ridge และ GradientBoosting ไม่ใช่ Ridge เพียงตัวเดียว
 - [x] Research hypothesis registry และ cross-bundle sample-key parity ถูกกำหนด
+- [x] ทุก feature ต้องมี mechanism card ครบสี่ช่องก่อนถูกสร้าง (§12.1, loop rule 9)
+- [x] Mechanical-null tests N1–N5 ถูกกำหนดเป็น gate ของ feature (§12.8)
+- [x] Multiple-testing ledger และเพดาน 40 signals ถูกกำหนด (§12.9, S11)
+- [x] Phenomenon block ถูกจ่ายจากงบเดิม ไม่ขยายเพดาน 24 trials (§14.3)
 - [x] Final refit บน train + valid และ primary finalist เดียวต่อ symbol ถูกกำหนด
-- [x] Feature availability ผูกกับ `bar_end`/cutoff (§7.1, §12.1)
+- [x] Feature availability ผูกกับ `bar_end`/cutoff (§7.1, §12.4)
 - [x] Volume/turnover ถูกห้ามตาม acceptance evidence (§2.4, R4)
 - [x] Sample-selection bias ถูกเปิดเผย (§5.2)
 - [x] Metric และ acceptance criteria ถูก freeze ก่อน test (§16.4, §18.2)
@@ -2083,17 +2519,22 @@ Exit criteria · Failure/rollback · Valid/Test access**
 
 ### 25.2 การทดลอง V2 เสร็จเมื่อ
 
-- [ ] Foundation F0–F8 ปิดครบ พร้อม artifact และ checksum
-- [ ] Feature registry, preprocessing, models, seeds, metrics ถูก freeze พร้อม hash
-- [ ] Development loop จบภายใน trial budget และมี experiment log ครบทุก trial
-- [ ] External validation อ่านหนึ่ง batch พร้อม access ledger และใช้ primary ที่ freeze แล้ว
-- [ ] Final refit บน train + valid ถูก hash ก่อน test โดยไม่เปลี่ยน configuration
-- [ ] Acceptance criteria ถูกใช้ตามที่ประกาศไว้ **ก่อน** เห็นผล
-- [ ] Leakage และ behavioral hard audit ผ่านครบ; diagnostics 20/21/23 ถูกบันทึกแยก
-- [ ] Test เปิดครั้งเดียวตาม T1–T8 และลำดับ `S < H < A` ถูกยืนยัน
-- [ ] Final report รายงานผลตามจริงแยกรายหุ้น พร้อม CI และ sample count
-- [ ] Limitations §26 ปรากฏครบทุกข้อ
-- [ ] ไม่มี retune หลังเห็น test
+- [x] Foundation F0–F8 ปิดครบ พร้อม artifact และ checksum
+- [x] Feature registry, preprocessing, models, seeds, metrics ถูก freeze พร้อม hash
+- [x] Development loop จบภายใน trial budget และมี experiment log ครบทุก trial
+- [x] External validation อ่านหนึ่ง batch พร้อม access ledger และใช้ primary ที่ freeze แล้ว
+- [x] Final refit policy ปิดก่อน test โดยไม่เปลี่ยน configuration (ทั้งสองหุ้นใช้ B1 จึงไม่มี ML refit)
+- [x] Acceptance criteria ถูกใช้ตามที่ประกาศไว้ **ก่อน** เห็นผล
+- [x] Leakage และ behavioral hard audit ผ่านครบ; diagnostics 20/21/23 ถูกบันทึกแยก
+- [x] Mechanical-null tests N1–N5 ถูกรันและบันทึกครบ **ไม่ว่าผ่านหรือไม่** พร้อม `n_days_driving_effect` (§12.8)
+- [x] Signal screen ledger ถูกรายงานเป็นจำนวนเต็ม ไม่ใช่เฉพาะ signal ที่ถูกใช้ (§12.9, §26.5)
+- [x] Test เปิดครั้งเดียวตาม T1–T8 และลำดับ `S < H < A` ถูกยืนยัน
+- [x] Final report รายงานผลตามจริงแยกรายหุ้น พร้อม CI และ sample count
+- [x] Limitations §26 ปรากฏครบทุกข้อ
+- [x] ไม่มี retune หลังเห็น test
+
+สถานะปิดงาน `2026-08-30`: **PASS_WITH_REPORTING_CORRECTION** รายละเอียด correction อยู่ใน
+`PHASE_LOG_30M.md` §12.2; ไม่มีการอ่าน test target เพิ่มและ artifact เดิมไม่ถูกเขียนทับ
 
 ---
 
@@ -2141,7 +2582,32 @@ Final report **ต้องมีทุกข้อต่อไปนี้** �
 16. **V1 และ V2 เปรียบเทียบตัวเลขกันตรง ๆ ไม่ได้** เพราะคนละ dataset คนละ split
     คนละ baseline คนละ MASE scale
 
-### 26.5 ข้อความที่ห้ามปรากฏในรายงาน
+### 26.5 ข้อจำกัดของ Feature Engineering
+
+17. **Multiple testing จากการ screen** — มีการ correlate signal กับ target บน train รวม
+    **56 การทดสอบ** (28 signals × 2 symbols) ก่อนเลือก feature เข้า registry ต้องรายงาน
+    จำนวนนี้ และระบุว่า feature ใดเป็น `screen_derived: true` (§12.9)
+18. **Effect ขับด้วยวันจำนวนน้อย** — reversal ที่แรงที่สุดตั้งอยู่บน **17 วัน (ADVANC)** และ
+    **9 วัน (KBANK)** ที่การเคลื่อนไหวแท่งสุดท้าย > 1 tick · ต้องรายงาน
+    `n_days_driving_effect` คู่กับทุกข้อสรุปเรื่อง P1
+19. **แยก phenomenon จาก microstructure artifact ได้ไม่สมบูรณ์** — ไม่มี order book,
+    ไม่มี tick-by-tick data, ไม่มี trade direction · N1 (§12.8) อาศัย closing spread ของ
+    `t−1` เป็น proxy เท่านั้น 🚫 ห้ามอ้างว่าตัด bid-ask bounce ออกได้เด็ดขาด
+20. **ช่วงที่ทำนายไม่ใช่ closing auction อย่างเดียว** — ระหว่าง anchor (`bar_end 15:30`)
+    กับ official close มีการซื้อขายต่อเนื่องอีก 3 แท่ง (~1.5 ชั่วโมง) · ข่าวและ order flow
+    ที่มาถึงหลัง `15:30` ทำนายไม่ได้โดยนิยาม และเป็นตัวกำหนดเพดานของ skill (§12.0)
+21. **ข้อมูลดัชนีไม่มี value reference อิสระ** — `master-index-30m-v1` มีสถานะ
+    `PROTOTYPE_NO_VALUE_REFERENCE_AVAILABLE` เพราะ repository ไม่มี daily index master
+    ให้ตรวจ rollup แบบที่ price release ทำได้ · สิ่งที่ตรวจได้คือ bar-grid alignment เท่านั้น
+    🚫 ห้ามอ้างว่าค่าดัชนีถูกตรวจสอบอิสระ · ถ้า H06 ไม่ถูก pin เข้า experiment ต้องเขียนว่า
+    "แยก market จาก idiosyncratic ไม่ได้ด้วยข้อมูลที่ใช้จริง"
+22. **Index/fund-flow calendar ไม่ถูกทดสอบเป็น predictive signal** — วัน rebalance
+    effective มี n ไม่ถึง 10 ใน train จึงใช้เป็น slice diagnostic เท่านั้น (H07)
+23. **Target เป็นปริมาณไม่ต่อเนื่อง** — `gap` เป็นจำนวนเต็มของ tick และเป็นศูนย์พอดี
+    31–34% ของวัน · การรายงาน MAE เป็น THB ต้องมาพร้อมค่าในหน่วย tick เสมอ
+    มิฉะนั้นผู้อ่านจะประเมินขนาดของ effect ผิด
+
+### 26.6 ข้อความที่ห้ามปรากฏในรายงาน
 
 | 🚫 ห้ามเขียน | ✅ เขียนแทนว่า |
 |---|---|

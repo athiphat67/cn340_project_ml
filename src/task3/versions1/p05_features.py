@@ -5,7 +5,7 @@ market feature inside a symbol, drops only the deterministic warm-up rows, and
 then applies the train/validation boundaries.  It never materializes test
 values.  Run from the repository root::
 
-    python -m src.task3.p05_features
+    python -m src.task3.versions1.p05_features
 """
 
 from __future__ import annotations
