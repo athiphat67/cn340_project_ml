@@ -29,7 +29,7 @@ drift Freshness และ release reproducibility ผ่าน จึงตั�
 python -m src.data_ingestion.monitor_refresh \
   --run-manifest <new-phase3-run>/manifest.json \
   --prior-snapshot-dir <prior-yahoo-snapshot-dir> \
-  --release-dir data/processed/releases/20260825T134500000000Z \
+  --release-dir data/processed/reports/release-20260825T134500000000Z \
   --validation-report <matching-phase4-validation-report.json> \
   --reconciliation-report <matching-phase6-reconciliation-report.json> \
   --monitor-id <new-immutable-monitor-id> \
