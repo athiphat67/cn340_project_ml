@@ -14,11 +14,12 @@ purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก
 | ไฟล์ | ขนาด | ตอบคำถามว่า | เปิดเมื่อ |
 |---|---:|---|---|
 | [`02_prediction_spec_task3_v3.md`](02_prediction_spec_task3_v3.md) | ~52 KB | **ทำนายอะไร** — target, information set $F_t$, timeline, rounding, edge case, evaluation ที่อาจารย์กำหนด | ถามเรื่องนิยามปัญหา, cutoff, blind window, tick, baseline ที่ต้องมี |
-| [`03_protocol_task3_v3.md`](03_protocol_task3_v3.md) | ~132 KB | **ทำยังไง (แกนหลัก)** — หัวข้อ 1–4 governance/hypotheses/data/sample, หัวข้อ 7 baselines และหัวข้อ 8 metrics; หัวข้อ 9–12 ยังไม่เขียน | ถามเรื่อง freeze rule, สมมติฐาน, ข้อมูล/split, sample, baseline หรือ metric |
+| [`03_protocol_task3_v3.md`](03_protocol_task3_v3.md) | ~163 KB | **ทำยังไง (แกนหลัก)** — หัวข้อ 1–12 ครบ: governance ถึง inference, leakage tests, model ladder, reproducibility และ handoff | ถามเรื่องกฎการทดลอง/ตัดสิน/ใช้งานทั้งหมด |
 | [`03a_feature_registry_task3_v3.md`](03a_feature_registry_task3_v3.md) | ~57 KB | **หัวข้อ 5 — feature มีอะไรบ้าง** สูตร, lookback, กลไก, budget, ban list | ถามเรื่อง feature ตัวใดตัวหนึ่ง หรือ budget/drop order |
 | [`03b_walkforward_task3_v3.md`](03b_walkforward_task3_v3.md) | ~56 KB | **หัวข้อ 6 — แบ่งข้อมูลยังไง** fold table, purge/embargo, refit schedule, as-of assertion | ถามเรื่อง fold, leakage เชิงเวลา, การ refit |
 | [`feature_registry.yaml`](feature_registry.yaml) | ~9 KB | **index เครื่องอ่านได้** ของ feature ทั้ง 45 ตัว | pipeline validation, เช็ค cap/family เร็ว ๆ |
 | [`tmp/section2_economic_mechanism_research.md`](tmp/section2_economic_mechanism_research.md) | ~24 KB | หลักฐานเชิงเศรษฐศาสตร์ที่หนุนหัวข้อ 2 | ต้องอ้างอิงวรรณกรรม |
+| [`tmp/section9_12_methodology_research.md`](tmp/section9_12_methodology_research.md) | ~24 KB | primary-source research ที่หนุนข้อ 9–12; ไม่ใช่ normative protocol | ตรวจที่มาของ inference, leakage, model และ reproducibility |
 | [`tmp/alternative_feature_extraction_quant_kbank_advanc.md`](tmp/alternative_feature_extraction_quant_kbank_advanc.md) | ~64 KB | คลัง feature ทางเลือกที่ยังไม่ถูกเลือก | หา feature เพิ่ม / ตอบว่าทำไมไม่เอาตัวนั้น |
 
 `core_structure.md` = implementation — **ไม่ใช่** source of truth ของกฎ
@@ -38,9 +39,11 @@ purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก
 | Split S2 SEALED | `2025-08-26` → `2026-08-25` · เปิดครั้งเดียวหลัง freeze | 03 หัวข้อ 3 |
 | Split S3 DEAD_ZONE | `2026-08-26` → `2026-09-25` · ห้ามประเมินผล | 03 หัวข้อ 3 |
 | Feature cap | F0 5 · F0C 6 · F1 21 · F2 8 · F3 5 = **45** · F2 เฉพาะ `KBANK` | 03a หัวข้อ 5.6–5.11 |
+| Inference | paired stationary bootstrap **10,000** ครั้ง · expected block **22 วัน** · DM–HLN เป็น diagnostic | 03 หัวข้อ 9 |
+| Model ladder | KBANK สูงสุด **20 configs** · ADVANC สูงสุด **18** · `base_seed=3403` | 03 หัวข้อ 11–12 |
 | Out of scope | volume, order book, execution price, transaction cost | 02 หัวข้อ 1 |
 
-## กติกาการเขียนต่อ (หัวข้อ 9–12; ใช้ย้อนหลังกับหัวข้อ 7–8 ด้วย)
+## กติกาการดูแลหัวข้อ 7–12
 
 1. **section ละไม่เกิน ~25 KB** — เกินเมื่อไรให้แตกเป็น `03c`, `03d`, … ทันที
    (หัวข้อ 5 กับหัวข้อ 6 บวมถึง 60/55 KB ก่อนถูกแยก — อย่าให้ซ้ำ โดยเฉพาะหัวข้อ 10 และหัวข้อ 11)
@@ -51,5 +54,5 @@ purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก
 ## สถานะ
 
 - 02 — `READY TO FREEZE` (คำถามอาจารย์ปิดครบ 8/8)
-- 03 หัวข้อ 1–8 — draft รอ owner + review · หัวข้อ 9–12 **ยังไม่เขียน**
+- 03 หัวข้อ 1–12 — normative draft ครบ · รอ owner/Claude review, dependency และ implementation gates
 - freeze target: as soon as gates pass · progress presentation `2026-09-14` · blind deployment `2026-09-26`

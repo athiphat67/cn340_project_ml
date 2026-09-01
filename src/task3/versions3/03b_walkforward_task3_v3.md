@@ -18,8 +18,9 @@ status: DRAFT — awaiting owner + Claude Opus Max review
 
 > **สถานะ: `ยังไม่เสร็จ`** — draft ตรึง scheme, fold table พร้อมวันที่จริง, purge, embargo, fit-block
 > refit schedule, as-of assertion, sealed/deployment refit, registry artifact และ ban list แล้ว ·
-> **ต้องได้ owner approval ต่อ clarification ข้อ 6.14 (หน่วยของการ fit = fit block ไม่ใช่ fold)**
-> ซึ่งกระทบถ้อยคำในข้อ 2.5, 4.8 และ 5.11 · รอ owner decision + Claude Opus Max review
+> owner อนุมัติ clarification ข้อ 6.14 แล้วว่า fit block เป็นหน่วย fit และ fold เป็นหน่วยประเมิน;
+> ถ้อยคำข้อ 2.5, 4.8 และ 5.2/5.11 sync แล้ว · รอ owner review ของ normative section,
+> implementation registry และ Claude Opus Max review
 
 ข้อ 3 ตอบว่า *แถวไหนอยู่ split ใด* · ข้อ 4–5 ตอบว่า *ค่าในแถวถูกสร้างอย่างไรและมีค่าอะไรบ้าง* ·
 ข้อ 6 ตอบว่า **แถวไหนถูกใช้ fit, แถวไหนถูกใช้ให้คะแนน, สองอย่างนี้ถูกคั่นด้วยอะไร และโมเดลถูก fit
@@ -443,11 +444,11 @@ registry ต้อง pin ด้วย SHA-256 ในข้อ 1.4 (แถว `S
    `S2` ซึ่งขัดข้อ 3.9 เรื่อง prediction file ที่ต้องสร้างก่อนแตะ label
 6. **`R3` ไม่มี embargo เพิ่ม** (ข้อ 6.11) — dead zone `S3` ทำหน้าที่นั้นอยู่แล้วโดยปฏิทิน
 
-**⚠ Clarification ที่ต้องได้ owner approval ก่อนปิดหัวข้อ — หน่วยของการ fit:** ข้อ 6.7 ตรึงว่า
+**Approved clarification — หน่วยของการ fit:** owner อนุมัติแล้วว่า ข้อ 6.7 ตรึงให้
 **หน่วยของการ fit คือ fit block (22 วันทำการ) ส่วน fold เป็นหน่วยของการประเมิน** · ถ้อยคำเดิมสามแห่ง
-เขียนไว้ว่า fit ต่อ *fold* จึงต้องแก้ให้ตรงกัน:
+เขียนไว้ว่า fit ต่อ *fold* และได้แก้ให้ตรงกันแล้ว:
 
-| เอกสาร/ข้อ | ถ้อยคำเดิม | ต้องอ่านเป็น |
+| เอกสาร/ข้อ | ถ้อยคำเดิม | ถ้อยคำที่อนุมัติและใช้แล้ว |
 |---|---|---|
 | ข้อ 2.5 | threshold "freeze ภายใน fold" | freeze ภายใน **fit block** |
 | ข้อ 4.8 | "fit จาก train partition ของ fold นั้น ๆ และ refit ใหม่ทุก fold" | ของ **fit block** นั้น ๆ และ refit ใหม่ทุก **fit block** |
@@ -457,10 +458,10 @@ registry ต้อง pin ด้วย SHA-256 ในข้อ 1.4 (แถว `S
 เห็นข้อมูลถึง $t^{end}_b$ เท่านั้น) และ refit บ่อยขึ้น (24 ครั้งแทน 3 ครั้ง) · ตัวเลขที่ผูกพันไม่เปลี่ยน:
 $N^{\min}_{train}$ ยังเป็น 590 ที่ `FB1.1` ซึ่งเป็นค่าเดียวกับ $N_{train}$ ของ fold 1 แบบ fit เดียว ·
 จัดชั้นตามข้อ 1.6 = **clarification** เพราะไม่เปลี่ยน accepted rows, ไม่เปลี่ยนวันที่ให้คะแนน และไม่
-เปลี่ยน decision rule — แต่ owner ต้องอนุมัติเพราะแตะถ้อยคำ normative ของสามหัวข้อ
+เปลี่ยน decision rule · owner อนุมัติผ่านข้อความในแชต `2026-09-01`
 
-**ก่อนเปลี่ยนข้อ 6 เป็น `เสร็จแล้ว` ต้อง:** (1) owner อนุมัติ clarification หน่วยการ fit ข้างต้น
-(2) owner อนุมัติ normative text นี้ (3) ปิด Claude Opus Max review และ (4) สร้าง fold registry
+**ก่อนเปลี่ยนข้อ 6 เป็น `เสร็จแล้ว` ต้อง:** (1) owner อนุมัติ normative text ทั้ง section
+(2) ปิด Claude Opus Max review และ (3) สร้าง fold registry
 artifact แล้ว pin hash ในข้อ 1.4
 
 **ข้อ 6 มอบรายละเอียดต่อไปนี้ให้หัวข้อเจ้าของ:** baseline ต้องรันบน fold, fit block และ population

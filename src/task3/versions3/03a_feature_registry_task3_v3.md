@@ -63,7 +63,7 @@ hypothesis ใด** · ผลที่ได้จาก run ที่ leak ต�
 | **L2** | $P_{s,t}$ และ $g_t=\ln(P_{s,t}/L_{s,t})$ **ห้ามเข้า feature matrix ทุกรูปแบบ** — ทั้ง level, lag 0, rolling ที่หน้าต่างคลุมวัน $t$, interaction, ratio, encoding และ statistic ใด ๆ ที่คำนวณจากมัน | มันคือเฉลย |
 | **L3** | ก่อนทำ `rolling`/`shift`/`expanding`/aggregate บนอนุกรม daily ต้อง **materialize $D_t$ ที่ไม่มีแถววัน $t$ อยู่จริง** · **ห้าม mask, ห้าม `where`, ห้ามพึ่ง `shift(1)` บนตารางที่ยังมีแถววัน $t$** | ข้อ 4.2 ขั้น 4 · drop เท่านั้น ไม่ใช่ mask |
 | **L4** | rolling/expanding ทุกตัวต้อง **trailing และปิดที่ $\tau^*$ หรือ $t-1$** · ห้าม `center=True`, ห้าม two-sided/symmetric filter, ห้าม `bfill`, ห้าม `interpolate`, ห้าม full-series transform แล้วค่อยตัดท้าย | centered window อ่านอนาคตโดยนิยาม · ข้อ 2.6 |
-| **L5** | learned statistic ทุกตัว — mean/std ของ standardization, $\hat\beta$ ของ `f2_*`, PCA ของ `H-M2` — fit จาก **train partition ของ fold นั้นเท่านั้น** และ refit ใหม่ทุก fold | ข้อ 4.8 |
+| **L5** | learned statistic ทุกตัว — mean/std ของ standardization, $\hat\beta$ ของ `f2_*`, PCA ของ `H-M2` — fit จาก **training partition ของ fit block นั้นเท่านั้น** และ refit ใหม่ทุก fit block | ข้อ 4.8, 6.7 |
 | **L6** | peer ต้องกรองด้วย $c_t$ **ของ symbol เป้าหมาย** · ห้ามใช้ $\operatorname{session\_close}$ หรือ cutoff ของ peer เอง | peer อาจมี bar ที่ปิดหลัง $c_t$ ของแถวนี้ |
 | **L7** | ห้ามใช้ statistic ที่คำนวณข้าม split — global mean/std, global min/max, quantile ของทั้ง dataset, target encoding, feature selection ที่ดู target | ข้อมูล validation ไหลย้อนเข้า train ผ่านค่าคงที่ |
 
@@ -343,11 +343,11 @@ Percival & Walden (2000), *Wavelet Methods for Time Series Analysis*, CUP · Gen
 
 **เพดานแข็ง: $\lvert F_s\rvert\le 48$ ต่อ symbol** · headroom ปัจจุบัน 3 (KBANK) / 11 (ADVANC) ·
 ที่มาของเพดาน: convention 10–15 observation ต่อ predictor สำหรับ regression ที่ต้องการ coefficient
-ที่ไม่ overfit (Harrell 2015) เทียบกับ training fold ที่เล็กที่สุดของ Model B ใน `S1`
+ที่ไม่ overfit (Harrell 2015) เทียบกับ training partition ของ fit block ที่เล็กที่สุดของ Model B ใน `S1`
 
 **Sample-size constraint (บังคับ):** ข้อ 6 ต้องออกแบบ fold ให้
 $$N^{\min}_{train}\ \ge\ 12\,\lvert F_s\rvert$$
-สำหรับทุก fold และทุก candidate · ถ้าไม่ผ่าน ให้ตัด feature ตาม **drop order ที่ประกาศล่วงหน้า**
+สำหรับทุก fit block และทุก candidate · ถ้าไม่ผ่าน ให้ตัด feature ตาม **drop order ที่ประกาศล่วงหน้า**
 ด้านล่างจนกว่าจะผ่าน · **ห้ามเลือกว่าจะตัดตัวไหนหลังเห็นผล validation**
 
 | ลำดับตัด | Feature | ผลข้างเคียง |
@@ -442,7 +442,7 @@ normative text นี้ (3) ปิด Claude Opus Max review และ (4) ว�
 split registry ตามข้อ 5.4
 
 ข้อ 5 มอบรายละเอียดต่อไปนี้ให้หัวข้อเจ้าของ: fold ที่ต้องผ่าน $N^{\min}_{train}\ge12\lvert F_s\rvert$
-→ ข้อ 6 · การ fit standardization ต่อ fold → ข้อ 4.8 + ข้อ 6 · imputation-rate reporting และ
+→ ข้อ 6 · การ fit standardization ต่อ fit block → ข้อ 4.8 + ข้อ 6 · imputation-rate reporting และ
 F2/CA slices → ข้อ 8 · gate ที่ assert ว่า $g_t$ และ $P_{s,t}$ ไม่เข้า feature matrix, wavelet
 invariance test และ peer-XD outlier diagnostic → ข้อ 10 · การนับ `FS0`–`FS3` ในเพดาน 20 configs →
 ข้อ 11 · การ pin version ของ `pywt` → ข้อ 12

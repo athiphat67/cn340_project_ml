@@ -4,11 +4,12 @@ author: Codex (drafted with Big)
 owner: Big
 data_source_owner: MetaTrader
 last_updated: 2026-09-01
-status: DRAFT — Sections 1–8 awaiting owner + Claude Opus Max review; Sections 9–12 pending
+status: DRAFT — Sections 1–12 drafted; awaiting owner + Claude Opus Max review and implementation gates
 companion_files:
   - 00_INDEX.md            # entry point — อ่านก่อนเสมอ
   - 03a_feature_registry_task3_v3.md   # หัวข้อ 5
   - 03b_walkforward_task3_v3.md        # หัวข้อ 6
+  - tmp/section9_12_methodology_research.md  # primary-source research input; non-normative
 section_size_cap: "25 KB ต่อ section — เกินแล้วให้แตกไฟล์ (บังคับกับหัวข้อ 7–12)"
 authoring_target: 2026-09-01
 freeze_target: "AS_SOON_AS_GATES_PASS (aspirational 2026-09-01)"
@@ -38,7 +39,7 @@ implementation และโครงสร้างโค้ดอยู่ใ�
 
 ### Document map
 
-ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review 8/12 หัวข้อ**
+ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review/implementation 12/12 หัวข้อ**
 
 | บล็อก | ข้อ | หัวข้อ | สิ่งที่ต้องตรึงก่อนเปลี่ยนเป็น `เสร็จแล้ว` | สถานะ |
 |---|---:|---|---|---|
@@ -47,13 +48,13 @@ implementation และโครงสร้างโค้ดอยู่ใ�
 | A — เจตนา | 3 | Data Universe, Sample Eligibility & Split Registry | immutable inputs, sample grain, eligibility/exclusion, Gold/Silver labels, exact date boundaries, sealed windows | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
 | B — วิธีทำ | 4 | Point-in-Time Sample Construction & Preprocessing | cutoff-first aggregation, missing/outlier/fallback policy, arithmetic-gap target, train-only learned transforms | `ยังไม่เสร็จ` — decision ปิดครบ รอ Claude Opus Max review |
 | B — วิธีทำ | 5 | [Feature Registry & Feature Budget](03a_feature_registry_task3_v3.md) | feature ID, formula, inputs, lookback, mechanism, availability edge, missing behavior, family/config budget | `ยังไม่เสร็จ` — blocking: peer input I6/I7 (ข้อ 5.14) · รอ owner + Claude Opus Max review |
-| B — วิธีทำ | 6 | [Walk-Forward Validation, Purge/Embargo & Refit Schedule](03b_walkforward_task3_v3.md) | fold table, expanding/rolling rule, validation roles, as-of assertion, purge/embargo, refit cadence | `ยังไม่เสร็จ` — blocking: owner approval ของ clarification หน่วยการ fit (ข้อ 6.14) · รอ owner + Claude Opus Max review |
+| B — วิธีทำ | 6 | [Walk-Forward Validation, Purge/Embargo & Refit Schedule](03b_walkforward_task3_v3.md) | fold table, expanding/rolling rule, validation roles, as-of assertion, purge/embargo, refit cadence | `ยังไม่เสร็จ` — fit-block clarification อนุมัติแล้ว · รอ owner review ของ normative section, implementation และ Claude review |
 | B — วิธีทำ | 7 | Required Baselines & Fair-Comparison Rules | executable B0–Bn definitions, fit scope, shared population/cutoff/rounding, fixture tests, comparison contract | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
 | C — ตัดสิน | 8 | Metrics, OOF Aggregation & Slice Reporting | one primary metric, OOF aggregation, fold panel, CI inputs, mandatory flags/slices, coverage/fallback reporting | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
-| C — ตัดสิน | 9 | Pre-Registered Selection Rule & Statistical Inference | practical/statistical threshold, confirmation rule, paired bootstrap, secondary DM test, tie/failure action | `รอเขียน` |
-| C — ตัดสิน | 10 | Leakage, Integrity & Negative-Control Test Suite | deterministic blocking gates, target/feature separation, future-bar invariance, fit-scope audit, soft negative controls | `รอเขียน` |
-| D — ขอบเขต | 11 | Model Ladder, Search Budget, Validation Ledger & Freeze | candidate order/list, gate rule, 20-config counting unit, stop rule, ledger, champion freeze, holdout access | `รอเขียน` |
-| D — ขอบเขต | 12 | Reproducibility, Operational Handoff, DoD & Changelog | seed/environment, one-command run contract, hashes/manifests/artifacts, experiment-log template/rules, live handoff, DoD, final changelog | `รอเขียน` |
+| C — ตัดสิน | 9 | Pre-Registered Selection Rule & Statistical Inference | practical/statistical threshold, confirmation rule, paired bootstrap, secondary DM test, tie/failure action | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
+| C — ตัดสิน | 10 | Leakage, Integrity & Negative-Control Test Suite | deterministic blocking gates, target/feature separation, future-bar invariance, fit-scope audit, soft negative controls | `ยังไม่เสร็จ` — รอ implementation + owner + Claude review |
+| D — ขอบเขต | 11 | Model Ladder, Search Budget, Validation Ledger & Freeze | candidate order/list, gate rule, 20-config counting unit, stop rule, ledger, champion freeze, holdout access | `ยังไม่เสร็จ` — รอ dependency blockers + implementation/review |
+| D — ขอบเขต | 12 | Reproducibility, Operational Handoff, DoD & Changelog | seed/environment, one-command run contract, hashes/manifests/artifacts, experiment-log template/rules, live handoff, DoD, final changelog | `ยังไม่เสร็จ` — รอ implementation artifacts + final sign-off |
 
 ---
 
@@ -270,16 +271,17 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | ข้อ 2 | Scientific draft | ตรึง objective, random-walk null, primary/feature/model/robustness hypotheses, practical threshold, falsification และ exploratory boundary | candidate/row-level v3 evidence `NOT_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 3 | Scientific draft | ตรึง immutable inputs I1–I5 + hashes, Parquet-only rule, calendar authority, corporate-action tier/fail-closed, grain, universe boundaries, exclusion E1–E3, Gold/Silver usage, split registry `S0`–`S4` และ registry artifact schema | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED` (owner attested); blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 3.5 | Clarification (ต้องแก้ Prediction Spec ข้อ 4.2) | จำนวนวันยุค Silver หลัง intersect กับ 10m coverage = ADVANC 907 / KBANK 910 ไม่ใช่ 1,063 | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
-| 2026-09-01 | `task3-v3` | ข้อ 4 | Scientific draft | ตรึง builder authority, mandatory construction order (drop ไม่ใช่ mask), availability A1–A4, forecast-origin lag cap 6 แท่ง, completeness circuit breaker 80% ของ modal bars ต่อ regime, fallback ladder, arithmetic-gap target, Decimal precision, no-fill/no-winsorize, transform whitelist + per-fold fit scope, training≠evaluation population และ determinism | ใช้เฉพาะ bar-count/session metadata; sealed `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 4 | Scientific draft | ตรึง builder authority, mandatory construction order (drop ไม่ใช่ mask), availability A1–A4, forecast-origin lag cap 6 แท่ง, completeness circuit breaker 80% ของ modal bars ต่อ regime, fallback ladder, arithmetic-gap target, Decimal precision, no-fill/no-winsorize, transform whitelist + per-fit-block fit scope, training≠evaluation population และ determinism | ใช้เฉพาะ bar-count/session metadata; sealed `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 4.11 | Governance decision | owner อนุมัติให้ใช้ `intermission` bar เป็น feature input โดยไม่นับเข้าสูตร `session_close` | ไม่เปลี่ยน visibility | `OWNER_APPROVED` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 4.6 | Clarification | ตัดทางเลือก (ข) log-return + $L^2$ weight ออก เหลือ arithmetic gap ทางเดียว และ sync Prediction Specification ข้อ 4–4.1 แล้ว | ไม่เปลี่ยน visibility | `OWNER_APPROVED` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 1.4, 1.8 | Governance update | เพิ่ม corporate-action ledger และ holiday calendar เข้า pinning register · เปลี่ยน sealed-window status จาก `PENDING_DEFINITION` เป็น `SEALED_NEVER_OPENED` | `S2_SEALED` attested ยังไม่เคยเปิด | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 5 | Scientific draft | ตรึง feature registry ครบทุกตัว (สูตร/lookback/กลไก/edge), กฎเหล็ก L1–L7, feature set `FS0`–`FS3`, เพดาน 48 และ drop order, $W=61$, imputation constant และ ban list · เปิด blocking dependency I6/I7 | ไม่เปลี่ยน visibility | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 6 | Scientific draft | ตรึง expanding forward-only walk-forward 3 folds อิง structural break `2024-03-25`, fold table พร้อมวันที่จริง (512 OOF วัน/symbol), `purge_days = 0` โดยการพิสูจน์, embargo $E=22$, fit block $B=22$ (24 block/config/symbol), as-of assertion `V1`–`V8`, champion refit + sealed one-fit contract, deployment refit `R3`, fold registry artifact และ ban list `X1`–`X11` | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
-| 2026-09-01 | `task3-v3` | ข้อ 6.7 | Clarification (ต้องแก้ข้อ 2.5, 4.8, 5.11) | หน่วยของการ fit คือ **fit block** (22 วันทำการ) ไม่ใช่ fold — fit scope แคบลงและ refit บ่อยขึ้น 24 ครั้งแทน 3 ครั้ง · $N^{\min}_{train}$ ที่ผูกพันไม่เปลี่ยน (590 ที่ `FB1.1`) | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 6.7 + sync ข้อ 2.5, 4.8, 5.2/5.11 | Approved clarification | หน่วยของการ fit คือ **fit block** (22 วันทำการ) ไม่ใช่ fold — fit scope แคบลงและ refit บ่อยขึ้น 24 ครั้งแทน 3 ครั้ง · $N^{\min}_{train}$ ที่ผูกพันไม่เปลี่ยน (590 ที่ `FB1.1`) | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 7 | Scientific draft | ตรึง baseline 3 ตัวบน arithmetic gap (`B0` random walk, `B1` historical intraday drift, `B2` OLS-F0), fit-block scope, paired comparison contract และ fixture gates | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 8 | Scientific draft | ตรึง `RMSE_raw` เป็น primary, $R^2_{OS}$ เทียบ `B0`, secondary/diagnostic panel, row-level OOF aggregation 24 fit blocks, mandatory slices, coverage/fallback/imputation reporting และ score artifact ที่ส่งต่อให้ข้อ 9 | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 2.3, 7–8 + Prediction Specification | Consistency sync | ใช้ arithmetic target ทางเดียว, operational `B0` loss ใน $R^2_{OS}$, selection boundary เดียวกัน และแก้ research-note links ให้ตรงตำแหน่งไฟล์ | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 4.8, 9–12 | Scientific draft + approved clarification | อนุญาต train-only PCA เฉพาะ `H-M2`; ตรึง inference/confirmation, leakage controls, exact model ladder+20-config budget และ reproducibility/operational handoff | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `OWNER_APPROVED_DRAFT_SCOPE`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 
 ### 2. Objective, Economic Hypotheses & Null
 
@@ -413,7 +415,7 @@ auction imbalance โดยตรง · การชนะด้าน predictio
 
 ให้ $r^{late}_{s,t}$ = late pre-cutoff return ตามนิยามใน feature registry และ
 $z_{s,t}=\operatorname{sign}(r^{late}_{s,t})\,y_{s,t}$ · threshold ที่แบ่ง persistent/normal
-ออกจาก extreme-pressure state ต้อง estimate จาก training portion เท่านั้นและ freeze ภายใน fold:
+ออกจาก extreme-pressure state ต้อง estimate จาก training portion เท่านั้นและ freeze ภายใน fit block:
 
 | ID | Registered directional claim | Comparator / metric | Support rule |
 |---|---|---|---|
@@ -1001,23 +1003,24 @@ feature ที่ต้องใช้แท่งนั้นเป็น `NaN`
 
 #### 4.8 Learned transforms and fit scope
 
-**อนุญาตเฉพาะสองอย่าง:**
+**อนุญาตสามอย่างตามขอบเขตต่อไปนี้:**
 
 | Transform | เงื่อนไข |
 |---|---|
-| Standardization (mean/std) | fit จาก train เท่านั้น · บันทึกพารามิเตอร์ต่อ fold |
+| Standardization (mean/std) | fit จาก training partition ของ fit block เท่านั้น · บันทึกพารามิเตอร์ต่อ fit block |
 | Constant imputation | ค่าคงที่ที่ประกาศล่วงหน้าในข้อ 5 ต่อ feature · ห้าม fit จากข้อมูล |
+| PCA representation | อนุญาตเฉพาะ configuration `H-M2` ในข้อ 11 หลังสร้าง feature matrix เสร็จ · fit จำนวน components และ loadings จาก training partition ของ **แต่ละ fit block** เท่านั้น · ห้ามเลือกจาก validation |
 
-**ห้าม:** PCA, quantile/power transform, target encoding, imputation ที่เป็นโมเดล, feature
-selection ที่ดูค่า target, resampling ใด ๆ · ทั้งหมดนี้ตีความยากและเปิดช่องให้ข้อมูล validation
-รั่วเข้ามาผ่าน statistic ที่ fit ข้ามขอบเขต
+**ห้าม:** PCA นอก `H-M2`, PCA ในขั้น feature construction, quantile/power transform,
+target encoding, imputation ที่เป็นโมเดล, feature selection ที่ดูค่า target และ resampling ในขั้น
+fit · ทั้งหมดนี้ตีความยากและเปิดช่องให้ข้อมูล validation รั่วเข้ามาผ่าน statistic ที่ fit ข้ามขอบเขต
 
-**Fit scope:** ทุก learned transform fit จาก **train partition ของ fold นั้น ๆ เท่านั้น** และ
-refit ใหม่ทุก fold · **ห้าม fit ครั้งเดียวจาก `S1` ทั้งก้อนแล้วใช้ซ้ำ** · สำหรับ Model A ยุค
+**Fit scope:** ทุก learned transform fit จาก **training partition ของ fit block นั้น ๆ เท่านั้น** และ
+refit ใหม่ทุก fit block · **ห้าม fit ครั้งเดียวจาก `S1` ทั้งก้อนแล้วใช้ซ้ำ** · สำหรับ Model A ยุค
 Silver (`S0`) นับเป็นส่วนหนึ่งของ train set จริง จึงเข้าไปใน fit ด้วย — สำหรับ Model B ไม่เข้า
-นี่เป็นความต่างที่ตั้งใจและต้องบันทึกใน manifest ของแต่ละ fold
+นี่เป็นความต่างที่ตั้งใจและต้องบันทึกใน manifest ของแต่ละ fit block
 
-ข้อ 10 ต้องมี fit-scope audit ที่ตรวจว่าไม่มี transform ใดเห็นแถวนอก train partition ของ fold
+ข้อ 10 ต้องมี fit-scope audit ที่ตรวจว่าไม่มี transform ใดเห็นแถวนอก training partition ของ fit block
 
 #### 4.9 Training population vs evaluation population
 
@@ -1073,6 +1076,10 @@ cutoff เพี้ยนในวันที่ afternoon bar หายไป�
 ### 7. Required Baselines & Fair-Comparison Rules
 
 > **สถานะ: `ยังไม่เสร็จ`** — normative draft พร้อม review · รอ owner + Claude Opus Max review
+
+หลักฐานและเหตุผลเบื้องหลังข้อ 9–12 อยู่ใน
+[Methodology Research Note](tmp/section9_12_methodology_research.md) ซึ่งเป็น research input
+ไม่ใช่กฎคู่ขนาน; เมื่อถ้อยคำต่างกันให้ protocol ฉบับนี้เป็น authority
 
 หัวข้อนี้เป็น authoritative definition ของ baseline ทั้งสามตัว · ทุกตัวทำนาย target เดียวกับข้อ 4.6:
 
@@ -1344,11 +1351,153 @@ review และ (3) implementation สร้าง score artifact แล้ว�
 
 ### 9. Pre-Registered Selection Rule & Statistical Inference
 
-> **สถานะ: `รอเขียน`** — รอตรึง practical threshold, paired bootstrap gate และ secondary DM diagnostic
+> **สถานะ: `ยังไม่เสร็จ`** — normative draft พร้อม review · รอ owner + Claude Opus Max review
+
+ข้อ 9 รับ row-level score artifact จากข้อ 8 โดยไม่ refit model และไม่เปลี่ยน population · ทุกการ
+ตัดสินทำแยก `KBANK`/`ADVANC`; ค่า loss differential หลักนิยามให้ค่าบวกแปลว่า candidate ดีกว่า:
+
+$$
+d^{i,B0}_{s,t}=\ell^{B0,2}_{s,t}-\ell^{i,2}_{s,t},\qquad
+R^2_{OS,s}(i)=\frac{\sum_t d^{i,B0}_{s,t}}{\sum_t\ell^{B0,2}_{s,t}}
+$$
+
+#### 9.1 Development eligibility and deterministic ranking
+
+บน OOF 512 วันต่อ symbol candidate จะเป็น `DEV_ELIGIBLE` เมื่อ **ครบพร้อมกัน** ตามข้อ 2.4:
+
+1. pooled $R^2_{OS,s}\ge0.02$;
+2. ขอบล่าง paired 95% bootstrap CI ของ $R^2_{OS,s}$ มากกว่าศูนย์;
+3. fold-level $R^2_{OS,s}>0$ อย่างน้อย 2 ใน 3 folds; และ
+4. เมื่อตัด fold ที่มี fold-level $R^2_{OS}$ สูงที่สุดออก pooled $R^2_{OS,s}>0$
+
+candidate ที่ไม่ผ่าน hard gate ข้อ 10 หรือ registry/budget ข้อ 11 เป็น `INVALID` และไม่มีสิทธิ์ถูก
+จัดอันดับ · ในกลุ่มที่ eligible ให้เลือก `DEV_CHAMPION` ด้วย `RMSE_raw` ต่ำสุด; ถ้า RMSE ต่างกันไม่เกิน
+$10^{-6}$ บาท ให้เลือกตัวที่มาก่อนใน model ladder แล้วเลือก `config_id` ต่ำกว่า · `B1`/`B2` เป็น
+comparators ไม่ใช่ตัว rescue H-P1 · ถ้าไม่มี candidate ผ่าน ให้ freeze `B0_RW` และ **ห้ามใช้ `S2`
+เลือกโมเดลใหม่**
+
+#### 9.2 Paired dependent bootstrap
+
+ใช้ **stationary bootstrap แบบ paired** จำนวน $R=10{,}000$ replications, expected block length
+$\ell=22$ วันทำการ (`restart_probability=1/22`, circular wrap ภายใน sequence) และ seed ตามข้อ 12 ·
+ใน development ให้ resample ภายในแต่ละ fold แยกกันแล้วต่อ
+กลับด้วยขนาด fold เดิม; ใน `S2` ให้ resample ลำดับ 242 วันทั้งก้อน · index ชุดเดียวกันต้องใช้กับ
+candidate และ baselines ทุกตัวเพื่อรักษา pairing
+
+$R=10{,}000$ และ $\ell=22$ เป็น **ค่าที่ตรึงเฉพาะโครงการ** เพื่อให้ตรง monthly fit block ไม่ใช่
+ค่ามาตรฐานสากล และห้ามเปลี่ยนหลังเห็น OOF
+
+แต่ละ replication คำนวณ $R^2_{OS}$ และ
+$\Delta RMSE=RMSE_{B0}-RMSE_i$ ใหม่จาก row losses ไม่ใช่ resample metric ที่ aggregate แล้ว · รายงาน
+two-sided percentile CI ที่ quantile 2.5%/97.5%; gate ข้อ 9.1 ใช้ขอบล่างของ $R^2_{OS}$ · ถ้าตัวส่วน
+จริงเป็นศูนย์ให้ `INCONCLUSIVE`; replication ที่ตัวส่วนเป็นศูนย์ให้ draw ต่อจาก RNG stream เดิมจนได้
+10,000 valid draws แต่ไม่เกิน 20,000 attempts มิฉะนั้น `INVALID` · ห้ามเติม epsilon
+
+#### 9.3 Secondary Diebold–Mariano diagnostic and multiplicity
+
+หลัง freeze `DEV_CHAMPION` แล้วจึงรายงาน one-sided Diebold–Mariano test ของ
+$H_0:E[d^{i,B0}_{s,t}]\le0$ เป็น **diagnostic เท่านั้น** ·
+ใช้ forecast horizon $h=1$ และ Newey–West/Bartlett HAC variance ด้วย
+$h_N=\lfloor4(N/100)^{2/9}\rfloor$ และ Harvey–Leybourne–Newbold small-sample correction · p-value
+หรือ DM result **ห้าม override** effect-size, CI, fold-stability หรือ confirmation gate
+
+H-P1 สอง symbol เป็นสอง operational decisions แยกกัน: รายงาน raw และ Holm-adjusted DM p-values ทั้งคู่;
+จะอ้างว่า “ระบบชนะทั้งสองหุ้น” ได้เมื่อทั้งคู่เป็น `SUPPORTED` เท่านั้น โดย DM/Holm ยังคงเป็น
+diagnostic และห้ามเปลี่ยน operational state ·
+secondary families `H-F`/`H-M` ใช้เฉพาะคู่ที่ pre-register ไว้, รายงาน effect/CI และถ้ารายงาน
+p-value ต้องใช้ Holm adjustment ภายใน family · inference เหล่านี้เป็น descriptive หลัง model
+selection ไม่ใช่ post-selection proof; ผลที่ไม่ผ่านห้ามถูกซ่อนหรือย้ายเป็น exploratory ภายหลัง
+
+#### 9.4 Untouched confirmation and final action
+
+เมื่อมี `DEV_CHAMPION` ให้ freeze identity ตามข้อ 11 แล้วทำ `S2` ตามลำดับข้อ 6.10 เพียงครั้งเดียว:
+
+- `SUPPORTED`: development ผ่านข้อ 9.1, hard gates ผ่านทั้งหมด, `S2` pooled $R^2_{OS}>0$ และ
+  ขอบล่าง paired 95% CI $>0$ ⇒ deploy ML specification เดิมด้วย refit `R3`
+- `INCONCLUSIVE`: `S2` point estimate เป็นบวกแต่ CI คร่อมศูนย์, denominator เป็นศูนย์ หรือหลักฐาน
+  stability ไม่พอ ⇒ deploy `B0_RW`
+- `NOT_SUPPORTED`: development ไม่ผ่าน หรือ `S2` pooled $R^2_{OS}\le0$ ⇒ deploy `B0_RW`
+- `INVALID`: integrity/lineage/label-seal gate ไม่ผ่าน ⇒ ทิ้งผลที่ได้รับผลกระทบและ deploy fallback
+
+staleness buckets ข้อ 6.10/8.4 ใช้อธิบาย degradation เท่านั้น · bucket 23–44 ที่เป็นบวกหรือ curve
+ที่ลดลง **ห้าม rescue** `S2` aggregate ที่ไม่ผ่าน · blind window `S4` เป็น operational demonstration
+ไม่ใช่รอบเลือกหรือยืนยันโมเดลเพิ่ม
+
+มาตรฐาน: dependent resampling ยึด [Politis & Romano (1994), *The Stationary Bootstrap*](https://doi.org/10.1080/01621459.1994.10476870) ·
+forecast comparison ยึด [Diebold & Mariano (1995)](https://doi.org/10.1080/07350015.1995.10524599),
+[Harvey, Leybourne & Newbold (1997)](https://doi.org/10.1016/S0169-2070(96)00719-4) และ
+[Newey & West (1994)](https://doi.org/10.2307/2297912) · multiplicity ยึด
+[Holm (1979)](https://doi.org/10.2307/4615733)
+
+ก่อนเปลี่ยนข้อ 9 เป็น `เสร็จแล้ว` ต้อง owner อนุมัติ normative text และปิด Claude Opus Max review
 
 ### 10. Leakage, Integrity & Negative-Control Test Suite
 
-> **สถานะ: `รอเขียน`** — รอตรึง deterministic invalidation gates และ statistical negative controls
+> **สถานะ: `ยังไม่เสร็จ`** — normative draft พร้อม review · รอ implementation + owner + Claude review
+
+กฎหลัก: **hard gate fail หนึ่งข้อ = run `INVALID` ก่อนคำนวณ metric** · warning, row deletion,
+manual override หรือ rerun ด้วย seed ใหม่ไม่ใช่วิธีแก้ · ต้องเก็บ failure evidence และ invalidate
+descendant run ที่ใช้ sample, feature, transform หรือ model artifact เดียวกัน
+
+#### 10.1 Blocking gates
+
+1. **`T10-G0_CONTRACT` — identity/schema:** hash ของ I1–I7 ที่อนุมัติ, split/fold registry,
+   feature/model registry และ code commit ต้องตรง manifest; key `(symbol, trade_date)` ไม่ซ้ำ,
+   dtype/timezone/calendar และ row count ตรง contract
+2. **`T10-G1_CUTOFF` — point in time:** ทุก feature row มี `feature_edge_ts<=c_t`, ทุก bar มี
+   `bar_end<=c_t`, ไม่มี `closing_label`, $P_{s,t}$ หรือ banned column ข้อ 5.13 ใน feature matrix
+3. **`T10-G2_INVARIANCE` — future-data metamorphic test:** build จาก FULL เทียบ TRUNCATED และ build
+   หลัง perturb bar/metadata หลัง cutoff; key, feature values และ prediction ต้องเท่ากันทุกบิตทุกวัน
+   eligible ทั้งสอง symbol · F3 ต้องผ่าน test นี้ก่อนปลด `BLOCKED`
+4. **`T10-G3_FIT_SCOPE` — train only:** perturb label และ non-input rows นอก training partition แล้ว
+   scaler, PCA loadings, thresholds และ coefficients ต้องไม่เปลี่ยน; perturb prediction-window label
+   แล้ว prediction เดิมต้องไม่เปลี่ยน · audit fit-row keys ต้องเป็น subset ของ training partition
+   ของ fit block และห้ามมี state ข้าม block
+5. **`T10-G4_TIME_SPLIT` — chronology/population:** assertions `V1`–`V8` ข้อ 6.8 ผ่านครบ; OOF union
+   เท่ากับ 512 unique rows/symbol และ Model A/B/baseline/candidate ใช้วันเดียวกันทุกแถว
+6. **`T10-G5_TARGET_AND_FALLBACK` — scoring parity:** target arithmetic gap, rounding, fallback flag และ
+   operational prediction ต้องตรงข้อ 4/7; เปลี่ยน model แล้ว common fallback rows ต้องให้ prediction
+   เดียวกันทุกบิต
+7. **`T10-G6_REPRODUCIBILITY` — deterministic replay:** input/config/seed/environment เดิมรันซ้ำแล้ว
+   sample, prediction และ score artifact hashes ต้องตรง; prediction ต้อง finite และมี raw precision
+   สองตำแหน่งก่อน lock
+
+correlation audit `PS-G3` เดิมของ Prediction Specification ข้อ 7.1 ให้คงเป็น soft stop: feature ใดตรงกับราคา
+ปิดเกิน 5% หรือ $|corr(f,g)|>0.60$ ต้องหยุดสอบสวน lineage แต่จะยกเลิกได้เมื่อมี documented economic
+reason และ owner disposition เท่านั้น
+
+#### 10.2 Required negative controls
+
+- **`NC1_FORBIDDEN_CANARY`:** synthetic fixture ที่ฉีด official close, closing-label bar และ
+  post-cutoff bar ต้องถูก `T10-G1` ปฏิเสธทุกกรณี
+- **`NC2_FUTURE_PERTURBATION`:** เปลี่ยนค่าทุก field หลัง cutoff และ label ใน prediction window
+  ด้วย seed/fixture ที่ตรึง;
+  prediction ที่สร้างก่อนเวลานั้นต้องไม่เปลี่ยนแม้หนึ่งบิต
+- **`NC3_SHIFTED_TARGET`:** หลัง freeze candidate registry และเลือก provisional `DEV_CHAMPION` ให้
+  refit specification นั้นด้วย
+  training target ที่ circular-shift ภายในแต่ละ fit block เป็นระยะ $22k$, $k=1,\ldots,20$ แล้ว score
+  บน OOF เดิม · placebo ใดผ่าน H-P1 gate เต็มชุดให้สถานะ `NEGATIVE_CONTROL_ALERT`; หยุด selection
+  จนสอบสวน และถ้าอธิบาย/แก้ไม่ได้ให้ champion `INVALID`
+- **`NC4_DOMAIN_CONTROLS`:** wavelet FULL/TRUNCATED equality ต้องผ่าน; `F2` ต้องรายงาน peer-XD
+  outlier diagnostic และคง `BLOCKED` หาก I6/I7/CA limitation ยังไม่ปิดตามข้อ 5.14
+
+negative-control runs ต้องใช้ config/seed ที่ตรึง, เข้า ledger ด้วย `run_role=negative_control`,
+ไม่มีสิทธิ์เป็น candidate และไม่นับใน 20 candidate configurations เพราะห้ามเปลี่ยน selection ได้ ·
+แต่ทุกครั้งที่แตะ OOF ต้องบันทึก access และผลทั้งหมด ห้ามเลือกเผยเฉพาะ control ที่ผ่าน
+
+#### 10.3 Cadence and incident handling
+
+`T10-G0/G1/G4/G5` รันทุก block และ live prediction; `T10-G2/G3/G6` รันทุก code/feature/model
+change และก่อน freeze; `NC1`–`NC4` ต้องผ่านก่อน champion freeze · incident record ต้องมี gate ID,
+RUN_ID, first bad key, expected/actual, affected hashes, root cause, disposition และ rerun lineage ·
+metric ก่อนแก้ incident ห้ามนำกลับมาใช้
+
+มาตรฐานเรื่อง leakage/reproducibility risk ยึด [Kapoor & Narayanan (2023), *Leakage and the
+Reproducibility Crisis in Machine-Learning-Based Science*](https://doi.org/10.1016/j.patter.2023.100804)
+และ train-only preprocessing ยึด [scikit-learn, *Common pitfalls and recommended practices*](https://scikit-learn.org/stable/common_pitfalls.html)
+
+ก่อนเปลี่ยนข้อ 10 เป็น `เสร็จแล้ว` ต้องมี automated tests จริง, fixture evidence, owner approval
+และ Claude Opus Max review; การมีข้อความ protocol อย่างเดียวยังไม่ถือว่าผ่าน gate
 
 ---
 
@@ -1356,8 +1505,170 @@ review และ (3) implementation สร้าง score artifact แล้ว�
 
 ### 11. Model Ladder, Search Budget, Validation Ledger & Freeze
 
-> **สถานะ: `รอเขียน`** — รอตรึง candidates, configuration counting, stop rule, ledger และ champion freeze
+> **สถานะ: `ยังไม่เสร็จ`** — normative registry พร้อม review · รอ dependency blockers + implementation
+
+ทุก model ทำนาย arithmetic gap, ใช้ constant imputation เดียวกัน และ fit ใหม่ทุก fit block ·
+`C05–C14`/`C19` ใช้ training-only `StandardScaler`; `B2` ไม่ standardize ตามข้อ 7 และ tree models
+ไม่ scale · ห้าม target scaling, feature selection, warm-start ข้าม block หรือ hyperparameter ใดนอก registry นี้
+
+#### 11.1 Fixed candidate registry and order
+
+รันตาม `config_id` เท่านั้น; parameter ที่ไม่ระบุใช้ scikit-learn default ของ environment ที่ pin
+ในข้อ 12 และต้อง serialize resolved parameter dictionary ลง manifest:
+
+| ID | Specification | Exact registered parameters |
+|---|---|---|
+| `C00` | `B0_RW` | ข้อ 7; ไม่มี history variant |
+| `C01–C02` | `B1_DRIFT`, A/B | ข้อ 7 |
+| `C03–C04` | `B2_OLS_F0`, A/B | Moore–Penrose OLS ข้อ 7 |
+| `C05–C06` | Ridge `FS0`, A/B | `alpha=10`, `fit_intercept=true`, `solver=svd` |
+| `C07–C08` | Ridge `FS1`, A/B | เหมือน `C05` |
+| `C09–C10` | Ridge `FS2`, A/B — KBANK เท่านั้น | เหมือน `C05`; ADVANC = `NOT_APPLICABLE` |
+| `C11–C12` | Ridge `FS3`, A/B | เหมือน `C05` |
+| `C13` | PCA + Ridge `FS3`, `H*` | `n_components=floor(p/2)`, `svd_solver=full`, Ridge เหมือน `C05` |
+| `C14` | `SVR` (RBF) `FS3`, `H*` | `C=1`, `epsilon=0.05`, `gamma=scale`, `kernel=rbf` |
+| `C15` | `ExtraTreesRegressor` `FS3`, `H*` | `n_estimators=500`, `max_features=1.0`, `min_samples_leaf=5`, `bootstrap=false`, `n_jobs=1` |
+| `C16` | `ExtraTreesRegressor` `FS3`, `H*` | เหมือน `C15` แต่ `max_features=sqrt`, `min_samples_leaf=10` |
+| `C17` | `HistGradientBoostingRegressor` `FS3`, `H*` | `max_iter=200`, `learning_rate=0.03`, `max_leaf_nodes=7`, `min_samples_leaf=20`, `l2_regularization=1`, `early_stopping=false` |
+| `C18` | `HistGradientBoostingRegressor` `FS3`, `H*` | `max_iter=200`, `learning_rate=0.05`, `max_leaf_nodes=15`, `min_samples_leaf=20`, `l2_regularization=5`, `early_stopping=false` |
+| `C19` | `MLPRegressor` `FS3`, `H*` | `hidden_layer_sizes=(32,16)`, `activation=relu`, `solver=adam`, `alpha=0.01`, `learning_rate_init=0.001`, `batch_size=64`, `max_iter=500`, `tol=1e-6`, `n_iter_no_change=50`, `shuffle=false`, `early_stopping=false` |
+
+`H*` คือ history variant ที่ `C11` เทียบ `C12` แล้วมี pooled OOF `RMSE_raw` ต่ำกว่า; numeric tie
+$\le10^{-6}$ บาทเลือก B (official-only) · ต้องกำหนด `H*` แยก symbol ก่อนรัน `C13–C19` และห้ามเปลี่ยน
+ภายหลัง · stochastic estimator ทุกตัวใช้ `random_state=derived_seed` ข้อ 12 · `C13` เป็นข้อยกเว้น
+PCA เพียงตัวเดียวตามข้อ 4.8/H-M2; `C19` คือ ANN ที่ตอบ requirement รายวิชาโดยไม่เพิ่ม framework ใหม่
+
+Elastic Net/Lasso ไม่เพิ่มเพราะ feature ถูก pre-register และ Ridge เป็น linear-shrinkage comparator
+ที่เสถียรกว่าสำหรับ predictors สัมพันธ์กัน; Random Forest ซ้ำบทบาท Extra Trees/HGB; XGBoost,
+LightGBM และ CatBoost ต้องเพิ่ม dependency; LSTM/CNN มี daily sample ต่อ symbol น้อยเกิน scope ·
+ทั้งหมดเป็น `EXCLUDED_PRE_VALIDATION` ไม่ใช่ผลแพ้จาก experiment
+
+#### 11.2 Budget counting and stop rule
+
+สำหรับ budget หนึ่ง configuration คือ candidate/baseline tuple `(symbol, model_variant, feature_set,
+preprocessing/representation, algorithm, resolved_hyperparameters)` ที่แตะ OOF อย่างน้อยหนึ่งแถว ·
+pre-registered negative controls ข้อ 10 ไม่มีสิทธิ์ถูกเลือกและนับแยกเป็น `run_role=negative_control` ·
+24 fit blocks ของ tuple เดิม,
+การ refit `R2/R3` และ deterministic rerun ที่ hash เดิม **ไม่ใช่ config ใหม่**; เปลี่ยนค่าใดใน tuple
+นับใหม่ทันที
+
+- KBANK ใช้สูงสุด `C00–C19` = **20 configs**; ADVANC ไม่รัน `C09–C10` จึงใช้สูงสุด **18** ·
+  เพดานเป็น cap ไม่ใช่ quota ห้ามเติมสองช่องที่เหลือ
+- baseline นับใน budget; Model A/B นับแยก config อย่างอนุรักษ์นิยม · run ที่ fail ก่อนแตะ OOF ไม่นับ
+  แต่ถ้าแตะ OOF แล้วนับแม้ภายหลัง `INVALID`
+- iteration/epoch ห้ามเลือกจาก OOF; registry นี้ใช้ค่าคงที่จึงไม่เปิด inner search เพิ่ม
+- รัน classical ladder ให้ครบก่อน `C19`; failure อนุญาต rerun ได้ครั้งเดียวเฉพาะเมื่อ tuple/hash เดิม
+  และเหตุผลเป็น infrastructure · ห้ามแทน config ที่ล้มด้วย config ใหม่
+- หยุดเมื่อ registry ที่ applicable รันครบ, budget เต็ม หรือ integrity blocker แก้ไม่ได้ · จากนั้นใช้
+  selection ข้อ 9; ไม่มี eligible candidate = `B0_RW`
+
+`C09–C10` และ KBANK `C11–C19` ห้ามรันจน I6/I7 ถูก pin; `C11–C19` ของทั้งสอง symbol ห้ามรันจน
+PyWavelets dependency ได้รับอนุมัติ/pin ตามข้อ 5.14/12 · blocker ไม่อนุญาตให้สลับ feature set
+หรือ model หลังเห็น OOF
+
+#### 11.3 Append-only validation ledger
+
+ก่อนอ่าน OOF metric ต้อง append record ลง
+`src/task3/versions3/records/validation_ledger.jsonl` พร้อม `access_seq`, UTC/Asia-Bangkok time,
+actor, reason, symbol, config ID/hash, model variant, feature/split/data/code/environment hashes,
+seed set, run ID, status และก่อน/หลัง metric visibility · หลัง run เพิ่ม artifact hashes, row counts,
+gate results และ metrics โดย append correction record เท่านั้น **ห้ามแก้หรือลบบรรทัดเดิม** ·
+ledger ต้อง commit ก่อนรัน config ถัดไป
+
+#### 11.4 Champion freeze
+
+หลังข้อ 9 เลือก `DEV_CHAMPION` ให้สร้าง immutable champion record ที่ pin specification ทั้ง tuple,
+resolved parameters, training-history rule, fallback, registries, code commit, environment lock,
+seeds, OOF score artifact/hash, ledger head และ owner approval · จากนั้นจึง fit `R2`, สร้าง+hash
+prediction 242 วันก่อนเปิด `S2` label ตามข้อ 6.10 · ผล `S2` ห้ามย้อนกลับมาเปลี่ยน champion;
+มันเปลี่ยนได้เฉพาะ final action ML/B0 ตามข้อ 9.4
+
+model families ยึดตัวแทนมาตรฐานจาก [Geurts, Ernst & Wehenkel (2006), Extremely Randomized
+Trees](https://doi.org/10.1007/s10994-006-6226-1), [Friedman (2001), Gradient
+Boosting](https://doi.org/10.1214/aos/1013203451), [Drucker et al. (1997), Support Vector
+Regression](https://papers.nips.cc/paper/1996/file/d38901788c533e8286cb6400b40b386d-Paper.pdf) และ
+[scikit-learn MLPRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.neural_network.MLPRegressor.html) ·
+validation-budget discipline ยึด [Cawley & Talbot (2010)](https://www.jmlr.org/papers/v11/cawley10a.html)
+และ quant data-snooping warning ของ [White (2000)](https://doi.org/10.1111/1468-0262.00152)
+
+ก่อนเปลี่ยนข้อ 11 เป็น `เสร็จแล้ว` ต้องปิด I6/I7/PyWavelets blockers, serialize+hash registry,
+owner อนุมัติ และปิด Claude Opus Max review
 
 ### 12. Reproducibility, Operational Handoff, DoD & Changelog
 
-> **สถานะ: `รอเขียน`** — รอตรึง environment, commands, artifacts, experiment-log template/rules, operational handoff และ final DoD
+> **สถานะ: `ยังไม่เสร็จ`** — normative handoff draft · รอ implementation artifacts + final sign-off
+
+#### 12.1 Environment and deterministic identity
+
+- Python `3.11`; ก่อน freeze สร้าง `requirements-lock-task3-v3.txt` จาก clean environment และ pin
+  SHA-256 · PyWavelets ต้องเพิ่มผ่าน dependency approval และ pin version ก่อนใช้ F3
+- `base_seed=3403`; seed ต่อ run derive เป็น unsigned 32-bit integer จาก SHA-256 ของ canonical string
+  `task3-v3|symbol|config_id|model_variant|block_id|stage` · บันทึกทั้ง base/derived seed
+- fixed `LC_ALL=C`, `PYTHONUTF8=1`, timezone `Asia/Bangkok`, `float64`, `n_jobs=1`; บันทึก OS, CPU, Python,
+  package versions และ resolved estimator params · input/config/code/environment hash ต่าง = คนละ run
+- hash ใช้ SHA-256 บน bytes จริง; structured config canonicalize ด้วย sorted keys/UTF-8/LF ก่อน hash
+
+#### 12.2 One-command stage contract
+
+implementation ต้องมี entry point เดียวรูปแบบ
+`python -m src.task3.versions3.pipeline <stage> --config <frozen.yaml> --run-id <RUN_ID>` โดย stage:
+
+- `build` — สร้าง point-in-time sample/features และ hashes
+- `audit` — รันข้อ 10 โดยยังไม่เปิด metric
+- `develop` — รัน registry/OOF ตามข้อ 6/11 และเขียน score+ledger
+- `confirm-predict` — fit `R2`, สร้าง+lock `S2` prediction ก่อน label
+- `confirm-score` — ตรวจ locked hash แล้วจึง join label/ตัดสินข้อ 9
+- `deploy-predict --trade-date YYYY-MM-DD` — รัน `R3`/fallback และ lock prediction ก่อน 16:00
+
+stage ต้อง fail closed เมื่อ hash/gate ไม่ตรงและห้าม overwrite artifact เดิม · exact module layout
+อธิบายใน `core_structure.md` ได้ แต่ semantics, input/output และลำดับข้างบนห้ามเปลี่ยน
+
+#### 12.3 Required artifacts and experiment record
+
+large artifacts อยู่ใต้ `artifacts/task3/v3/<RUN_ID>/` (gitignored, immutable) และอย่างน้อยมี
+sample/features, predictions, row scores, fitted transforms/model, gate report, `run_manifest.json`
+และ sidecar `run_manifest.sha256` เพื่อไม่ให้ manifest hash อ้างตัวเอง ·
+manifest ต้อง pin task/symbol/stage/config, timestamps/cutoff, data/registry/code/env hashes, fold/block,
+fit/predict keys+counts, seeds, resolved params, fallback/imputation rates, artifact SHA-256 และ parent
+RUN_ID ทุกตัว
+
+small governance records ที่ต้อง commit อยู่ใต้ `src/task3/versions3/records/`: append-only validation
+ledger, negative-control/incident disposition, `freeze_record.yaml` และ blind-prediction ledger ·
+prediction/label ต้องแยกไฟล์; label join หลัง verify prediction hash เท่านั้น · experiment record ที่
+ขาด required field หรือมี artifact hash หาไม่เจอ = `INVALID`, ไม่ใช่ “บันทึกทีหลัง”
+
+#### 12.4 Operational handoff and monitoring
+
+ก่อนวัน blind ต้องทำ dry run อย่างน้อย 5 วันทำการโดยไม่เปลี่ยน frozen logic · runbook ประจำวัน:
+ตรวจ market calendar/data freshness/hashes → build ถึง cutoff → gate+fallback → สร้าง raw prediction
+สองตำแหน่ง → เขียน timestamp/SHA-256/model ID ก่อน 16:00 → lock file → join official label ภายหลัง ·
+อนุญาต monitor เฉพาะ latency, coverage, data freshness, schema/gate/fallback rate; **ห้าม monitor metric
+เพื่อ trigger refit หรือเปลี่ยนโมเดลระหว่าง blind window**
+
+failure ให้ใช้ fallback ข้อ 4.5 พร้อม reason code; ห้ามแก้ prediction หลัง lock · late/missing prediction,
+hash mismatch หรือ manual intervention ต้องเข้า incident ledger และยังอยู่ในการรายงาน coverage
+
+#### 12.5 Definition of Done
+
+v3 พร้อมใช้งานเมื่อ: (1) หัวข้อ 1–12/companion docs ไม่มี conflict/TBD และผ่าน owner+Claude review,
+(2) data/split/feature/model/environment registries มี hashes, (3) tests ข้อ 10 และ clean replay ผ่าน,
+(4) 20-config cap/ledger ตรวจนับได้, (5) champion+B0 action ถูก freeze ก่อน `S2`, (6) prediction
+`S2` ถูก hash ก่อน label และผลถูกบันทึกโดยไม่แก้ champion, (7) `R3`/5-day dry run/live fallback
+ผ่าน และ (8) local links, Markdown, CI, `git diff --check` และ final freeze record ผ่าน · ขาดข้อใด
+เอกสารคง `DRAFT` และใช้ `B0_RW` เป็น safe action
+
+#### 12.6 Final changelog and deviation disclosure
+
+change-history authority ยังคงอยู่ข้อ 1.10 แห่งเดียว · ทุก implementation/freeze/deployment change
+ต้อง append แถวที่ระบุ protocol version, section, class, เหตุผล, evidence visibility, behavioral impact,
+approval และ affected artifact hashes · final report ต้องแจกแจง planned-versus-executed configs,
+`NOT_RUN`/`INVALID`/incident/deviation ทั้งหมด; ห้ามสร้าง changelog อีกชุดหรือเขียนทับประวัติเดิม
+
+แนวทาง reproducibility ยึด [Pineau et al. (2021), *Improving Reproducibility in Machine Learning
+Research*](https://jmlr.org/papers/v22/20-303.html), artifact evidence ยึด
+[ACM Artifact Review and Badging](https://www.acm.org/publications/policies/artifact-review-and-badging-current)
+และ provenance fields ยึด [SLSA Provenance v1.2](https://slsa.dev/spec/v1.2/provenance) · SHA-256
+ยึด [NIST FIPS 180-4](https://doi.org/10.6028/NIST.FIPS.180-4)
+
+ก่อนเปลี่ยนข้อ 12 เป็น `เสร็จแล้ว` ต้องสร้าง/verify command, lockfile, schemas, runbook, dry-run
+evidence และ freeze record จริง พร้อม owner sign-off และ Claude Opus Max review
