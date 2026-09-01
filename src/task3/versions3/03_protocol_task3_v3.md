@@ -4,7 +4,7 @@ author: Codex (drafted with Big)
 owner: Big
 data_source_owner: MetaTrader
 last_updated: 2026-09-01
-status: DRAFT — Sections 1–3 awaiting owner + Claude Opus Max review; Sections 4–12 pending
+status: DRAFT — Sections 1–4 awaiting owner + Claude Opus Max review; Sections 5–12 pending
 authoring_target: 2026-09-01
 freeze_target: "AS_SOON_AS_GATES_PASS (aspirational 2026-09-01)"
 progress_presentation: 2026-09-14
@@ -33,14 +33,14 @@ implementation และโครงสร้างโค้ดอยู่ใ�
 
 ### Document map
 
-ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review 3/12 หัวข้อ**
+ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review 4/12 หัวข้อ**
 
 | บล็อก | ข้อ | หัวข้อ | สิ่งที่ต้องตรึงก่อนเปลี่ยนเป็น `เสร็จแล้ว` | สถานะ |
 |---|---:|---|---|---|
 | A — เจตนา | 1 | Document Control, Contract Pinning & Change Governance | authority, reference/version/hash, freeze gate, change class, visibility declaration, sign-off | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
 | A — เจตนา | 2 | Objective, Economic Hypotheses & Null | decision problem, mechanism, expected sign/regime, falsification rule, random-walk null | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
 | A — เจตนา | 3 | Data Universe, Sample Eligibility & Split Registry | immutable inputs, sample grain, eligibility/exclusion, Gold/Silver labels, exact date boundaries, sealed windows | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
-| B — วิธีทำ | 4 | Point-in-Time Sample Construction & Preprocessing | cutoff-first aggregation, missing/outlier/fallback policy, arithmetic-gap target, train-only learned transforms | `รอเขียน` |
+| B — วิธีทำ | 4 | Point-in-Time Sample Construction & Preprocessing | cutoff-first aggregation, missing/outlier/fallback policy, arithmetic-gap target, train-only learned transforms | `ยังไม่เสร็จ` — decision ปิดครบ รอ Claude Opus Max review |
 | B — วิธีทำ | 5 | Feature Registry & Feature Budget | feature ID, formula, inputs, lookback, mechanism, availability edge, missing behavior, family/config budget | `รอเขียน` |
 | B — วิธีทำ | 6 | Walk-Forward Validation, Purge/Embargo & Refit Schedule | fold table, expanding/rolling rule, validation roles, as-of assertion, purge/embargo, refit cadence | `รอเขียน` |
 | B — วิธีทำ | 7 | Required Baselines & Fair-Comparison Rules | executable B0–Bn definitions, fit scope, shared population/cutoff/rounding, fixture tests, comparison contract | `รอเขียน` |
@@ -265,6 +265,9 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | ข้อ 2 | Scientific draft | ตรึง objective, random-walk null, primary/feature/model/robustness hypotheses, practical threshold, falsification และ exploratory boundary | candidate/row-level v3 evidence `NOT_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 3 | Scientific draft | ตรึง immutable inputs I1–I5 + hashes, Parquet-only rule, calendar authority, corporate-action tier/fail-closed, grain, universe boundaries, exclusion E1–E3, Gold/Silver usage, split registry `S0`–`S4` และ registry artifact schema | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED` (owner attested); blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 3.5 | Clarification (ต้องแก้ Prediction Spec ข้อ 4.2) | จำนวนวันยุค Silver หลัง intersect กับ 10m coverage = ADVANC 907 / KBANK 910 ไม่ใช่ 1,063 | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 4 | Scientific draft | ตรึง builder authority, mandatory construction order (drop ไม่ใช่ mask), availability A1–A4, forecast-origin lag cap 6 แท่ง, completeness circuit breaker 80% ของ modal bars ต่อ regime, fallback ladder, arithmetic-gap target, Decimal precision, no-fill/no-winsorize, transform whitelist + per-fold fit scope, training≠evaluation population และ determinism | ใช้เฉพาะ bar-count/session metadata; sealed `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 4.11 | Governance decision | owner อนุมัติให้ใช้ `intermission` bar เป็น feature input โดยไม่นับเข้าสูตร `session_close` | ไม่เปลี่ยน visibility | `OWNER_APPROVED` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 4.6 | Clarification (ต้องแก้ Prediction Spec ข้อ 4.1) | ตัดทางเลือก (ข) log-return + $L^2$ weight ออก เหลือ arithmetic gap ทางเดียว | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 1.4, 1.8 | Governance update | เพิ่ม corporate-action ledger และ holiday calendar เข้า pinning register · เปลี่ยน sealed-window status จาก `PENDING_DEFINITION` เป็น `SEALED_NEVER_OPENED` | `S2_SEALED` attested ยังไม่เคยเปิด | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
 
 ### 2. Objective, Economic Hypotheses & Null
@@ -540,7 +543,7 @@ stability/falsification rules และขอบเขต exploratory แล้�
 | Delegated item | Authoritative section before freeze |
 |---|---|
 | exact data dates, Gold/Silver eligibility และ sealed windows | ข้อ 3 (ตรึงแล้ว) |
-| arithmetic-gap construction, fallback และ preprocessing | ข้อ 4 |
+| arithmetic-gap construction, fallback และ preprocessing | ข้อ 4 (ตรึงแล้ว) |
 | exact feature formula/lookback/regime threshold/wavelet configuration | ข้อ 5 |
 | exact folds, purge/embargo และ refit schedule | ข้อ 6 |
 | executable random-walk/OLS/other baseline contract | ข้อ 7 |
@@ -810,7 +813,234 @@ review และ (3) อนุมัติ clarification ที่แก้จ�
 
 ### 4. Point-in-Time Sample Construction & Preprocessing
 
-> **สถานะ: `รอเขียน`** — รอตรึง cutoff-first daily builder, target/loss และ train-only transforms
+> **สถานะ: `ยังไม่เสร็จ`** — draft ตรึง builder authority, construction order, availability,
+> forecast origin, fallback ladder, target, missing/outlier และ transform scope แล้ว ·
+> decision ข้อ 4.11 ปิดโดย owner `2026-09-01` · รอ Claude Opus Max review
+
+ข้อ 3 ตอบว่า *แถวไหนมีสิทธิ์* · ข้อ 4 ตอบว่า *ค่าในแถวนั้นถูกสร้างอย่างไรโดยไม่เห็นอนาคต* ·
+สูตร feature รายตัวอยู่ในข้อ 5 · หัวข้อนี้เป็นเจ้าของกฎเรื่องลำดับการคำนวณ, availability,
+fallback, target และ fit scope ของ learned transform
+
+#### 4.1 Builder authority
+
+มี **builder เดียว** ที่แปลง raw 10m bar เป็น sample table · model, ทุก baseline ในข้อ 7,
+leakage gate ในข้อ 10 และ live run ระหว่าง blind deployment ต้องเรียก builder ตัวเดียวกันด้วย
+argument เดียวกัน · **ห้ามมี code path ที่สองสำหรับสร้าง feature หรือ $L_{s,t}$ ไม่ว่ากรณีใด**
+
+เหตุผลเป็นเรื่องบังคับ ไม่ใช่ความสะอาดของโค้ด: gate G3 ใน Prediction Specification ข้อ 7.1
+เปรียบเทียบ FULL กับ TRUNCATED input แล้วต้องได้ผลเท่ากันทุก bit — ถ้ามีสอง path การผ่าน gate
+บน path หนึ่งไม่รับประกันอะไรเลยกับอีก path หนึ่ง · builder ที่ถูกเรียกจาก notebook, script
+วิเคราะห์ หรือ ad-hoc cell ก็ต้องเป็นตัวเดียวกันนี้
+
+#### 4.2 Mandatory construction order
+
+ลำดับต่อไปนี้เป็น **normative** · การสลับลำดับถือเป็น integrity incident ตามข้อ 1.6 แม้ผลลัพธ์
+จะดูเหมือนเดิม:
+
+| ขั้น | การกระทำ | ข้อบังคับ |
+|---:|---|---|
+| 1 | โหลด bar ของ $(s,t)$ จาก I1/I2 | ห้ามโหลดข้ามวันในขั้นนี้ |
+| 2 | คำนวณ $\operatorname{session\_close}(t)$ จาก bar ที่ `session` ∈ {`morning`, `afternoon`} | ห้ามใช้ `closing_label` หรือ `intermission` |
+| 3 | คำนวณ $c_t=\min(15{:}59{:}00,\ \operatorname{session\_close}(t)-10\text{ นาที})$ | ตาม Prediction Spec ข้อ 3.1 |
+| 4 | **ลบ (drop) แถวที่ `bar_end > c_t` ออกจาก DataFrame** | destructive เท่านั้น |
+| 5 | availability gate ตามข้อ 4.3 | |
+| 6 | หา $\tau^*$ และ $L_{s,t}$ ตามข้อ 4.4 | |
+| 7 | คำนวณ feature ตามข้อ 5 | เห็นได้เฉพาะสิ่งที่รอดขั้น 4–5 |
+| 8 | join label $P_{s,t}$ จาก I3 | ขั้นสุดท้ายเท่านั้น |
+
+**ขั้น 4 ต้องเป็นการลบจริง ไม่ใช่ mask, ไม่ใช่ `where`, ไม่ใช่คอลัมน์ boolean** — เพราะขั้น 5–8
+ต้องไม่มีทางเข้าถึงแท่งหลัง cutoff ได้เลยแม้โดยอุบัติเหตุ · แท่ง `closing_label` (2,269 แถว/symbol)
+คือ official close ตัวจริง (ตรงกับ label 100.0% ในยุค SETSMART) จึงเป็นเฉลยที่นั่งอยู่ห่างจาก
+$L_{s,t}$ เพียงไม่กี่แถวในไฟล์เดียวกัน · การ mask แทนการ drop ทำให้ `groupby().last()`,
+`shift()`, `rolling()` หรือการ merge ที่เขียนพลาดเพียงบรรทัดเดียวดึงเฉลยกลับมาได้
+
+การกรองในขั้น 4 ต้องใช้คอลัมน์ `bar_end` เท่านั้น · `timestamp` เป็น bar-open (แท่ง `15:50` มี
+`bar_end = 16:00`) การกรองด้วย `timestamp <= 16:00` จึงปล่อยเฉลยผ่าน · schema มี `bar_end` เป็น
+คอลัมน์จริงอยู่แล้ว **ห้ามคำนวณ `bar_end` ขึ้นใหม่จาก `timestamp + 10m`**
+
+#### 4.3 Bar availability
+
+bar ใช้ได้ก็ต่อเมื่อผ่านครบทุกข้อ:
+
+| # | เงื่อนไข | หมายเหตุ |
+|---:|---|---|
+| A1 | `bar_end <= c_t` | ข้อ 4.2 ขั้น 4 |
+| A2 | `timestamp` อยู่บน grid `HH:00/10/20/30/40/50` | ตรวจแล้วว่าไฟล์เป็นไปตามนี้ทั้งหมด |
+| A3 | OHLC invariant: `low <= min(open, close)` และ `max(open, close) <= high` | fail = integrity incident ไม่ใช่การ drop เงียบ ๆ |
+| A4 | `session` ≠ `closing_label` | ป้องกันซ้ำชั้นที่สองหลัง A1 |
+
+**`is_complete` ใช้เป็น gate ไม่ได้** — ตรวจแล้วมีค่า `true` ทั้ง 69,962 แถว (KBANK) จึงไม่เคย
+คัดอะไรออกเลย · เก็บไว้เป็น provenance ได้ แต่ห้ามนับว่าเป็นชั้นป้องกัน · เช่นเดียวกับ
+`is_set_trading_window` (`true` ทั้งหมด) และ `retrieved_at` ซึ่งเป็น build timestamp
+
+**แท่ง `volume = 0` ถือว่าใช้ได้** — ราคาไม่ขยับไม่ใช่ข้อมูลเสีย และการตัดออกจะสร้าง survivorship
+ที่เอนเข้าหาวันที่ตลาดคึกคัก · ต้องเก็บ `zero_volume_bars` ต่อแถวเป็น diagnostic
+
+**Session taxonomy:** ไฟล์มี 4 ค่า ไม่ใช่ 3 ตามที่ Prediction Specification สมมติไว้
+
+| `session` | จำนวน (KBANK) | `bar_end` ที่พบ | สถานะในข้อ 4 |
+|---|---:|---|---|
+| `morning` | 36,423 | ช่วงเช้า | ใช้ได้ · เข้าสูตร $\operatorname{session\_close}$ |
+| `afternoon` | 30,686 | ช่วงบ่าย | ใช้ได้ · เข้าสูตร $\operatorname{session\_close}$ |
+| `intermission` | 584 | **`14:00` เท่านั้น** | ใช้ได้เป็น feature input · ไม่เข้าสูตร $\operatorname{session\_close}$ (ข้อ 4.11) |
+| `closing_label` | 2,269 | หลัง cutoff | **เฉลย — ห้ามแตะ** |
+
+`intermission` ไม่ใช่ช่วงพักกลางวันตามชื่อ · ทุกแถวมี `bar_end = 14:00` ซึ่งคือแท่งที่คลุม
+T2 random open (`13:55–14:00`) จึงเป็นข้อมูลการซื้อขายจริงที่อยู่ก่อน cutoff
+
+#### 4.4 Forecast origin
+
+$$
+\tau^*_{s,t}=\arg\max_{\tau}\{\tau : \text{bar } x_{s,\tau} \text{ ผ่าน A1–A4}\},
+\qquad L_{s,t}=\operatorname{close}(x_{s,\tau^*_{s,t}})
+$$
+
+วันปกติได้แท่ง `timestamp = 15:40` / `bar_end = 15:50` · **ห้าม hard-code เวลาใด ๆ**
+
+**Lag cap:** ถ้าแท่งล่าสุดหาย ให้ถอยหลังทีละแท่ง **ได้ไม่เกิน 6 แท่ง (60 นาที)** วัดจากแท่ง
+สุดท้ายที่ควรมีก่อน $c_t$ · เกินจากนั้นให้ตกไป fallback ชั้น 3 ในข้อ 4.5 · เพดานนี้จำเป็นเพราะ
+ถ้าไม่มี วันที่ข้อมูลพังหนักจะได้ forecast origin จากช่วงเช้า ทำให้ horizon จริงกลายเป็นหลาย
+ชั่วโมงแทนที่จะเป็น 45–50 นาที แล้ว RMSE ของวันนั้นจะดูแย่โดยไม่มีใครรู้สาเหตุ
+
+ทุกแถวต้องบันทึก `L_lag_bars` (0 = แท่งปกติ) และ `L_bar_end` · ข้อ 8 ต้องรายงาน slice ของ
+`L_lag_bars > 0` แยกเสมอ
+
+#### 4.5 Completeness gate and fallback ladder
+
+**เกณฑ์ต่อ feature (หลัก):** feature ตัวใดที่ input ไม่ครบให้เป็น `NaN` และปล่อยให้ model family
+จัดการตามที่ประกาศในข้อ 5 · **ห้ามเดาค่า ห้าม forward-fill**
+
+**Circuit breaker ต่อแถว:** ถ้าจำนวน bar ที่ผ่าน A1–A4 น้อยกว่าเกณฑ์ ให้ทั้งแถวตกไป fallback
+ชั้น 2 โดยไม่ต้องพยายามคำนวณ feature
+
+$$
+\text{bars}_{s,t} < \lceil 0.8 \times \text{expected}(t) \rceil \;\Rightarrow\; \texttt{FALLBACK\_RW}
+$$
+
+$\text{expected}(t)$ นิยามตาม regime เพราะ **grid ไม่เคยเต็ม** — จำนวนแท่งจริงก่อน cutoff มี mode
+ที่ 25 (regime A) และ 28 (regime B) ไม่ใช่ 32 ตามทฤษฎี การตั้งเกณฑ์เทียบ 32 จะทำให้ fail ทุกวัน:
+
+| Regime | ช่วง | modal bars ก่อน cutoff | เกณฑ์ 80% | วันที่ fail (ต่อ symbol) |
+|---|---|---:|---:|---|
+| A | ก่อน `2024-03-25` | 25 | **20** | 1 — `2022-04-18` |
+| B | ตั้งแต่ `2024-03-25` | 28 | **23** | 1 — `2025-03-28` |
+
+สำหรับวัน `SHORT_SESSION` ($c_t$ ถูกเลื่อน) $\text{expected}(t)$ ต้องคำนวณจากจำนวนแท่งบน grid
+ที่ควรมีถึง $c_t$ ของวันนั้น **ไม่ใช่ modal count ของ regime** มิฉะนั้นทุกวันที่ตลาดปิดเร็วจะ
+trigger circuit breaker โดยอัตโนมัติ (`2025-03-28` ในตารางเป็นวัน short session จริง จึงถูก
+จัดการโดยกิ่งนี้ ไม่ใช่โดย modal threshold)
+
+modal count และเกณฑ์ต้องบันทึกใน split/run manifest ไม่ใช่ hardcode ในโค้ด
+
+**Fallback ladder** (ตาม Prediction Specification ข้อ 6):
+
+| ชั้น | เงื่อนไข | prediction | flag |
+|---:|---|---|---|
+| 1 | ผ่าน completeness gate | model | — |
+| 2 | ไม่ผ่าน gate แต่มี $L_{s,t}$ | $\widehat P_{s,t}=L_{s,t}$ | `FALLBACK_RW` |
+| 3 | ไม่มี $L_{s,t}$ ที่อยู่ในเพดาน lag แต่มี $P_{s,t-1}$ | $\widehat P_{s,t}=P_{s,t-1}$ | `FALLBACK_PREVCLOSE` |
+| 4 | ไม่มี official close | ไม่สร้างแถว (E1 ข้อ 3.6) | — |
+
+fallback rate ต่อ split ต้องรายงานทุกครั้งตามข้อ 8 · fallback ที่ทำงานบ่อยผิดปกติเป็นสัญญาณ
+data problem ไม่ใช่ผลลัพธ์ที่ยอมรับได้เงียบ ๆ
+
+#### 4.6 Target and numeric precision
+
+**Target ที่ตรึงแล้ว — arithmetic gap เท่านั้น:**
+
+$$
+y_{s,t}=P_{s,t}-L_{s,t}\ (\text{บาท}),
+\qquad
+\widehat P^{raw}_{s,t}=L_{s,t}+\widehat y_{s,t},
+\qquad
+\widehat P_{s,t}=\operatorname{round}_2\!\left(\widehat P^{raw}_{s,t}\right)
+$$
+
+ทางเลือก (ข) ของ Prediction Specification ข้อ 4.1 (เรียนบน log return $g$ พร้อม sample weight
+$L^2$) **ถูกยกเลิกถาวร** — freeze gate ข้อ 1.5 ห้ามมีกฎที่เหลือหลายทางเลือก · เหตุผลที่เลือก (ก):
+loss ตรงกับ RMSE บนราคาพอดี ไม่มี implicit $1/L^2$ weighting ที่จะให้น้ำหนักยุคราคาต่ำเกินจริง
+ราว 5.8 เท่า และไม่มี Jensen bias จาก $\exp(\cdot)$ · ต้องแก้ Prediction Specification ให้เหลือ
+ทางเลือกเดียวเป็น clarification ตามข้อ 1.6
+
+ทุก baseline ในข้อ 7 ต้องใช้ target และการแปลงกลับชุดเดียวกันนี้ · **ห้ามเปรียบเทียบข้าม
+target parameterization**
+
+**Precision:** คอลัมน์ราคาใน I1–I3 เป็น `decimal128(38, 15)` ไม่ใช่ float
+
+- $L_{s,t}$, $P_{s,t}$ และ $y_{s,t}$ คำนวณด้วย `Decimal` ตลอด แปลงเป็น `float64` เฉพาะตอนป้อน
+  โมเดลและตอนคำนวณ metric — เพื่อให้ target ตรงระดับสตางค์โดยไม่มี binary rounding สะสม
+- feature อื่นแปลงเป็น `float64` ได้ตั้งแต่ต้น
+- $\widehat P^{snap}$ (tick grid) ยังคงคำนวณเก็บเป็น diagnostic ตาม Prediction Spec ข้อ 5
+  แต่ราคาที่ส่งคือ raw ปัด 2 ตำแหน่ง **ไม่ snap**
+- **ห้าม clip prediction** ด้วยขอบใด ๆ (ceiling/floor/percentile) การซ่อน error ไม่ใช่การแก้โมเดล
+
+#### 4.7 Missing data and outliers
+
+**ห้าม forward-fill ทุกกรณี** ไม่ว่าจะภายในวันเดียวกันหรือข้ามวัน · แท่งที่ขาดกลาง session ให้
+feature ที่ต้องใช้แท่งนั้นเป็น `NaN` ตามข้อ 4.5 · เหตุผล: ราคาที่ fill แล้วแยกจากราคาจริงไม่ออก
+ใน audit ภายหลัง และทำให้ volatility feature ต่ำกว่าความจริงอย่างเป็นระบบพอดีในวันที่ข้อมูลแย่
+
+**Outlier: ไม่แก้ค่าใด ๆ** — ไม่ winsorize, ไม่ clip, ไม่ trim ทั้งฝั่ง feature และ target ·
+ราคาติด ceiling/floor และวัน gap ใหญ่คือเหตุการณ์จริงที่โมเดลต้องเจอใน blind deployment ·
+สิ่งที่ทำได้คือ **flag + รายงาน slice** เท่านั้น · **target ห้ามแตะเด็ดขาดในทุกกรณี**
+
+#### 4.8 Learned transforms and fit scope
+
+**อนุญาตเฉพาะสองอย่าง:**
+
+| Transform | เงื่อนไข |
+|---|---|
+| Standardization (mean/std) | fit จาก train เท่านั้น · บันทึกพารามิเตอร์ต่อ fold |
+| Constant imputation | ค่าคงที่ที่ประกาศล่วงหน้าในข้อ 5 ต่อ feature · ห้าม fit จากข้อมูล |
+
+**ห้าม:** PCA, quantile/power transform, target encoding, imputation ที่เป็นโมเดล, feature
+selection ที่ดูค่า target, resampling ใด ๆ · ทั้งหมดนี้ตีความยากและเปิดช่องให้ข้อมูล validation
+รั่วเข้ามาผ่าน statistic ที่ fit ข้ามขอบเขต
+
+**Fit scope:** ทุก learned transform fit จาก **train partition ของ fold นั้น ๆ เท่านั้น** และ
+refit ใหม่ทุก fold · **ห้าม fit ครั้งเดียวจาก `S1` ทั้งก้อนแล้วใช้ซ้ำ** · สำหรับ Model A ยุค
+Silver (`S0`) นับเป็นส่วนหนึ่งของ train set จริง จึงเข้าไปใน fit ด้วย — สำหรับ Model B ไม่เข้า
+นี่เป็นความต่างที่ตั้งใจและต้องบันทึกใน manifest ของแต่ละ fold
+
+ข้อ 10 ต้องมี fit-scope audit ที่ตรวจว่าไม่มี transform ใดเห็นแถวนอก train partition ของ fold
+
+#### 4.9 Training population vs evaluation population
+
+สองอย่างนี้ **ไม่เท่ากันโดยตั้งใจ**:
+
+| | Training | Evaluation |
+|---|---|---|
+| แถวชั้น 1 (model) | เข้า | เข้า |
+| แถวชั้น 2 `FALLBACK_RW` | **ตัดออก** | เข้า |
+| แถวชั้น 3 `FALLBACK_PREVCLOSE` | **ตัดออก** | เข้า |
+| แถว `XD_UNKNOWN` | เข้า (overnight feature เป็น `NaN`) | เข้า |
+| แถว `SHORT_SESSION` | เข้า | เข้า |
+
+เหตุผล: แถว fallback มี feature ไม่สมบูรณ์ การเอาไปสอนโมเดลคือการสอนจากข้อมูลที่พัง แต่การตัด
+ออกจาก evaluation คือการซ่อนความล้มเหลวเชิงปฏิบัติการ · กฎแม่ของ Prediction Specification ข้อ 6
+ที่ว่า *ทุก observation ที่มี official close อยู่ใน main evaluation population เสมอ* ยังคงอยู่ครบ
+
+จำนวนแถวที่ต่างกันระหว่างสอง population ต้องรายงานทุก fold · ถ้าสัดส่วน fallback ใน validation
+สูงกว่าใน train อย่างมีนัย ต้องรายงานเป็น distribution shift ไม่ใช่ปล่อยผ่าน
+
+#### 4.10 Determinism
+
+- builder เขียน sample table ออกเป็น Parquet พร้อม SHA-256 ของตัวเอง
+- รัน builder สองครั้งบน input เดียวกันต้องได้ **hash เดียวกันทุก bit** · ไม่เท่ากัน = หยุด ไม่ใช่เตือน
+- hash ของ sample table, hash ของ I1–I5 และ hash ของ split registry เข้า run manifest ทุก run
+- hash ที่เปลี่ยนโดยไม่มีรายการใน change log = integrity incident ตามข้อ 1.6
+- ห้ามให้ builder อ่าน environment variable, เวลาปัจจุบัน, หรือ random source ใด ๆ
+
+#### 4.11 Closed decisions
+
+**`intermission` bar (`bar_end = 14:00`, 584 แถว/symbol)** — owner ตัดสิน `2026-09-01`:
+**ใช้เป็น feature input ได้** เพราะเป็นแท่งการซื้อขายจริงที่คลุม T2 random open และอยู่ก่อน
+cutoff เสมอ · แต่ **ไม่นับเข้าสูตร $\operatorname{session\_close}(t)$** เพื่อไม่ให้ dynamic
+cutoff เพี้ยนในวันที่ afternoon bar หายไปหมด · ทางเลือกที่ถูกปฏิเสธคือการตัดทิ้งทั้งหมดเพื่อ
+ความสม่ำเสมอของ session taxonomy ซึ่งเสียข้อมูลโดยไม่มีเหตุผลด้าน leakage รองรับ
+
+ก่อนเปลี่ยนข้อ 4 เป็น `เสร็จแล้ว` ยังต้อง (1) ปิด Claude Opus Max review และ (2) อนุมัติ
+clarification ที่ตัดทางเลือก (ข) ของ Prediction Specification ข้อ 4.1 ออก
 
 ### 5. Feature Registry & Feature Budget
 
