@@ -23,8 +23,9 @@ the session, so the day cannot be a model row (protocol 3.6).
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -834,4 +835,216 @@ def build_split_registry(
         "policy": None,
         "folds": None,
         "fit_blocks": None,
+    }
+
+
+# --------------------------------------------------------------------------
+# Completeness-policy registry (expected(t), threshold and lag cap)
+# --------------------------------------------------------------------------
+
+#: Protocol 4.5 requires the modal counts and the threshold to be *recorded*
+#: rather than written into source ("modal count และเกณฑ์ต้องบันทึกใน split/run
+#: manifest ไม่ใช่ hardcode ในโค้ด"), and core_structure rule 2 requires the
+#: pipeline to read them from an artifact. This registry is that artifact; the
+#: two constants below exist only to *build* it, exactly as
+#: :data:`SPLIT_DEFINITIONS` exists only to build the split registry.
+COMPLETENESS_RATIO = "0.8"
+MAX_LAG_BARS = 6
+#: Share of a regime's days on which a 10m endpoint must appear before it counts
+#: as part of that regime's expected grid.
+GRID_PRESENCE_RATIO = 0.5
+
+REQUIRED_COMPLETENESS_KEYS: tuple[str, ...] = (
+    "registry_version",
+    "completeness_ratio",
+    "max_lag_bars",
+    "regimes",
+)
+
+
+@dataclass(frozen=True)
+class CompletenessRegistry:
+    """Reader over ``completeness_policy.json`` (protocol 4.4, 4.5)."""
+
+    path: Path
+    sha256: str
+    document: Mapping[str, Any]
+
+    @property
+    def registry_version(self) -> str:
+        return str(self.document["registry_version"])
+
+    @property
+    def regimes(self) -> tuple[str, ...]:
+        return tuple(sorted(str(name) for name in self.document["regimes"]))
+
+    def policy_kwargs(self) -> dict[str, Any]:
+        """Return the arguments of ``build.completeness.CompletenessPolicy``.
+
+        Plain types only: layer L1 does not import layer L2 (core_structure
+        section 2), so the caller in ``build/`` constructs the policy object.
+        """
+        modal: dict[str, int] = {}
+        grid: dict[str, tuple[time, ...]] = {}
+        for name, entry in self.document["regimes"].items():
+            regime = str(name)
+            modal[regime] = int(entry["modal_expected_bars"])
+            grid[regime] = tuple(
+                trading_calendar.parse_close_time(value, field=f"regimes.{regime}.expected_bar_ends")
+                for value in entry["expected_bar_ends"]
+            )
+        return {
+            "modal_expected_bars": modal,
+            "expected_bar_ends": grid,
+            "completeness_ratio": str(self.document["completeness_ratio"]),
+            "max_lag_bars": int(self.document["max_lag_bars"]),
+        }
+
+
+def load_completeness_policy(
+    path: Path | str, *, expected_sha256: str | None = None
+) -> CompletenessRegistry:
+    """Load the completeness policy and assert its pin when given (4.4, 4.5)."""
+    path = Path(path)
+    digest = sha256_file(path)
+    if expected_sha256 is not None:
+        expected = normalize_hash(expected_sha256, name="completeness_policy_registry")
+        if digest != expected:
+            raise ContractError(
+                "completeness policy registry hash mismatch",
+                first_bad_key=str(path),
+                expected=expected,
+                actual=digest,
+            )
+    document = load_json(path)
+    if not isinstance(document, Mapping):
+        raise ContractError(
+            "completeness policy registry must be a JSON object",
+            first_bad_key=str(path),
+            expected="object",
+            actual=type(document).__name__,
+        )
+    for key in REQUIRED_COMPLETENESS_KEYS:
+        if key not in document:
+            raise ContractError(
+                "completeness policy registry is missing a required field",
+                first_bad_key=key,
+                expected=list(REQUIRED_COMPLETENESS_KEYS),
+                actual=sorted(str(name) for name in document),
+            )
+    return CompletenessRegistry(path=path, sha256=digest, document=document)
+
+
+def build_completeness_policy(
+    config: FrozenConfig,
+    *,
+    schedule: trading_calendar.SessionSchedule,
+    root: Path | None = None,
+    seal_boundary: date = SEAL_BOUNDARY,
+    created_at: str | None = None,
+    code_version: str | None = None,
+) -> dict[str, Any]:
+    """Measure ``expected(t)`` per schedule regime from the pinned bars (4.5).
+
+    Only bars that survive the published cutoff and gate A4 are counted, and
+    nothing is read past ``seal_boundary``: the policy is a statement about
+    ``S0``/``S1`` mechanics, never about the sealed window (protocol 3.9).
+
+    The per-regime *modal* bar count and the grid of endpoints that a regime's
+    days actually publish are measured here so that the pipeline reads them from
+    a hashed artifact instead of a literal (core_structure rule 2). The
+    threshold ``0.8`` (protocol 4.5) and the lag cap of six bars (protocol 4.4)
+    are policy, not measurement, and are copied in with their source recorded.
+    """
+    config.verify_pins(root=root)
+
+    per_regime_counts: dict[str, Counter[int]] = defaultdict(Counter)
+    per_regime_ends: dict[str, Counter[time]] = defaultdict(Counter)
+    per_regime_days: dict[str, int] = defaultdict(int)
+    observed: dict[str, Any] = {}
+
+    for symbol in sorted(config.symbols):
+        bars = loaders.load_bars(
+            config, symbol, root=root, max_trade_date=seal_boundary, verify=False
+        )
+        symbol_counts: dict[str, Counter[int]] = defaultdict(Counter)
+        for trade_date, day_bars in bars.groupby("trade_date", sort=True):
+            c_t = trading_calendar.cutoff_for(trade_date, schedule)
+            visible = day_bars.loc[
+                (day_bars["bar_end"] <= c_t)
+                & (day_bars["session"] != trading_calendar.LABEL_SESSION)
+            ]
+            regime = trading_calendar.session_schedule_v(trade_date)
+            per_regime_days[regime] += 1
+            per_regime_counts[regime][int(len(visible))] += 1
+            symbol_counts[regime][int(len(visible))] += 1
+            for value in visible["bar_end"]:
+                per_regime_ends[regime][pd.Timestamp(value).time()] += 1
+        observed[symbol] = {
+            regime: {
+                "n_days": int(sum(counter.values())),
+                "modal_bars": int(counter.most_common(1)[0][0]),
+            }
+            for regime, counter in sorted(symbol_counts.items())
+        }
+
+    regimes_out: dict[str, Any] = {}
+    for regime in sorted(per_regime_counts):
+        counter = per_regime_counts[regime]
+        modal = int(counter.most_common(1)[0][0])
+        n_days = per_regime_days[regime]
+        grid = sorted(
+            value
+            for value, seen in per_regime_ends[regime].items()
+            if seen >= GRID_PRESENCE_RATIO * n_days
+        )
+        if len(grid) != modal:
+            raise ContractError(
+                "measured expected-bar grid does not match the modal bar count",
+                first_bad_key=regime,
+                expected=modal,
+                actual=len(grid),
+                context={
+                    "grid_presence_ratio": GRID_PRESENCE_RATIO,
+                    "n_days": n_days,
+                },
+            )
+        regimes_out[regime] = {
+            "modal_expected_bars": modal,
+            "n_days": int(n_days),
+            "expected_bar_ends": [value.isoformat() for value in grid],
+            "bar_count_histogram": {
+                str(bars_seen): int(days)
+                for bars_seen, days in sorted(counter.items(), reverse=True)[:6]
+            },
+        }
+
+    return {
+        "registry_version": REGISTRY_VERSION,
+        "protocol_version": config.protocol_version,
+        "created_at": created_at
+        or datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+        "generator": {
+            "module": "src.task3.versions3.pipeline.io.registries",
+            "code_version": code_version or "UNPINNED",
+        },
+        "completeness_ratio": COMPLETENESS_RATIO,
+        "max_lag_bars": MAX_LAG_BARS,
+        "regimes": regimes_out,
+        "observed_per_symbol": observed,
+        "measurement": {
+            "window": {"start": "universe start", "end": seal_boundary.isoformat()},
+            "basis": (
+                "bars with bar_end <= c_t and session != closing_label, under the "
+                "published cutoff of the session-schedule registry (protocol 4.2)"
+            ),
+            "grid_presence_ratio": GRID_PRESENCE_RATIO,
+            "seal": "no row-level value past the boundary is read (protocol 3.9)",
+        },
+        "sources": {
+            "modal_expected_bars": "protocol 4.5 regime table, reproduced from I1/I2",
+            "expected_bar_ends": "protocol 4.5 short-session branch (grid endpoints <= c_t)",
+            "completeness_ratio": "protocol 4.5 (bars < ceil(0.8 * expected(t)) -> FALLBACK_RW)",
+            "max_lag_bars": "protocol 4.4 lag cap (6 bars = 60 minutes)",
+        },
     }

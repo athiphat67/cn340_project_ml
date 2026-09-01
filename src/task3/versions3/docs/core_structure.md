@@ -98,9 +98,11 @@ src/task3/versions3/
 ├── registries/                  # registry artifact + one-shot builder ของมันเอง
 │   ├── split_registry.json          # + .sha256 sidecar (ข้อ 3.10)
 │   ├── session_schedule_registry.json  # + .sha256 · แหล่งเดียวของ c_t (ข้อ 4.2)
+│   ├── completeness_policy.json        # + .sha256 · expected(t)/0.8/lag cap (ข้อ 4.4, 4.5)
 │   ├── pit_snapshot_manifest.json      # lineage ของ I1-I3 snapshot (ข้อ 3.1, 3.9)
 │   ├── build_split_registry.py         # one-shot · ไม่ใช่ stage ของ pipeline
-│   └── build_session_schedule.py       # one-shot · แก้เมื่อ SET ประกาศตารางใหม่เท่านั้น
+│   ├── build_session_schedule.py       # one-shot · แก้เมื่อ SET ประกาศตารางใหม่เท่านั้น
+│   └── build_completeness_policy.py    # one-shot · วัด modal bars/grid ใหม่เมื่อ regime เปลี่ยน
 └── configs/
     └── frozen_task3_v3.yaml
 
@@ -261,6 +263,7 @@ registries:
   fold:             {path: ..., sha256: ...}
   feature:          {path: docs/feature_registry.yaml, sha256: ...}
   session_schedule: {path: registries/session_schedule_registry.json, sha256: ...}
+  completeness:     {path: registries/completeness_policy.json, sha256: ...}
 inputs:            # I1-I5 path + sha256 (ตรงกับข้อ 3.1) · I1-I3 = point-in-time snapshot
 runtime:  {tz: Asia/Bangkok, n_jobs: 1, dtype: float64}
 seeds:    {base_seed: 3403}
@@ -512,7 +515,7 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | # | เรื่อง | สถานะ |
 |---|---|---|
 | 1 | ลบโฟลเดอร์ว่าง `src/task3/versions3/src/` — ขัดกับ module path ข้อ 12.2 | รอ owner ยืนยัน |
-| 2 | `split_registry` และ `fold_registry` ยัง `NOT_CREATED` — M1/M6 ต้องสร้างและ pin ก่อนใช้ | blocking M4 |
+| 2 | `split_registry` สร้างและ pin แล้ว (M1) · `fold_registry` ยัง `DEFINED_NOT_BUILT` — M6 ต้องสร้างก่อน fit | blocking M6 |
 | 3 | PyWavelets ยังไม่ผ่าน dependency approval -> `F3`/`FS3`/`C11-C19` รันไม่ได้ (ข้อ 5.14) | blocking Phase 6 ครึ่งหลัง |
 | 4 | I6/I7 (peer/XD source ของ F2) ยังไม่ pin -> `F2`, `FS2`, `C09-C10` คง `BLOCKED` | KBANK เท่านั้น |
 | 5 | `requirements-lock-task3-v3.txt` ต้องสร้างจาก clean env + pin SHA-256 ก่อน freeze | ก่อนประตู 6 -> 7 |
@@ -525,3 +528,4 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | วันที่ | การเปลี่ยนแปลง |
 |---|---|
 | 2026-09-01 | สร้างเอกสาร — โครง layer/module/stage/artifact/test/build order สำหรับ Phase 5-6 |
+| 2026-09-02 | M4 implement แล้ว (`build/target.py`, `transforms.py`, `sample.py`, `govern/manifest.py`, `stages/build.py`, `cli.py`, `__main__.py`) · เพิ่ม **completeness policy registry** เป็น artifact ที่ 3 เพราะข้อ 4.5 สั่งให้ modal count/threshold ถูก *บันทึก* ไม่ใช่ hardcode และไม่มี registry เดิมรับค่านี้ · stage `build` ผ่านทั้ง 2 symbol (ADVANC 1,968 / KBANK 1,971 แถว ตรง `counts` ของ split registry) รันซ้ำ hash ตรงทุกไฟล์ |

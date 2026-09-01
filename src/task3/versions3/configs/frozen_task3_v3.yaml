@@ -22,6 +22,7 @@ registries:
   split:            {path: src/task3/versions3/registries/split_registry.json, sha256: 308ed3d1574a005bb9efd8ef6a4e565fdb88903d06abe71db4fd42d7b60394c7}
   fold:             {path: src/task3/versions3/registries/split_registry.json, sha256: DEFINED_NOT_BUILT}   # same file, same hash (03b 6.12)
   feature:          {path: src/task3/versions3/docs/feature_registry.yaml, sha256: a6bbbb1a00c47c852e4af31cc474f60045b1b4415643f98a53e9a910e14c7467}
+  completeness:     {path: src/task3/versions3/registries/completeness_policy.json, sha256: 75cd6e7f6dc1d04f130769687582dc332ad13faa7564dde26fb40e560633c4e9}   # expected(t), 0.8 threshold, lag cap (protocol 4.4, 4.5)
   session_schedule: {path: src/task3/versions3/registries/session_schedule_registry.json, sha256: 04b9d9981bca1ebdf065acff37eaa0b0324203150f9032d5477775426bbdef08}   # point-in-time cutoff source (protocol 4.2)
 
 inputs:
