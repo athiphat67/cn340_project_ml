@@ -32,6 +32,7 @@ from src.task3.versions3.pipeline import (
 from src.task3.versions3.pipeline.config import (
     FORBIDDEN_KEYS,
     REQUIRED_INPUTS,
+    REQUIRED_REGISTRIES,
     load_frozen_config,
 )
 from src.task3.versions3.pipeline.errors import (
@@ -166,7 +167,7 @@ def _config_text(root: Path, digests: dict[str, str], **overrides: object) -> st
         "python": "3.11",
         "registries": {
             name: {"path": f"registries/{name}.json", "sha256": digests[name]}
-            for name in ("split", "fold", "feature")
+            for name in ("split", "fold", "feature", "session_schedule")
         },
         "inputs": {
             name: {"path": f"data/{name}.bin", "sha256": digests[name]}
@@ -187,7 +188,7 @@ class ConfigTest(TempDirTestCase):
         for name in REQUIRED_INPUTS:
             path = self.write(f"data/{name}.bin", f"{name} bytes\n")
             self.digests[name] = contracts.sha256_file(path)
-        for name in ("split", "fold", "feature"):
+        for name in ("split", "fold", "feature", "session_schedule"):
             path = self.write(f"registries/{name}.json", json.dumps({"registry": name}) + "\n")
             self.digests[name] = contracts.sha256_file(path)
 
@@ -202,7 +203,7 @@ class ConfigTest(TempDirTestCase):
         self.assertEqual(config.protocol_version, PROTOCOL_VERSION)
         self.assertEqual(config.symbols, ("KBANK", "ADVANC"))
         self.assertEqual(config.base_seed, seeds.BASE_SEED)
-        self.assertEqual(len(config.pins()), len(REQUIRED_INPUTS) + 3)
+        self.assertEqual(len(config.pins()), len(REQUIRED_INPUTS) + len(REQUIRED_REGISTRIES))
         self.assertEqual(config.runtime.tz, runtime.TIMEZONE)
 
     def test_config_hash_is_canonical_not_textual(self) -> None:
@@ -217,7 +218,7 @@ class ConfigTest(TempDirTestCase):
     def test_verify_pins_passes_on_untouched_inputs(self) -> None:
         config = load_frozen_config(self.config_path())
         verified = config.verify_pins(root=self.root)
-        self.assertEqual(len(verified), len(REQUIRED_INPUTS) + 3)
+        self.assertEqual(len(verified), len(REQUIRED_INPUTS) + len(REQUIRED_REGISTRIES))
 
     def test_verify_pins_fails_closed_when_an_input_changes(self) -> None:
         config = load_frozen_config(self.config_path())

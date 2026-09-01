@@ -27,9 +27,30 @@ from src.task3.versions3.pipeline.build.completeness import (
 )
 from src.task3.versions3.pipeline.build.origin import ForecastOrigin, forecast_origin
 from src.task3.versions3.pipeline.errors import ContractError
+from src.task3.versions3.pipeline.io import calendar as trading_calendar
 
 BANGKOK = "Asia/Bangkok"
 SYMBOL = "KBANK"
+
+#: The committed point-in-time schedule: both regimes close 16:30, nothing
+#: published as short, so ``c_t`` is 15:59 on every day of these fixtures.
+SCHEDULE = trading_calendar.regime_schedule(A="16:30:00", B="16:30:00")
+
+
+def _schedule_with_published_short(day: date, close: time) -> trading_calendar.SessionSchedule:
+    """The same schedule, plus one early close published a week in advance."""
+    return trading_calendar.SessionSchedule(
+        regime_close={"A": time(16, 30), "B": time(16, 30)},
+        specials={
+            day: trading_calendar.SpecialSession(
+                trade_date=day,
+                scheduled_close=close,
+                as_of=day - timedelta(days=7),
+                reason="published half-day",
+                source="test",
+            )
+        },
+    )
 
 
 def _stamp(day: date, hour: int, minute: int) -> pd.Timestamp:
@@ -132,7 +153,7 @@ class CutoffAndAvailabilityTest(unittest.TestCase):
 
     def test_step_four_drops_by_bar_end_not_timestamp(self) -> None:
         raw = _normal_day(self.day)
-        mechanics = cutoff.day_cutoff(raw)
+        mechanics = cutoff.day_cutoff(raw, SCHEDULE)
         visible = cutoff.available_bars(raw, mechanics.c_t)
         self.assertEqual(mechanics.c_t, _stamp(self.day, 15, 59))
         self.assertEqual(visible["bar_end"].max(), _stamp(self.day, 15, 50))
@@ -145,21 +166,21 @@ class CutoffAndAvailabilityTest(unittest.TestCase):
             self.day, 15, 41
         )
         with self.assertRaises(ContractError) as caught:
-            cutoff.available_bars(raw, cutoff.day_cutoff(raw).c_t)
+            cutoff.available_bars(raw, cutoff.day_cutoff(raw, SCHEDULE).c_t)
         self.assertEqual(caught.exception.gate_id, "A2")
 
     def test_broken_ohlc_stops_at_a3(self) -> None:
         raw = _normal_day(self.day)
         raw.loc[raw["timestamp"] == _stamp(self.day, 15, 40), "high"] = 1.0
         with self.assertRaises(ContractError) as caught:
-            cutoff.available_bars(raw, cutoff.day_cutoff(raw).c_t)
+            cutoff.available_bars(raw, cutoff.day_cutoff(raw, SCHEDULE).c_t)
         self.assertEqual(caught.exception.gate_id, "A3")
 
     def test_zero_volume_bar_is_kept_and_counted(self) -> None:
         raw = _normal_day(self.day)
         raw["volume"] = 100.0
         raw.loc[raw["timestamp"] == _stamp(self.day, 15, 40), "volume"] = 0.0
-        visible = cutoff.available_bars(raw, cutoff.day_cutoff(raw).c_t)
+        visible = cutoff.available_bars(raw, cutoff.day_cutoff(raw, SCHEDULE).c_t)
         self.assertEqual(cutoff.zero_volume_bars(visible), 1)
 
 
@@ -168,7 +189,7 @@ class ForecastOriginTest(unittest.TestCase):
 
     def test_latest_available_bar_defines_tau_and_L(self) -> None:
         raw = _normal_day(self.day)
-        mechanics = cutoff.day_cutoff(raw)
+        mechanics = cutoff.day_cutoff(raw, SCHEDULE)
         origin = forecast_origin(cutoff.available_bars(raw, mechanics.c_t), mechanics.c_t)
         self.assertEqual(origin.tau_star, _stamp(self.day, 15, 40))
         self.assertEqual(origin.L, 101.0)
@@ -188,7 +209,7 @@ class ForecastOriginTest(unittest.TestCase):
 
     def test_zero_visible_bars_produces_no_origin(self) -> None:
         raw = _outage_day(date(2021, 4, 1))
-        mechanics = cutoff.day_cutoff(raw)
+        mechanics = cutoff.day_cutoff(raw, SCHEDULE)
         origin = forecast_origin(cutoff.available_bars(raw, mechanics.c_t), mechanics.c_t)
         self.assertFalse(origin.has_origin)
         self.assertEqual(origin.n_bars_before_cutoff, 0)
@@ -210,21 +231,79 @@ class CompletenessTest(unittest.TestCase):
 
     def test_normal_expected_count_comes_from_the_injected_regime_policy(self) -> None:
         raw = _normal_day(date(2025, 3, 27))
-        self.assertEqual(expected_bars(cutoff.day_cutoff(raw), self.policy), 28)
+        self.assertEqual(expected_bars(cutoff.day_cutoff(raw, SCHEDULE), self.policy), 28)
         self.assertEqual(minimum_required_bars(28, self.policy), 23)
 
-    def test_short_session_uses_only_grid_endpoints_through_cutoff(self) -> None:
-        raw = _short_day(date(2025, 3, 28))
-        mechanics = cutoff.day_cutoff(raw)
+    def test_published_short_session_uses_only_grid_endpoints_through_cutoff(self) -> None:
+        """A half-day announced in advance keeps its moved cutoff and its row."""
+        day = date(2025, 3, 28)
+        schedule = _schedule_with_published_short(day, time(14, 10))
+        raw = _short_day(day)
+        mechanics = cutoff.day_cutoff(raw, schedule)
         visible = cutoff.available_bars(raw, mechanics.c_t)
         origin = forecast_origin(visible, mechanics.c_t)
         expected = expected_bars(mechanics, self.policy)
-        verdict = completeness_verdict(origin, expected, self.policy)
+        verdict = completeness_verdict(
+            origin,
+            expected,
+            self.policy,
+            unscheduled_early_close=mechanics.unscheduled_early_close,
+        )
+        self.assertEqual(mechanics.c_t, _stamp(day, 14, 0))
         self.assertTrue(mechanics.short_session)
+        self.assertFalse(mechanics.unscheduled_early_close)
+        self.assertEqual(mechanics.flag, cutoff.SHORT_SESSION)
         self.assertEqual(origin.n_bars_before_cutoff, 17)
         self.assertEqual(expected, 17)
         self.assertEqual(verdict.minimum_bars, 14)
         self.assertTrue(verdict.uses_model)
+
+    def test_unpublished_early_close_fails_closed_to_previous_close(self) -> None:
+        """The same day with nothing published: c_t stays 15:59 and the row falls.
+
+        Under the old rule the cutoff moved to 14:00 using a close nobody could
+        know at 14:00. Now the cutoff does not move, so the last surviving bar is
+        the session's own last bar — and the day is refused rather than modelled.
+        """
+        day = date(2025, 3, 28)
+        raw = _short_day(day)
+        mechanics = cutoff.day_cutoff(raw, SCHEDULE)
+        visible = cutoff.available_bars(raw, mechanics.c_t)
+        origin = forecast_origin(visible, mechanics.c_t)
+        expected = expected_bars(mechanics, self.policy)
+        verdict = completeness_verdict(
+            origin,
+            expected,
+            self.policy,
+            previous_close=99.0,
+            unscheduled_early_close=mechanics.unscheduled_early_close,
+        )
+        self.assertEqual(mechanics.c_t, _stamp(day, 15, 59))
+        self.assertFalse(mechanics.short_session)
+        self.assertTrue(mechanics.unscheduled_early_close)
+        self.assertEqual(mechanics.flag, cutoff.SHORT_SESSION_UNSCHEDULED)
+        self.assertEqual(expected, 28)
+        self.assertEqual(verdict.fallback_layer, 3)
+        self.assertEqual(verdict.fallback_flag, FALLBACK_PREVCLOSE)
+        self.assertEqual(verdict.fallback_prediction, 99.0)
+
+    def test_fail_closed_refuses_the_origin_even_when_the_lag_is_inside_the_cap(
+        self,
+    ) -> None:
+        """2021-03-31 ended at 15:40: lag 1, well inside the 6-bar cap.
+
+        Without the explicit fail-closed branch this day would have passed every
+        gate while its forecast origin carried the closing price.
+        """
+        verdict = completeness_verdict(
+            _origin(n_bars=25, lag=1),
+            25,
+            self.policy,
+            previous_close=99.0,
+            unscheduled_early_close=True,
+        )
+        self.assertEqual(verdict.fallback_layer, 3)
+        self.assertEqual(verdict.fallback_flag, FALLBACK_PREVCLOSE)
 
     def test_incomplete_row_with_usable_L_uses_random_walk(self) -> None:
         verdict = completeness_verdict(_origin(n_bars=16, lag=0), 25, self.policy)
@@ -265,7 +344,7 @@ class SpineFrameTest(unittest.TestCase):
             ],
             ignore_index=True,
         )
-        spine = build_spine_frame(bars, self.policy)
+        spine = build_spine_frame(bars, self.policy, SCHEDULE)
         schemas.ORIGIN_INFO.validate(spine)
         self.assertEqual(len(spine), 3)
         self.assertEqual(tuple(spine.columns), schemas.ORIGIN_INFO.required_names)
@@ -273,19 +352,41 @@ class SpineFrameTest(unittest.TestCase):
         self.assertNotIn("P", spine.columns)
 
     def test_spine_preserves_the_zero_bar_outage_without_inventing_L(self) -> None:
-        spine = build_spine_frame(_outage_day(date(2021, 4, 1)), self.policy)
+        spine = build_spine_frame(_outage_day(date(2021, 4, 1)), self.policy, SCHEDULE)
         row = spine.iloc[0]
         self.assertEqual(row["n_bars_before_cutoff"], 0)
         self.assertTrue(pd.isna(row["L"]))
         self.assertTrue(pd.isna(row["tau_star"]))
         self.assertTrue(pd.isna(row["L_lag_bars"]))
 
-    def test_short_session_spine_records_17_expected_bars(self) -> None:
-        spine = build_spine_frame(_short_day(date(2025, 3, 28)), self.policy)
+    def test_unpublished_early_close_row_is_flagged_and_measured_against_the_modal(
+        self,
+    ) -> None:
+        day = date(2025, 3, 28)
+        spine = build_spine_frame(_short_day(day), self.policy, SCHEDULE)
         row = spine.iloc[0]
-        self.assertEqual(row["n_bars_before_cutoff"], 17)
+        self.assertEqual(row["c_t"], _stamp(day, 15, 59))
+        # 18, not the 17 of the published-short case: with the cutoff left at
+        # 15:59 the session's own last bar (bar_end 14:10) survives A1. That is
+        # precisely why the row must not be modelled.
+        self.assertEqual(row["n_bars_before_cutoff"], 18)
+        # The regime modal, not a cutoff the day's own bars defined.
+        self.assertEqual(row["expected_bars"], 28)
+        self.assertEqual(row["session_flag"], cutoff.SHORT_SESSION_UNSCHEDULED)
+        self.assertEqual(row["L_bar_end"], _stamp(day, 14, 10))
+
+    def test_published_short_session_row_keeps_its_moved_cutoff(self) -> None:
+        day = date(2025, 3, 28)
+        schedule = _schedule_with_published_short(day, time(14, 10))
+        spine = build_spine_frame(_short_day(day), self.policy, schedule)
+        row = spine.iloc[0]
+        self.assertEqual(row["c_t"], _stamp(day, 14, 0))
         self.assertEqual(row["expected_bars"], 17)
-        self.assertEqual(row["L_bar_end"], _stamp(date(2025, 3, 28), 14, 0))
+        self.assertEqual(row["session_flag"], cutoff.SHORT_SESSION)
+
+    def test_normal_day_row_carries_no_session_flag(self) -> None:
+        spine = build_spine_frame(_normal_day(date(2025, 3, 27)), self.policy, SCHEDULE)
+        self.assertEqual(spine.iloc[0]["session_flag"], "")
 
 
 if __name__ == "__main__":

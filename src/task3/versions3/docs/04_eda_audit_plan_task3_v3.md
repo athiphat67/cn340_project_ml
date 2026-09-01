@@ -38,8 +38,8 @@ validation ต้องติดป้าย post hoc
 | Zone | ช่วงวัน | N/symbol | เปิดได้แค่ไหน |
 |---|---|---:|---|
 | **A · FREE** | `S0_SILVER_TRAIN` ทั้งก้อน + `S1` training-only prefix `2021-01-04` → `2023-07-13` | 907/910 + 612 | **เปิดได้เต็มที่** — target, feature, ความสัมพันธ์, พล็อต |
-| **B · COUNT_ONLY** | OOF 512 วัน (`V1`+`V2`+`V3`) | 512 | **count / flag / coverage / NaN rate เท่านั้น** · ห้ามดูค่า $y_{s,t}$, ห้าม feature-target |
-| **C · SEALED** | `S2_SEALED` 242 วัน · `S3_DEAD_ZONE` · `S4_BLIND` | 242 / — / — | **ห้ามแตะทุกกรณี** รวม plot, metric, summary statistic |
+| **B · COUNT_ONLY** | OOF 510 วัน (`V1`+`V2`+`V3`) | 510 | **count / flag / coverage / NaN rate เท่านั้น** · ห้ามดูค่า $y_{s,t}$, ห้าม feature-target |
+| **C · SEALED** | `S2_SEALED` 242 วัน · `S3_DEAD_ZONE` · `S4_BLIND` | 242 / — / — | **ห้ามแตะทุกกรณี** รวม plot, metric, summary statistic และ **corporate-action event ที่ตกอยู่ในหน้าต่างนี้** |
 
 **ที่มาของ Zone A:** ข้อ 6.4 ระบุ *training-only prefix (ไม่เคยถูกให้คะแนน) = 612 วัน* ·
 เมื่อรวม `S0` แล้วได้ ~1,520 วัน/symbol ที่ดู target ได้โดย **ไม่กระทบ evaluation ใด ๆ เลย**
@@ -56,6 +56,22 @@ EDA จึงเดินตามเส้นเดิมได้ แต่ห
    **`OPENED_ZONE_A_ONLY_FOR_DATA_AUDIT`** พร้อมวันที่และเหตุผล
 2. คง `S2_SEALED` = `SEALED_NEVER_OPENED` ไว้เหมือนเดิม — ทุก script ต้องมี assert ว่า
    `trade_date < 2025-08-26` ก่อนอ่านค่าใด ๆ นอกเหนือจากการนับวัน
+
+   > **แก้ `2026-09-02` (leak remediation, protocol ข้อ 3.9).** ข้อนี้เคยเป็น
+   > *ธรรมเนียมที่แต่ละ script ต้องจำเอง* และ `eda/common.py` ยังมีพารามิเตอร์
+   > `seal=True/False` ให้ปิดได้ ตอนนี้:
+   >
+   > - `load_10m` / `load_labels` **ไม่มีพารามิเตอร์ `seal` แล้ว** — ไม่มีวิธีเขียน
+   >   คำสั่งที่แปลว่า "เอา sealed row มาด้วย"
+   > - ขอบเขตถูกส่งเป็น `filters=` เข้า Parquet scan และ I1–I3 ชี้ไปที่
+   >   point-in-time snapshot ที่ row group ไม่คร่อม boundary · sealed row จึงถูก
+   >   prune ทิ้ง ไม่ใช่ decode แล้วค่อยทิ้ง
+   > - `load_ca_ledger` ตัด corporate-action event ที่ `event_date > 2025-08-25`
+   >   (12 จาก 88 event) และ withhold `adjusted_price_parity` ซึ่งคำนวณคร่อม window
+   >   — **นี่คือช่องที่แผนเดิมมองข้าม** ledger เป็น JSON ไม่ใช่ตารางรายวัน จึงไม่เข้า
+   >   กฎ `trade_date` แต่การมี XD ในหน้าต่างที่ seal ก็เป็นข้อมูลของหน้าต่างนั้น
+   > - การนับ `trade_date` อย่างเดียวยังข้าม boundary ได้เหมือนเดิม
+     (`raw_trading_day_count`)
 3. ทุก script ของ EDA เขียนผลลง `reports/task3/v3/eda/` และบันทึก input hash — ผล EDA ที่ไม่มี
    hash ของ I1–I5 กำกับ ใช้อ้างใน freeze record ไม่ได้
 
@@ -98,7 +114,7 @@ EDA จึงเดินตามเส้นเดิมได้ แต่ห
 |---|---|---|---|
 | `E1.1` | **changepoint scan ของ bars-per-day** ตลอด `2017`→`2026` ต่อ symbol — `2024-03-25` เป็น break **เดียว** จริงหรือไม่ | ข้อ 2.2 pred spec: 29.9 → 33.0 แท่ง/วัน · แท่งบ่ายแรก `14:20` → `13:50` | **ถ้ามี break ที่สอง** (เช่นยุคโควิด) → fold table ข้อ 6.3 ที่ผูก $V_1/V_2/V_3$ กับวันนี้ผิดทั้งหมด และ `H-R2` เปลี่ยนความหมาย |
 | `E1.2` | modal bars ก่อน cutoff **ต่อ regime ต่อ symbol** และเกณฑ์ 80% | A: 25 → 20 · B: 28 → 23 | เกณฑ์ที่ผิดทำให้ circuit breaker ข้อ 4.5 ยิงทุกวันหรือไม่ยิงเลย |
-| `E1.3` | รายชื่อวัน `SHORT_SESSION` จาก $\operatorname{session\_close}(t)$ · แยกจาก `DATA_INCOMPLETE` | 2 วัน short session (`2021-03-31`, `2025-03-28`) เทียบ 15 วันที่แท่ง ≤ 28 | ถ้า short session มากกว่านี้มาก → slice ข้อ 8.4 มีน้ำหนักขึ้น และ G1 gate ข้อ 7.1 (2) สำคัญขึ้น |
+| `E1.3` | รายชื่อวันที่ปิดก่อน `scheduled_close` จาก $\operatorname{observed\_session\_close}(t)$ · แยกจาก `DATA_INCOMPLETE` | 2 วัน (`2021-03-31`, `2025-03-28`) เทียบ 15 วันที่แท่ง ≤ 28 · ทั้งสองไม่มีประกาศล่วงหน้า จึงเป็น `SHORT_SESSION_UNSCHEDULED` → **E4** | ถ้ามีมากกว่านี้มาก → จำนวนวันที่ถูกตัดด้วย E4 สูงขึ้น กระทบ fold table ข้อ 6.3 และ G1 gate ข้อ 7.1 (2) สำคัญขึ้น |
 | `E1.4` | **distribution ของ `L_lag_bars`** — แท่ง `15:40` หายบ่อยแค่ไหน · กี่วันเกิน cap 6 แท่ง | **[DONE]** `L_lag_bars > 0` เกิดแค่ 0.05% ของวัน (ทั้งสอง symbol) · **ไม่มีวันไหนเกิน cap 6 แท่งเลย** | ผ่าน — horizon จริงยังคง 45–50 นาทีเกือบทุกวันตามที่ข้อ 2.1 อ้าง `f0c_L_lag_bars` ไม่ใช่ feature สำคัญ |
 | `E1.5` | **missing-bar map** — heatmap `time-of-day × ปี` ว่าช่องเวลาไหนหายเป็นระบบ | **[DONE]** missing rate เฉลี่ย 0.31% ทั้งสอง symbol · **ช่อง `14:30` หายเป็นระบบ 4.1–4.4%** (~10 เท่าของช่องอื่น) เพราะต่อจากแท่ง intermission `14:00` | ยืนยันเป็น broker/reopen-lag limitation เชิงระบบ — บันทึกเป็น known limitation ตามข้อเสนอ ไม่ใช่ NaN สุ่ม |
 | `E1.6` | ยืนยันว่าไม่มี bar ที่ `bar_end > c_t` รอดเข้ามาเมื่อกรองด้วย `bar_end` (ไม่ใช่ `timestamp`) | ข้อ 4.2 ขั้น 4 | เป็นการ dry-run ของ `T10-G1` ก่อนเขียน gate จริง |
@@ -129,7 +145,7 @@ EDA จึงเดินตามเส้นเดิมได้ แต่ห
 | `E3.2` | $|y|$ ในหน่วย tick · tick-band mix ของ Zone A | ตรวจข้ออ้างข้อ 5.1 ว่า RMSE baseline ≈ 1 tick · ยืนยันมติ "ไม่ snap" ด้วยข้อมูลที่ reproduce เองได้ |
 | `E3.3` | autocorrelation ของ $g_d=\ln(P_d/L_d)$ (lag 1–22) | เป็นเหตุผลตั้งต้นของ family `F1h` ทั้งสามตัว **และ**เป็นที่มาของ $E=22$ ข้อ 6.6 · ถ้า ACF = 0 ทุก lag ต้องบันทึกว่า `F1h` เป็น hypothesis ที่ prior หลักฐานอ่อน (ไม่ใช่ตัดออก — ตัดหลังเห็น validation ไม่ได้ แต่ตัดตอนนี้ยังได้) |
 | `E3.4` | heteroskedasticity: $\operatorname{sd}(y)$ เทียบระดับราคา และเทียบ intraday RV | loss เป็น squared **บาท** (ข้อ 4.6) ราคา KBANK/ADVANC ขึ้นมาอยู่ 253/361 · ถ้า $\operatorname{sd}(y)$ โตตามราคา แถวยุคหลังครองน้ำหนักของ loss โดยอัตโนมัติ — ต้องรู้ก่อน ไม่ใช่ไปเจอตอนอ่าน residual |
-| `E3.5` | $y$ ในวัน `SHORT_SESSION` / `XD` / `L_lag_bars>0` ที่อยู่ใน Zone A | ยืนยันคำเตือนข้อ 3.1 pred spec ว่า short session ทำให้ RMSE ดูดีเกินจริง |
+| `E3.5` | $y$ ในวัน `SHORT_SESSION_UNSCHEDULED` / `XD` / `L_lag_bars>0` ที่อยู่ใน Zone A | ยืนยันคำเตือนข้อ 3.1 pred spec · ตั้งแต่ `2026-09-02` วัน `SHORT_SESSION_UNSCHEDULED` ถูกตัดด้วย E4 slice นี้จึงเป็นการยืนยัน**ว่าตัดถูก** ไม่ใช่ diagnostic ของแถวที่ยังให้คะแนน |
 
 ## 7. G4 — Feature feasibility · Zone A (ค่า) + Zone B (นับ) · ระหว่าง Phase 5
 
@@ -147,7 +163,7 @@ EDA จึงเดินตามเส้นเดิมได้ แต่ห
 
 ## 8. G5 — Slice sizing · Zone B (นับล้วน) · หลัง builder เสร็จ
 
-นับ N ของทุก mandatory slice ในข้อ 8.4 บน OOF 512 วัน **โดยไม่ดูค่า error ใด ๆ**
+นับ N ของทุก mandatory slice ในข้อ 8.4 บน OOF 510 วัน **โดยไม่ดูค่า error ใด ๆ**
 
 | Slice | ทำไมต้องนับก่อน |
 |---|---|
@@ -172,7 +188,7 @@ EDA จึงเดินตามเส้นเดิมได้ แต่ห
 ## 10. เส้นที่ห้ามข้าม — สรุปสั้น
 
 1. ห้ามอ่านค่าใด ๆ ของ `S2_SEALED` `2025-08-26` → `2026-08-25` — assert ในทุก script
-2. ห้ามดู $y_{s,t}$ หรือความสัมพันธ์ feature–target บน OOF 512 วัน (Zone B)
+2. ห้ามดู $y_{s,t}$ หรือความสัมพันธ์ feature–target บน OOF 510 วัน (Zone B)
 3. ห้ามใช้ผล EDA เลือก/ตัด feature โดยอ้างว่า "มันไม่มีสัญญาณ" — ตัดได้เฉพาะเหตุผล
    **data quality / computability** และต้องบันทึกก่อน freeze (ข้อ 5.2 `L7`, ข้อ 2.10)
 4. ห้ามใช้ผล EDA เปลี่ยน model registry ข้อ 11.1 หรือ hyperparameter

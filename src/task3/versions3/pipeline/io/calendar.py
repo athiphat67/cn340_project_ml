@@ -1,27 +1,36 @@
 """Trading-day authority and session mechanics (protocol 3.2, 4.2).
 
-Two rules shape this module:
+Three rules shape this module:
 
 * **Trading days come from bars, not from a calendar.** I5 only covers
   ``2022-01-03`` onward, so days before that are derived from the presence of
   10m bars and carry ``CALENDAR_DERIVED`` (protocol 3.2).
-* **There is one implementation of ``session_close`` and of the cutoff.**
-  Protocol 4.1 forbids a second code path, so ``build/cutoff.py`` (M2) imports
-  :func:`session_close` and :func:`cutoff` from here instead of recomputing them.
+* **The cutoff comes from the published schedule, not from the bars.**
+  :func:`cutoff_for` reads the point-in-time session-schedule registry and the
+  ``trade_date``, and nothing else. The previous rule derived ``c_t`` from
+  ``max(bar_end)`` over the whole day, so a day's cutoff depended on bars that
+  end *after* that cutoff — a value nobody could have computed at ``c_t``.
+  :func:`observed_session_close` still exists, but its only permitted use is to
+  **remove** a day (:func:`unscheduled_early_close`); it may never move ``c_t``.
+* **There is one implementation of the cutoff.** Protocol 4.1 forbids a second
+  code path, so ``build/cutoff.py`` (M2) imports from here instead of
+  recomputing.
 
-``session_close`` deliberately ignores ``intermission`` bars (protocol 4.11) and
-``closing_label`` bars (the answer, protocol 4.2).
+:func:`observed_session_close` deliberately ignores ``intermission`` bars
+(protocol 4.11) and ``closing_label`` bars (the answer, protocol 4.2).
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, time, timedelta
-from typing import Any, Iterable, Sequence
+from types import MappingProxyType
+from typing import Any, Iterable, Mapping, Sequence
 
 import pandas as pd
 
 from ..errors import ContractError
+from ..runtime import TIMEZONE
 
 #: I5 covers this date onward; before it the trading day is derived from bars.
 OFFICIAL_CALENDAR_START = date(2022, 1, 3)
@@ -29,15 +38,20 @@ OFFICIAL_CALENDAR_START = date(2022, 1, 3)
 SESSION_SCHEDULE_BREAK = date(2024, 3, 25)
 #: Wall-clock cutoff of a normal day (Prediction Spec 3.1).
 WALL_CUTOFF = time(15, 59, 0)
-#: Lead time subtracted from ``session_close`` on a short session.
+#: Lead time subtracted from the scheduled close on a short session.
 CUTOFF_LEAD = timedelta(minutes=10)
-#: Sessions that define ``session_close`` (protocol 4.2 step 2, 4.11).
+#: Sessions that define the observed close (protocol 4.2 step 2, 4.11).
 CORE_SESSIONS: tuple[str, ...] = ("morning", "afternoon")
 #: The answer bar. Never an input to anything (protocol 4.2).
 LABEL_SESSION = "closing_label"
 
 CALENDAR_OFFICIAL = "CALENDAR_OFFICIAL"
 CALENDAR_DERIVED = "CALENDAR_DERIVED"
+
+#: The schedule registry has no advance-published half-day source yet, so every
+#: observed early close is unscheduled and the day fails closed (protocol 4.2).
+SPECIALS_ABSENT = "NO_POINT_IN_TIME_SOURCE"
+ACTION_FAIL_CLOSED = "FAIL_CLOSED"
 
 
 def _as_date(value: Any) -> date:
@@ -54,6 +68,25 @@ def _as_date(value: Any) -> date:
     return stamp.date()
 
 
+def _as_time(value: Any, *, field: str) -> time:
+    if isinstance(value, time):
+        return value
+    try:
+        return time.fromisoformat(str(value))
+    except ValueError as error:
+        raise ContractError(
+            "session schedule time is not ISO HH:MM:SS",
+            first_bad_key=field,
+            expected="HH:MM:SS",
+            actual=value,
+        ) from error
+
+
+def parse_close_time(value: Any, *, field: str = "scheduled_close") -> time:
+    """Public entry for readers that build a schedule from an artifact."""
+    return _as_time(value, field=field)
+
+
 def calendar_authority(trade_date: Any) -> str:
     """Return the trading-day authority flag of a date (protocol 3.2)."""
     official = _as_date(trade_date) >= OFFICIAL_CALENDAR_START
@@ -65,31 +98,127 @@ def session_schedule_v(trade_date: Any) -> str:
     return "B" if _as_date(trade_date) >= SESSION_SCHEDULE_BREAK else "A"
 
 
-def session_close(day_bars: pd.DataFrame) -> pd.Timestamp:
-    """``max(bar_end)`` over morning/afternoon bars of one (symbol, trade_date).
+# --------------------------------------------------------------------------
+# Point-in-time session schedule
+# --------------------------------------------------------------------------
 
-    Returns ``pd.NaT`` when the day has no core-session bar at all: such a day
-    has no cutoff and is excluded by E2 (protocol 3.6).
+
+@dataclass(frozen=True)
+class SpecialSession:
+    """One advance-published deviation from the regime close time.
+
+    ``as_of`` is the date the deviation was published. A row whose ``as_of`` is
+    not strictly before its ``trade_date`` is not point-in-time knowledge and is
+    refused at load time.
     """
-    for column in ("session", "bar_end"):
-        if column not in day_bars.columns:
+
+    trade_date: date
+    scheduled_close: time
+    as_of: date
+    reason: str
+    source: str
+
+    def __post_init__(self) -> None:
+        if self.as_of >= self.trade_date:
             raise ContractError(
-                "session_close needs the raw bar columns",
-                first_bad_key=column,
-                expected=["session", "bar_end"],
-                actual=sorted(str(name) for name in day_bars.columns),
+                "a special session must be published before the day it applies to",
+                gate_id="T10-G1_CUTOFF",
+                first_bad_key=self.trade_date.isoformat(),
+                expected=f"as_of < {self.trade_date.isoformat()}",
+                actual=self.as_of.isoformat(),
             )
-    core = day_bars.loc[day_bars["session"].isin(CORE_SESSIONS), "bar_end"]
-    if core.empty:
-        return pd.NaT
-    return pd.Timestamp(core.max())
 
 
-def cutoff(close: pd.Timestamp | Any) -> pd.Timestamp:
-    """``c_t = min(15:59:00, session_close - 10 minutes)`` (Prediction Spec 3.1)."""
-    if close is None or close is pd.NaT or pd.isna(close):
-        return pd.NaT
-    close = pd.Timestamp(close)
+@dataclass(frozen=True)
+class SessionSchedule:
+    """The point-in-time answer to "when does trading end on day ``t``?".
+
+    ``regime_close`` holds the standing close time of each ``session_schedule_v``
+    regime; ``specials`` holds the dates whose close was published in advance as
+    different. Nothing here reads a bar, so :func:`cutoff_for` is computable at
+    the start of day ``t``.
+    """
+
+    regime_close: Mapping[str, time]
+    specials: Mapping[date, SpecialSession] = field(default_factory=dict)
+    specials_status: str = SPECIALS_ABSENT
+    unscheduled_early_close_action: str = ACTION_FAIL_CLOSED
+
+    def __post_init__(self) -> None:
+        closes = {
+            str(regime): _as_time(value, field=f"regime_close.{regime}")
+            for regime, value in self.regime_close.items()
+        }
+        if not closes:
+            raise ContractError(
+                "session schedule needs at least one regime close time",
+                first_bad_key="regime_close",
+                expected="a non-empty mapping",
+                actual=closes,
+            )
+        specials = {
+            _as_date(day): entry for day, entry in self.specials.items()
+        }
+        for day, entry in specials.items():
+            if entry.trade_date != day:
+                raise ContractError(
+                    "special session is filed under the wrong date",
+                    first_bad_key=day.isoformat(),
+                    expected=day.isoformat(),
+                    actual=entry.trade_date.isoformat(),
+                )
+        object.__setattr__(self, "regime_close", MappingProxyType(closes))
+        object.__setattr__(self, "specials", MappingProxyType(specials))
+
+    def special_for(self, trade_date: Any) -> SpecialSession | None:
+        return self.specials.get(_as_date(trade_date))
+
+    def scheduled_close_time(self, trade_date: Any) -> time:
+        """Return the close time published for a day (protocol 4.2 step 2)."""
+        day = _as_date(trade_date)
+        special = self.specials.get(day)
+        if special is not None:
+            return special.scheduled_close
+        regime = session_schedule_v(day)
+        if regime not in self.regime_close:
+            raise ContractError(
+                "session schedule has no close time for this regime",
+                first_bad_key=regime,
+                expected=sorted(self.regime_close),
+                actual=regime,
+            )
+        return self.regime_close[regime]
+
+    def scheduled_close(self, trade_date: Any) -> pd.Timestamp:
+        """The published close of a day, as a timezone-aware timestamp."""
+        day = _as_date(trade_date)
+        return pd.Timestamp(
+            year=day.year,
+            month=day.month,
+            day=day.day,
+            hour=self.scheduled_close_time(day).hour,
+            minute=self.scheduled_close_time(day).minute,
+            second=self.scheduled_close_time(day).second,
+            tz=TIMEZONE,
+        )
+
+    def is_scheduled_short(self, trade_date: Any) -> bool:
+        """Whether the published schedule itself pulls ``c_t`` before the wall."""
+        return cutoff_for(trade_date, self).time() < WALL_CUTOFF
+
+
+def regime_schedule(**regime_close: Any) -> SessionSchedule:
+    """Build a schedule with regime close times and no special session."""
+    return SessionSchedule(regime_close=dict(regime_close))
+
+
+def cutoff_for(trade_date: Any, schedule: SessionSchedule) -> pd.Timestamp:
+    """``c_t = min(15:59:00, scheduled_close(t) - 10 minutes)`` (Pred Spec 3.1).
+
+    Both terms are functions of ``trade_date`` and of the published schedule, so
+    the value is known before the day starts. No bar is read.
+    """
+    close = schedule.scheduled_close(trade_date)
     wall = pd.Timestamp(
         year=close.year,
         month=close.month,
@@ -102,18 +231,50 @@ def cutoff(close: pd.Timestamp | Any) -> pd.Timestamp:
     return min(wall, close - CUTOFF_LEAD)
 
 
-def is_short_session(close: pd.Timestamp | Any) -> bool:
-    """``SHORT_SESSION`` is keyed on ``session_close``, never on bar counts.
+def observed_session_close(day_bars: pd.DataFrame) -> pd.Timestamp:
+    """``max(bar_end)`` over morning/afternoon bars of one ``(symbol, trade_date)``.
 
-    A day is short when the session ends early enough that ``session_close - 10m``
-    lands before the ``15:59`` wall cutoff, i.e. the cutoff had to move
-    (Prediction Spec 3.1: a day with few bars but a normal close is
-    ``DATA_INCOMPLETE``, not ``SHORT_SESSION``).
+    **This is post-cutoff information.** It may be used to drop a whole day
+    (:func:`unscheduled_early_close`) and to report an integrity finding; it may
+    never enter ``c_t``, a feature, or a flag that reaches the model.
+
+    Returns ``pd.NaT`` when the day has no core-session bar at all: such a day
+    has no observable close and is excluded by E2 (protocol 3.6).
     """
-    moved = cutoff(close)
-    if moved is pd.NaT:
+    for column in ("session", "bar_end"):
+        if column not in day_bars.columns:
+            raise ContractError(
+                "observed_session_close needs the raw bar columns",
+                first_bad_key=column,
+                expected=["session", "bar_end"],
+                actual=sorted(str(name) for name in day_bars.columns),
+            )
+    core = day_bars.loc[day_bars["session"].isin(CORE_SESSIONS), "bar_end"]
+    if core.empty:
+        return pd.NaT
+    return pd.Timestamp(core.max())
+
+
+def unscheduled_early_close(
+    trade_date: Any, observed_close: pd.Timestamp | Any, schedule: SessionSchedule
+) -> bool:
+    """Whether trading ended before its published close with no schedule entry.
+
+    Such a day is the leak the fixed cutoff cannot absorb: with ``c_t`` pinned at
+    ``15:59`` the last surviving bar *is* the last bar of the session, so the
+    forecast origin would carry the closing price. The day therefore fails closed
+    — excluded from the eligible population (E4, protocol 3.6) and forced onto
+    the previous-close fallback (protocol 4.5).
+
+    A day whose early close *was* published in advance is not affected: its
+    ``c_t`` already moved with the schedule, so its origin sits a full lead time
+    before the close, exactly like a normal day.
+    """
+    if observed_close is None or observed_close is pd.NaT or pd.isna(observed_close):
         return False
-    return moved.time() < WALL_CUTOFF
+    if schedule.special_for(trade_date) is not None:
+        return False
+    return pd.Timestamp(observed_close) < schedule.scheduled_close(trade_date)
 
 
 @dataclass(frozen=True)

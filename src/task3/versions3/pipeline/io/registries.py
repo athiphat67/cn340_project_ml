@@ -12,6 +12,13 @@ fills them in a new version of the same document.
 ``SPLIT_DEFINITIONS`` below is the one place that transcribes the protocol 3.8
 table, and it exists only to *build* the artifact. Every consumer in the pipeline
 reads :class:`SplitRegistry`, never this constant (core_structure rule 2).
+
+The **session-schedule registry** is read here too. It is what makes ``c_t`` a
+point-in-time value: the builder asks it when trading was published to end on a
+day, never the bars (protocol 4.2). A day that ended before its published close
+with no advance publication to explain it is excluded as ``E4`` — with ``c_t``
+fixed at the wall clock, the last surviving bar of such a day is the last bar of
+the session, so the day cannot be a model row (protocol 3.6).
 """
 
 from __future__ import annotations
@@ -26,6 +33,7 @@ import pandas as pd
 from ..config import FrozenConfig
 from ..contracts import Pin, load_json, load_yaml, normalize_hash, sha256_file, verify_pins
 from ..errors import ContractError
+from ..seal import SEAL_BOUNDARY, SEAL_END, SEAL_START
 from . import calendar as trading_calendar
 from . import loaders
 
@@ -37,14 +45,14 @@ FOLD_STATUS_BUILT = "BUILT"
 #: written into ``warmup_days`` and read back from the artifact afterwards.
 WARMUP_DAYS = 61
 
-#: Last date whose row-level values may be read while ``S2_SEALED`` is sealed
-#: (protocol 3.9). Past this date the builder counts days and nothing else.
-SEAL_BOUNDARY = date(2025, 8, 25)
+#: ``SEAL_BOUNDARY`` is imported from ``pipeline.seal``: past this date the
+#: builder counts days and nothing else (protocol 3.9).
 
 EXCLUSIONS: dict[str, str] = {
     "E1": "no official close in I3 for (symbol, trade_date)",
     "E2": "no 10m bar with bar_end <= c_t",
     "E3": "warm-up not complete",
+    "E4": "session ended before its published close with no point-in-time schedule",
 }
 
 COUNT_BASIS_FULL = "FULL_ELIGIBILITY"
@@ -397,6 +405,82 @@ def load_feature_registry(
 
 
 # --------------------------------------------------------------------------
+# Session-schedule registry (point-in-time cutoff source)
+# --------------------------------------------------------------------------
+
+REQUIRED_SCHEDULE_KEYS: tuple[str, ...] = (
+    "registry_version",
+    "regimes",
+    "special_sessions",
+    "special_sessions_status",
+    "unscheduled_early_close_action",
+)
+
+
+def load_session_schedule(
+    path: Path | str, *, expected_sha256: str | None = None
+) -> tuple[trading_calendar.SessionSchedule, str]:
+    """Load the point-in-time session schedule and assert its pin when given.
+
+    Only ``regimes`` and ``special_sessions`` are read. Diagnostic keys such as
+    ``observed_early_closes_pre_seal`` document *why* the fail-closed rule
+    exists; feeding them back into the schedule would restore the cutoff's
+    dependence on the bars, so this reader ignores them by construction.
+    """
+    path = Path(path)
+    digest = sha256_file(path)
+    if expected_sha256 is not None:
+        expected = normalize_hash(expected_sha256, name="session_schedule_registry")
+        if digest != expected:
+            raise ContractError(
+                "session schedule registry hash mismatch",
+                first_bad_key=str(path),
+                expected=expected,
+                actual=digest,
+            )
+    document = load_json(path)
+    if not isinstance(document, Mapping):
+        raise ContractError(
+            "session schedule registry must be a JSON object",
+            first_bad_key=str(path),
+            expected="object",
+            actual=type(document).__name__,
+        )
+    for key in REQUIRED_SCHEDULE_KEYS:
+        if key not in document:
+            raise ContractError(
+                "session schedule registry is missing a required field",
+                first_bad_key=key,
+                expected=list(REQUIRED_SCHEDULE_KEYS),
+                actual=sorted(str(name) for name in document),
+            )
+
+    regime_close = {
+        str(entry["session_schedule_v"]): str(entry["scheduled_close"])
+        for entry in document["regimes"]
+    }
+    specials = {}
+    for entry in document["special_sessions"]:
+        day = _parse_date(entry["trade_date"], field="special_sessions.trade_date")
+        specials[day] = trading_calendar.SpecialSession(
+            trade_date=day,
+            scheduled_close=trading_calendar.parse_close_time(
+                entry["scheduled_close"], field="special_sessions.scheduled_close"
+            ),
+            as_of=_parse_date(entry["as_of"], field="special_sessions.as_of"),
+            reason=str(entry["reason"]),
+            source=str(entry["source"]),
+        )
+    schedule = trading_calendar.SessionSchedule(
+        regime_close=regime_close,
+        specials=specials,
+        specials_status=str(document["special_sessions_status"]),
+        unscheduled_early_close_action=str(document["unscheduled_early_close_action"]),
+    )
+    return schedule, digest
+
+
+# --------------------------------------------------------------------------
 # Split-registry builder
 # --------------------------------------------------------------------------
 
@@ -416,28 +500,36 @@ def _eligibility_for_symbol(
     warmup_days: int,
     bars: pd.DataFrame | None,
     seal_boundary: date,
+    schedule: trading_calendar.SessionSchedule,
 ) -> tuple[dict[date, DayVerdict], dict[str, Any]]:
-    """Apply E1/E2/E3 to every bar day of one symbol (protocol 3.6).
+    """Apply E1-E4 to every bar day of one symbol (protocol 3.6).
+
+    ``c_t`` comes from ``schedule`` and the ``trade_date``, so the bar counts
+    below are counts *under the published cutoff*, not under a cutoff the bars
+    themselves defined.
 
     ``bars`` holds the row-level frame up to ``seal_boundary`` only; days after
     it are judged on date-level metadata alone (E1/E3) and their basis is
-    recorded as ``DATE_LEVEL_ONLY_SEALED`` — E2 is evaluated when the sealed
-    window is legitimately opened at ``confirm-predict``.
+    recorded as ``DATE_LEVEL_ONLY_SEALED`` — E2 and E4 are evaluated when the
+    sealed window is legitimately opened at ``confirm-predict``.
     """
     cutoffs: dict[date, int] = {}
     no_core_session: set[date] = set()
+    early_close: dict[date, str] = {}
     if bars is not None:
         for trade_date, day_bars in bars.groupby("trade_date", sort=False):
-            close = trading_calendar.session_close(day_bars)
-            if close is pd.NaT:
-                no_core_session.add(trade_date)
-                continue
-            c_t = trading_calendar.cutoff(close)
+            c_t = trading_calendar.cutoff_for(trade_date, schedule)
             usable = day_bars.loc[
                 (day_bars["bar_end"] <= c_t)
                 & (day_bars["session"] != trading_calendar.LABEL_SESSION)
             ]
             cutoffs[trade_date] = int(len(usable))
+            observed = trading_calendar.observed_session_close(day_bars)
+            if observed is pd.NaT:
+                no_core_session.add(trade_date)
+                continue
+            if trading_calendar.unscheduled_early_close(trade_date, observed, schedule):
+                early_close[trade_date] = pd.Timestamp(observed).isoformat()
 
     verdicts: dict[date, DayVerdict] = {}
     for ordinal, trade_date in enumerate(bar_days):
@@ -452,6 +544,8 @@ def _eligibility_for_symbol(
             exclusion = "E2"
         elif ordinal < warmup_days:
             exclusion = "E3"
+        elif not sealed and trade_date in early_close:
+            exclusion = "E4"
         verdicts[trade_date] = DayVerdict(
             trade_date=trade_date,
             eligible=exclusion is None,
@@ -464,6 +558,9 @@ def _eligibility_for_symbol(
         "days_with_zero_bars_before_cutoff": sorted(
             day.isoformat() for day, count in cutoffs.items() if count == 0
         ),
+        "unscheduled_early_close_days": {
+            day.isoformat(): observed for day, observed in sorted(early_close.items())
+        },
     }
     return verdicts, diagnostics
 
@@ -507,17 +604,20 @@ def _reconcile_with_protocol(counts: Mapping[str, Mapping[str, Any]]) -> dict[st
 def build_split_registry(
     config: FrozenConfig,
     *,
+    schedule: trading_calendar.SessionSchedule,
     root: Path | None = None,
     warmup_days: int = WARMUP_DAYS,
     seal_boundary: date = SEAL_BOUNDARY,
     created_at: str | None = None,
     code_version: str | None = None,
+    schedule_sha256: str | None = None,
 ) -> dict[str, Any]:
     """Build the split-registry document from the pinned inputs (protocol 3.10).
 
     Only date-level metadata and bar-level *counts* are used, and nothing
     row-level is read after ``seal_boundary``: building the registry does not
-    open ``S2_SEALED`` (protocol 3.9).
+    open ``S2_SEALED`` (protocol 3.9). ``schedule`` supplies every ``c_t`` the
+    counts are taken under, so the document is reproducible from artifacts alone.
     """
     verified = config.verify_pins(root=root)
     label_coverage = loaders.label_dates(config, root=root, verify=False)
@@ -563,6 +663,7 @@ def build_split_registry(
             warmup_days=warmup_days,
             bars=bars,
             seal_boundary=seal_boundary,
+            schedule=schedule,
         )
         calendar = trading_calendar.build_calendar(symbol, in_universe, holidays)
 
@@ -681,8 +782,36 @@ def build_split_registry(
         "warmup_source": "03a_feature_registry_task3_v3.md section 5.11 (W = 61 trading days)",
         "seal": {
             "boundary": seal_boundary.isoformat(),
+            "window": {"start": SEAL_START.isoformat(), "end": SEAL_END.isoformat()},
             "rule": "row-level values are read up to the boundary only (protocol 3.9)",
             "sealed_count_basis": COUNT_BASIS_DATE_LEVEL,
+            "enforcement": (
+                "pipeline.seal.resolve_bound; the bound is a required argument and is "
+                "pushed into the Parquet scan, and the snapshot puts no row group "
+                "across the boundary"
+            ),
+            "s2_visibility": "SEALED_NEVER_OPENED",
+            "s2_visibility_basis": (
+                "the pre-fix readers materialised sealed rows before filtering, but no "
+                "model, metric, plot or selection decision was produced from them: "
+                "training and model selection have not started, so no artifact carries "
+                "S2 information (protocol 3.9 attestation retained, incident recorded)"
+            ),
+        },
+        "session_schedule": {
+            "rule": (
+                "c_t = min(15:59:00, scheduled_close(t) - 10m) from the session "
+                "schedule registry and the trade_date only; the observed close may "
+                "remove a day (E4) but never moves c_t (protocol 4.2)"
+            ),
+            "special_sessions_status": schedule.specials_status,
+            "unscheduled_early_close_action": schedule.unscheduled_early_close_action,
+            "regime_close": {
+                regime: value.isoformat()
+                for regime, value in sorted(schedule.regime_close.items())
+            },
+            "n_special_sessions": len(schedule.specials),
+            "sha256": schedule_sha256 or "UNPINNED",
         },
         "splits": [
             {

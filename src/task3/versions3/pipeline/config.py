@@ -40,7 +40,7 @@ REQUIRED_TOP_LEVEL: tuple[str, ...] = (
     "seeds",
     "symbols",
 )
-REQUIRED_REGISTRIES: tuple[str, ...] = ("split", "fold", "feature")
+REQUIRED_REGISTRIES: tuple[str, ...] = ("split", "fold", "feature", "session_schedule")
 REQUIRED_INPUTS: tuple[str, ...] = ("I1", "I2", "I3", "I4", "I5")
 
 #: Keys that would move a scientific rule into config. Their presence anywhere in

@@ -6,12 +6,17 @@ the official close, i.e. the answer, and it sits a few rows away from the
 forecast origin in the same file; a mask would let one careless ``groupby().last()``
 or ``shift()`` further down the pipeline pull it back (protocol 4.2).
 
-Two column rules are enforced here, not left to convention:
+Three column rules are enforced here, not left to convention:
 
+* ``c_t`` comes from the **point-in-time session schedule** and the
+  ``trade_date`` only (``io/calendar.cutoff_for``). The observed close of the day
+  is computed as well, but it may only *remove* the day
+  (:attr:`DayCutoff.unscheduled_early_close`), never move the cutoff;
 * the cutoff filter reads ``bar_end`` only — ``timestamp`` is the bar *open*, so
   ``timestamp <= 16:00`` would let the answer through (protocol 4.2);
-* ``session_close`` and ``c_t`` come from :mod:`..io.calendar`, the single
-  implementation, because protocol 4.1 forbids a second code path.
+* every gate that inspects a column runs **after** step 4. Validating the session
+  taxonomy on the whole day frame would have made the run's success depend on
+  post-cutoff rows, and its error message quote one of them.
 
 Availability gate A1-A4 (protocol 4.3) splits into two kinds of outcome:
 
@@ -38,10 +43,11 @@ import pandas as pd
 from ..errors import ContractError
 from ..io.calendar import (
     LABEL_SESSION,
-    cutoff as compute_cutoff,
-    is_short_session,
-    session_close as compute_session_close,
+    SessionSchedule,
+    cutoff_for,
+    observed_session_close,
     session_schedule_v,
+    unscheduled_early_close,
 )
 
 #: The 10m grid: a bar opens and ends on a whole 10-minute mark.
@@ -53,23 +59,45 @@ GRID_MINUTE_MARKS: frozenset[int] = frozenset(range(0, 60, GRID_MINUTES))
 KNOWN_SESSIONS: frozenset[str] = frozenset(
     {"morning", "afternoon", "intermission", LABEL_SESSION}
 )
+#: Flag of a day that ended before its published close with nothing published in
+#: advance to explain it (protocol 3.6 E4, 4.5).
+SHORT_SESSION_UNSCHEDULED = "SHORT_SESSION_UNSCHEDULED"
+#: Flag of a day whose early close *was* published in advance (protocol 4.5).
+SHORT_SESSION = "SHORT_SESSION"
 
 
 @dataclass(frozen=True)
 class DayCutoff:
-    """Steps 2-3 for one ``(symbol, trade_date)`` (protocol 4.2)."""
+    """Steps 2-3 for one ``(symbol, trade_date)`` (protocol 4.2).
+
+    ``c_t`` and ``scheduled_close`` are point-in-time values.
+    ``observed_session_close`` is not: it is recorded so that
+    ``unscheduled_early_close`` can drop the day and so that the integrity report
+    can name it, and it must not travel any further.
+    """
 
     symbol: str
     trade_date: date
-    session_close: pd.Timestamp
+    scheduled_close: pd.Timestamp
     c_t: pd.Timestamp
+    observed_session_close: pd.Timestamp
     short_session: bool
+    unscheduled_early_close: bool
     session_schedule_v: str
 
     @property
     def has_cutoff(self) -> bool:
-        """``False`` on a day with no morning/afternoon bar at all (E2, 3.6)."""
+        """A scheduled cutoff always exists; only a broken schedule removes it."""
         return not pd.isna(self.c_t)
+
+    @property
+    def flag(self) -> str:
+        """The session flag protocol 4.5 requires on the row, or ``""``."""
+        if self.unscheduled_early_close:
+            return SHORT_SESSION_UNSCHEDULED
+        if self.short_session:
+            return SHORT_SESSION
+        return ""
 
 
 def _single_day(day_bars: pd.DataFrame) -> tuple[str, date]:
@@ -101,22 +129,27 @@ def _single_day(day_bars: pd.DataFrame) -> tuple[str, date]:
     return str(symbols[0]), days[0]
 
 
-def day_cutoff(day_bars: pd.DataFrame) -> DayCutoff:
-    """Steps 2-3: ``session_close(t)`` then ``c_t`` for one day (protocol 4.2).
+def day_cutoff(day_bars: pd.DataFrame, schedule: SessionSchedule) -> DayCutoff:
+    """Steps 2-3 for one day: the published cutoff, then the early-close verdict.
 
-    ``session_close`` looks at morning/afternoon bars only: ``closing_label`` is
-    the answer and ``intermission`` is excluded by the owner decision of 4.11, so
-    that a day whose afternoon bars are all missing does not get a cutoff pulled
-    back to 14:00 by accident.
+    Step 2 no longer computes ``session_close`` from the bars in order to set the
+    cutoff. ``c_t`` is a function of ``trade_date`` and of the published schedule,
+    so a day's cutoff is the same value before the day trades as after it. The
+    observed close is still read, for one purpose only: a day that ended before
+    its published close with nothing published in advance cannot be a model row,
+    because with ``c_t`` fixed the last surviving bar *is* the last bar of the
+    session.
     """
     symbol, trade_date = _single_day(day_bars)
-    close = compute_session_close(day_bars)
+    observed = observed_session_close(day_bars)
     return DayCutoff(
         symbol=symbol,
         trade_date=trade_date,
-        session_close=close,
-        c_t=compute_cutoff(close),
-        short_session=is_short_session(close),
+        scheduled_close=schedule.scheduled_close(trade_date),
+        c_t=cutoff_for(trade_date, schedule),
+        observed_session_close=observed,
+        short_session=schedule.is_scheduled_short(trade_date),
+        unscheduled_early_close=unscheduled_early_close(trade_date, observed, schedule),
         session_schedule_v=session_schedule_v(trade_date),
     )
 
@@ -129,7 +162,7 @@ def drop_after_cutoff(day_bars: pd.DataFrame, c_t: Any) -> pd.DataFrame:
     """
     if pd.isna(c_t):
         raise ContractError(
-            "cannot apply the cutoff on a day without session_close",
+            "cannot apply the cutoff on a day without a scheduled close",
             first_bad_key="c_t",
             expected="a timestamp",
             actual="NaT",
@@ -177,7 +210,11 @@ def _assert_ohlc(bars: pd.DataFrame) -> None:
 
 
 def _assert_known_sessions(bars: pd.DataFrame) -> None:
-    """The session taxonomy of protocol 4.3 has exactly four values."""
+    """The session taxonomy of protocol 4.3 has exactly four values.
+
+    Runs on the post-cutoff frame only. On the full day frame the check reads —
+    and on failure quotes — rows the run is not allowed to see.
+    """
     unknown = sorted(set(bars["session"].unique()) - KNOWN_SESSIONS)
     if unknown:
         raise ContractError(
@@ -195,9 +232,13 @@ def availability_gate(bars: pd.DataFrame, c_t: Any) -> pd.DataFrame:
     A1/A4 filter; A2/A3 raise. ``volume = 0`` bars are kept on purpose: a price
     that did not move is not broken data, and dropping those bars would build a
     survivorship bias towards busy days (protocol 4.3).
+
+    Every assertion runs after A1, so no gate can fail — or report — on a bar the
+    cutoff already removed.
     """
-    _assert_known_sessions(bars)
     kept = drop_after_cutoff(bars, c_t)  # A1
+    if not kept.empty:
+        _assert_known_sessions(kept)
     kept = kept.loc[kept["session"] != LABEL_SESSION]  # A4
     kept = kept.copy().reset_index(drop=True)
     if not kept.empty:

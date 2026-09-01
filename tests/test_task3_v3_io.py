@@ -12,7 +12,7 @@ from __future__ import annotations
 import json
 import tempfile
 import unittest
-from datetime import date, datetime, timezone
+from datetime import date, datetime, time, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -22,6 +22,7 @@ import pyarrow.parquet as pq
 from src.task3.versions3.pipeline import contracts, paths, schemas
 from src.task3.versions3.pipeline.config import load_frozen_config
 from src.task3.versions3.pipeline.errors import ArtifactExistsError, ContractError, SchemaError
+from src.task3.versions3.pipeline import seal
 from src.task3.versions3.pipeline.io import calendar as trading_calendar
 from src.task3.versions3.pipeline.io import loaders, registries, writers
 
@@ -36,6 +37,12 @@ NORMAL_DAYS = [date(2021, 1, 4), date(2021, 1, 5), date(2021, 1, 6), date(2021, 
 NO_LABEL_DAY = date(2021, 1, 8)  # E1
 LATE_ONLY_DAY = date(2021, 1, 11)  # E2 — every core bar ends after the cutoff
 ALL_DAYS = [*NORMAL_DAYS, NO_LABEL_DAY, LATE_ONLY_DAY]
+
+#: The published schedule the fixture universe trades under. Both regimes close
+#: 16:30, so c_t is 15:59 everywhere — exactly the committed registry.
+SCHEDULE = trading_calendar.regime_schedule(A="16:30:00", B="16:30:00")
+#: Every fixture day is pre-seal, so this is the bound the loaders require.
+PRE_SEAL = seal.SEAL_BOUNDARY
 
 
 def _stamp(day: date, hour: int, minute: int) -> pd.Timestamp:
@@ -141,6 +148,10 @@ class FixtureTestCase(unittest.TestCase):
                     "path": "src/task3/versions3/docs/feature_registry.yaml",
                     "sha256": "DEFINED_NOT_BUILT",
                 },
+                "session_schedule": {
+                    "path": "src/task3/versions3/registries/session_schedule_registry.json",
+                    "sha256": "DEFINED_NOT_BUILT",
+                },
             },
             "inputs": {
                 "I1": {"path": "data/bars_advanc.parquet", "sha256": digests["I1"]},
@@ -160,30 +171,30 @@ class FixtureTestCase(unittest.TestCase):
 
 class LoadersTest(FixtureTestCase):
     def test_bars_load_as_a_validated_bar_frame(self) -> None:
-        frame = loaders.load_bars(self.config, self.symbol, root=self.root)
+        frame = loaders.load_bars(self.config, self.symbol, root=self.root, max_trade_date=PRE_SEAL)
         schemas.BAR_FRAME.validate(frame)
         self.assertEqual(frame["trade_date"].nunique(), len(ALL_DAYS))
 
     def test_loader_hands_over_only_the_allowed_columns(self) -> None:
-        frame = loaders.load_bars(self.config, self.symbol, root=self.root)
+        frame = loaders.load_bars(self.config, self.symbol, root=self.root, max_trade_date=PRE_SEAL)
         self.assertEqual(tuple(frame.columns), loaders.BAR_COLUMNS)
         for banned in ("volume", "raw_sha256"):
             self.assertNotIn(banned, frame.columns)
 
     def test_bars_are_sorted_by_bar_end_within_the_day(self) -> None:
-        frame = loaders.load_bars(self.config, self.symbol, root=self.root)
+        frame = loaders.load_bars(self.config, self.symbol, root=self.root, max_trade_date=PRE_SEAL)
         self.assertTrue(frame["bar_end"].is_monotonic_increasing)
 
     def test_changed_input_stops_the_load(self) -> None:
         self.bars_path.write_bytes(self.bars_path.read_bytes() + b"\x00")
         with self.assertRaises(ContractError) as caught:
-            loaders.load_bars(self.config, self.symbol, root=self.root)
+            loaders.load_bars(self.config, self.symbol, root=self.root, max_trade_date=PRE_SEAL)
         self.assertEqual(caught.exception.first_bad_key, "input:I2")
 
     def test_missing_input_stops_the_load(self) -> None:
         self.labels_path.unlink()
         with self.assertRaises(ContractError) as caught:
-            loaders.load_labels(self.config, root=self.root)
+            loaders.load_labels(self.config, root=self.root, max_trade_date=PRE_SEAL)
         self.assertEqual(caught.exception.actual, "MISSING")
 
     def test_seal_guard_truncates_at_the_requested_date(self) -> None:
@@ -203,12 +214,47 @@ class LoadersTest(FixtureTestCase):
 
     def test_symbol_outside_the_input_register_is_rejected(self) -> None:
         with self.assertRaises(ContractError) as caught:
-            loaders.load_bars(self.config, "SCB", root=self.root)
+            loaders.load_bars(self.config, "SCB", root=self.root, max_trade_date=PRE_SEAL)
         self.assertEqual(caught.exception.first_bad_key, "SCB")
 
     def test_holidays_and_ledger_load(self) -> None:
         self.assertEqual(loaders.load_holidays(self.config, root=self.root), (date(2022, 1, 3),))
-        self.assertEqual(loaders.load_ca_ledger(self.config, root=self.root), {"events": []})
+        ledger = loaders.load_ca_ledger(
+            self.config, root=self.root, max_event_date=PRE_SEAL
+        )
+        self.assertEqual(ledger["events"], [])
+        self.assertEqual(ledger["event_visibility"]["n_events_withheld"], 0)
+
+    def test_every_row_level_loader_refuses_an_unbounded_read(self) -> None:
+        for reader in (
+            lambda: loaders.load_bars(self.config, self.symbol, root=self.root),
+            lambda: loaders.load_labels(self.config, root=self.root),
+            lambda: loaders.load_ca_ledger(self.config, root=self.root),
+        ):
+            with self.assertRaises(ContractError) as caught:
+                reader()
+            self.assertEqual(caught.exception.actual, "None")
+
+    def test_a_bare_bound_may_not_cross_the_seal(self) -> None:
+        with self.assertRaises(ContractError) as caught:
+            loaders.load_bars(
+                self.config,
+                self.symbol,
+                root=self.root,
+                max_trade_date=date(2026, 1, 5),
+            )
+        self.assertEqual(caught.exception.gate_id, "T10-G0_SEAL")
+
+    def test_opening_the_seal_needs_a_written_reason_and_approver(self) -> None:
+        with self.assertRaises(ContractError):
+            seal.sealed_read("", approved_by="owner")
+        with self.assertRaises(ContractError):
+            seal.sealed_read("confirm-predict", approved_by="   ")
+        token = seal.sealed_read("confirm-predict", approved_by="owner")
+        self.assertEqual(
+            seal.resolve_bound(None, token, reader="load_bars"),
+            (seal.SEAL_END, seal.ACCESS_SEALED),
+        )
 
     def test_verify_inputs_covers_every_pinned_file(self) -> None:
         verified = loaders.verify_inputs(self.config, root=self.root)
@@ -220,28 +266,73 @@ class CalendarTest(unittest.TestCase):
         frame = _bar_frame("KBANK")
         return frame.loc[frame["trade_date"] == day]
 
-    def test_session_close_ignores_the_answer_and_the_intermission_bar(self) -> None:
-        close = trading_calendar.session_close(self.day_bars())
+    def test_observed_close_ignores_the_answer_and_the_intermission_bar(self) -> None:
+        close = trading_calendar.observed_session_close(self.day_bars())
         self.assertEqual(close, _stamp(NORMAL_DAYS[0], 16, 30))
 
-    def test_session_close_is_nat_without_a_core_session_bar(self) -> None:
+    def test_observed_close_is_nat_without_a_core_session_bar(self) -> None:
         frame = self.day_bars()
         only_label = frame.loc[frame["session"] == "closing_label"]
-        self.assertTrue(pd.isna(trading_calendar.session_close(only_label)))
+        self.assertTrue(pd.isna(trading_calendar.observed_session_close(only_label)))
 
     def test_normal_day_cutoff_is_the_wall_clock(self) -> None:
-        cutoff = trading_calendar.cutoff(_stamp(NORMAL_DAYS[0], 16, 30))
+        cutoff = trading_calendar.cutoff_for(NORMAL_DAYS[0], SCHEDULE)
         self.assertEqual(cutoff, _stamp(NORMAL_DAYS[0], 15, 59))
-        self.assertFalse(trading_calendar.is_short_session(_stamp(NORMAL_DAYS[0], 16, 30)))
+        self.assertFalse(SCHEDULE.is_scheduled_short(NORMAL_DAYS[0]))
 
-    def test_short_session_moves_the_cutoff_ten_minutes_earlier(self) -> None:
-        close = _stamp(date(2025, 3, 28), 14, 10)
-        self.assertEqual(trading_calendar.cutoff(close), _stamp(date(2025, 3, 28), 14, 0))
-        self.assertTrue(trading_calendar.is_short_session(close))
+    def test_cutoff_does_not_move_when_the_day_happens_to_end_early(self) -> None:
+        """The leak counterexample: 2025-03-28 really ended at 14:10.
 
-    def test_short_session_is_keyed_on_session_close_not_bar_count(self) -> None:
-        # A day that ends normally is never SHORT_SESSION, however few bars it has.
-        self.assertFalse(trading_calendar.is_short_session(_stamp(date(2022, 4, 18), 16, 30)))
+        The old rule read that from the bars and pulled ``c_t`` back to 14:00 —
+        a value that could not be known at 14:00. The cutoff is now the same
+        15:59 as every other day under this schedule, and the day is removed
+        instead (E4).
+        """
+        early = date(2025, 3, 28)
+        self.assertEqual(trading_calendar.cutoff_for(early, SCHEDULE), _stamp(early, 15, 59))
+        self.assertFalse(SCHEDULE.is_scheduled_short(early))
+        self.assertTrue(
+            trading_calendar.unscheduled_early_close(early, _stamp(early, 14, 10), SCHEDULE)
+        )
+
+    def test_a_published_short_session_does_move_the_cutoff(self) -> None:
+        early = date(2025, 3, 28)
+        schedule = trading_calendar.SessionSchedule(
+            regime_close={"A": time(16, 30), "B": time(16, 30)},
+            specials={
+                early: trading_calendar.SpecialSession(
+                    trade_date=early,
+                    scheduled_close=time(14, 10),
+                    as_of=date(2025, 3, 21),
+                    reason="published half-day",
+                    source="test",
+                )
+            },
+        )
+        self.assertEqual(trading_calendar.cutoff_for(early, schedule), _stamp(early, 14, 0))
+        self.assertTrue(schedule.is_scheduled_short(early))
+        # Published in advance, so it is a normal SHORT_SESSION row, not E4.
+        self.assertFalse(
+            trading_calendar.unscheduled_early_close(early, _stamp(early, 14, 10), schedule)
+        )
+
+    def test_a_schedule_entry_published_too_late_is_refused(self) -> None:
+        early = date(2025, 3, 28)
+        with self.assertRaises(ContractError) as caught:
+            trading_calendar.SpecialSession(
+                trade_date=early,
+                scheduled_close=time(14, 10),
+                as_of=early,
+                reason="published on the day itself",
+                source="test",
+            )
+        self.assertEqual(caught.exception.gate_id, "T10-G1_CUTOFF")
+
+    def test_a_normal_close_is_never_an_early_close_however_few_bars(self) -> None:
+        sparse = date(2022, 4, 18)
+        self.assertFalse(
+            trading_calendar.unscheduled_early_close(sparse, _stamp(sparse, 16, 30), SCHEDULE)
+        )
 
     def test_calendar_authority_switches_at_the_official_calendar_start(self) -> None:
         self.assertEqual(trading_calendar.calendar_authority(date(2021, 12, 30)), "CALENDAR_DERIVED")
@@ -330,6 +421,7 @@ class SplitRegistryBuilderTest(FixtureTestCase):
     def build(self, **kwargs) -> dict:
         options = {
             "root": self.root,
+            "schedule": SCHEDULE,
             "warmup_days": 2,
             "seal_boundary": ALL_DAYS[-1],
             "created_at": "2026-09-01T00:00:00Z",
@@ -361,7 +453,7 @@ class SplitRegistryBuilderTest(FixtureTestCase):
         self.assertEqual(counts["n_trading_days"], len(ALL_DAYS))
         self.assertEqual(counts["n_label_covered"], len(ALL_DAYS) - 1)
         self.assertEqual(counts["n"], 2)
-        self.assertEqual(counts["exclusions"], {"E1": 1, "E2": 1, "E3": 2})
+        self.assertEqual(counts["exclusions"], {"E1": 1, "E2": 1, "E3": 2, "E4": 0})
 
     def test_days_past_the_seal_boundary_are_counted_date_level_only(self) -> None:
         document = self.build(seal_boundary=NORMAL_DAYS[-1])
@@ -374,6 +466,44 @@ class SplitRegistryBuilderTest(FixtureTestCase):
             if date.fromisoformat(row["trade_date"]) > NORMAL_DAYS[-1]
         }
         self.assertNotIn("E2", sealed_exclusions)
+        self.assertNotIn("E4", sealed_exclusions)
+
+    def test_an_unscheduled_early_close_is_excluded_as_e4(self) -> None:
+        """A day whose bars stop before the published close cannot be a row."""
+        early_day = NORMAL_DAYS[2]
+        frame = _bar_frame(self.symbol)
+        cut = (frame["trade_date"] == early_day) & (
+            frame["bar_end"] > _stamp(early_day, 15, 50)
+        )
+        pq.write_table(
+            pa.Table.from_pandas(frame.loc[~cut], preserve_index=False), self.bars_path
+        )
+        config = load_frozen_config(self.write_config())
+        document = registries.build_split_registry(
+            config,
+            schedule=SCHEDULE,
+            root=self.root,
+            warmup_days=2,
+            seal_boundary=ALL_DAYS[-1],
+            created_at="2026-09-01T00:00:00Z",
+            code_version="test",
+        )
+        excluded = {
+            (row["trade_date"], row["exclusion_id"]) for row in document["excluded_dates"]
+        }
+        self.assertIn((early_day.isoformat(), "E4"), excluded)
+        self.assertIn(
+            early_day.isoformat(),
+            document["diagnostics"][self.symbol]["unscheduled_early_close_days"],
+        )
+
+    def test_the_schedule_the_counts_were_taken_under_is_recorded(self) -> None:
+        block = self.build()["session_schedule"]
+        self.assertEqual(block["regime_close"], {"A": "16:30:00", "B": "16:30:00"})
+        self.assertEqual(block["special_sessions_status"], trading_calendar.SPECIALS_ABSENT)
+        self.assertEqual(
+            block["unscheduled_early_close_action"], trading_calendar.ACTION_FAIL_CLOSED
+        )
 
     def test_fold_section_is_reserved_for_m6(self) -> None:
         document = self.build()
@@ -486,7 +616,56 @@ class CommittedArtifactsTest(unittest.TestCase):
         }
         self.assertEqual(e2_days, {("ADVANC", "2021-04-01"), ("KBANK", "2021-04-01")})
         for symbol in ("ADVANC", "KBANK"):
-            self.assertEqual(registry.counts[symbol]["S1_GOLD_DEV"]["n"], 1123)
+            self.assertEqual(registry.counts[symbol]["S1_GOLD_DEV"]["n"], 1121)
+
+    def test_registry_excludes_the_two_unscheduled_early_closes_as_e4(self) -> None:
+        """The fixed cutoff turns 2021-03-31 and 2025-03-28 into E4 days.
+
+        Both sit in ``S1_GOLD_DEV``. ``n_label_covered`` is unchanged, so the
+        protocol 3.5/3.8 reconciliation still matches: what moved is the eligible
+        count, 1123 -> 1121 per symbol.
+        """
+        registry = registries.load_split_registry(COMMITTED_REGISTRY)
+        e4_days = {
+            (row["symbol"], row["trade_date"])
+            for row in registry.document["excluded_dates"]
+            if row["exclusion_id"] == "E4"
+        }
+        self.assertEqual(
+            e4_days,
+            {
+                ("ADVANC", "2021-03-31"),
+                ("ADVANC", "2025-03-28"),
+                ("KBANK", "2021-03-31"),
+                ("KBANK", "2025-03-28"),
+            },
+        )
+        for symbol in ("ADVANC", "KBANK"):
+            self.assertEqual(registry.counts[symbol]["S1_GOLD_DEV"]["n_label_covered"], 1124)
+
+    def test_registry_records_how_the_seal_is_enforced_and_that_s2_stays_sealed(self) -> None:
+        registry = registries.load_split_registry(COMMITTED_REGISTRY)
+        seal_block = registry.document["seal"]
+        self.assertEqual(seal_block["boundary"], seal.SEAL_BOUNDARY.isoformat())
+        self.assertEqual(seal_block["s2_visibility"], "SEALED_NEVER_OPENED")
+        self.assertIn("resolve_bound", seal_block["enforcement"])
+        sealed_split = next(
+            entry
+            for entry in registry.splits
+            if entry["split_id"] == "S2_SEALED"
+        )
+        self.assertEqual(sealed_split["visibility"], "SEALED_NEVER_OPENED")
+
+    def test_committed_registry_pins_the_session_schedule_it_used(self) -> None:
+        config = load_frozen_config(COMMITTED_CONFIG)
+        pin = config.registries["session_schedule"]
+        schedule, digest = registries.load_session_schedule(
+            pin.resolve(REPO), expected_sha256=pin.sha256
+        )
+        registry = registries.load_split_registry(COMMITTED_REGISTRY)
+        self.assertEqual(registry.document["session_schedule"]["sha256"], digest)
+        self.assertEqual(schedule.specials_status, trading_calendar.SPECIALS_ABSENT)
+        self.assertEqual(len(schedule.specials), 0)
 
     def test_sealed_window_is_counted_without_reading_row_values(self) -> None:
         registry = registries.load_split_registry(COMMITTED_REGISTRY)
@@ -497,12 +676,25 @@ class CommittedArtifactsTest(unittest.TestCase):
 
     def test_committed_registry_is_reproducible_from_the_pinned_inputs(self) -> None:
         """Rebuilding from I1-I5 must land on the byte-identical document."""
+        missing = [
+            str(pin.path)
+            for pin in self.config.inputs.values()
+            if not pin.resolve(REPO).is_file()
+        ]
+        if missing:
+            self.skipTest(f"pinned inputs are not present in this checkout: {missing[0]}")
         document = registries.load_split_registry(COMMITTED_REGISTRY).document
+        pin = self.config.registries["session_schedule"]
+        schedule, digest = registries.load_session_schedule(
+            pin.resolve(REPO), expected_sha256=pin.sha256
+        )
         rebuilt = registries.build_split_registry(
             self.config,
+            schedule=schedule,
             root=REPO,
             created_at=document["created_at"],
             code_version=document["generator"]["code_version"],
+            schedule_sha256=digest,
         )
         self.assertEqual(
             contracts.sha256_canonical(rebuilt), contracts.sha256_file(COMMITTED_REGISTRY)

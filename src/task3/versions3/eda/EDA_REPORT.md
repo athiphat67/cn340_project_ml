@@ -9,10 +9,22 @@ generated_by: src/task3/versions3/eda/run_all.py
 
 ## 0. ขอบเขตและกติกาที่บังคับใช้จริง
 
-- **Seal compliance:** ทุก loader ใน `common.py` ตัด `trade_date` ที่ `> 2025-08-25` (`S1_GOLD_DEV`
-  วันสุดท้าย) ทิ้งก่อนอ่านค่าใด ๆ เสมอ — สคริปต์ไม่แตะ `S2_SEALED`/`S3`/`S4` เลยแม้แต่บรรทัดเดียว
-  ยกเว้นการนับ `trade_date` ล้วน ๆ ผ่าน `raw_trading_day_count()` / narrow pyarrow column read
-  (อนุญาตตามข้อ 1.1 (2) ของแผน — "ก่อนอ่านค่าใด ๆ นอกเหนือจากการนับวัน")
+- **Seal compliance (แก้ `2026-09-02` — rerun ทั้งชุดหลัง leak remediation):** ทุก loader ใน
+  `common.py` ตัด `trade_date` ที่ `> 2025-08-25` (`S1_GOLD_DEV` วันสุดท้าย) โดยส่งขอบเขตเป็น
+  `filters=` เข้า Parquet scan และ I1–I3 ชี้ไปที่ point-in-time snapshot ที่ row group
+  ไม่คร่อม boundary — sealed row จึงถูก prune ไม่ใช่ decode แล้วค่อยทิ้ง · **พารามิเตอร์
+  `seal` ถูกลบออกจาก loader ทั้งหมด** ไม่มีวิธีเขียนคำสั่งที่แปลว่า "เอา sealed row มาด้วย" ·
+  `load_ca_ledger` ตัด corporate-action event ที่ `event_date > 2025-08-25` (12 จาก 88) และ
+  withhold `adjusted_price_parity` ซึ่งคำนวณคร่อม window · การนับ `trade_date` ล้วน ๆ ผ่าน
+  `raw_trading_day_count()` / narrow pyarrow column read ยังข้าม boundary ได้ (อนุญาตตามข้อ
+  1.1 (2) ของแผน)
+
+  > **รายงานฉบับ `2026-09-01` ใช้ ledger ทั้งก้อน** ซึ่งมี event ถึง `2026-08-20` และใช้บล็อก
+  > `adjusted_price_parity` ที่เทียบ 1,369 แถวคร่อมหน้าต่างที่ seal · ข้อ 10 และ 11 ด้านล่าง
+  > แก้ตามนั้นแล้ว ตัวเลขอื่นไม่กระทบ — `f0c_ca_window_open` prevalence และ `XD_UNKNOWN`
+  > ใน `S0∪S1` เท่าเดิมทุกตัว เพราะทั้งสองกรองที่ `S1_END` อยู่แล้ว
+- **Cutoff:** $c_t$ ในรายงานฉบับนี้มาจาก session-schedule registry ตาม protocol ข้อ 4.2
+  ที่แก้เมื่อ `2026-09-02` ไม่ใช่จาก $\max(\operatorname{bar\_end})$ ของวันนั้นอีกต่อไป
 - ผลลัพธ์นี้จึงครอบคลุม **G0–G2 บน `S0∪S1` เท่านั้น** (ไม่ใช่ full 2017–2026 ตามที่ E1.1/E1.5
   ของแผนต้องการเป๊ะ) — เป็นข้อจำกัดที่ตั้งใจเพื่อไม่เสี่ยงเปิด seal โดยไม่ตั้งใจ ไม่ใช่ข้อจำกัดทางเทคนิค
 - **G3 บังคับ Zone A เท่านั้น** (`S0` + `S1` prefix ถึง `2023-07-13`) — ตรวจแล้วด้วย `assert` ในโค้ด
@@ -70,8 +82,14 @@ generated_by: src/task3/versions3/eda/run_all.py
 6. **E0.3 session taxonomy ของ ADVANC วัดได้ครั้งแรก** (ก่อนหน้านี้ protocol มีแต่ตัวเลข KBANK) —
    โครงสร้างเหมือนกัน 4 ค่า, `intermission` มี `bar_end=14:00` ทุกแถวจริงทั้งสอง symbol
 
-7. **E1.3 short-session ตรงเป๊ะ** — พบ 2 วันตรงกับที่ protocol อ้าง: `2021-03-31` (regime A) และ
-   `2025-03-28` (regime B) ไม่มีวันอื่นเข้าเกณฑ์ session ปิดเร็วกว่า 30 นาที
+7. **E1.3 วันปิดเร็วตรงเป๊ะ — และตอนนี้เป็น exclusion ไม่ใช่ flag** — พบ 2 วันตรงกับที่
+   protocol อ้าง: `2021-03-31` (regime A, จบ 15:40) และ `2025-03-28` (regime B, จบ 14:10)
+   ทั้งสอง symbol ไม่มีวันอื่นปิดก่อน `16:30` เลย · ทั้งสองวัน **ไม่มีประกาศล่วงหน้า** ใน
+   session-schedule registry จึงเป็น `SHORT_SESSION_UNSCHEDULED` → ตัดด้วย **E4**
+   (protocol ข้อ 3.6) และตกไป fallback ชั้น 3 · S1 eligible ต่อ symbol 1,123 → **1,121**
+   · `2021-03-31` เป็นเคสที่อธิบายว่าทำไมต้อง fail closed แบบ explicit: lag เพียง 1 แท่ง
+   ซึ่งอยู่ในเพดาน 6 แท่ง ถ้าปล่อยให้ ladder จัดการเอง วันนั้นจะผ่านทุก gate
+   ขณะที่ forecast origin ถืออยู่คือราคาปิด
 
 8. **E2.1 closing_label vs official close** — SETSMART (Gold) 100.0% match ทั้งสอง symbol ตรงกับ
    protocol เป๊ะ · Yahoo (Silver): ADVANC 100.0%, **KBANK 99.89%** (1 mismatch พบแล้ว: `2017-09-18`
@@ -81,13 +99,23 @@ generated_by: src/task3/versions3/eda/run_all.py
 9. **E2.2 label_source boundary สะอาด** — สลับจาก `yahoo_chart` เป็น `setsmart_eod` พอดีวันที่
    `2021-01-04` ไม่มี off-by-one ทั้งสอง symbol
 
-10. **E2.3 adjusted_price_parity PASS** ยืนยันจาก ledger — 1,369 แถว raw=adjusted ทั้งสอง symbol
-    ไม่มี split/rights ระหว่าง window ที่ตรวจ
+10. **E2.3 adjusted_price_parity — `WITHHELD_UNTIL_SEAL_OPENS`** (แก้ `2026-09-02`) ·
+    ฉบับ `2026-09-01` รายงาน PASS จาก ledger (1,369 แถว raw=adjusted ทั้งสอง symbol) แต่
+    1,369 แถว/symbol = `S1` (1,124) + หน้าต่างที่ seal (242) บวกเศษ · **verdict นั้นจึงเป็น
+    ข้อความเกี่ยวกับแถวใน `S2_SEALED`** ตอนนี้ loader withhold บล็อกนี้จนกว่าจะเปิด seal
+    ตามข้อ 3.9 · ผลที่ตามมา: **ข้ออ้าง "ไม่มี split/rights ใน window" ยังไม่มีหลักฐานที่
+    อ่านได้ก่อน freeze** — ต้อง re-derive จากเฉพาะช่วง `S0∪S1` หรือรอเปิด sealed window
+    (open item เพิ่ม, ดูส่วน 4)
 
-11. **E2.6 XD event count ตรง** 48 official + 40 unverified = 88 · พบ diagnostic เพิ่ม: yahoo
-    event 24/40 รายการ วันที่ตกอยู่ใน "official era" (≥`2021-02-19`) ซ้อนทับกับช่วงที่ควรใช้
-    `benefit_sign` เป็นหลัก — ควรชี้แจงใน protocol ว่า yahoo event ที่ซ้อนทับนี้ตีความอย่างไร (ยืนยัน
-    ซ้ำ หรือ conflict)
+11. **E2.6 XD event count — นับเฉพาะหน้าต่างที่มองเห็นได้** (แก้ `2026-09-02`) · ledger ทั้งก้อน
+    มี 88 event (48 official + 40 unverified) ตรงกับ protocol แต่ 12 event มี `event_date`
+    หลัง `2025-08-25` · การมีอยู่และวันที่ของ XD ในหน้าต่างที่ seal เป็นข้อมูลราย row ของ
+    หน้าต่างนั้น จึงถูกตัดออก · **นับได้ตอนนี้: 40 official + 36 unverified = 76** ·
+    diagnostic เดิมยังอยู่แต่ตัวเลขเปลี่ยน: yahoo event **20/36** รายการมีวันที่ตกอยู่ใน
+    "official era" (≥`2021-02-19`) ซ้อนทับกับช่วงที่ควรใช้ `benefit_sign` เป็นหลัก —
+    ควรชี้แจงใน protocol ว่า yahoo event ที่ซ้อนทับนี้ตีความอย่างไร (ยืนยันซ้ำ หรือ conflict)
+    · ตัวเลข 88 ยังใช้อ้างอิงได้ในฐานะ *ขนาดของ ledger* แต่ **ไม่ใช่** ตัวเลขที่เทียบได้กับ
+    การนับก่อน freeze
 
 12. **E1.4/E1.6 clean** — `L_lag_bars > 0` เกิดขึ้นเพียง 0.05% ของวัน ไม่มีวันไหนเกิน cap 6 bar เลย
     (`E1.4`) · dry-run cutoff filter ไม่มี bar หลุดผ่าน `bar_end > c_t` แม้แถวเดียว (`E1.6`, 0/2032
@@ -227,3 +255,17 @@ candidate ให้ตรวจทานแล้ว ไม่ต้องเร
    ได้จริง — ต้องทำตอนเขียน Phase 5 ไม่ใช่ตอน EDA
 4. **`warmup_days` ($W=61$) ยังไม่เข้า split registry artifact** เพราะเป็นค่าจาก feature registry
    ไม่ใช่สิ่งที่ EDA-1/2 วัดเอง — เข้า EDA-3/EDA-4 (G4–G5) ตอนมี builder
+5. ~~`adjusted_price_parity` ต้อง re-derive~~ — **ปิดแล้ว `2026-09-02`** · ตรวจแล้วว่า
+   reconciliation snapshot เก็บแต่ค่าสรุป ไม่ได้เก็บ series raw/adjusted รายแถว การ re-derive
+   แบบ bounded จึงต้องดึงข้อมูลใหม่ · แต่ไม่มีกฎใดใน protocol พึ่งผลนั้น — no-adjustment ถูก
+   บังคับโดย ledger ข้อ 6 อยู่แล้ว จึงลดสถานะ parity เป็น **diagnostic ที่ยังตรวจไม่ได้**
+   และแก้ protocol ข้อ 3.4 ให้ no-adjustment เป็น *decision* ไม่ใช่ *finding*
+6. ~~session-schedule registry ยังไม่มี `special_sessions`~~ — **ปิดเป็น residual limitation
+   `2026-09-02`** · ใน backtest คิดเป็น 2 วัน/2,280 (0.09%) ไม่คุ้มกับต้นทุน governance และ
+   การเติมย้อนหลังคือ leak ตัวเดิม (`SpecialSession` ปฏิเสธ `as_of >= trade_date`) · จุดที่
+   สำคัญจริงคือหน้าต่าง blind — ตรวจแล้วบันทึกไว้ใน `blind_window_check` ของ registry:
+   `2026-09-26` → `2026-10-25` มีวันหยุดเต็มวัน 3 วันจาก I5 (`10-13`, `10-16`, `10-23`)
+   และ **ไม่พบ half-day** แต่ I5 เป็นปฏิทินวันหยุดเต็มวันโดยโครงสร้าง ส่วน SET holiday API
+   ตอบ HTTP 403 กับ environment นี้ ⇒ **owner ต้องเปิดปฏิทิน SET ดูเองก่อน `2026-09-26`**
+   ถ้ามี half-day ให้เพิ่มเข้า `special_sessions` พร้อม `as_of` = วันที่ SET ประกาศจริง
+   แล้ว rebuild + re-pin registry

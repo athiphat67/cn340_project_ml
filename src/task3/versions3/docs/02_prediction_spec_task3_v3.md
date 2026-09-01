@@ -162,40 +162,64 @@ label 15:40 ซึ่งปิดเวลา 15:50** ไม่ใช่รา�
 หลักฐานเวลาที่ bar มาถึงจริง v3 จึงใช้ `bar_end` เป็น event-time availability proxy และ
 ต้องบันทึก caveat นี้ · live run ต้องตรวจ arrival time จริงเพิ่ม
 
-### 3.1 Short session: cutoff แบบ dynamic
+### 3.1 Short session: cutoff จาก schedule ไม่ใช่จาก bar
+
+> **แก้ไข `2026-09-02` (leak remediation).** ฉบับก่อนหน้านิยาม
+> $c_t=\min(15{:}59,\ \operatorname{session\_close}(t)-10\text{ นาที})$ โดย
+> $\operatorname{session\_close}(t)=\max(\operatorname{bar\_end})$ ของวันนั้น
+> ผลคือ **cutoff ของวันหนึ่งขึ้นกับ bar ที่จบหลัง cutoff นั้นเอง** — ค่าที่ไม่มีใคร
+> คำนวณได้ ณ เวลา $c_t$ จริง หัวข้อนี้เปลี่ยนกฎเป็น schedule-driven ทั้งหมด
+> ดูข้อ 3.6 (E4), 4.2 และ changelog ข้อ 1.8
 
 **ปัญหาที่แก้:** ถ้า session จบเร็ว (เช่น 12:30) official close จะประกาศราว 12:35–12:40 ซึ่ง
 **อยู่ก่อน** cutoff คงที่ `15:59` — กฎ `bar_end <= c_t` จะไม่ห้ามอะไรเลย และการ "ทำนาย"
 กลายเป็นการอ่านเฉลย
 
-**นิยาม `session_close(t)`:** dataset มีคอลัมน์ `session` ที่แยก `closing_label` ออกจาก
-`morning`/`afternoon` แล้ว
+**นิยาม $c_t$ (point-in-time):**
 
 $$
-\operatorname{session\_close}(t)=\max\bigl\{\operatorname{bar\_end}(x_{s,\tau}) :
-\operatorname{session}(x_{s,\tau})\in\{\text{morning},\text{afternoon}\}\bigr\}
+c_t=\min\bigl(15{:}59{:}00,\ \operatorname{scheduled\_close}(t)-10\text{ นาที}\bigr)
 $$
 
-**⚠️ ข้อจำกัด:** `official_calendar/` ของ v3 มีเฉพาะวันหยุดเต็มวัน
-(`set_holidays_2022_2026.csv`) ไม่มีตารางเวลา session รายวัน จึงต้อง derive จาก bar data
-หากภายหลังมี SET session calendar ที่ผ่าน point-in-time contract ให้เปลี่ยนไปใช้แหล่งนั้น
+โดย $\operatorname{scheduled\_close}(t)$ อ่านจาก **session-schedule registry**
+(`src/task3/versions3/registries/session_schedule_registry.json`) ซึ่งมีเฉพาะเวลาปิด
+ที่ประกาศล่วงหน้า ทั้งสองพจน์เป็นฟังก์ชันของ `trade_date` กับ artifact ที่ pin ไว้
+จึงคำนวณได้ **ก่อนวันนั้นจะเริ่มเทรด**
 
-**ทำไมการ derive จากข้อมูลจริงไม่ใช่ look-ahead:** การรู้ว่าตลาดปิดเร็วถูกใช้เพื่อ **ตัด
-ข้อมูลออก** เท่านั้น จึงทำให้โมเดลเห็นน้อยลง — conservative เสมอ (live run ต้องมี
-operational guard แยก ห้ามให้ pipeline ดึง "official close ล่าสุด" อัตโนมัติ)
+**⚠️ ข้อจำกัดที่ยังอยู่:** `official_calendar/` มีเฉพาะวันหยุดเต็มวัน
+(`set_holidays_2022_2026.csv`) ยังไม่มีตารางเวลา session รายวันแบบ point-in-time
+registry จึงมี `special_sessions: []` และ `special_sessions_status:
+NO_POINT_IN_TIME_SOURCE` ผลคือ regime A/B ปิด `16:30` ทั้งคู่ และ $c_t=15{:}59$ ทุกวัน
+หากภายหลังมี SET session calendar ที่ผ่าน point-in-time contract ให้เพิ่มเข้า
+`special_sessions` — เป็น cross-team change เพราะมันย้าย $c_t$
+
+**วันที่ปิดเร็วโดยไม่มี schedule → fail closed:** $\operatorname{observed\_session\_close}(t)$
+ยังคำนวณจาก bar แต่ใช้ได้อย่างเดียวคือ **ตัดทั้งวันทิ้ง** ห้ามย้าย $c_t$ เพราะเมื่อ
+cutoff ไม่ขยับ แท่งสุดท้ายที่รอด A1 ของวันที่ปิดเร็ว **คือแท่งสุดท้ายของ session** =
+ราคาปิดในชื่ออื่น วันแบบนี้จึงถูกตัดด้วย E4 (ข้อ 3.6) และตกไป fallback ชั้น 3 (ข้อ 4.5)
 
 | ประเภท | ตัวอย่าง | cutoff | flag |
 |---|---|---|---|
 | วันปกติ | ส่วนใหญ่ | `15:59:00` | — |
-| session จบเร็ว (halt / circuit breaker / half-day) | `2021-03-31` (จบ 15:40), `2025-03-28` (จบ 14:10) | `session_close − 10 นาที` | `SHORT_SESSION` |
+| ปิดเร็วและ **ประกาศล่วงหน้า** | ยังไม่มีในชุดข้อมูลนี้ | `scheduled_close − 10 นาที` | `SHORT_SESSION` |
+| ปิดเร็ว **ไม่มี schedule** | `2021-03-31` (จบ 15:40), `2025-03-28` (จบ 14:10) | `15:59:00` (ไม่ขยับ) | `SHORT_SESSION_UNSCHEDULED` → **E4** |
 | แท่งขาดกลาง session แต่ปิดปกติ | `2021-05-14`, `2022-04-18` | `15:59:00` | `DATA_INCOMPLETE` |
 
-แถวที่สามสำคัญ: **จำนวนแท่งน้อยไม่ได้แปลว่า session สั้น** — มี 15 วันที่แท่ง ≤ 28 แต่มีเพียง
-2 วันที่ session จบเร็วจริง กฎนี้ต้อง key จาก `session_close` ไม่ใช่จำนวนแท่ง
+แถวที่สี่สำคัญ: **จำนวนแท่งน้อยไม่ได้แปลว่า session สั้น** — มี 15 วันที่แท่ง ≤ 28 แต่มีเพียง
+2 วันที่ session จบเร็วจริง กฎนี้ต้อง key จาก observed close ไม่ใช่จำนวนแท่ง
 
-**ผลข้างเคียงที่ต้องรายงาน:** วัน `SHORT_SESSION` มีช่วงบอดราว 15–20 นาที (เทียบ 45–50 ปกติ)
-ทำให้ RMSE ดูดีเกินจริงอย่างเป็นระบบ observation ยังอยู่ใน main population (ข้อ 6) แต่ **ต้อง
-รายงานเป็น slice แยกเสมอพร้อมจำนวนวัน** (prevalence = 2/2,280 = 0.09%)
+**ทำไม fail closed ไม่ใช่การเลือกที่แรงเกินไป:** `2021-03-31` จบ 15:40 → lag = 1 แท่ง
+ซึ่ง **อยู่ในเพดาน 6 แท่ง** ของข้อ 4.4 ถ้าไม่มีกิ่ง fail-closed วันนั้นจะผ่านทุก gate
+ขณะที่ forecast origin ถืออยู่คือราคาปิด · การซ่อนข้อมูลมีทิศทางเดียว: ปิดบัง bar
+หลัง cutoff ทำให้ observed close ต่ำลงได้เท่านั้น จึงเปลี่ยนแถว model เป็น E4 ได้
+แต่เปลี่ยนกลับไม่ได้ (ทดสอบใน `tests/test_task3_v3_seal.py`)
+
+**ผลข้างเคียงที่ต้องรายงาน:** วัน `SHORT_SESSION_UNSCHEDULED` ไม่อยู่ใน model population
+อีกต่อไป (prevalence = 2/2,280 = 0.09% ต่อ symbol · S1 eligible 1,123 → **1,121**)
+ต้องรายงานเป็น slice แยกพร้อมจำนวนวันเสมอ และต้องระบุว่าเป็น **exclusion** ไม่ใช่
+observation ที่ยังให้คะแนน · หากอนาคตมี `SHORT_SESSION` ที่ประกาศล่วงหน้าจริง
+วันนั้นจะกลับเข้า main population พร้อมช่วงบอด 15–20 นาที ซึ่งทำให้ RMSE ดูดีเกินจริง
+อย่างเป็นระบบ — ต้องรายงานแยกเช่นเดิม
 
 ## 4. Target definition
 
@@ -362,7 +386,8 @@ $R^2 > \sim 20\%$ ซึ่งงานนี้ไปไม่ถึง · ผ�
 | สถานการณ์ | วิธีจัดการ | ผลต่อการรายงาน |
 |---|---|---|
 | วันหยุดตลาด | ไม่สร้าง prediction และไม่สร้าง synthetic row | ไม่นับเป็น missing prediction |
-| ตลาดปิดครึ่งวัน / halt ทำให้ session จบเร็ว | เลื่อน cutoff เป็น `session_close − 10 นาที` (ข้อ 3.1) แล้วใช้ normal protocol ทุกอย่าง; flag `SHORT_SESSION` | **อยู่ใน main population** + slice แยก (ช่วงบอดสั้นกว่าปกติ 3 เท่า) |
+| ตลาดปิดครึ่งวัน / halt ที่ **ประกาศล่วงหน้า** | เลื่อน cutoff เป็น `scheduled_close − 10 นาที` จาก session-schedule registry (ข้อ 3.1); flag `SHORT_SESSION` | **อยู่ใน main population** + slice แยก (ช่วงบอดสั้นกว่าปกติ 3 เท่า) |
+| ตลาดปิดครึ่งวัน / halt ที่ **ไม่มี schedule** | cutoff ไม่ขยับ (`15:59:00`); flag `SHORT_SESSION_UNSCHEDULED` | **ตัดออกด้วย E4** (ข้อ 3.6) + fallback ชั้น 3 · รายงานเป็น exclusion ไม่ใช่ observation |
 | วัน XD/XR | รวมใน metric หลัก; ตรวจปฏิทิน corporate action ก่อน blind window 26 ก.ย.–25 ต.ค. 2026 และใส่ event flag | aggregate + XD/XR slice แยก |
 | หุ้น halt / SP | ไม่มี official close → ไม่ส่งค่าปลอม; มี close → ส่งตาม protocol พร้อม flag | รายงานจำนวนวันและ metric แยก |
 | ติด ceiling/floor | ใช้ official close ถ้ามี; ห้าม clip prediction เพื่อซ่อน error | stress slice แยก |
@@ -394,17 +419,19 @@ prediction coverage, fallback rate และ slice ของทุก flag เ�
 notebook และต้องล้มเป็น error ไม่ใช่ warning
 
 ```text
-# (1) cutoff แบบ dynamic ตามข้อ 3.1 — วันปกติ 15:59:00, วัน SHORT_SESSION = session_close-10m
+# (1) cutoff จาก schedule ตามข้อ 3.1 — cutoff_of() อ่าน trade_date + session-schedule
+#     registry เท่านั้น ห้ามรับ DataFrame ของวันนั้นเป็น input
 assert (df["bar_end"] <= cutoff_of(df["trade_date"])).all()
 
 # (2) แท่ง ATC คือเฉลย ห้ามผ่านไม่ว่าเวลาใด
 assert (df["session"] != "closing_label").all()
 ```
 
-(2) **ไม่ซ้ำซ้อนกับ (1)** และเป็นจุดที่พลาดง่ายที่สุด: วันที่ตลาด halt ตอน 14:10 แท่ง
-`closing_label` จะมี `bar_end` ราว `14:20` ซึ่งน้อยกว่า `15:59:00` — ถ้าใช้ cutoff คงที่
-(1) อย่างเดียวจะปล่อยเฉลยผ่าน · cutoff แบบ dynamic ปิดช่องนี้ในทางทฤษฎีแล้ว แต่ (2) เป็น
-defence-in-depth ที่ราคาถูกและไม่พึ่งความถูกต้องของ `session_close(t)`
+(2) **ไม่ซ้ำซ้อนกับ (1)** และตอนนี้ **สำคัญขึ้นกว่าเดิม** ไม่ใช่ลดลง: วันที่ตลาด halt
+ตอน 14:10 แท่ง `closing_label` จะมี `bar_end` ราว `14:20` ซึ่งน้อยกว่า `15:59:00`
+เมื่อ cutoff ไม่ขยับตาม bar อีกต่อไป (1) จะ **ไม่** ปิดช่องนี้เลย · ป้อมปราการคือสองชั้น:
+gate A4 ตัดแท่ง `closing_label` ทุกกรณี และ E4 ตัดทั้งวันออกจาก population
+(ข้อ 3.1, 3.6) · ทั้งสองชั้นไม่พึ่งความถูกต้องของค่าที่ derive จาก bar
 
 **G2 — Invariance test (gate ที่จับ leak ได้จริงข้อเดียว)** — ป้อนข้อมูลวันเดียวกันสองชุด:
 
@@ -560,7 +587,7 @@ inference contract ข้อ 9
 | metric หลักคืออะไร? | RMSE/MAE/MAPE ให้ลำดับ model ต่างกัน | `RMSE_raw` บนราคาที่ส่ง (ข้อ 5.1) | **RMSE** | 2026-08-31 (owner) |
 | metric รวมสองหุ้นหรือไม่? | มีผลต่อ model selection และ weighting | แยก model และ metric ต่อ symbol | **แยก KBANK/ADVANC** | 2026-08-31 (owner) |
 | official close label มาจาก source ใด? | v3 เป็น MT5-derived ไม่ใช่ official SET feed | SETSMART = Gold, Yahoo ก่อน 2021 = Silver | **ตามสมมติฐาน** — สอดคล้อง G4 (ข้อ 7.1) และ ข้อ 4.2 | 2026-09-01 (อาจารย์) |
-| วัน half-day ใช้ cutoff ปกติหรือ protocol แยก? | cutoff 15:59 อาจอยู่หลังตลาดปิดจริง = อ่านเฉลย | — | **เลื่อน cutoff เป็น `session_close − 10 นาที` + เก็บไว้ใน main population พร้อม flag `SHORT_SESSION`** (ข้อ 3.1, 6, 7.1 G1) | 2026-09-01 (owner) |
+| วัน half-day ใช้ cutoff ปกติหรือ protocol แยก? | cutoff 15:59 อาจอยู่หลังตลาดปิดจริง = อ่านเฉลย | — | **เลื่อน cutoff เป็น `scheduled_close − 10 นาที` เมื่อมีประกาศล่วงหน้า (flag `SHORT_SESSION`, อยู่ใน main population); ถ้าไม่มีประกาศ cutoff ไม่ขยับและตัดทั้งวันด้วย E4** (ข้อ 3.1, 3.6, 6, 7.1 G1) | 2026-09-01 (owner) · แก้เป็น schedule-driven `2026-09-02` (leak remediation) |
 
 ## 10. Review backlog
 

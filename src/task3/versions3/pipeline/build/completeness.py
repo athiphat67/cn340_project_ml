@@ -5,10 +5,18 @@ than embedded in source.  A later stage can read and record that policy from an
 approved registry/run manifest while these L2 functions remain pure.
 
 Normal days use the registered modal expected count for their schedule regime.
-Short sessions instead count the registered grid endpoints at or before the
-day's dynamic cutoff.  This is the owner-approved interpretation under which
-2025-03-28 has 17 observed/17 expected bars and remains a model row carrying the
-``SHORT_SESSION`` flag.
+A day whose early close was **published in advance** instead counts the
+registered grid endpoints at or before its scheduled cutoff, and stays a model
+row carrying the ``SHORT_SESSION`` flag.
+
+A day that simply *turned out* to end early is a different case and is handled
+here rather than in the cutoff.  Its ``c_t`` no longer moves with the bars, so
+the last surviving bar of such a day is the last bar of the session — the
+closing price under another name.  ``completeness_verdict`` therefore refuses the
+model and the random-walk origin on those days and drops straight to the
+previous-close fallback (``SHORT_SESSION_UNSCHEDULED``, protocol 3.6 E4, 4.5).
+Under the current registry no early close was ever published, so both of the
+observed early closes (``2021-03-31``, ``2025-03-28``) take this branch.
 """
 
 from __future__ import annotations
@@ -22,6 +30,7 @@ from typing import Any, Mapping, Sequence
 import pandas as pd
 
 from ..errors import ContractError
+from ..io.calendar import SessionSchedule
 from ..schemas import BAR_FRAME, ORIGIN_INFO
 from .cutoff import DayCutoff, available_bars, day_cutoff
 from .origin import ForecastOrigin, forecast_origin
@@ -156,12 +165,19 @@ def completeness_verdict(
     policy: CompletenessPolicy,
     *,
     previous_close: Any | None = None,
+    unscheduled_early_close: bool = False,
 ) -> CompletenessVerdict:
-    """Choose model, random-walk fallback or previous-close fallback."""
+    """Choose model, random-walk fallback or previous-close fallback.
+
+    ``unscheduled_early_close`` fails closed: with ``c_t`` fixed by the published
+    schedule, the surviving origin of such a day is its closing bar, so neither
+    the model (layer 1) nor the random walk on ``L`` (layer 2) may use it.
+    """
     minimum = minimum_required_bars(expected, policy)
     count_incomplete = origin.n_bars_before_cutoff < minimum
     origin_within_cap = (
-        origin.has_origin
+        not unscheduled_early_close
+        and origin.has_origin
         and origin.L_lag_bars is not None
         and origin.L_lag_bars <= policy.max_lag_bars
     )
@@ -187,13 +203,15 @@ def completeness_verdict(
     )
 
 
-def _spine_records(bars: pd.DataFrame, policy: CompletenessPolicy) -> list[dict[str, Any]]:
+def _spine_records(
+    bars: pd.DataFrame, policy: CompletenessPolicy, schedule: SessionSchedule
+) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     grouped = bars.sort_values(["symbol", "trade_date", "bar_end"]).groupby(
         ["symbol", "trade_date"], sort=True
     )
     for (_, _), day_bars in grouped:
-        cutoff = day_cutoff(day_bars)
+        cutoff = day_cutoff(day_bars, schedule)
         visible = available_bars(day_bars, cutoff.c_t)
         origin = forecast_origin(visible, cutoff.c_t)
         rows.append(
@@ -207,12 +225,15 @@ def _spine_records(bars: pd.DataFrame, policy: CompletenessPolicy) -> list[dict[
                 "L_lag_bars": origin.L_lag_bars,
                 "n_bars_before_cutoff": origin.n_bars_before_cutoff,
                 "expected_bars": expected_bars(cutoff, policy),
+                "session_flag": cutoff.flag,
             }
         )
     return rows
 
 
-def build_spine_frame(bars: pd.DataFrame, policy: CompletenessPolicy) -> pd.DataFrame:
+def build_spine_frame(
+    bars: pd.DataFrame, policy: CompletenessPolicy, schedule: SessionSchedule
+) -> pd.DataFrame:
     """Build the M2 frame: one origin row per ``(symbol, trade_date)``.
 
     The output contains no feature and no label.  It is the ``OriginInfo``
@@ -226,7 +247,7 @@ def build_spine_frame(bars: pd.DataFrame, policy: CompletenessPolicy) -> pd.Data
             actual=0,
         )
     BAR_FRAME.validate(bars)
-    frame = pd.DataFrame.from_records(_spine_records(bars, policy))
+    frame = pd.DataFrame.from_records(_spine_records(bars, policy, schedule))
     for column in ("c_t", "tau_star", "L_bar_end"):
         if frame[column].notna().any():
             frame[column] = pd.to_datetime(frame[column])
@@ -237,6 +258,7 @@ def build_spine_frame(bars: pd.DataFrame, policy: CompletenessPolicy) -> pd.Data
     frame["L_lag_bars"] = pd.array(frame["L_lag_bars"], dtype="Int64")
     frame["n_bars_before_cutoff"] = frame["n_bars_before_cutoff"].astype("int64")
     frame["expected_bars"] = frame["expected_bars"].astype("int64")
+    frame["session_flag"] = frame["session_flag"].astype("string")
     frame = frame.sort_values(["symbol", "trade_date"]).reset_index(drop=True)
     ORIGIN_INFO.validate(frame)
     return frame

@@ -63,10 +63,10 @@ def build_zone_a_target_table(symbol: str) -> pd.DataFrame:
     xd_set = {date.fromisoformat(d) for (s, d) in is_xd_dates if s == symbol}
     t["is_xd"] = t["trade_date"].isin(xd_set)
 
-    times = pd.to_datetime(t["session_close_time"], format="%H:%M")
-    mode_time = times.mode().iloc[0]
-    delta_min = (mode_time - times).dt.total_seconds() / 60
-    t["short_session"] = delta_min.values > 30
+    # E4 days: the session ended before its published close with nothing
+    # published in advance. They are excluded from the model population and are
+    # reported here as their own slice (protocol 3.6 E4, 4.5).
+    t["unscheduled_early_close"] = t["unscheduled_early_close"].astype(bool)
 
     assert (t["trade_date"] <= c.ZONE_A_END).all()
     return t
@@ -164,7 +164,11 @@ def e34_heteroskedasticity(symbol: str, t: pd.DataFrame) -> dict:
 
 def e35_slices(symbol: str, t: pd.DataFrame) -> dict:
     out = {}
-    for flag_col, name in [("short_session", "SHORT_SESSION"), ("is_xd", "XD"), (None, "L_lag_bars>0")]:
+    for flag_col, name in [
+        ("unscheduled_early_close", "SHORT_SESSION_UNSCHEDULED"),
+        ("is_xd", "XD"),
+        (None, "L_lag_bars>0"),
+    ]:
         if flag_col is None:
             mask = t["L_lag_bars"] > 0
         else:

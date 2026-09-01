@@ -41,7 +41,10 @@ baseline ของ Task 3 v3 ยัง **รอการเขียนโค้
 | Rounding | **ส่ง raw 2 ทศนิยม — ไม่ snap ลง tick grid** (tick ใหญ่กว่า signal) | 02 หัวข้อ 5.1 |
 | Label quality break | Silver (Yahoo) ก่อน `2021-01-04` · Gold (SETSMART) ตั้งแต่นั้น | 03 หัวข้อ 3 |
 | Split S0 SILVER_TRAIN | universe start → `2020-12-30` · ห้ามให้คะแนน | 03 หัวข้อ 3 |
-| Split S1 GOLD_DEV | `2021-01-04` → `2025-08-25` · budget **20 configs/symbol** | 03 หัวข้อ 3 |
+| Split S1 GOLD_DEV | `2021-01-04` → `2025-08-25` · budget **20 configs/symbol** · eligible **1,121/symbol** (E4 ตัด 2 วัน) · OOF **510** | 03 หัวข้อ 3, 03b หัวข้อ 6.4 |
+| Cutoff $c_t$ | `min(15:59, scheduled_close − 10m)` จาก **session-schedule registry** · ห้าม derive จาก bar | 02 หัวข้อ 3.1, 03 หัวข้อ 4.2 |
+| วันปิดเร็วที่ไม่มีประกาศ | `2021-03-31`, `2025-03-28` → **E4** ตัดทั้งวัน + fallback ชั้น 3 | 03 หัวข้อ 3.6 |
+| I1–I3 | point-in-time snapshot `data/final_data/task3-v3-pit-snapshot/` (row group ไม่คร่อม seal) · ต้นฉบับไม่ถูกแก้ | 03 หัวข้อ 3.1, 3.9 |
 | Split S2 SEALED | `2025-08-26` → `2026-08-25` · เปิดครั้งเดียวหลัง freeze | 03 หัวข้อ 3 |
 | Split S3 DEAD_ZONE | `2026-08-26` → `2026-09-25` · ห้ามประเมินผล | 03 หัวข้อ 3 |
 | Feature cap | F0 5 · F0C 6 · F1 21 · F2 8 · F3 5 = **45** · F2 เฉพาะ `KBANK` | 03a หัวข้อ 5.6–5.11 |
@@ -59,6 +62,11 @@ baseline ของ Task 3 v3 ยัง **รอการเขียนโค้
 
 ## สถานะ
 
+- **`2026-09-02` — leak remediation ลงแล้ว** (cross-team data/split change, owner-confirmed):
+  cutoff เป็น schedule-driven, exclusion **E4**, I1–I3 ย้ายไป point-in-time snapshot,
+  ขอบเขต seal เป็น argument บังคับ, EDA ไม่มี `seal` flag, `tests/test_task3_v3_seal.py` +
+  pytest ใน CI · `S2_SEALED` คง `SEALED_NEVER_OPENED` (ยังไม่มี train/model selection)
+  · ดู changelog ข้อ 1.10 ของ 03
 - 02 — `READY TO FREEZE` (คำถามอาจารย์ปิดครบ 8/8)
 - 03 หัวข้อ 1–12 — normative draft ครบ · รอ owner/Claude review, dependency และ implementation gates
 - freeze target: as soon as gates pass · progress presentation `2026-09-14` · blind deployment `2026-09-26`

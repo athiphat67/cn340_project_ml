@@ -1,5 +1,10 @@
 """G2 - Label, basis & corporate action (docs/04 section 5, E2.1-E2.6).
 Zone: A (full) + count in B; never touches S2_SEALED.
+
+The corporate-action ledger reaches `2026-08-20`, so it is the one input of this
+script that used to cross the seal. `common.load_ca_ledger` now bounds it: events
+dated after `2025-08-25` are dropped and the summary blocks computed over them
+are withheld, so E2.3 and E2.6 report the visible window, not the whole ledger.
 """
 from __future__ import annotations
 
@@ -42,7 +47,20 @@ def e22_label_source_boundary(symbol: str, labels: pd.DataFrame) -> dict:
 
 
 def e23_adjusted_price_parity(ledger: dict) -> dict:
-    return ledger.get("adjusted_price_parity", {})
+    """The ledger's own parity verdict, or the reason it is not available.
+
+    `adjusted_price_parity` compares 1,369 daily rows per symbol — S1 plus the
+    sealed year — so it is a statement about S2 rows and `common.load_ca_ledger`
+    withholds it until the seal opens (docs/04 section 1.1 item 2).
+    """
+    value = ledger.get("adjusted_price_parity", {})
+    if value == c.WITHHELD:
+        return {
+            "status": c.WITHHELD,
+            "reason": "computed over a window that includes S2_SEALED",
+            "reopen_at": "confirm-predict, after the champion is frozen",
+        }
+    return value
 
 
 def _xd_tables(ledger: dict):
@@ -109,14 +127,24 @@ def e25_ca_window_open(ledger: dict, xd_unknown: dict) -> dict:
 
 
 def e26_xd_event_counts(ledger: dict) -> dict:
+    """XD event counts over the visible window only.
+
+    The ledger reaches `2026-08-20`, i.e. into `S2_SEALED`. The existence and the
+    date of an XD event inside the sealed window is row-level information about
+    it, so the counts below are taken after `common.load_ca_ledger` drops those
+    events; `event_visibility` records how many were withheld. The protocol's
+    "48 + 40 = 88" is the whole-ledger figure and is no longer the comparable
+    number — it is kept here as the pre-fix reference only.
+    """
     benefit_sign, yahoo, _, _ = _xd_tables(ledger)
     boundary = "2021-02-19"
     yahoo_in_official_era = [e for e in yahoo if e["event_date"] >= boundary]
     return {
-        "XD_OFFICIAL_benefit_sign_count": len(benefit_sign),
-        "XD_UNVERIFIED_yahoo_count": len(yahoo),
-        "total": len(benefit_sign) + len(yahoo),
-        "protocol_claim": "48 + 40 = 88 events",
+        "visibility": ledger.get("event_visibility", {}),
+        "XD_OFFICIAL_benefit_sign_count_visible": len(benefit_sign),
+        "XD_UNVERIFIED_yahoo_count_visible": len(yahoo),
+        "total_visible": len(benefit_sign) + len(yahoo),
+        "protocol_claim_whole_ledger_pre_fix": "48 + 40 = 88 events",
         "yahoo_events_overlapping_official_era_diagnostic": len(yahoo_in_official_era),
     }
 

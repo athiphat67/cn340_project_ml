@@ -69,15 +69,15 @@ C1 แปลว่า **จำนวน fold ไม่ใช่ตัวเล�
 | fold ยาวเท่ากันโดยไม่อิง structural break `2024-03-25` | เหลือวัน regime A ใน validation เพียง ~22 วัน ⇒ `H-R2` ข้อ 2.8 ทดสอบไม่ได้ และ `S2_SEALED` เป็น regime B ล้วน จึงไม่มีที่อื่นให้หลักฐาน regime A ได้อีก |
 | fold ละ 1 ปี (242 วัน/fold) | เหลือ $N_{train}$ ของ fold 1 ราว 376 แถว < $12\times45=540$ ⇒ ต้องเรียก drop order ข้อ 5.11 ทั้งที่ยังไม่จำเป็น |
 | fit ครั้งเดียวต่อ fold แล้ว freeze ตลอด validation block | staleness สูงสุด 193 วันทำการ ขณะที่ deployment มี staleness $\le45$ ⇒ development estimate ต่ำกว่าระบบจริงอย่างเป็นระบบ · แทนที่ด้วย fit block ข้อ 6.7 |
-| refit ทุกวัน | staleness ต่ำสุดจริง แต่ต้องบันทึก 512 fit manifest ต่อ config ต่อ symbol และยัง**ไม่ตรง**กับ cadence ที่ deployment ทำได้จริง (ข้อ 6.11 — เดือนละครั้ง) จึงจ่ายค่าตรวจสอบโดยไม่ได้ความสมจริงกลับมา |
+| refit ทุกวัน | staleness ต่ำสุดจริง แต่ต้องบันทึก 510 fit manifest ต่อ config ต่อ symbol และยัง**ไม่ตรง**กับ cadence ที่ deployment ทำได้จริง (ข้อ 6.11 — เดือนละครั้ง) จึงจ่ายค่าตรวจสอบโดยไม่ได้ความสมจริงกลับมา |
 
 #### 6.3 Fold construction rule and pinned fold table
 
 **กฎการสร้าง (normative — fold table ด้านล่างเป็นผลลัพธ์ของกฎนี้ ไม่ใช่วันที่ที่เลือกด้วยมือ):**
 
-1. $V_2\cup V_3$ = **ทุกวันของ regime B ใน `S1`** (341 วัน · `2024-03-25` → `2025-08-25`) แบ่งครึ่ง
-   ตามลำดับเวลา ให้เศษไปฝั่งหลัง ⇒ $\lvert V_2\rvert=170$, $\lvert V_3\rvert=171$
-2. $V_1$ = **$\lvert V_3\rvert=171$ วันสุดท้ายของ regime A ใน `S1`** ⇒ $V_1$ เป็น regime A ล้วน และ
+1. $V_2\cup V_3$ = **ทุกวันของ regime B ใน `S1`** (**340** วัน · `2024-03-25` → `2025-08-25`) แบ่งครึ่ง
+   ตามลำดับเวลา ให้เศษไปฝั่งหลัง ⇒ $\lvert V_2\rvert=170$, $\lvert V_3\rvert=170$
+2. $V_1$ = **$\lvert V_3\rvert=170$ วันสุดท้ายของ regime A ใน `S1`** ⇒ $V_1$ เป็น regime A ล้วน และ
    ขอบขวาของ $V_1$ ชนขอบซ้ายของ $V_2$ พอดีที่ structural break
 3. $\mathrm{Train}_k$ (partition ของ **fit block แรก** ของ fold นั้น) = ทุกวันใน `S1` ที่อยู่ก่อน
    $V_k$ **ลบ embargo $E=22$ วันทำการสุดท้าย** (ข้อ 6.6) · fit block ถัด ๆ ไปภายใน fold ขยาย
@@ -93,9 +93,16 @@ C1 แปลว่า **จำนวน fold ไม่ใช่ตัวเล�
 
 | Fold | Train ของ fit block แรก · Model B | $N$ | Embargo gap | $N$ | Validation | $N$ | Regime | บทบาทเชิงทดสอบ |
 |---|---|---:|---|---:|---|---:|---|---|
-| `F1` | `2021-01-04` → `2023-06-13` | 590 | `2023-06-14` → `2023-07-13` | 22 | `2023-07-14` → `2024-03-22` | 171 | A 100% | within-regime A |
-| `F2` | `2021-01-04` → `2024-02-20` | 761 | `2024-02-21` → `2024-03-22` | 22 | `2024-03-25` → `2024-12-04` | 170 | B 100% | **regime transfer A→B** |
-| `F3` | `2021-01-04` → `2024-11-04` | 931 | `2024-11-05` → `2024-12-04` | 22 | `2024-12-06` → `2025-08-25` | 171 | B 100% | within-regime B |
+| `F1` | `2021-01-04` → M6 | M6 | M6 | 22 | M6 → `2024-03-22` | 170 | A 100% | within-regime A |
+| `F2` | `2021-01-04` → `2024-02-20` | M6 | `2024-02-21` → `2024-03-22` | 22 | `2024-03-25` → `2024-12-04` | 170 | B 100% | **regime transfer A→B** |
+| `F3` | `2021-01-04` → `2024-11-04` | M6 | `2024-11-05` → `2024-12-04` | 22 | `2024-12-06` → `2025-08-25` | 170 | B 100% | within-regime B |
+
+**`M6` = ค่าที่ต้องมาจาก generator ไม่ใช่จากการแก้ตาราง** · หลัง E4 ตัด `2021-03-31`
+(regime A, อยู่ใน training) และ `2025-03-28` (regime B, เคยอยู่ใน $V_3$) จำนวนวันเปลี่ยน
+⇒ ขอบซ้ายของ $V_1$ กับ embargo window ที่ติดกัน และ $N_{train}$ ทุก fold เลื่อนตาม ·
+จำนวนวัน validation ข้างบนเป็นผลตรงจากกฎข้อ 1–2 จึงเขียนได้เลย ส่วน**วันที่**ต้องให้ M6
+สร้างจาก split registry ฉบับ `2026-09-02` (ห้ามเดาด้วยมือ — ข้อ 6.3 บอกว่า fold table
+เป็นผลลัพธ์ของกฎ ไม่ใช่วันที่ที่เลือกเอง)
 
 - คอลัมน์ `Embargo gap` คือช่องว่างของ **fit block แรก** ของ fold นั้น · block ถัดไปเลื่อนช่องว่าง
   22 วันนี้ตามไปข้างหน้าด้วย (ข้อ 6.7) · embargo จึงไม่ใช่เซตวันที่ถูกแบนถาวร — วันใน embargo ของ
@@ -117,19 +124,19 @@ C1 แปลว่า **จำนวน fold ไม่ใช่ตัวเล�
 
 #### 6.4 Coverage, population and sample-size verification
 
-**OOF prediction set** = $V_1\cup V_2\cup V_3$ = **512 วันต่อ symbol** · ทุกวันใน set นี้ต้องมี
+**OOF prediction set** = $V_1\cup V_2\cup V_3$ = **510 วันต่อ symbol** · ทุกวันใน set นี้ต้องมี
 prediction เดียวจาก fit block เดียว **ห้ามซ้ำ ห้ามขาด** — assertion V6 ในข้อ 6.8
 
 | รายการ | ค่า | หมายเหตุ |
 |---|---:|---|
 | `S1_GOLD_DEV` ทั้งหมด | 1,124 | ข้อ 3.8 |
-| OOF (ให้คะแนน) | 512 | 45.6% ของ `S1` |
-| Regime A ใน OOF | 171 | `F1` ทั้ง fold |
-| Regime B ใน OOF | 341 | `F2`+`F3` = regime B ทั้งหมดของ `S1` |
+| OOF (ให้คะแนน) | 510 | 45.4% ของ `S1` |
+| Regime A ใน OOF | 170 | `F1` ทั้ง fold |
+| Regime B ใน OOF | 340 | `F2`+`F3` = regime B ทั้งหมดของ `S1` |
 | training-only prefix (ไม่เคยถูกให้คะแนน) | 612 | `2021-01-04` → `2023-07-13` · รวม embargo ของ `F1` |
 
 612 วันที่ไม่เคยถูกให้คะแนนเป็น **ผลโดยตรงของ forward-only** ไม่ใช่ข้อบกพร่อง · ข้อ 8 ต้องรายงาน
-OOF coverage เป็น $512/1{,}124$ ทุกครั้ง **ห้ามรายงาน metric ราวกับครอบคลุม `S1` ทั้งก้อน**
+OOF coverage เป็น $510/1{,}124$ ทุกครั้ง **ห้ามรายงาน metric ราวกับครอบคลุม `S1` ทั้งก้อน**
 
 **Sample-size gate ข้อ 5.11** ($N^{\min}_{train}\ge12\lvert F_s\rvert$) ตรวจที่หน่วยการ fit ที่เล็ก
 ที่สุด คือ fit block แรกของ `F1`:
@@ -147,9 +154,16 @@ feature เหลือเพียง 14 แถว ดังนั้น **ก�
 **Training vs evaluation population (ข้อ 4.9)** — แถว `FALLBACK_RW` / `FALLBACK_PREVCLOSE` ตัดออกจาก
 training แต่คงอยู่ใน evaluation ทุกกรณี · จากที่ข้อ 4.5 ตรวจไว้ วันที่ตกด้วย modal threshold ใน `S1`
 มี 1 วันคือ `2022-04-18` ซึ่งอยู่ใน training ของทั้งสาม fold ⇒ $N_{train}$ ที่ fit จริงของ fit block
-แรก = **589** ยังผ่านเพดาน 576 · `2025-03-28` อยู่ใน $V_3$ และเป็นวัน short session ที่ข้อ 4.5 จัดการ
-ด้วยกิ่ง $\text{expected}(t)$ ของวันนั้น จึงต้องคงอยู่ใน evaluation ไม่ว่าผลของกิ่งนั้นจะเป็นอย่างไร ·
-จำนวนแถวที่ต่างกันระหว่างสอง population ต้องรายงานต่อ fit block ตามข้อ 4.9
+แรก = **589** ยังผ่านเพดาน 576 · จำนวนแถวที่ต่างกันระหว่างสอง population ต้องรายงานต่อ fit block
+ตามข้อ 4.9
+
+> **ปรับหลัง leak remediation `2026-09-02`.** `2025-03-28` เคยถูกเรียกว่าวัน short session ที่
+> "ต้องคงอยู่ใน evaluation" · ตอนนี้ทั้งวันนั้นและ `2021-03-31` เป็น
+> `SHORT_SESSION_UNSCHEDULED` ที่ถูกตัดด้วย **E4** (protocol ข้อ 3.6) ไม่ใช่ observation ที่
+> ยังให้คะแนน ⇒ `S1` eligible 1,123 → **1,121**, regime B 341 → **340**, OOF **512 → 510**
+> ต่อ symbol · จำนวนวันข้างบนอัปเดตแล้ว ส่วน**วันที่**ในตาราง fold รอ M6 สร้างจาก split
+> registry ฉบับใหม่ (ช่อง `M6`) · `2021-03-31` อยู่ในช่วง training จึงกระทบ $N_{train}$
+> และ headroom 14 แถวของ `KBANK` ที่เพดานแข็ง 48 feature ด้วย — ตรวจซ้ำตอน M6
 
 #### 6.5 Purge — derivation, not a tuning knob
 
@@ -253,7 +267,7 @@ $g_d$ **คือ**คำตอบ ส่วน $\rho_d$ เป็นเพี�
 | `FB2.3` | `2024-06-05` → `2024-07-04` | 22 | `2024-04-29` | 805 | `FB3.7` | `2025-06-26` → `2025-07-29` | 22 | `2025-05-22` | 1,063 |
 | `FB2.4` | `2024-07-05` → `2024-08-07` | 22 | `2024-06-04` | 827 | `FB3.8` | `2025-07-30` → `2025-08-25` | 17 | `2025-06-25` | 1,085 |
 
-รวม **24 fit block ต่อ (configuration × symbol × model variant)** · $\sum N=512$ ✓ ตรงกับ OOF set
+รวม **24 fit block ต่อ (configuration × symbol × model variant)** · $\sum N=510$ ✓ ตรงกับ OOF set
 ข้อ 6.4 · `FB2.1` และ `FB2.2` ทำนาย regime B โดยที่ training **ไม่มีวัน regime B แม้แต่วันเดียว**
 (train จบที่ `2024-02-20` และ `2024-03-22` ซึ่งยังเป็น regime A ทั้งคู่) · `FB2.3` เป็น block แรกที่
 training เห็น regime B (22 วันจาก $V_2$ ที่ให้คะแนนไปแล้ว · $805-783=22$) — นี่คือกลไกที่ทำให้ `F2`
@@ -290,7 +304,7 @@ $$
 | `V3` | จำนวนวันทำการระหว่าง $t^{end}_b$ กับ $v_b$ = $E+1=23$ พอดี — ไม่มากไม่น้อย |
 | `V4` | `purge_days` ที่ derive จาก label horizon = 0 และไม่มีแถว train ใดมี label window ทับ prediction window |
 | `V5` | ไม่มี `trade_date` ใดอยู่ทั้งใน train และ prediction window ของ block เดียวกัน |
-| `V6` | union ของ prediction window ทั้ง 24 block = OOF set 512 วันพอดี · ไม่ซ้ำ ไม่ขาด |
+| `V6` | union ของ prediction window ทั้ง 24 block = OOF set 510 วันพอดี · ไม่ซ้ำ ไม่ขาด |
 | `V7` | $\max(V_k)<\min(V_{k+1})$ และ $V_k$ ทั้งหมดอยู่ใน `S1_GOLD_DEV` |
 | `V8` | ชุดวัน validation ของ Model A เท่ากับของ Model B ทุกวัน และเท่ากันทั้งสอง symbol |
 
@@ -466,7 +480,7 @@ artifact แล้ว pin hash ในข้อ 1.4
 
 **ข้อ 6 มอบรายละเอียดต่อไปนี้ให้หัวข้อเจ้าของ:** baseline ต้องรันบน fold, fit block และ population
 ชุดเดียวกันทุกประการ → ข้อ 7 · OOF aggregation ข้าม 24 block, staleness slice, regime slice,
-coverage $512/1{,}124$ และ fallback rate ต่อ block → ข้อ 8 · paired CI ที่ resample ตาม `trade_date`
+coverage $510/1{,}124$ และ fallback rate ต่อ block → ข้อ 8 · paired CI ที่ resample ตาม `trade_date`
 และการปฏิบัติต่อ fold ที่ยาวไม่เท่ากัน → ข้อ 9 · การ implement assertion `V1`–`V8` และ gate ที่ derive
 $E$ จาก feature registry → ข้อ 10 · การนับ 24 fit block เป็น 1 configuration และการนับ Model A/B ใน
 เพดาน 20 → ข้อ 11 · schema/ตำแหน่งไฟล์ registry, per-block manifest และ seed policy → ข้อ 12 และ

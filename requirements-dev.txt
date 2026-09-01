@@ -1,0 +1,8 @@
+# Test-only dependencies. Not needed to run a pipeline, so they are kept out of
+# requirements.txt; CI installs both.
+#
+# pytest — runner for tests/. The tests themselves are stdlib `unittest`, so
+# pytest adds discovery, selection and reporting, not a test API. Always invoke
+# it as `python -m pytest`: that puts the repository root on sys.path, which is
+# how `from src.task3...` resolves without an installed package.
+pytest>=8.0,<10.0

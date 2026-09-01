@@ -1,46 +1,13 @@
 {
   "E2.3_adjusted_price_parity": {
-    "KBANK": {
-      "status": "PASS",
-      "symbol": "KBANK",
-      "compared_fields": [
-        "open",
-        "high",
-        "low",
-        "close",
-        "totalVolume",
-        "aomVolume"
-      ],
-      "compared_rows": 1369,
-      "difference_rows": 0,
-      "differences": [],
-      "dates_only_in_unadjusted": [],
-      "dates_only_in_adjusted": [],
-      "interpretation": "raw equals adjusted, so no split, par change or rights issue affects this window"
-    },
-    "ADVANC": {
-      "status": "PASS",
-      "symbol": "ADVANC",
-      "compared_fields": [
-        "open",
-        "high",
-        "low",
-        "close",
-        "totalVolume",
-        "aomVolume"
-      ],
-      "compared_rows": 1369,
-      "difference_rows": 0,
-      "differences": [],
-      "dates_only_in_unadjusted": [],
-      "dates_only_in_adjusted": [],
-      "interpretation": "raw equals adjusted, so no split, par change or rights issue affects this window"
-    }
+    "status": "WITHHELD_UNTIL_SEAL_OPENS",
+    "reason": "computed over a window that includes S2_SEALED",
+    "reopen_at": "confirm-predict, after the champion is frozen"
   },
   "E2.4_xd_unknown": {
     "ADVANC": {
-      "n_is_xd_dates_total": 32,
-      "n_XD_UNKNOWN_total": 12,
+      "n_is_xd_dates_total": 28,
+      "n_XD_UNKNOWN_total": 10,
       "n_XD_UNKNOWN_in_S0_S1": 10,
       "XD_UNKNOWN_dates_in_S0_S1": [
         "2021-02-22",
@@ -56,8 +23,8 @@
       ]
     },
     "KBANK": {
-      "n_is_xd_dates_total": 32,
-      "n_XD_UNKNOWN_total": 12,
+      "n_is_xd_dates_total": 28,
+      "n_XD_UNKNOWN_total": 10,
       "n_XD_UNKNOWN_in_S0_S1": 10,
       "XD_UNKNOWN_dates_in_S0_S1": [
         "2021-04-21",
@@ -88,11 +55,19 @@
     }
   },
   "E2.6_xd_event_counts": {
-    "XD_OFFICIAL_benefit_sign_count": 48,
-    "XD_UNVERIFIED_yahoo_count": 40,
-    "total": 88,
-    "protocol_claim": "48 + 40 = 88 events",
-    "yahoo_events_overlapping_official_era_diagnostic": 24
+    "visibility": {
+      "max_event_date": "2025-08-25",
+      "n_events_visible": 76,
+      "n_events_withheld": 12,
+      "withheld_blocks": [
+        "adjusted_price_parity"
+      ]
+    },
+    "XD_OFFICIAL_benefit_sign_count_visible": 40,
+    "XD_UNVERIFIED_yahoo_count_visible": 36,
+    "total_visible": 76,
+    "protocol_claim_whole_ledger_pre_fix": "48 + 40 = 88 events",
+    "yahoo_events_overlapping_official_era_diagnostic": 20
   },
   "E2.1_closing_label_vs_official": {
     "ADVANC": {

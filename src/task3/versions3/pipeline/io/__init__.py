@@ -7,4 +7,4 @@ artifact write goes through this package.
 
 from __future__ import annotations
 
-__all__ = ["calendar", "loaders", "registries", "writers"]
+__all__ = ["calendar", "loaders", "registries", "snapshot", "writers"]

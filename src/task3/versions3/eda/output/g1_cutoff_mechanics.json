@@ -37,25 +37,29 @@
     },
     "E1.3_short_session": {
       "A": {
-        "modal_session_close": "16:30",
-        "short_session_days_gt30min_early": [
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
           "2021-03-31"
         ],
-        "n_short_session": 1
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
       },
       "B": {
-        "modal_session_close": "16:30",
-        "short_session_days_gt30min_early": [
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
           "2025-03-28"
         ],
-        "n_short_session": 1
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
       }
     },
     "E1.4_lag_bars": {
       "n_days": 2032,
-      "pct_lag_gt0": 0.05,
-      "pct_lag_gt6_cap": 0.0,
-      "days_gt6": []
+      "pct_lag_gt0": 0.15,
+      "pct_lag_gt6_cap": 0.05,
+      "days_gt6": [
+        "2025-03-28"
+      ]
     },
     "E1.5_missing_heatmap": {
       "overall_mean_missing_rate": 0.0031,
@@ -111,25 +115,29 @@
     },
     "E1.3_short_session": {
       "A": {
-        "modal_session_close": "16:30",
-        "short_session_days_gt30min_early": [
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
           "2021-03-31"
         ],
-        "n_short_session": 1
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
       },
       "B": {
-        "modal_session_close": "16:30",
-        "short_session_days_gt30min_early": [
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
           "2025-03-28"
         ],
-        "n_short_session": 1
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
       }
     },
     "E1.4_lag_bars": {
       "n_days": 2035,
-      "pct_lag_gt0": 0.05,
-      "pct_lag_gt6_cap": 0.0,
-      "days_gt6": []
+      "pct_lag_gt0": 0.15,
+      "pct_lag_gt6_cap": 0.05,
+      "days_gt6": [
+        "2025-03-28"
+      ]
     },
     "E1.5_missing_heatmap": {
       "overall_mean_missing_rate": 0.0031,

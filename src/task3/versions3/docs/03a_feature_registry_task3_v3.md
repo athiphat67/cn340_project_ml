@@ -396,7 +396,8 @@ $\max(\text{effective\_start},\ \texttt{2017-10-18}+61\text{ วันทำก�
 | ห้าม | เหตุผล | อ้างอิง |
 |---|---|---|
 | $P_{s,t}$ และทุกอย่างที่ derive จากมัน · bar `session = closing_label` · bar ที่ `bar_end > c_t` | เฉลย | ข้อ 4.2, Pred Spec ข้อ 3 |
-| $\operatorname{session\_close}(t)$, $c_t$, `SHORT_SESSION`, ระยะเวลาช่วงบอด และทุกอย่างที่ derive | **post-cutoff information** — $\operatorname{session\_close}$ คำนวณจาก bar ที่อาจปิดหลัง $c_t$ · Pred Spec ข้อ 3.1 อนุญาตให้ derive ค่านี้ได้เพราะใช้ **ตัดข้อมูลออก** เท่านั้น การเอามาเป็น feature ทำลายเหตุผลนั้นทั้งหมด | ข้อ 5.13 (closed decision) |
+| $\operatorname{observed\_session\_close}(t)$, `SHORT_SESSION_UNSCHEDULED`, ระยะเวลาช่วงบอดที่วัดจาก bar และทุกอย่างที่ derive | **post-cutoff information** — คำนวณจาก bar ที่ปิดหลัง $c_t$ · ข้อ 4.2 ขั้น 3b อนุญาตให้ derive ค่านี้ได้เพราะใช้ **ตัดทั้งวันทิ้ง** เท่านั้น การเอามาเป็น feature ทำลายเหตุผลนั้นทั้งหมด | ข้อ 5.13 (closed decision) |
+| $c_t$, $\operatorname{scheduled\_close}(t)$, `SHORT_SESSION` | **ไม่ใช่** post-cutoff แล้ว (อ่านจาก session-schedule registry ตั้งแต่ `2026-09-02`) แต่ยังห้ามเป็น feature: ภายใต้ registry ปัจจุบันมันคงที่ทุกวัน จึงเป็น constant ที่ไม่ให้ข้อมูล และถ้าอนาคตมี `special_sessions` มันจะกลายเป็น indicator ของ regime ทันที | ข้อ 5.13, ข้อ 3.6 |
 | `label_source`, `session_schedule_v`, `calendar_authority` | เปลี่ยนค่าครั้งเดียวที่จุดหนึ่ง → เทียบเท่า split indicator ใน time-ordered split | ข้อ 3.6 |
 | `retrieved_at`, `raw_file`, `raw_sha256`, `raw_record_id`, `is_complete`, `is_set_trading_window`, `timezone_verified`, `session_verified` | build/provenance metadata ไม่ใช่ข้อมูลตลาด · `is_complete` เป็น `true` ทุกแถว | ข้อ 4.3, Pred Spec ข้อ 3 |
 | `volume`, `tick_volume`, `spread` | broker-reported มี scale/provenance/regime caveat · exploratory เท่านั้น | ข้อ 2.10, Pred Spec ข้อ 3 |

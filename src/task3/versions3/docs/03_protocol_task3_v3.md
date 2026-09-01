@@ -276,13 +276,15 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | ข้อ 4.6 | Clarification | ตัดทางเลือก (ข) log-return + $L^2$ weight ออก เหลือ arithmetic gap ทางเดียว และ sync Prediction Specification ข้อ 4–4.1 แล้ว | ไม่เปลี่ยน visibility | `OWNER_APPROVED` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 1.4, 1.8 | Governance update | เพิ่ม corporate-action ledger และ holiday calendar เข้า pinning register · เปลี่ยน sealed-window status จาก `PENDING_DEFINITION` เป็น `SEALED_NEVER_OPENED` | `S2_SEALED` attested ยังไม่เคยเปิด | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 5 | Scientific draft | ตรึง feature registry ครบทุกตัว (สูตร/lookback/กลไก/edge), กฎเหล็ก L1–L7, feature set `FS0`–`FS3`, เพดาน 48 และ drop order, $W=61$, imputation constant และ ban list · เปิด blocking dependency I6/I7 | ไม่เปลี่ยน visibility | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
-| 2026-09-01 | `task3-v3` | ข้อ 6 | Scientific draft | ตรึง expanding forward-only walk-forward 3 folds อิง structural break `2024-03-25`, fold table พร้อมวันที่จริง (512 OOF วัน/symbol), `purge_days = 0` โดยการพิสูจน์, embargo $E=22$, fit block $B=22$ (24 block/config/symbol), as-of assertion `V1`–`V8`, champion refit + sealed one-fit contract, deployment refit `R3`, fold registry artifact และ ban list `X1`–`X11` | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 6 | Scientific draft | ตรึง expanding forward-only walk-forward 3 folds อิง structural break `2024-03-25`, fold table พร้อมวันที่จริง (512 OOF วัน/symbol — แก้เป็น 510 เมื่อ `2026-09-02`), `purge_days = 0` โดยการพิสูจน์, embargo $E=22$, fit block $B=22$ (24 block/config/symbol), as-of assertion `V1`–`V8`, champion refit + sealed one-fit contract, deployment refit `R3`, fold registry artifact และ ban list `X1`–`X11` | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 6.7 + sync ข้อ 2.5, 4.8, 5.2/5.11 | Approved clarification | หน่วยของการ fit คือ **fit block** (22 วันทำการ) ไม่ใช่ fold — fit scope แคบลงและ refit บ่อยขึ้น 24 ครั้งแทน 3 ครั้ง · $N^{\min}_{train}$ ที่ผูกพันไม่เปลี่ยน (590 ที่ `FB1.1`) | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 7 | Scientific draft | ตรึง baseline 3 ตัวบน arithmetic gap (`B0` random walk, `B1` historical intraday drift, `B2` OLS-F0), fit-block scope, paired comparison contract และ fixture gates | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 8 | Scientific draft | ตรึง `RMSE_raw` เป็น primary, $R^2_{OS}$ เทียบ `B0`, secondary/diagnostic panel, row-level OOF aggregation 24 fit blocks, mandatory slices, coverage/fallback/imputation reporting และ score artifact ที่ส่งต่อให้ข้อ 9 | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 2.3, 7–8 + Prediction Specification | Consistency sync | ใช้ arithmetic target ทางเดียว, operational `B0` loss ใน $R^2_{OS}$, selection boundary เดียวกัน และแก้ research-note links ให้ตรงตำแหน่งไฟล์ | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 4.8, 9–12 | Scientific draft + approved clarification | อนุญาต train-only PCA เฉพาะ `H-M2`; ตรึง inference/confirmation, leakage controls, exact model ladder+20-config budget และ reproducibility/operational handoff | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `OWNER_APPROVED_DRAFT_SCOPE`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | EDA-1 + EDA-2 (`docs/04` G0–G3) | Clarification + data-quality finding | Reproduce/ปิดค่าที่ยังไม่ถูกวัดของข้อ 3–6 บน `S0∪S1` (EDA ไม่แตะ `S2_SEALED`) — reconciliation, session taxonomy, calendar_derived (241 วัน), cutoff/short-session/lag-bar mechanics, closing_label vs official close, XD_UNKNOWN count และ `f0c_ca_window_open` prevalence ตรงตามข้อ 5 ส่วนใหญ่ผลตรงกับ protocol เดิม ยกเว้น (1) circuit breaker regime A แก้จาก 1 เป็น 2 วัน fail (ข้อ 4.5) (2) `f0c_ca_window_open` prevalence จริง = 27.2%/27.8% (ADVANC/KBANK) เกินเพดาน imputation 20% ข้อ 5.12 (3) `F1h` ACF อ่อน บันทึกเป็น weak-evidence hypothesis ตามข้อ 2.10 · รายละเอียดเต็มใน `src/task3/versions3/eda/EDA_REPORT.md` | เปลี่ยน visibility ของ row-level target/feature EDA v3 จาก `NOT_OPENED` เป็น `OPENED_ZONE_A_ONLY_FOR_DATA_AUDIT` (`S0` + `S1` prefix ถึง `2023-07-13`); `S2_SEALED` ยังคง `SEALED_NEVER_OPENED` | `PENDING_OWNER_REVIEW` (dividend-amount patch สำหรับ `f0c_ca_window_open` ยังไม่ apply เข้า I4 pinned — ดู open items ในรายงาน) | `PENDING_FREEZE` |
+
+| 2026-09-02 | `task3-v3` | ข้อ 3.1, 3.6, 3.9, 4.2, 4.3, 4.5 + Prediction Spec ข้อ 3.1, 7.1 | **Leak remediation** (cross-team data/split change, owner-confirmed) | (1) $c_t$ อ่านจาก session-schedule registry + `trade_date` เท่านั้น เลิก derive จาก $\max(\operatorname{bar\_end})$ (2) เพิ่ม exclusion **E4** — ปิดเร็วโดยไม่มี schedule → ตัดวัน + fallback ชั้น 3 (3) I1–I3 ย้ายไป point-in-time snapshot ที่ row group ไม่คร่อม seal boundary ต้นฉบับไม่ถูกแก้ (4) ขอบเขตวันเป็น argument บังคับและถูก push เข้า Parquet scan; เปิด sealed window ต้องใช้ token ที่มีเหตุผล+ผู้อนุมัติ (5) I4 ตัดตาม `event_date` และ withhold บล็อกสรุปคร่อม window (6) EDA เลิกรับพารามิเตอร์ `seal` (7) session-taxonomy gate ย้ายไปหลัง destructive cutoff (8) เพิ่ม `tests/test_task3_v3_seal.py` (FULL/TRUNCATED + future-metadata perturbation) และเพิ่ม pytest เข้า CI | `S2_SEALED` คง `SEALED_NEVER_OPENED` — ยังไม่มี train/model selection จึงไม่มี artifact ที่ปนเปื้อน (บันทึกเหตุการณ์ในข้อ 3.9 และใน `seal.s2_visibility_basis` ของ split registry) · S1 eligible 1,123 → **1,121** ต่อ symbol; `n_label_covered` และ reconciliation ข้อ 3.5/3.8 ไม่เปลี่ยน | `OWNER_CONFIRMED_SCOPE`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 
 ### 2. Objective, Economic Hypotheses & Null
 
@@ -591,17 +593,36 @@ Universe ของ `task3-v3` ประกอบด้วย input 4 ชุด�
 scientific change ตามข้อ 1.6 · **Parquet เป็น authoritative format** ส่วน CSV คู่กันในโฟลเดอร์
 เดียวกันเป็น convenience copy ห้ามใช้เป็น input ของ pipeline และห้ามนับซ้ำ
 
-| # | Input | Path | Role | SHA-256 (2026-09-01) |
+| # | Input | Path | Role | SHA-256 (2026-09-02) |
 |---:|---|---|---|---|
-| I1 | 10m feature bars — ADVANC | `data/final_data/master-data-10m-v3/ADVANC_10M_20170412_20260828.parquet` | feature source เดียว | `20e2b81d…1d9543` |
-| I2 | 10m feature bars — KBANK | `data/final_data/master-data-10m-v3/KBANK_10M_20170407_20260828.parquet` | feature source เดียว | `5c53e1f5…52b0b11` |
-| I3 | Daily official label | `data/final_data/master-prices-v1-1/master_prices_v1_1.parquet` | target $P_{s,t}$ เดียว | `afe92b55…dee24872` |
-| I4 | Corporate-action ledger | `data/processed/reconciliation/20260829T164000000000Z/corporate_action_ledger.json` | XD/dividend flag สำหรับ overnight feature | `6e4e495b…59d1687` |
+| I1 | 10m feature bars — ADVANC | `data/final_data/task3-v3-pit-snapshot/ADVANC_10M_20170412_20260828.parquet` | feature source เดียว | `2faf7956…0a7f27d9` |
+| I2 | 10m feature bars — KBANK | `data/final_data/task3-v3-pit-snapshot/KBANK_10M_20170407_20260828.parquet` | feature source เดียว | `06ad9a0a…d82e7dbe15` |
+| I3 | Daily official label | `data/final_data/task3-v3-pit-snapshot/master_prices_v1_1.parquet` | target $P_{s,t}$ เดียว | `1a9ef508…c6e6be735e` |
+| I4 | Corporate-action ledger | `data/processed/reconciliation/20260829T164000000000Z/corporate_action_ledger.json` | XD/dividend flag สำหรับ overnight feature · ตัดตาม `event_date` ที่ boundary | `6e4e495b…59d1687` |
 | I5 | Official holiday calendar | `data/final_data/master-data-10m-v3/official_calendar/set_holidays_2022_2026.csv` | holiday reference `2022-01-03` → `2026-08-28` | `166cd753…c864bc02` |
 
-**ห้ามใช้:** `secondary_stock/` ของ 10m contract, ไฟล์ CSV ทั้งหมด, `master-prices-v1-1-splits`
-(ข้อ 1.8), artifact ใด ๆ ของ v1/v2 และ reconciliation snapshot อื่นนอกจาก I4 · การเปลี่ยน snapshot
-ต้องทำตาม data snapshot policy ในข้อ 1.4 · hash เต็มบันทึกใน split registry artifact (ข้อ 3.9)
+**I1–I3 เปลี่ยนเป็น point-in-time snapshot `2026-09-02`** (leak remediation ข้อ 3.9)
+· แถวและ schema เหมือนไฟล์ต้นทางทุกประการ ต่างกันแค่การจัด row group ให้ไม่มีกลุ่มใด
+คร่อม seal boundary · ต้นทางเดิม (`master-data-10m-v3/…`, `master-prices-v1-1/…`)
+**ไม่ถูกแก้ไข** และยังเป็น lineage ที่อ้างอิงได้ · digest ต้นทางก่อน/หลัง build,
+ตาราง row group และ boundary บันทึกใน
+`src/task3/versions3/registries/pit_snapshot_manifest.json` · สร้างซ้ำด้วย
+`python -m src.task3.versions3.pipeline.io.snapshot` แล้วตรวจด้วย
+`snapshot.verify_snapshot()` ซึ่ง assert สามข้อ: ต้นทางไม่เปลี่ยน, snapshot มีแถวและ
+schema เท่าเดิม, และไม่มี row group คร่อม boundary
+
+**ห้ามใช้:** ไฟล์ต้นทางของ I1–I3 โดยตรง (ต้องผ่าน snapshot), `secondary_stock/` ของ 10m
+contract, ไฟล์ CSV ทั้งหมด, `master-prices-v1-1-splits` (ข้อ 1.8), artifact ใด ๆ ของ v1/v2
+และ reconciliation snapshot อื่นนอกจาก I4 · การเปลี่ยน snapshot ต้องทำตาม data snapshot
+policy ในข้อ 1.4 · hash เต็มบันทึกใน split registry artifact (ข้อ 3.9)
+
+**Registry artifact ที่ pin คู่กัน:**
+
+| Registry | Path | Role |
+|---|---|---|
+| split (+ fold) | `src/task3/versions3/registries/split_registry.json` | ข้อ 3.10 · fold ยัง `DEFINED_NOT_BUILT` |
+| feature | `src/task3/versions3/docs/feature_registry.yaml` | 03a ข้อ 5.5 |
+| session schedule | `src/task3/versions3/registries/session_schedule_registry.json` | **แหล่งเดียวของ $c_t$** (ข้อ 4.2) · ปัจจุบัน `special_sessions: []`, `special_sessions_status: NO_POINT_IN_TIME_SOURCE` |
 
 #### 3.2 Trading-day authority
 
@@ -639,9 +660,20 @@ official ไม่มีจำนวนเงิน**:
 4. **Fail-closed rule (บังคับ):** วันที่ `is_xd = TRUE` แต่ไม่มี `dividend_amount` จับคู่ได้ ให้ตั้ง
    `XD_UNKNOWN = TRUE` และ **ห้ามใช้ overnight feature ทุกตัวในแถวนั้น** ตาม Prediction
    Specification ข้อ 4 · แถวยังอยู่ใน population พร้อม flag
-5. I4 รายงาน `adjusted_price_parity = PASS` ทั้งสอง symbol บน 1,369 แถว (raw = adjusted) แปลว่า
-   **ไม่มี split, par change หรือ rights issue** ในหน้าต่างที่ตรวจ จึงไม่ต้องทำ multiplicative
-   adjustment ใด ๆ · ผลนี้ครอบคลุมเฉพาะยุค SETSMART ก่อนหน้านั้นถือว่ายังไม่ตรวจ
+5. **ห้ามทำ multiplicative price adjustment ใด ๆ — เป็น decision ไม่ใช่ finding** (แก้
+   `2026-09-02`) · corporate action จัดการที่ระดับ feature และ flag เท่านั้นตามข้อ 6 ด้านล่าง
+   ดังนั้นกฎนี้ยืนได้ด้วยตัวเองโดยไม่ต้องมีหลักฐานว่า raw = adjusted
+
+   > เดิมข้อนี้อ้าง `adjusted_price_parity = PASS` จาก I4 บน 1,369 แถว/symbol เป็นเหตุผล ·
+   > 1,369 = `S1` (1,124) + หน้าต่างที่ seal (242) บวกเศษ verdict นั้นจึงเป็นข้อความเกี่ยวกับ
+   > แถวใน `S2_SEALED` และ `loaders.load_ca_ledger` withhold มันในการอ่านแบบ pre-seal
+   > (ข้อ 3.9) · reconciliation snapshot เก็บไว้แต่ **ค่าสรุป** ไม่ได้เก็บ series raw/adjusted
+   > รายแถว การ re-derive แบบ bounded จึงต้องดึง adjusted series ใหม่
+   >
+   > **ตัดสินแล้ว: ไม่ re-derive ก่อน freeze** เพราะไม่มีกฎใดใน protocol พึ่งผลนั้น —
+   > no-adjustment ถูกบังคับโดยข้อ 6 อยู่แล้ว · `adjusted_price_parity` ถูกลดสถานะเป็น
+   > **diagnostic ที่ยังตรวจไม่ได้** ห้ามอ้างเป็น acceptance evidence · ถ้าภายหลังต้องการ
+   > หลักฐานจริง ให้คำนวณบน `S0∪S1` เท่านั้น หรือรอเปิด sealed window ตามข้อ 3.9
 6. `decision: do_not_rewrite_raw_or_adjusted_series` ของ ledger เป็นข้อผูกพัน — ห้ามแก้ราคาใน I1–I3
    ทุกกรณี corporate action จัดการที่ระดับ feature และ flag เท่านั้น
 
@@ -696,6 +728,24 @@ Prediction Specification ข้อ 6 · มีเพียง 3 เงื่อ�
 | E1 | ไม่มี official close ของ $(s,t)$ ใน I3 (วันหยุด, SP ทั้งวัน, วันที่เกิน label coverage) | ไม่มี target |
 | E2 | ไม่มี 10m bar ใดของ $(s,t)$ ที่ `bar_end <= c_t` | ไม่มี forecast origin $L_{s,t}$ |
 | E3 | warm-up ยังไม่ครบตามข้อ 3.5 | feature ไม่นิยาม |
+| E4 | session จบก่อน `scheduled_close(t)` โดยไม่มีรายการใน session-schedule registry | เมื่อ $c_t$ ไม่ขยับตาม bar แท่งสุดท้ายที่รอด A1 คือแท่งสุดท้ายของ session = ราคาปิด |
+
+> **E4 เพิ่ม `2026-09-02` (leak remediation).** เดิม $c_t$ ถูกเลื่อนตาม
+> $\max(\operatorname{bar\_end})$ ของวันนั้น — ค่าที่คำนวณไม่ได้ ณ เวลา $c_t$
+> Prediction Spec ข้อ 3.1 เปลี่ยนเป็น schedule-driven แล้ว การเลื่อน cutoff จึงหายไป
+> และวันที่ปิดเร็วโดยไม่ได้ประกาศต้อง **ตัดทั้งวัน** แทน · observed close ยังคำนวณอยู่
+> แต่ใช้ได้อย่างเดียวคือตัดวันออก ห้ามเข้า $c_t$, feature หรือ flag ใดที่ถึงโมเดล
+> (03a ข้อ 5.13)
+>
+> **ผลต่อจำนวนวัน:** `2021-03-31` (จบ 15:40) และ `2025-03-28` (จบ 14:10) ทั้งสอง symbol
+> อยู่ใน `S1_GOLD_DEV` ทั้งคู่ · S1 eligible **1,123 → 1,121 ต่อ symbol**
+> `n_label_covered` ไม่เปลี่ยน (E4 ไม่ใช่ E1) การ reconcile กับข้อ 3.5/3.8 จึงยังตรง
+> · `S0`, `S2` ไม่กระทบ · E4 ประเมินไม่ได้ใน `S2_SEALED` เพราะต้องอ่านค่าราย row
+> จะประเมินตอนเปิด sealed window ตามข้อ 3.9
+>
+> `2021-03-31` เป็นเหตุผลว่าทำไม fail closed ต้อง explicit: lag = 1 แท่ง ซึ่งอยู่ใน
+> เพดาน 6 แท่งของข้อ 4.4 ถ้าปล่อยให้ ladder จัดการเอง วันนั้นจะผ่านทุก gate
+> ขณะที่ forecast origin ถืออยู่คือราคาปิด
 
 **จำนวนแท่งน้อยไม่ใช่เงื่อนไข exclusion** — สอดคล้องกับ Prediction Specification ข้อ 3.1 ที่พบว่า
 มี 15 วันที่แท่ง ≤ 28 แต่มีเพียง 2 วันที่ session จบเร็วจริง · วันข้อมูลไม่ครบได้ flag
@@ -705,7 +755,8 @@ Prediction Specification ข้อ 6 · มีเพียง 3 เงื่อ�
 
 | Flag | ความหมาย | ผลต่อ cutoff |
 |---|---|---|
-| `SHORT_SESSION` | session จบเร็ว (half-day, halt, circuit breaker) | `session_close − 10 นาที` |
+| `SHORT_SESSION` | ปิดเร็วและ **ประกาศล่วงหน้า** ใน session-schedule registry | `scheduled_close − 10 นาที` |
+| `SHORT_SESSION_UNSCHEDULED` | ปิดเร็วโดย **ไม่มี** รายการใน registry | ไม่ขยับ (`15:59:00`) · แถวถูกตัดด้วย E4 |
 | `DATA_INCOMPLETE` | แท่งขาดกลาง session แต่ปิดปกติ | `15:59:00` |
 | `XD_UNKNOWN` | XD แต่ไม่รู้ amount → ปิด overnight feature | ไม่เปลี่ยน |
 | `XD_UNVERIFIED` | XD proxy จาก Yahoo (ก่อน `2021-02-19`) | ไม่เปลี่ยน |
@@ -781,6 +832,44 @@ paired bootstrap ในข้อ 9 · การย่นหรือขยาย
 ในฝั่ง validation/sealed** เพื่อไม่ให้จำนวนวันประเมินเปลี่ยนตามการตั้งค่า
 
 #### 3.9 Seal, visibility and prior-version declaration
+
+> **Remediation `2026-09-02` — การบังคับ seal เปลี่ยนจากธรรมเนียมเป็นโครงสร้าง**
+>
+> ปัญหาที่พบ: reader ทุกตัวโหลดไฟล์ทั้งก้อนด้วย `to_pandas()` **ก่อน** แล้วค่อยกรอง
+> วันที่ · ขอบเขตเป็น argument ที่มีค่า default เป็น "ทั้งหมด" · I1–I3 เก็บเป็น
+> Parquet **row group เดียว** ซึ่งอ่านบางส่วนไม่ได้ ดังนั้นการอ่าน column ใดก็ตาม
+> decode ค่าใน `S2_SEALED` เข้าหน่วยความจำเสมอ · และ EDA อ่าน corporate-action ledger
+> ทั้งก้อนซึ่งมี event ถึง `2026-08-20`
+>
+> สิ่งที่เปลี่ยน:
+>
+> 1. **ขอบเขตเป็น argument บังคับ** — `pipeline/seal.py` เป็นที่เดียวที่นิยาม boundary
+>    `resolve_bound()` ปฏิเสธการอ่านที่ไม่ระบุขอบเขต และปฏิเสธขอบเขตที่เลย
+>    `2025-08-25` เว้นแต่มี `SealedAccess` token ที่ต้องมีเหตุผลและผู้อนุมัติเป็น
+>    ข้อความจริง
+> 2. **ขอบเขตถูก push เข้า scan** — loader ส่ง `filters=[("trade_date","<=",bound)]`
+>    ให้ Parquet แทนการกรองหลัง materialise
+> 3. **Snapshot ที่แยก row group** — `data/final_data/task3-v3-pit-snapshot/`
+>    คือสำเนา I1–I3 ที่ **แถวและ schema เหมือนเดิมทุกประการ** แต่เขียนใหม่ให้
+>    ไม่มี row group ใดคร่อม boundary · pre-seal read จึง prune row group ของ
+>    `S2_SEALED` ทิ้งโดยไม่เปิดอ่าน · ไฟล์ต้นฉบับ **ไม่ถูกแก้ไข** และ digest
+>    ก่อน/หลัง build บันทึกไว้ใน `registries/pit_snapshot_manifest.json`
+> 4. **I4 ถูกตัดตามวันที่ event** — `load_ca_ledger` ทิ้ง event หลัง boundary และ
+>    withhold บล็อกสรุปที่คำนวณคร่อม window (`adjusted_price_parity` เทียบ 1,369 แถว
+>    ต่อ symbol = S1 + ปีที่ seal) · การมีอยู่ของ XD ในหน้าต่างที่ seal ก็เป็นข้อมูล
+>    ราย row ของหน้าต่างนั้น
+> 5. **EDA ไม่มีทางลัด** — `eda/common.py` ตัดพารามิเตอร์ `seal` ออกทั้งหมด
+>    ไม่มีวิธีเขียนคำสั่งที่แปลว่า "เอา sealed row มาด้วย"
+>
+> **สถานะของ `S2_SEALED` หลัง remediation: `SEALED_NEVER_OPENED` ตามเดิม**
+>
+> reader ชุดเก่า materialise ค่าใน sealed window จริง แต่ยังไม่มี training และยังไม่มี
+> model selection ในสาย v3 จึงไม่มี model, metric, plot, threshold หรือ selection
+> decision ใดที่ถูกสร้างจากค่าเหล่านั้น — ไม่มี artifact ที่ปนเปื้อน · owner ยืนยัน
+> `2026-09-02` ให้คง attestation เดิมและบันทึกเหตุการณ์นี้ไว้แทนการเผา window
+> · บันทึกเดียวกันอยู่ในคีย์ `seal.s2_visibility_basis` ของ split registry
+> · **เงื่อนไขที่ทำให้ต้องทบทวนใหม่ทันที:** พบ artifact ใด ๆ ที่ derive จาก sealed row
+> (รวม EDA number ที่เผยแพร่ไปแล้ว) หรือมีการ train/select เกิดขึ้นก่อนวันที่นี้
 
 | Window | Visibility ณ `2026-09-01` | กติกา |
 |---|---|---|
@@ -858,13 +947,21 @@ argument เดียวกัน · **ห้ามมี code path ที่ส
 | ขั้น | การกระทำ | ข้อบังคับ |
 |---:|---|---|
 | 1 | โหลด bar ของ $(s,t)$ จาก I1/I2 | ห้ามโหลดข้ามวันในขั้นนี้ |
-| 2 | คำนวณ $\operatorname{session\_close}(t)$ จาก bar ที่ `session` ∈ {`morning`, `afternoon`} | ห้ามใช้ `closing_label` หรือ `intermission` |
-| 3 | คำนวณ $c_t=\min(15{:}59{:}00,\ \operatorname{session\_close}(t)-10\text{ นาที})$ | ตาม Prediction Spec ข้อ 3.1 |
+| 2 | อ่าน $\operatorname{scheduled\_close}(t)$ จาก session-schedule registry ด้วย `trade_date` | **ห้ามอ่าน bar ในขั้นนี้** |
+| 3 | คำนวณ $c_t=\min(15{:}59{:}00,\ \operatorname{scheduled\_close}(t)-10\text{ นาที})$ | ตาม Prediction Spec ข้อ 3.1 |
+| 3b | คำนวณ $\operatorname{observed\_session\_close}(t)$ จาก bar ที่ `session` ∈ {`morning`, `afternoon`} · ถ้าน้อยกว่า $\operatorname{scheduled\_close}(t)$ และไม่มีรายการใน registry → **ตัดวันด้วย E4** | ห้ามใช้ `closing_label` หรือ `intermission` · ค่านี้ตัดวันได้อย่างเดียว **ห้ามย้าย $c_t$** |
 | 4 | **ลบ (drop) แถวที่ `bar_end > c_t` ออกจาก DataFrame** | destructive เท่านั้น |
 | 5 | availability gate ตามข้อ 4.3 | |
 | 6 | หา $\tau^*$ และ $L_{s,t}$ ตามข้อ 4.4 | |
 | 7 | คำนวณ feature ตามข้อ 5 | เห็นได้เฉพาะสิ่งที่รอดขั้น 4–5 |
 | 8 | join label $P_{s,t}$ จาก I3 | ขั้นสุดท้ายเท่านั้น |
+
+> **ขั้น 2/3 เปลี่ยน `2026-09-02` (leak remediation).** เดิมขั้น 2 คำนวณ
+> $\operatorname{session\_close}(t)=\max(\operatorname{bar\_end})$ แล้วขั้น 3 ใช้ค่านั้น
+> ตั้ง $c_t$ ผลคือ **cutoff ของวันขึ้นกับ bar ที่จบหลัง cutoff** ตอนนี้ขั้น 2–3 อ่าน
+> `trade_date` กับ artifact ที่ pin ไว้เท่านั้น · ขั้น 3b เก็บ observed close ไว้เป็น
+> ตัวตัดวัน (E4) ไม่ใช่ตัวตั้ง cutoff · `tests/test_task3_v3_seal.py` ยึดคุณสมบัตินี้ไว้:
+> ลบหรือทำลาย bar หลัง cutoff แล้วทุกค่าที่โมเดลเห็นต้องไม่ขยับ
 
 **ขั้น 4 ต้องเป็นการลบจริง ไม่ใช่ mask, ไม่ใช่ `where`, ไม่ใช่คอลัมน์ boolean** — เพราะขั้น 5–8
 ต้องไม่มีทางเข้าถึงแท่งหลัง cutoff ได้เลยแม้โดยอุบัติเหตุ · แท่ง `closing_label` (2,269 แถว/symbol)
@@ -886,6 +983,12 @@ bar ใช้ได้ก็ต่อเมื่อผ่านครบทุ�
 | A2 | `timestamp` อยู่บน grid `HH:00/10/20/30/40/50` | ตรวจแล้วว่าไฟล์เป็นไปตามนี้ทั้งหมด |
 | A3 | OHLC invariant: `low <= min(open, close)` และ `max(open, close) <= high` | fail = integrity incident ไม่ใช่การ drop เงียบ ๆ |
 | A4 | `session` ≠ `closing_label` | ป้องกันซ้ำชั้นที่สองหลัง A1 |
+
+**ทุก gate ต้องรันหลังขั้น 4 เท่านั้น** · การตรวจ session taxonomy บน day frame เต็ม
+ทำให้ความสำเร็จของ run — และข้อความ error — ขึ้นกับ row หลัง cutoff ซึ่งเป็นข้อมูลที่
+run นั้นไม่มีสิทธิ์เห็น (แก้ `2026-09-02`) · A4 สำคัญขึ้นกว่าเดิมเพราะ $c_t$ ไม่ขยับ
+ตามการปิดเร็วอีกแล้ว: วันที่ halt 14:10 แท่ง `closing_label` มี `bar_end` ราว `14:20`
+ซึ่งผ่าน A1 ที่ `15:59` — A4 กับ E4 คือสองชั้นที่กันไว้
 
 **`is_complete` ใช้เป็น gate ไม่ได้** — ตรวจแล้วมีค่า `true` ทั้ง 69,962 แถว (KBANK) จึงไม่เคย
 คัดอะไรออกเลย · เก็บไว้เป็น provenance ได้ แต่ห้ามนับว่าเป็นชั้นป้องกัน · เช่นเดียวกับ
@@ -950,10 +1053,20 @@ $\text{expected}(t)$ นิยามตาม regime เพราะ **grid ไ�
 > ไม่ใช่เหตุการณ์เฉพาะหุ้น — fallback ladder ข้อ 4.5 ชั้น 2 ต้องรองรับกรณี `n_bars_before_cutoff = 0`
 > ได้จริง ไม่ใช่แค่ต่ำกว่าเกณฑ์
 
-สำหรับวัน `SHORT_SESSION` ($c_t$ ถูกเลื่อน) $\text{expected}(t)$ ต้องคำนวณจากจำนวนแท่งบน grid
-ที่ควรมีถึง $c_t$ ของวันนั้น **ไม่ใช่ modal count ของ regime** มิฉะนั้นทุกวันที่ตลาดปิดเร็วจะ
-trigger circuit breaker โดยอัตโนมัติ (`2025-03-28` ในตารางเป็นวัน short session จริง จึงถูก
-จัดการโดยกิ่งนี้ ไม่ใช่โดย modal threshold)
+สำหรับวัน `SHORT_SESSION` ที่ **ประกาศล่วงหน้า** ($c_t$ ถูกเลื่อนโดย session-schedule
+registry) $\text{expected}(t)$ ต้องคำนวณจากจำนวนแท่งบน grid ที่ควรมีถึง $c_t$ ของวันนั้น
+**ไม่ใช่ modal count ของ regime** มิฉะนั้นทุกวันที่ตลาดปิดเร็วตามประกาศจะ trigger circuit
+breaker โดยอัตโนมัติ
+
+> **แก้ `2026-09-02`:** `2025-03-28` **ไม่ได้** เข้ากิ่งนี้อีกต่อไป ไม่มีประกาศล่วงหน้า
+> สำหรับวันนั้น $c_t$ จึงอยู่ที่ `15:59` และ $\text{expected}(t)$ = modal ของ regime B
+> (28) · แถวนั้นเป็น `SHORT_SESSION_UNSCHEDULED` → E4 → fallback ชั้น 3 · ตารางเกณฑ์
+> ข้างบนยังถูกต้องในฐานะ *diagnostic ว่าวันไหนต่ำกว่าเกณฑ์* แต่ `2025-03-28` ถูกตัดออก
+> จาก population ก่อนถึง circuit breaker แล้ว
+
+**Fail closed สำหรับ `SHORT_SESSION_UNSCHEDULED`:** วันแบบนี้ห้ามใช้ทั้งชั้น 1 (model)
+และชั้น 2 (random walk บน $L_{s,t}$) เพราะ $L_{s,t}$ ของวันนั้น **คือ**แท่งสุดท้ายของ
+session · ต้องลงชั้น 3 (`FALLBACK_PREVCLOSE`) เสมอ ไม่ว่า lag จะอยู่ในเพดานหรือไม่
 
 modal count และเกณฑ์ต้องบันทึกใน split/run manifest ไม่ใช่ hardcode ในโค้ด
 
@@ -1239,7 +1352,7 @@ criterion หรือเหตุผล override `RMSE_raw`
 
 สำหรับ development ให้ต่อ prediction windows ของ **24 fit blocks** ตามข้อ 6.7 ด้วย key
 `(symbol, trade_date, model_variant, config_id)` แล้วเรียงตาม `trade_date` · union ต้องเท่ากับ
-$V_1\cup V_2\cup V_3$ พอดี: **512 แถวไม่ซ้ำต่อ symbol** (`F1=171`, `F2=170`, `F3=171`) และทุกแถว
+$V_1\cup V_2\cup V_3$ พอดี: **510 แถวไม่ซ้ำต่อ symbol** (`F1=170`, `F2=170`, `F3=170`) และทุกแถว
 ต้องผ่าน key/population assertions ข้อ 7.2 ก่อนคิด metric
 
 OOF metric ทุกตัวคำนวณจาก row-level error หลัง concatenate แล้ว; โดยเฉพาะ
@@ -1252,8 +1365,8 @@ $$
 
 **ห้าม macro-average RMSE ของ fit block หรือ fold** เพราะ RMSE ไม่ additive และ block/fold มีขนาด
 ไม่เท่ากัน · fold-level RMSE เป็น stability slice เท่านั้น ไม่ใช่ส่วนประกอบที่นำมาเฉลี่ยกลับเป็น
-OOF RMSE · ต้องรายงาน `oof_scored_rows = 512`, `S1_eligible_rows = 1,124` และ
-`oof_window_coverage = 512/1,124 = 45.6%` แยกจาก prediction coverage
+OOF RMSE · ต้องรายงาน `oof_scored_rows = 510`, `S1_eligible_rows = 1,124` และ
+`oof_window_coverage = 510/1,124 = 45.4%` แยกจาก prediction coverage
 
 `S2_SEALED` คิดจาก prediction file 242 แถวที่ hash ก่อนเปิด label ตามข้อ 6.10; ห้ามนำมาต่อกับ OOF
 หรือใช้ย้อนกลับไปแก้ metric/selection ของ development
@@ -1355,7 +1468,7 @@ $R^2_{OS}$ ที่วัด cumulative squared error เทียบ benchmark
 tick band ยึด [The Stock Exchange of Thailand, *Trading Units, Tick Sizes and Price Limits*](https://www.set.or.th/en/trading-units-tick-sizes-price-limits)
 
 ก่อนเปลี่ยนข้อ 8 เป็น `เสร็จแล้ว` ต้อง (1) owner อนุมัติ normative text นี้ (2) ปิด Claude Opus Max
-review และ (3) implementation สร้าง score artifact แล้วผ่าน assertion 512 unique OOF rows ต่อ symbol
+review และ (3) implementation สร้าง score artifact แล้วผ่าน assertion 510 unique OOF rows ต่อ symbol
 
 ### 9. Pre-Registered Selection Rule & Statistical Inference
 
@@ -1371,7 +1484,7 @@ $$
 
 #### 9.1 Development eligibility and deterministic ranking
 
-บน OOF 512 วันต่อ symbol candidate จะเป็น `DEV_ELIGIBLE` เมื่อ **ครบพร้อมกัน** ตามข้อ 2.4:
+บน OOF 510 วันต่อ symbol candidate จะเป็น `DEV_ELIGIBLE` เมื่อ **ครบพร้อมกัน** ตามข้อ 2.4:
 
 1. pooled $R^2_{OS,s}\ge0.02$;
 2. ขอบล่าง paired 95% bootstrap CI ของ $R^2_{OS,s}$ มากกว่าศูนย์;
@@ -1462,7 +1575,7 @@ descendant run ที่ใช้ sample, feature, transform หรือ model 
    แล้ว prediction เดิมต้องไม่เปลี่ยน · audit fit-row keys ต้องเป็น subset ของ training partition
    ของ fit block และห้ามมี state ข้าม block
 5. **`T10-G4_TIME_SPLIT` — chronology/population:** assertions `V1`–`V8` ข้อ 6.8 ผ่านครบ; OOF union
-   เท่ากับ 512 unique rows/symbol และ Model A/B/baseline/candidate ใช้วันเดียวกันทุกแถว
+   เท่ากับ 510 unique rows/symbol และ Model A/B/baseline/candidate ใช้วันเดียวกันทุกแถว
 6. **`T10-G5_TARGET_AND_FALLBACK` — scoring parity:** target arithmetic gap, rounding, fallback flag และ
    operational prediction ต้องตรงข้อ 4/7; เปลี่ยน model แล้ว common fallback rows ต้องให้ prediction
    เดียวกันทุกบิต

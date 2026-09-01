@@ -13,21 +13,28 @@ import common as c
 
 
 def build_daily_mechanics(df: pd.DataFrame) -> pd.DataFrame:
-    """Per trade_date: session_close, c_t, forecast origin fields, bars-per-day."""
+    """Per trade_date: c_t from the schedule, forecast origin fields, bars/day.
+
+    `c_t` no longer comes from the day's own bars. `observed_session_close` is
+    still recorded, because E1.3 reports which days ended early and E4 drops
+    them, but it does not enter the cutoff (protocol 4.2).
+    """
     rows = []
     non_closing = df[df["session"] != "closing_label"]
     bars_per_day = non_closing.groupby("trade_date").size()
 
     for trade_date, day_bars in df.groupby("trade_date"):
-        session_close, c_t = c.session_close_and_cutoff(day_bars)
-        if pd.isna(c_t):
+        c_t = c.cutoff_for(trade_date)
+        observed = c.observed_session_close(day_bars)
+        if pd.isna(observed):
             continue
         origin = c.forecast_origin(day_bars, c_t)
         rows.append({
             "trade_date": trade_date,
-            "session_close": session_close,
+            "observed_session_close": observed,
             "c_t": c_t,
-            "session_close_time": session_close.strftime("%H:%M"),
+            "observed_session_close_time": observed.strftime("%H:%M"),
+            "unscheduled_early_close": c.unscheduled_early_close(day_bars),
             "n_bars_before_cutoff": origin["n_bars_before_cutoff"],
             "L_close": origin["L_close"],
             "L_bar_end": origin["L_bar_end"],
@@ -99,14 +106,14 @@ def e13_short_session(symbol: str, daily: pd.DataFrame) -> dict:
         sub = daily[daily["regime"] == regime]
         if sub.empty:
             continue
-        times = pd.to_datetime(sub["session_close_time"], format="%H:%M")
+        times = pd.to_datetime(sub["observed_session_close_time"], format="%H:%M")
         mode_time = times.mode().iloc[0]
-        delta_min = (mode_time - times).dt.total_seconds() / 60
-        short = sub[delta_min.values > 30]
+        early = sub[sub["unscheduled_early_close"].astype(bool)]
         out[regime] = {
-            "modal_session_close": mode_time.strftime("%H:%M"),
-            "short_session_days_gt30min_early": short["trade_date"].astype(str).tolist(),
-            "n_short_session": int(short.shape[0]),
+            "modal_observed_session_close": mode_time.strftime("%H:%M"),
+            "unscheduled_early_close_days": early["trade_date"].astype(str).tolist(),
+            "n_unscheduled_early_close": int(early.shape[0]),
+            "action": "E4 — excluded from the eligible population, fallback layer 3",
         }
     return out
 
@@ -170,9 +177,7 @@ def e16_dry_run_cutoff(symbol: str, df: pd.DataFrame) -> dict:
     violations = 0
     checked = 0
     for trade_date, day_bars in df.groupby("trade_date"):
-        _, c_t = c.session_close_and_cutoff(day_bars)
-        if pd.isna(c_t):
-            continue
+        c_t = c.cutoff_for(trade_date)
         origin = c.forecast_origin(day_bars, c_t)
         checked += 1
         if origin["n_bars_before_cutoff"] > 0:

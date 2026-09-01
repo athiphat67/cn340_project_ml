@@ -266,6 +266,11 @@ ORIGIN_INFO = FrameSchema(
         _spec("L_lag_bars", INT, "0 = normal bar; cap 6 (protocol 4.4)"),
         _spec("n_bars_before_cutoff", INT, "bars surviving A1-A4"),
         _spec("expected_bars", INT, "expected(t) of protocol 4.5"),
+        _spec(
+            "session_flag",
+            TEXT,
+            "'' / SHORT_SESSION / SHORT_SESSION_UNSCHEDULED (protocol 3.6 E4, 4.5)",
+        ),
     ),
 )
 

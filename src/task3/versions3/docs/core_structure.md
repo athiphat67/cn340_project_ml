@@ -50,15 +50,17 @@ src/task3/versions3/
 │   ├── config.py                # [M0] โหลด+validate frozen.yaml
 │   ├── paths.py                 # [M0] RUN_ID dir, artifact naming, no-overwrite guard
 │   ├── seeds.py                 # [M0] derive_seed() จุดเดียวของทั้งระบบ
+│   ├── seal.py                  # [M0] seal boundary + SealedAccess token (ข้อ 3.9)
 │   ├── cli.py                   # [M4] arg parsing + stage dispatch + exit code
 │   ├── __main__.py              # [M4] entry point ข้อ 12.2
 │   ├── io/
-│   │   ├── loaders.py           # [M1] อ่าน I1-I5 (Parquet/JSON/CSV เท่านั้น)
-│   │   ├── calendar.py          # [M1] trading-day authority, session_close, SHORT_SESSION
-│   │   ├── registries.py        # [M1] split/fold/feature registry reader
+│   │   ├── loaders.py           # [M1] อ่าน I1-I5 · ขอบเขตวันบังคับ + push เข้า scan
+│   │   ├── calendar.py          # [M1] trading-day authority, SessionSchedule, c_t
+│   │   ├── registries.py        # [M1] split/fold/feature/session-schedule reader
+│   │   ├── snapshot.py          # [M1] สร้าง/ตรวจ point-in-time snapshot ของ I1-I3
 │   │   └── writers.py           # [M1] atomic write + sha256 sidecar
 │   ├── build/
-│   │   ├── cutoff.py            # [M2] ขั้น 2-5 ของข้อ 4.2
+│   │   ├── cutoff.py            # [M2] ขั้น 2-5 ของข้อ 4.2 (c_t จาก schedule, E4)
 │   │   ├── origin.py            # [M2] tau*, L, L_lag_bars (ข้อ 4.4)
 │   │   ├── completeness.py      # [M2] circuit breaker + fallback ladder (ข้อ 4.5)
 │   │   ├── features/
@@ -93,6 +95,12 @@ src/task3/versions3/
 │   ├── incident_ledger.jsonl
 │   ├── freeze_record.yaml
 │   └── blind_prediction_ledger.jsonl
+├── registries/                  # registry artifact + one-shot builder ของมันเอง
+│   ├── split_registry.json          # + .sha256 sidecar (ข้อ 3.10)
+│   ├── session_schedule_registry.json  # + .sha256 · แหล่งเดียวของ c_t (ข้อ 4.2)
+│   ├── pit_snapshot_manifest.json      # lineage ของ I1-I3 snapshot (ข้อ 3.1, 3.9)
+│   ├── build_split_registry.py         # one-shot · ไม่ใช่ stage ของ pipeline
+│   └── build_session_schedule.py       # one-shot · แก้เมื่อ SET ประกาศตารางใหม่เท่านั้น
 └── configs/
     └── frozen_task3_v3.yaml
 
@@ -136,11 +144,13 @@ tests/fixtures/task3_v3/         # synthetic fixture ของ gate/negative con
 | `config.py` | โหลด `frozen.yaml`, validate schema, คืน `FrozenConfig` immutable | 12.2 | config hash |
 | `paths.py` | สร้าง `RUN_ID` dir, ตั้งชื่อ artifact, ปฏิเสธการเขียนทับ | 12.3 | path |
 | `seeds.py` | `derive_seed()` จาก canonical string | 12.1 | uint32 |
-| `io/loaders.py` | อ่าน I1-I5 พร้อม assert hash ก่อนคืนค่า | 3.1 | raw frame |
-| `io/calendar.py` | trading day, `session_close`, `session_schedule_v`, SHORT_SESSION | 3.2, 4.2 | calendar frame |
-| `io/registries.py` | อ่าน split/fold/feature registry + assert hash | 3.10, 6.12, 5.5 | registry object |
+| `seal.py` | boundary เดียวของระบบ · `resolve_bound()` บังคับให้ทุก reader ระบุขอบเขต · `SealedAccess` เป็นทางเดียวที่ข้าม boundary ได้ | 3.9 | bound + access mode |
+| `io/loaders.py` | อ่าน I1-I5 พร้อม assert hash ก่อนคืนค่า · push ขอบเขตวันเข้า Parquet scan · ตัด I4 ตาม `event_date` | 3.1, 3.9 | raw frame |
+| `io/calendar.py` | trading day, `SessionSchedule`, `cutoff_for()`, `observed_session_close()`, `unscheduled_early_close()` | 3.2, 4.2 | calendar frame |
+| `io/registries.py` | อ่าน split/fold/feature/session-schedule registry + assert hash · build split registry | 3.10, 6.12, 5.5, 4.2 | registry object |
+| `io/snapshot.py` | สร้าง snapshot ของ I1-I3 ที่ row group ไม่คร่อม seal boundary · `verify_snapshot()` assert ว่าต้นฉบับไม่ถูกแก้ | 3.1, 3.9 | manifest |
 | `io/writers.py` | เขียน Parquet/JSON แบบ atomic + `.sha256` sidecar | 12.3 | artifact + hash |
-| `build/cutoff.py` | ขั้น 2-5: `session_close`, `c_t`, **drop** `bar_end > c_t`, gate A1-A4 | 4.2, 4.3 | bar frame ที่ถูกตัดแล้ว |
+| `build/cutoff.py` | ขั้น 2-5: `c_t` จาก schedule, E4 verdict, **drop** `bar_end > c_t`, gate A1-A4 (ทุก gate รันหลัง drop) | 4.2, 4.3 | bar frame ที่ถูกตัดแล้ว |
 | `build/origin.py` | หา `tau*`, `L`, `L_lag_bars` | 4.4 | `OriginInfo` |
 | `build/completeness.py` | `expected(t)` ตาม regime/short session, circuit breaker, fallback ladder | 4.5 | verdict + flag |
 | `build/features/*.py` | สูตร F0/F0C/F1/F2/F3 ทีละ family | 5.6-5.10 | dict feature |
@@ -200,7 +210,7 @@ frame ที่ส่งข้ามโมดูล ประกาศเป็�
 |---|---|---|---|
 | `BarFrame` | `(symbol, trade_date, bar_end)` | `timestamp, bar_end, session, open, high, low, close` | `io/loaders` -> `build/cutoff` |
 | `OriginInfo` | `(symbol, trade_date)` | `c_t, tau_star, L, L_lag_bars, n_bars_before_cutoff, expected_bars` | `build/origin` -> features, target |
-| `SampleFrame` | `(symbol, trade_date)` | `feature_edge_ts, L, y, P, f0_*, f0c_*, f1_*, f2_*, f3_*`, flags (`session_schedule_v, SHORT_SESSION, DATA_INCOMPLETE, XD_*, label_source, feature_history_tier, fallback_layer, tick_band`), `split_id` | `build/sample` -> runner, gates |
+| `SampleFrame` | `(symbol, trade_date)` | `feature_edge_ts, L, y, P, f0_*, f0c_*, f1_*, f2_*, f3_*`, flags (`session_schedule_v, session_flag (SHORT_SESSION / SHORT_SESSION_UNSCHEDULED), DATA_INCOMPLETE, XD_*, label_source, feature_history_tier, fallback_layer, tick_band`), `split_id` | `build/sample` -> runner, gates |
 | `FoldFrame` | `(symbol, fold_id, block_id)` | `train_start, train_end, embargo_end, valid_start, valid_end, n_train, n_valid` | `evaluate/folds` -> runner |
 | `PredictionFrame` | `(symbol, trade_date, config_id, model_variant)` | `y_hat, P_hat_raw, P_hat_snap, fallback_flag, block_id, run_id` | `runner` -> metrics, gates |
 | `ScoreFrame` | เท่ากับ `PredictionFrame` | + `y, P, L, P_hat_B0, fold_id, split_id, staleness_days, error, tick` | `runner` -> metrics, slices, inference |
@@ -247,10 +257,11 @@ artifacts/task3/v3/<RUN_ID>/
 protocol_version: task3-v3
 python: "3.11"
 registries:
-  split:   {path: ..., sha256: ...}
-  fold:    {path: ..., sha256: ...}
-  feature: {path: docs/feature_registry.yaml, sha256: ...}
-inputs:            # I1-I5 path + sha256 (ตรงกับข้อ 3.1)
+  split:            {path: ..., sha256: ...}
+  fold:             {path: ..., sha256: ...}
+  feature:          {path: docs/feature_registry.yaml, sha256: ...}
+  session_schedule: {path: registries/session_schedule_registry.json, sha256: ...}
+inputs:            # I1-I5 path + sha256 (ตรงกับข้อ 3.1) · I1-I3 = point-in-time snapshot
 runtime:  {tz: Asia/Bangkok, n_jobs: 1, dtype: float64}
 seeds:    {base_seed: 3403}
 symbols:  [KBANK, ADVANC]
@@ -290,7 +301,8 @@ def derive_seed(symbol: str, config_id: str, model_variant: str,
 | T1 unit | `test_task3_v3_build.py` | `c_t`, drop by `bar_end`, A1-A4, `expected(t)`, tick, rounding | — |
 | T1 unit | `test_task3_v3_features.py` | สูตรแต่ละ family, cap/ban/symbol scope, FS0-FS3 | 5.11, 5.13 |
 | T1 unit | `test_task3_v3_folds.py` | fold table, embargo, fit block, V1-V8 | `T10-G4` |
-| T2 metamorphic | `test_task3_v3_invariance.py` | FULL vs TRUNCATED, perturb หลัง cutoff -> ผลเท่ากันทุกบิต | `T10-G2` |
+| T2 metamorphic | `test_task3_v3_seal.py` | **[DONE M2]** FULL vs TRUNCATED ที่ seal boundary, perturb/ลบ row ใน `S2_SEALED`, perturb/ลบ bar หลัง cutoff, ledger ที่ถูกตัด, snapshot row-group audit | 3.9, 4.2, `T10-G0`, `T10-G2` |
+| T2 metamorphic | `test_task3_v3_invariance.py` | FULL vs TRUNCATED บน **pipeline เต็ม** (feature + sample table) -> ผลเท่ากันทุกบิต · ต่อยอดจาก `_seal.py` เมื่อ builder ครบ | `T10-G2` |
 | T2 metamorphic | `test_task3_v3_fit_scope.py` | perturb label นอก training -> transform/coef ไม่เปลี่ยน | `T10-G3` |
 | T3 fixture gate | `test_task3_v3_baselines.py` | B0/B1/B2 กับ fixture ที่คำนวณมือได้ | 7.3 |
 | T3 fixture gate | `test_task3_v3_metrics.py` | metric panel, `R2_OS`, bootstrap ด้วย seed ตรึง | 8.3, 9.2 |
@@ -347,7 +359,7 @@ tests/test_task3_v3_foundation.py
 **M1 — Contract & Load** · L1 · ต้องมี M0
 
 ```
-pipeline/io/loaders.py  calendar.py  registries.py  writers.py
+pipeline/io/loaders.py  calendar.py  registries.py  snapshot.py  writers.py
 tests/test_task3_v3_io.py
 ```
 
@@ -412,7 +424,7 @@ tests/test_task3_v3_folds.py  test_task3_v3_fit_scope.py
 ```
 
 - ผลิต **`fold_registry` artifact** — คนละตัวกับ `split_registry` ของ M1
-- DoD: OOF union = 512 rows/symbol · assertion `V1`-`V8` ผ่าน · `T10-G3` เต็มรูปผ่าน
+- DoD: OOF union = 510 rows/symbol · assertion `V1`-`V8` ผ่าน · `T10-G3` เต็มรูปผ่าน
 
 **M7 — Scoring engine** · L3 · ต้องมี M6
 
