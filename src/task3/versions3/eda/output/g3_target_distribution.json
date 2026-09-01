@@ -1,0 +1,190 @@
+{
+  "ADVANC": {
+    "n_zone_a_days": 1519,
+    "E3.1_distribution": {
+      "all": {
+        "n": 1518,
+        "mean": 0.02536,
+        "sd": 0.93043,
+        "skew": 0.2681,
+        "kurtosis_excess": 2.4077,
+        "pct_y_eq_0": 30.5
+      },
+      "by_era": {
+        "Gold_S1_prefix": {
+          "n": 611,
+          "mean": 0.06056,
+          "sd": 0.9083,
+          "skew": 0.8379,
+          "kurtosis_excess": 3.9589,
+          "pct_y_eq_0": 34.37
+        },
+        "Silver_S0": {
+          "n": 907,
+          "mean": 0.00165,
+          "sd": 0.94481,
+          "skew": -0.0666,
+          "kurtosis_excess": 1.4295,
+          "pct_y_eq_0": 27.89
+        }
+      }
+    },
+    "E3.2_tick_units": {
+      "rmse_baht_random_walk": 0.9305,
+      "tick_band_day_counts": {
+        "0.5": 984,
+        "1.0": 534
+      },
+      "rmse_in_ticks_by_band": {
+        "0.5": 1.592,
+        "1.0": 1.138
+      },
+      "mean_abs_y_in_ticks": 1.037
+    },
+    "E3.3_acf": {
+      "n_obs": 1518,
+      "ci_95": 0.0503,
+      "n_lags_significant": 3,
+      "acf": {
+        "1": 0.028,
+        "2": -0.0234,
+        "3": 0.0532,
+        "4": 0.0695,
+        "5": -0.013,
+        "6": -0.0069,
+        "7": 0.0366,
+        "8": 0.0025,
+        "9": -0.0093,
+        "10": 0.0464,
+        "11": -0.0014,
+        "12": -0.0177,
+        "13": -0.0371,
+        "14": 0.0103,
+        "15": 0.0096,
+        "16": 0.0226,
+        "17": -0.0362,
+        "18": -0.0063,
+        "19": 0.0355,
+        "20": -0.0024,
+        "21": -0.0053,
+        "22": -0.0512
+      }
+    },
+    "E3.4_heteroskedasticity": {
+      "corr_abs_y_vs_price_level": 0.1468,
+      "corr_abs_y_vs_intraday_rv": 0.1247
+    },
+    "E3.5_slices": {
+      "SHORT_SESSION": {
+        "n": 1,
+        "rmse": 0.0,
+        "rmse_complement": 0.9308
+      },
+      "XD": {
+        "n": 17,
+        "rmse": 1.2603,
+        "rmse_complement": 0.9261
+      },
+      "L_lag_bars>0": {
+        "n": 1,
+        "rmse": 2.0,
+        "rmse_complement": 0.9294
+      }
+    }
+  },
+  "KBANK": {
+    "n_zone_a_days": 1522,
+    "E3.1_distribution": {
+      "all": {
+        "n": 1521,
+        "mean": 0.0051,
+        "sd": 0.78588,
+        "skew": 0.2091,
+        "kurtosis_excess": 3.3952,
+        "pct_y_eq_0": 31.49
+      },
+      "by_era": {
+        "Gold_S1_prefix": {
+          "n": 611,
+          "mean": 0.03355,
+          "sd": 0.64473,
+          "skew": 0.6418,
+          "kurtosis_excess": 3.8331,
+          "pct_y_eq_0": 37.15
+        },
+        "Silver_S0": {
+          "n": 910,
+          "mean": -0.01401,
+          "sd": 0.8677,
+          "skew": 0.1128,
+          "kurtosis_excess": 2.7837,
+          "pct_y_eq_0": 27.69
+        }
+      }
+    },
+    "E3.2_tick_units": {
+      "rmse_baht_random_walk": 0.7856,
+      "tick_band_day_counts": {
+        "0.5": 1119,
+        "1.0": 245,
+        "0.25": 157
+      },
+      "rmse_in_ticks_by_band": {
+        "0.25": 2.389,
+        "0.5": 1.413,
+        "1.0": 1.15
+      },
+      "mean_abs_y_in_ticks": 1.053
+    },
+    "E3.3_acf": {
+      "n_obs": 1521,
+      "ci_95": 0.0503,
+      "n_lags_significant": 4,
+      "acf": {
+        "1": 0.0426,
+        "2": 0.0399,
+        "3": -0.0151,
+        "4": 0.0646,
+        "5": 0.0523,
+        "6": 0.0358,
+        "7": -0.0402,
+        "8": -0.0124,
+        "9": 0.028,
+        "10": 0.0247,
+        "11": 0.0532,
+        "12": 0.0161,
+        "13": -0.0578,
+        "14": -0.0156,
+        "15": 0.0303,
+        "16": 0.0248,
+        "17": -0.0161,
+        "18": -0.0039,
+        "19": 0.0287,
+        "20": 0.0439,
+        "21": -0.0332,
+        "22": -0.0115
+      }
+    },
+    "E3.4_heteroskedasticity": {
+      "corr_abs_y_vs_price_level": 0.1896,
+      "corr_abs_y_vs_intraday_rv": 0.0782
+    },
+    "E3.5_slices": {
+      "SHORT_SESSION": {
+        "n": 1,
+        "rmse": 1.0,
+        "rmse_complement": 0.7855
+      },
+      "XD": {
+        "n": 17,
+        "rmse": 0.7401,
+        "rmse_complement": 0.7861
+      },
+      "L_lag_bars>0": {
+        "n": 1,
+        "rmse": 0.5,
+        "rmse_complement": 0.7858
+      }
+    }
+  }
+}

@@ -282,6 +282,7 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | ข้อ 8 | Scientific draft | ตรึง `RMSE_raw` เป็น primary, $R^2_{OS}$ เทียบ `B0`, secondary/diagnostic panel, row-level OOF aggregation 24 fit blocks, mandatory slices, coverage/fallback/imputation reporting และ score artifact ที่ส่งต่อให้ข้อ 9 | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 2.3, 7–8 + Prediction Specification | Consistency sync | ใช้ arithmetic target ทางเดียว, operational `B0` loss ใน $R^2_{OS}$, selection boundary เดียวกัน และแก้ research-note links ให้ตรงตำแหน่งไฟล์ | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 4.8, 9–12 | Scientific draft + approved clarification | อนุญาต train-only PCA เฉพาะ `H-M2`; ตรึง inference/confirmation, leakage controls, exact model ladder+20-config budget และ reproducibility/operational handoff | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `OWNER_APPROVED_DRAFT_SCOPE`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | EDA-1 + EDA-2 (`docs/04` G0–G3) | Clarification + data-quality finding | Reproduce/ปิดค่าที่ยังไม่ถูกวัดของข้อ 3–6 บน `S0∪S1` (EDA ไม่แตะ `S2_SEALED`) — reconciliation, session taxonomy, calendar_derived (241 วัน), cutoff/short-session/lag-bar mechanics, closing_label vs official close, XD_UNKNOWN count และ `f0c_ca_window_open` prevalence ตรงตามข้อ 5 ส่วนใหญ่ผลตรงกับ protocol เดิม ยกเว้น (1) circuit breaker regime A แก้จาก 1 เป็น 2 วัน fail (ข้อ 4.5) (2) `f0c_ca_window_open` prevalence จริง = 27.2%/27.8% (ADVANC/KBANK) เกินเพดาน imputation 20% ข้อ 5.12 (3) `F1h` ACF อ่อน บันทึกเป็น weak-evidence hypothesis ตามข้อ 2.10 · รายละเอียดเต็มใน `src/task3/versions3/eda/EDA_REPORT.md` | เปลี่ยน visibility ของ row-level target/feature EDA v3 จาก `NOT_OPENED` เป็น `OPENED_ZONE_A_ONLY_FOR_DATA_AUDIT` (`S0` + `S1` prefix ถึง `2023-07-13`); `S2_SEALED` ยังคง `SEALED_NEVER_OPENED` | `PENDING_OWNER_REVIEW` (dividend-amount patch สำหรับ `f0c_ca_window_open` ยังไม่ apply เข้า I4 pinned — ดู open items ในรายงาน) | `PENDING_FREEZE` |
 
 ### 2. Objective, Economic Hypotheses & Null
 
@@ -939,8 +940,15 @@ $\text{expected}(t)$ นิยามตาม regime เพราะ **grid ไ�
 
 | Regime | ช่วง | modal bars ก่อน cutoff | เกณฑ์ 80% | วันที่ fail (ต่อ symbol) |
 |---|---|---:|---:|---|
-| A | ก่อน `2024-03-25` | 25 | **20** | 1 — `2022-04-18` |
+| A | ก่อน `2024-03-25` | 25 | **20** | 2 — `2021-04-01`, `2022-04-18` |
 | B | ตั้งแต่ `2024-03-25` | 28 | **23** | 1 — `2025-03-28` |
+
+> **แก้ไขจาก EDA-1** (`src/task3/versions3/eda/EDA_REPORT.md`, finding #2): เดิมตารางนี้มีแค่
+> `2022-04-18` — reproduce แล้วพบว่า regime A มี **2 วัน fail ไม่ใช่ 1** และ `2021-04-01`
+> รุนแรงกว่ามาก: มีเพียง **1 raw bar ทั้งวันและ 0 bar ผ่าน gate A1–A4 เลย** (เทียบกับ `2022-04-18`
+> ที่ยังมี 16/20 bar ผ่าน) กระทบทั้ง `ADVANC` และ `KBANK` พร้อมกัน จึงเป็น broker/feed outage
+> ไม่ใช่เหตุการณ์เฉพาะหุ้น — fallback ladder ข้อ 4.5 ชั้น 2 ต้องรองรับกรณี `n_bars_before_cutoff = 0`
+> ได้จริง ไม่ใช่แค่ต่ำกว่าเกณฑ์
 
 สำหรับวัน `SHORT_SESSION` ($c_t$ ถูกเลื่อน) $\text{expected}(t)$ ต้องคำนวณจากจำนวนแท่งบน grid
 ที่ควรมีถึง $c_t$ ของวันนั้น **ไม่ใช่ modal count ของ regime** มิฉะนั้นทุกวันที่ตลาดปิดเร็วจะ
