@@ -4,7 +4,7 @@ author: Codex (drafted with Big)
 owner: Big
 data_source_owner: MetaTrader
 last_updated: 2026-09-01
-status: DRAFT — Sections 1–6 awaiting owner + Claude Opus Max review; Sections 7–12 pending
+status: DRAFT — Sections 1–8 awaiting owner + Claude Opus Max review; Sections 9–12 pending
 companion_files:
   - 00_INDEX.md            # entry point — อ่านก่อนเสมอ
   - 03a_feature_registry_task3_v3.md   # หัวข้อ 5
@@ -38,7 +38,7 @@ implementation และโครงสร้างโค้ดอยู่ใ�
 
 ### Document map
 
-ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review 6/12 หัวข้อ**
+ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review 8/12 หัวข้อ**
 
 | บล็อก | ข้อ | หัวข้อ | สิ่งที่ต้องตรึงก่อนเปลี่ยนเป็น `เสร็จแล้ว` | สถานะ |
 |---|---:|---|---|---|
@@ -48,8 +48,8 @@ implementation และโครงสร้างโค้ดอยู่ใ�
 | B — วิธีทำ | 4 | Point-in-Time Sample Construction & Preprocessing | cutoff-first aggregation, missing/outlier/fallback policy, arithmetic-gap target, train-only learned transforms | `ยังไม่เสร็จ` — decision ปิดครบ รอ Claude Opus Max review |
 | B — วิธีทำ | 5 | [Feature Registry & Feature Budget](03a_feature_registry_task3_v3.md) | feature ID, formula, inputs, lookback, mechanism, availability edge, missing behavior, family/config budget | `ยังไม่เสร็จ` — blocking: peer input I6/I7 (ข้อ 5.14) · รอ owner + Claude Opus Max review |
 | B — วิธีทำ | 6 | [Walk-Forward Validation, Purge/Embargo & Refit Schedule](03b_walkforward_task3_v3.md) | fold table, expanding/rolling rule, validation roles, as-of assertion, purge/embargo, refit cadence | `ยังไม่เสร็จ` — blocking: owner approval ของ clarification หน่วยการ fit (ข้อ 6.14) · รอ owner + Claude Opus Max review |
-| B — วิธีทำ | 7 | Required Baselines & Fair-Comparison Rules | executable B0–Bn definitions, fit scope, shared population/cutoff/rounding, fixture tests, comparison contract | `รอเขียน` |
-| C — ตัดสิน | 8 | Metrics, OOF Aggregation & Slice Reporting | one primary metric, OOF aggregation, fold panel, CI inputs, mandatory flags/slices, coverage/fallback reporting | `รอเขียน` |
+| B — วิธีทำ | 7 | Required Baselines & Fair-Comparison Rules | executable B0–Bn definitions, fit scope, shared population/cutoff/rounding, fixture tests, comparison contract | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
+| C — ตัดสิน | 8 | Metrics, OOF Aggregation & Slice Reporting | one primary metric, OOF aggregation, fold panel, CI inputs, mandatory flags/slices, coverage/fallback reporting | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
 | C — ตัดสิน | 9 | Pre-Registered Selection Rule & Statistical Inference | practical/statistical threshold, confirmation rule, paired bootstrap, secondary DM test, tie/failure action | `รอเขียน` |
 | C — ตัดสิน | 10 | Leakage, Integrity & Negative-Control Test Suite | deterministic blocking gates, target/feature separation, future-bar invariance, fit-scope audit, soft negative controls | `รอเขียน` |
 | D — ขอบเขต | 11 | Model Ladder, Search Budget, Validation Ledger & Freeze | candidate order/list, gate rule, 20-config counting unit, stop rule, ledger, champion freeze, holdout access | `รอเขียน` |
@@ -124,8 +124,8 @@ infrastructure และรายละเอียด library — กำหน�
 
 Baseline เป็นกรณีที่ต้องจัดระเบียบก่อน freeze: Prediction Specification คงไว้เพียง baseline
 requirement และ selection boundary ส่วนสูตร, fit scope, fold behavior และ executable contract
-มี authoritative definition ในข้อ 7 ของเอกสารนี้ จากนั้นจึงแก้ Prediction Specification ให้ลิงก์
-กลับมาผ่านการขออนุมัติแยกต่างหาก
+มี authoritative definition ในข้อ 7 ของเอกสารนี้ และ Prediction Specification ลิงก์กลับมาที่
+นิยามดังกล่าวแล้ว
 
 #### 1.4 Contract pinning register
 
@@ -272,16 +272,19 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | ข้อ 3.5 | Clarification (ต้องแก้ Prediction Spec ข้อ 4.2) | จำนวนวันยุค Silver หลัง intersect กับ 10m coverage = ADVANC 907 / KBANK 910 ไม่ใช่ 1,063 | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 4 | Scientific draft | ตรึง builder authority, mandatory construction order (drop ไม่ใช่ mask), availability A1–A4, forecast-origin lag cap 6 แท่ง, completeness circuit breaker 80% ของ modal bars ต่อ regime, fallback ladder, arithmetic-gap target, Decimal precision, no-fill/no-winsorize, transform whitelist + per-fold fit scope, training≠evaluation population และ determinism | ใช้เฉพาะ bar-count/session metadata; sealed `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 4.11 | Governance decision | owner อนุมัติให้ใช้ `intermission` bar เป็น feature input โดยไม่นับเข้าสูตร `session_close` | ไม่เปลี่ยน visibility | `OWNER_APPROVED` | `PENDING_FREEZE` |
-| 2026-09-01 | `task3-v3` | ข้อ 4.6 | Clarification (ต้องแก้ Prediction Spec ข้อ 4.1) | ตัดทางเลือก (ข) log-return + $L^2$ weight ออก เหลือ arithmetic gap ทางเดียว | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 4.6 | Clarification | ตัดทางเลือก (ข) log-return + $L^2$ weight ออก เหลือ arithmetic gap ทางเดียว และ sync Prediction Specification ข้อ 4–4.1 แล้ว | ไม่เปลี่ยน visibility | `OWNER_APPROVED` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 1.4, 1.8 | Governance update | เพิ่ม corporate-action ledger และ holiday calendar เข้า pinning register · เปลี่ยน sealed-window status จาก `PENDING_DEFINITION` เป็น `SEALED_NEVER_OPENED` | `S2_SEALED` attested ยังไม่เคยเปิด | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 5 | Scientific draft | ตรึง feature registry ครบทุกตัว (สูตร/lookback/กลไก/edge), กฎเหล็ก L1–L7, feature set `FS0`–`FS3`, เพดาน 48 และ drop order, $W=61$, imputation constant และ ban list · เปิด blocking dependency I6/I7 | ไม่เปลี่ยน visibility | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 6 | Scientific draft | ตรึง expanding forward-only walk-forward 3 folds อิง structural break `2024-03-25`, fold table พร้อมวันที่จริง (512 OOF วัน/symbol), `purge_days = 0` โดยการพิสูจน์, embargo $E=22$, fit block $B=22$ (24 block/config/symbol), as-of assertion `V1`–`V8`, champion refit + sealed one-fit contract, deployment refit `R3`, fold registry artifact และ ban list `X1`–`X11` | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 6.7 | Clarification (ต้องแก้ข้อ 2.5, 4.8, 5.11) | หน่วยของการ fit คือ **fit block** (22 วันทำการ) ไม่ใช่ fold — fit scope แคบลงและ refit บ่อยขึ้น 24 ครั้งแทน 3 ครั้ง · $N^{\min}_{train}$ ที่ผูกพันไม่เปลี่ยน (590 ที่ `FB1.1`) | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 7 | Scientific draft | ตรึง baseline 3 ตัวบน arithmetic gap (`B0` random walk, `B1` historical intraday drift, `B2` OLS-F0), fit-block scope, paired comparison contract และ fixture gates | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 8 | Scientific draft | ตรึง `RMSE_raw` เป็น primary, $R^2_{OS}$ เทียบ `B0`, secondary/diagnostic panel, row-level OOF aggregation 24 fit blocks, mandatory slices, coverage/fallback/imputation reporting และ score artifact ที่ส่งต่อให้ข้อ 9 | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 2.3, 7–8 + Prediction Specification | Consistency sync | ใช้ arithmetic target ทางเดียว, operational `B0` loss ใน $R^2_{OS}$, selection boundary เดียวกัน และแก้ research-note links ให้ตรงตำแหน่งไฟล์ | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 
 ### 2. Objective, Economic Hypotheses & Null
 
 งานวิจัยที่รองรับหัวข้อนี้อยู่ใน
-[Economic-Mechanism Research Note](section2_economic_mechanism_research.md) ซึ่งเป็นเหตุผลให้
+[Economic-Mechanism Research Note](tmp/section2_economic_mechanism_research.md) ซึ่งเป็นเหตุผลให้
 **ตั้ง** สมมติฐาน ไม่ใช่หลักฐานว่ากลไกนั้นเกิดขึ้นแล้วใน `KBANK` หรือ `ADVANC`
 
 #### 2.1 Decision problem, unit of analysis and objective
@@ -343,6 +346,10 @@ $$
 \widehat P^{RW}_{s,t}=L_{s,t}
 $$
 
+สมการนี้ใช้บนแถวปกติและ `FALLBACK_RW` · เมื่อ common fallback เป็น
+`FALLBACK_PREVCLOSE` ให้ operational `B0` ส่ง $\widehat P^{B0}_{s,t}=P_{s,t-1}$ ตามข้อ 4.5
+และ 7.2 เพื่อให้ทุก model ใช้ข้อมูลและ fallback เดียวกัน
+
 official close อาจเปลี่ยนจาก $L_{s,t}$ เพราะยังมี continuous trading และ closing auction หลัง
 ราคาฐาน แต่การที่ราคามีโอกาสเปลี่ยนไม่แปลว่าทิศทางนั้นคาดการณ์ได้จาก $\mathcal F_{s,t}$ ·
 operational conditional-mean null สำหรับ squared price loss คือ
@@ -358,11 +365,13 @@ R^2_{OS,s}
 =
 1-
 \frac{\sum_{t\in D_s}(P_{s,t}-\widehat P_{s,t})^2}
-     {\sum_{t\in D_s}(P_{s,t}-L_{s,t})^2}
+     {\sum_{t\in D_s}(P_{s,t}-\widehat P^{B0}_{s,t})^2}
 $$
 
-$R^2_{OS,s}>0$ หมายถึง candidate มี out-of-sample SSE และ `RMSE_raw` ต่ำกว่า random walk บนวัน
-เดียวกัน · $R^2_{OS,s}=0.02$ เทียบเท่าลด RMSE ประมาณ $1-\sqrt{0.98}\approx1.01\%$ ·
+$R^2_{OS,s}>0$ หมายถึง candidate มี out-of-sample SSE และ `RMSE_raw` ต่ำกว่า operational `B0`
+บนวันเดียวกัน · ตัวส่วนเท่ากับ $(P-L)^2$ บนแถวปกติ/`FALLBACK_RW` และใช้ actual previous-close
+loss บน `FALLBACK_PREVCLOSE`; ถ้าตัวส่วนเป็นศูนย์ให้รายงาน `NA` ตามข้อ 8 ·
+$R^2_{OS,s}=0.02$ เทียบเท่าลด RMSE ประมาณ $1-\sqrt{0.98}\approx1.01\%$ ·
 **ห้ามใช้ ordinary price-level $R^2$, in-sample $R^2$ หรือ `RMSE_snap` แทนเกณฑ์นี้**
 
 #### 2.4 Primary predictive hypothesis and decision states
@@ -371,7 +380,7 @@ $R^2_{OS,s}>0$ หมายถึง candidate มี out-of-sample SSE แล�
 
 > **H-P1(s):** บน Gold/SETSMART chronological out-of-sample evaluation population ที่ตรึงในข้อ 3,
 > 6 และ 9 champion ซึ่งถูกเลือกภายใน model registry และ budget ที่ตรึงไว้ ลด `RMSE_raw` จาก
-> $\widehat P^{RW}_{s,t}=L_{s,t}$ ได้อย่าง practically significant และ temporally stable สำหรับ
+> operational `B0_RW` ตามข้อ 7 ได้อย่าง practically significant และ temporally stable สำหรับ
 > symbol $s$ โดยไม่ใช้ข้อมูลหลัง cutoff
 
 statistical null คือ $H_{0,s}:R^2_{OS,s}\le0$ · practical-success boundary เพิ่มเงื่อนไข
@@ -388,10 +397,8 @@ $R^2_{OS,s}\ge0.02$ ดังนั้นช่วง $0<R^2_{OS,s}<0.02$ ไม
 ไม่ต้องผ่านพร้อมกัน และห้ามใช้ผลของ symbol หนึ่งช่วยตัดสินอีก symbol · Silver/Yahoo ใช้เพิ่ม
 training ได้ตามข้อ 3 แต่ไม่ใช่ confirmatory evaluation population
 
-**Conflict ที่ต้องปิดก่อน freeze:** เกณฑ์ practical effect และ stability ข้างต้นเข้มกว่าข้อ 8.3
-ของ Prediction Specification ปัจจุบันซึ่งใช้เพียงขอบล่าง CI > 0 · ต้องแก้เอกสารเจ้าของ selection
-boundary ผ่าน approval workflow แยกต่างหาก · จนกว่าจะปิด conflict นี้ **ห้าม implement หรืออ้างว่า
-protocol พร้อม freeze**
+Prediction Specification ข้อ 8.3 ถูก sync ให้ลิงก์กลับมาที่ decision states นี้แล้ว · รายละเอียด
+confidence interval, resampling และ statistical inference ยังต้องตรึงในข้อ 9 ก่อน freeze
 
 #### 2.5 Economic mechanism and competing directional hypotheses
 
@@ -1047,8 +1054,7 @@ cutoff เสมอ · แต่ **ไม่นับเข้าสูตร $\
 cutoff เพี้ยนในวันที่ afternoon bar หายไปหมด · ทางเลือกที่ถูกปฏิเสธคือการตัดทิ้งทั้งหมดเพื่อ
 ความสม่ำเสมอของ session taxonomy ซึ่งเสียข้อมูลโดยไม่มีเหตุผลด้าน leakage รองรับ
 
-ก่อนเปลี่ยนข้อ 4 เป็น `เสร็จแล้ว` ยังต้อง (1) ปิด Claude Opus Max review และ (2) อนุมัติ
-clarification ที่ตัดทางเลือก (ข) ของ Prediction Specification ข้อ 4.1 ออก
+ก่อนเปลี่ยนข้อ 4 เป็น `เสร็จแล้ว` ยังต้องปิด Claude Opus Max review
 
 ### 5. Feature Registry & Feature Budget
 
@@ -1066,7 +1072,97 @@ clarification ที่ตัดทางเลือก (ข) ของ Predict
 
 ### 7. Required Baselines & Fair-Comparison Rules
 
-> **สถานะ: `รอเขียน`** — รอย้าย baseline authority, ตรึง arithmetic-gap implementations และ fixture tests
+> **สถานะ: `ยังไม่เสร็จ`** — normative draft พร้อม review · รอ owner + Claude Opus Max review
+
+หัวข้อนี้เป็น authoritative definition ของ baseline ทั้งสามตัว · ทุกตัวทำนาย target เดียวกับข้อ 4.6:
+
+$$
+y_{s,t}=P_{s,t}-L_{s,t},\qquad
+\widehat P_{s,t}=\operatorname{round}_2\!\left(L_{s,t}+\widehat y_{s,t}\right)
+$$
+
+ให้ $T^{(m)}_{s,b}$ เป็น training population ของ symbol $s$, fit block $b$ และ history variant
+$m\in\{A,B\}$ หลังตัดแถว `FALLBACK_*` ตามข้อ 4.9 · ทุก learned baseline ต้อง fit ใหม่จาก
+$T^{(m)}_{s,b}$ เท่านั้น ไม่มี state ข้าม block
+
+#### 7.1 Baseline registry
+
+**`B0_RW` — random walk / last eligible price (primary comparator)**
+
+$$
+\widehat y^{B0}_{s,t}=0,\qquad \widehat P^{B0}_{s,t}=\operatorname{round}_2(L_{s,t})
+$$
+
+`B0` ไม่มีการ fit และเป็น operational fallback/ตัวตัดสินหลักของ H-P1 ตามข้อ 2.3–2.4 · นี่คือ
+naive forecast มาตรฐานที่ให้ค่าพยากรณ์เท่ากับ observation ล่าสุด
+
+**`B1_DRIFT` — historical mean intraday gap**
+
+$$
+\widehat\mu^{(m)}_{s,b}
+=\frac{1}{\lvert T^{(m)}_{s,b}\rvert}
+\sum_{u\in T^{(m)}_{s,b}}y_{s,u},\qquad
+\widehat y^{B1}_{s,t}=\widehat\mu^{(m)}_{s,b}
+$$
+
+นี่คือ drift benchmark ที่ประมาณ expected change ด้วยค่าเฉลี่ยในอดีต โดยปรับให้ตรงกับ fixed
+intraday horizon และ arithmetic-gap target ของงานนี้ · ไม่มี lookback หรือ hyperparameter เพิ่ม
+
+**`B2_OLS_F0` — unregularized OLS closing-gap baseline**
+
+ให้ $x_{s,t}=(1,\texttt{f0\_ret\_prev\_open},\texttt{f0\_ret\_open\_L},
+\texttt{f0\_ret\_30m},\texttt{f0\_range\_intraday},\texttt{f0\_rv\_intraday})^\top$
+ตามนิยามข้อ 5.6 ทุกบิต หลังใช้ constant imputation ข้อ 5.12 แล้ว
+
+$$
+\widehat\beta^{(m)}_{s,b}
+=\arg\min_{\beta}\sum_{u\in T^{(m)}_{s,b}}
+\left(y_{s,u}-x_{s,u}^{\top}\beta\right)^2
+=X_{s,b}^{+}y_{s,b},\qquad
+\widehat y^{B2}_{s,t}=x_{s,t}^{\top}\widehat\beta^{(m)}_{s,b}
+$$
+
+$X^+$ คือ Moore–Penrose pseudoinverse จึงกำหนด minimum-norm least-squares solution ได้แม้ matrix
+ไม่ full rank · `B2` ต้องมี intercept, ไม่ standardize, ไม่ regularize, ไม่เลือก feature และไม่ปรับ
+coefficient หรือ prediction ด้วยผล validation
+
+#### 7.2 Fair-comparison contract
+
+1. ทุก baseline และ candidate ใช้ sample table, data snapshot, cutoff $c_t$, forecast origin $L_{s,t}$,
+   target, fit blocks และ validation dates ชุดเดียวกัน แยก fit/score ต่อ symbol และ history variant
+2. evaluation population รวมทุก eligible row ตามข้อ 4.9 · ห้าม drop วันเพื่อสร้าง common subset;
+   `FALLBACK_RW`/`FALLBACK_PREVCLOSE` ต้อง override prediction ของ **ทุก** model ด้วยกฎเดียวกันก่อน score
+3. preprocessing ที่แชร์กันต้องใช้ค่าเดียวกัน และ statistic ที่เรียนรู้ต้องเห็นเพียง
+   $T^{(m)}_{s,b}$ · prediction ใช้ raw 2 decimals, ไม่ snap, ไม่ clip และไม่ winsorize
+4. prediction key `(symbol, trade_date)` ต้องตรงกันทุกตัวแบบหนึ่งต่อหนึ่ง · สำหรับ model $i,j$
+   ให้ paired squared-loss differential บนวันเดียวกันเท่านั้น:
+
+   $$
+   d^{i,j}_{s,t}
+   =\left(P_{s,t}-\widehat P^i_{s,t}\right)^2
+   -\left(P_{s,t}-\widehat P^j_{s,t}\right)^2
+   $$
+
+5. key, target, $L$, cutoff, block, fallback flag หรือ rounding convention ไม่ตรงกันแม้หนึ่งแถว
+   ทำให้ comparison นั้น `INVALID` · ห้ามแก้ด้วยการตัด intersection หลังเห็นความคลาดเคลื่อน
+
+#### 7.3 Required fixture gates
+
+ก่อนรายงาน metric implementation ต้องผ่าน fixture ต่อไปนี้: `B0` ให้ gap ศูนย์ทุกแถว; `B1`
+คืนค่าคงที่เมื่อ training gap คงที่; `B2` กู้ prediction ของ synthetic exact linear system ได้;
+การแก้ validation label หรือ bar หลัง cutoff ไม่เปลี่ยน prediction; และทุก model ให้ key/fallback
+prediction ตรงกันทุกแถว · fixture ใดไม่ผ่านให้ run เป็น `INVALID`
+
+#### 7.4 Standard references and closure
+
+นิยาม naive/drift ยึด [Hyndman & Athanasopoulos, *Forecasting: Principles and Practice*,
+Simple forecasting methods](https://otexts.com/fpp2/simple-methods.html) · OLS ยึด
+[NIST/SEMATECH, Least Squares](https://itl.nist.gov/div898/handbook/pmd/section4/pmd431.htm) ·
+การเปรียบเทียบ forecast ผ่าน paired loss differential ยึด
+[Diebold & Mariano (1995), *Comparing Predictive Accuracy*](https://doi.org/10.1080/07350015.1995.10524599)
+
+ก่อนเปลี่ยนข้อ 7 เป็น `เสร็จแล้ว` ต้อง (1) owner อนุมัติ normative text นี้ และ (2) ปิด Claude
+Opus Max review
 
 ---
 
@@ -1074,7 +1170,177 @@ clarification ที่ตัดทางเลือก (ข) ของ Predict
 
 ### 8. Metrics, OOF Aggregation & Slice Reporting
 
-> **สถานะ: `รอเขียน`** — รอตรึง primary/secondary panel, OOF aggregation และ mandatory slices
+> **สถานะ: `ยังไม่เสร็จ`** — normative draft พร้อม review · รอ owner + Claude Opus Max review
+
+หัวข้อนี้เป็นเจ้าของนิยาม metric และการรวม prediction ที่สร้างตามข้อ 6 เท่านั้น · กฎเลือก champion,
+practical threshold, confidence interval, bootstrap และ Diebold–Mariano test เป็นของข้อ 9
+
+ให้ $D_{s,q}$ เป็น evaluation rows ของ symbol $s$ ใน window/slice $q$ หลังใช้ fallback ข้อ 4.5 แล้ว
+และให้ราคาที่นำมาคิดคะแนนเป็น **ราคาที่ส่งจริง** หลังปัดสองตำแหน่งตามข้อ 4.6; สมการแปลงกลับ
+ด้านล่างใช้กับแถว model ก่อน common fallback override ข้อ 4.5:
+
+$$
+e^{i}_{s,t}=P_{s,t}-\widehat P^{i}_{s,t},\qquad
+\widehat P^{i}_{s,t}=\operatorname{round}_2
+\!\left(L_{s,t}+\widehat y^{i}_{s,t}\right)
+$$
+
+$e>0$ จึงหมายถึงทำนายต่ำกว่าราคาปิดจริง · แถว fallback ชั้น 2/3 ต้องถูก override เหมือนกันทุก
+model ก่อนนิยาม $e$ ตาม fair-comparison contract ข้อ 7.2
+
+#### 8.1 Primary metric and out-of-sample skill
+
+**Primary metric เพียงตัวเดียวคือ `RMSE_raw` แยกต่อ symbol:**
+
+$$
+\operatorname{RMSE}^{i}_{raw,s}(D_{s,q})
+=\sqrt{\frac{1}{\lvert D_{s,q}\rvert}
+\sum_{t\in D_{s,q}}\left(e^{i}_{s,t}\right)^2}
+$$
+
+ต้องรายงานหน่วยบาทและ $N=\lvert D_{s,q}\rvert$ ทุกครั้ง · `KBANK` กับ `ADVANC` fit, score และ
+ตัดสินแยกกัน **ห้าม pool แถว, loss หรือ metric ข้าม symbol** และห้ามสร้างค่าเฉลี่ยสองหุ้นเพื่อใช้
+เลือกโมเดล
+
+relative skill เทียบ strong comparator `B0_RW` นิยามเป็น
+
+$$
+R^2_{OS,s}(D_{s,q})
+=1-
+\frac{\sum_{t\in D_{s,q}}(e^{i}_{s,t})^2}
+     {\sum_{t\in D_{s,q}}(e^{B0}_{s,t})^2}
+$$
+
+$R^2_{OS}>0$ หมายถึง model มี cumulative squared error ต่ำกว่า `B0` บนวันเดียวกัน · ในแถวที่มี
+$L_{s,t}$ และไม่มี fallback ชั้น 3 ตัวส่วนนี้เท่ากับ $\sum(P_{s,t}-L_{s,t})^2$; การเขียนผ่าน
+$e^{B0}$ ทำให้สูตรยังถูกต้องเมื่อ common fallback ใช้ previous close · ถ้าตัวส่วนเป็นศูนย์ให้รายงาน
+`NA_DENOM_ZERO` พร้อม $N$ ห้ามเติมศูนย์หรือ epsilon
+
+ห้ามใช้ ordinary price-level $R^2$ เพราะ persistence ของระดับราคาทำให้คะแนนดูสูงโดยไม่ได้วัด edge
+เหนือ forecast origin · ห้ามใช้ in-sample metric, `RMSE_snap` หรือ MAPE เป็น primary, selection
+criterion หรือเหตุผล override `RMSE_raw`
+
+#### 8.2 OOF aggregation contract
+
+สำหรับ development ให้ต่อ prediction windows ของ **24 fit blocks** ตามข้อ 6.7 ด้วย key
+`(symbol, trade_date, model_variant, config_id)` แล้วเรียงตาม `trade_date` · union ต้องเท่ากับ
+$V_1\cup V_2\cup V_3$ พอดี: **512 แถวไม่ซ้ำต่อ symbol** (`F1=171`, `F2=170`, `F3=171`) และทุกแถว
+ต้องผ่าน key/population assertions ข้อ 7.2 ก่อนคิด metric
+
+OOF metric ทุกตัวคำนวณจาก row-level error หลัง concatenate แล้ว; โดยเฉพาะ
+
+$$
+\operatorname{RMSE}_{OOF}
+=\sqrt{\frac{\sum_{b=1}^{24}\sum_{t\in D_{s,b}}e_{s,t}^2}
+              {\sum_{b=1}^{24}\lvert D_{s,b}\rvert}}
+$$
+
+**ห้าม macro-average RMSE ของ fit block หรือ fold** เพราะ RMSE ไม่ additive และ block/fold มีขนาด
+ไม่เท่ากัน · fold-level RMSE เป็น stability slice เท่านั้น ไม่ใช่ส่วนประกอบที่นำมาเฉลี่ยกลับเป็น
+OOF RMSE · ต้องรายงาน `oof_scored_rows = 512`, `S1_eligible_rows = 1,124` และ
+`oof_window_coverage = 512/1,124 = 45.6%` แยกจาก prediction coverage
+
+`S2_SEALED` คิดจาก prediction file 242 แถวที่ hash ก่อนเปิด label ตามข้อ 6.10; ห้ามนำมาต่อกับ OOF
+หรือใช้ย้อนกลับไปแก้ metric/selection ของ development
+
+#### 8.3 Required metric panel
+
+ต่อ `(model, symbol, model_variant, evaluation_window)` ต้องมีอย่างน้อย:
+
+1. **Magnitude:** `RMSE_raw`,
+   $\operatorname{MAE}=N^{-1}\sum|e|$, median absolute error,
+   $\operatorname{Bias}=N^{-1}\sum e$ (ค่าบวก = underprediction), P90/P95 และ maximum ของ $|e|$ ·
+   median/P90/P95 ใช้ sample quantile แบบ Hyndman–Fan Type 7 (`method = linear`) ชุดเดียวกันทุก run
+2. **Relative skill:** $R^2_{OS}$ เทียบ `B0_RW` จาก population คู่เดียวกัน
+3. **Percentage diagnostic:**
+   $\operatorname{MAPE}=100N^{-1}\sum|e/P|$ บน **price level เท่านั้น**; ห้ามใช้กับ arithmetic gap
+   ซึ่งอาจเป็นศูนย์หรือใกล้ศูนย์ และห้ามใช้ MAPE เปรียบเทียบข้าม symbol เพื่อเลือก champion
+4. **Tick diagnostics:** `RMSE_snap`; ให้
+   $q_{s,t}=e_{s,t}/\operatorname{tick}(L_{s,t})$ แล้วรายงาน RMSE/MAE ของ $q$, exact-tick,
+   within-one-tick และ within-two-tick accuracy · tick ต้องเลือกจาก $L$ แบบ dynamic ตาม
+   Prediction Specification ข้อ 5 และ SET; metric ที่ normalize ด้วย tick ต้องแยกตาม tick band
+   **ห้ามเฉลี่ยรวมข้าม band**
+5. **Gap association:** Pearson และ Spearman correlation ระหว่าง
+   $\widehat y^{submit}_{s,t}=\widehat P_{s,t}-L_{s,t}$ กับ $y_{s,t}=P_{s,t}-L_{s,t}$ · ถ้าฝั่งใด
+   constant ให้รายงาน `NA_CONSTANT` พร้อม $N$ ห้ามแทนด้วยศูนย์
+6. **Direction:** กำหนด $\theta_{s,t}=\tfrac12\operatorname{tick}(L_{s,t})$ และ
+
+   $$
+   \operatorname{dir}_{s,t}(z)=
+   \begin{cases}
+   +1,&z>\theta_{s,t}\\
+   0,&|z|\le\theta_{s,t}\\
+   -1,&z<-\theta_{s,t}
+   \end{cases}
+   $$
+
+   รายงาน 3-class accuracy บนทุกวัน, confusion matrix $3\times3$, สัดส่วน actual-flat และ
+   2-class accuracy เฉพาะแถวที่ $\operatorname{dir}(y)\ne0$; ค่าเหล่านี้เป็น diagnostic ไม่ใช่
+   primary metric
+7. **Operational quality:** prediction coverage = จำนวน prediction ที่ score ได้ / จำนวน eligible
+   rows ที่ต้องทำนาย, fallback rate รวมและแยก `FALLBACK_RW`/`FALLBACK_PREVCLOSE`, coverage ของ
+   `XD_UNKNOWN`, imputation rate ต่อ feature ต่อ split และจำนวน peer-XD proxy rows ของ F2 ตามข้อ 5 ·
+   feature ที่ imputation rate เกิน 20% ต้องถูกติดป้าย data-quality finding ตามข้อ 5.12
+
+นิยาม exact/within-tick ทั้งหมดใช้ $\widehat P^{snap}$ เทียบ official close บน tick grid เดียวกัน;
+`RMSE_snap` ใช้ error จาก $\widehat P^{snap}$ ไม่ใช่ $\widehat P$ · ต้องเก็บชื่อคอลัมน์แยกเพื่อไม่ให้
+diagnostic หลุดเข้า primary score
+
+#### 8.4 Mandatory slices
+
+ทุก slice รายงานอย่างน้อย $N$, `RMSE_raw`, MAE, Bias และ $R^2_{OS}$; slice ที่ $N=0$ หรือ
+ตัวส่วน $R^2_{OS}=0$ ให้รายงาน `NA` พร้อมเหตุผล ห้ามซ่อนแถว · ต้องสร้างจาก flag ที่ pin ก่อนเห็น
+ผลและต้องมี complement คู่กันเมื่อเป็น binary flag:
+
+- fold `F1`/`F2`/`F3`, ปีปฏิทิน และ `session_schedule_v` A/B
+- `calendar_authority` (`CALENDAR_OFFICIAL`/`CALENDAR_DERIVED`), `label_source` และ
+  `feature_history_tier`; flag ที่คงที่หรือไม่มีแถวใน evaluation window นั้นยังต้องรายงาน $N$
+- `SHORT_SESSION`, `DATA_INCOMPLETE`, corporate-action status (`XD_OFFICIAL`,
+  `XD_UNVERIFIED`, `XD_UNKNOWN`, XR ถ้ามี), ceiling/floor และ intraday halt/SP **เฉพาะเมื่อมี ledger
+  ที่ยืนยันได้**; หากไม่มีให้คง known limitation ข้อ 3.6 และห้ามอ้างว่า `DATA_INCOMPLETE` คือ halt
+- normal-day robustness ตาม H-R3: ตัด flag ผิดปกติข้างต้นออกเฉพาะ diagnostic slice แต่ทุกแถวยังอยู่
+  ใน main population
+- `L_lag_bars = 0` เทียบ `L_lag_bars > 0`, fallback layer, และ tick band ที่นิยามจาก $L$
+- `f0c_ca_window_open = 0/1` สำหรับ configuration ที่มี F0C และ imputation/missingness slice ต่อ
+  feature family ที่ใช้จริง
+- `S2_SEALED` แยก fit-staleness buckets **23–44 / 45–88 / 89–176 / 177+ วันทำการ** พร้อม $N$;
+  bucket 23–44 เท่านั้นที่เทียบ cadence กับ development OOF/deployment ได้ตรงตามข้อ 6.10
+
+slice เป็น diagnostic ของ concentration, regime transfer และ operational robustness · ห้ามเลือก
+model ใหม่จาก slice หลังเห็นผล และห้ามอ้าง generalization ไป deployment โดยไม่แสดง regime B slice
+
+#### 8.5 Row-level score artifact and delegation
+
+ก่อน aggregate ต้องเขียน score artifact หนึ่งแถวต่อ `(symbol, trade_date, model_variant, config_id)`
+อย่างน้อยมี actual, $L$, raw/snap prediction, `B0` prediction, fold/fit-block/split, staleness,
+fallback/imputation/abnormal flags และ loss ต่อไปนี้:
+
+$$
+\ell^{i,2}_{s,t}=(e^i_{s,t})^2,\qquad
+\ell^{i,1}_{s,t}=|e^i_{s,t}|,\qquad
+d^{i,Bk}_{s,t}=\ell^{i,2}_{s,t}-\ell^{Bk,2}_{s,t},\quad k\in\{0,1,2\}
+$$
+
+prediction key และ baseline loss ต้องจับคู่หนึ่งต่อหนึ่งตามข้อ 7.2 · ข้อ 8 ส่งมอบ row losses และ
+point estimates เท่านั้น; confidence interval, paired/bootstrap resampling, multiplicity,
+Diebold–Mariano test และกฎตัดสินทั้งหมดต้องทำตามข้อ 9 โดยห้ามแก้ row population ย้อนหลัง
+
+#### 8.6 Standard references and closure
+
+การกำหนด squared loss/RMSE ล่วงหน้าให้ตรงกับ point forecast ของ conditional mean ยึด
+[Gneiting (2011), *Making and Evaluating Point Forecasts*](https://doi.org/10.1198/jasa.2011.r10138) ·
+นิยามและข้อจำกัดของ forecast-error measures โดยเฉพาะ percentage error ยึด
+[Hyndman & Koehler (2006), *Another Look at Measures of Forecast Accuracy*](https://doi.org/10.1016/j.ijforecast.2006.03.001) ·
+sample quantile ใช้ taxonomy ของ
+[Hyndman & Fan (1996), *Sample Quantiles in Statistical Packages*](https://doi.org/10.1080/00031305.1996.10473566) ·
+$R^2_{OS}$ ที่วัด cumulative squared error เทียบ benchmark ยึด
+[Campbell & Thompson (2008), *Predicting Excess Stock Returns Out of Sample*](https://doi.org/10.1093/rfs/hhm055) ·
+วินัยที่ fit/tune/test แยกกันในงาน ML เชิงการเงินยึด
+[Gu, Kelly & Xiu (2020), *Empirical Asset Pricing via Machine Learning*](https://doi.org/10.1093/rfs/hhaa009) ·
+tick band ยึด [The Stock Exchange of Thailand, *Trading Units, Tick Sizes and Price Limits*](https://www.set.or.th/en/trading-units-tick-sizes-price-limits)
+
+ก่อนเปลี่ยนข้อ 8 เป็น `เสร็จแล้ว` ต้อง (1) owner อนุมัติ normative text นี้ (2) ปิด Claude Opus Max
+review และ (3) implementation สร้าง score artifact แล้วผ่าน assertion 512 unique OOF rows ต่อ symbol
 
 ### 9. Pre-Registered Selection Rule & Statistical Inference
 

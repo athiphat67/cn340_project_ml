@@ -213,14 +213,14 @@ feature โดยไม่มีเงื่อนไข** ทั้งของ
 split คือ indicator ว่าแถวอยู่ train หรือ validation · ข้อห้ามครอบคลุม lag, rolling
 statistic และ interaction ทุกรูปแบบ
 
-โมเดลทำนาย closing-gap log return จาก $L_{s,t}$ แล้วแปลงกลับเป็นราคา:
+โมเดลทำนาย closing gap เชิงเลขคณิตจาก $L_{s,t}$ แล้วแปลงกลับเป็นราคา:
 
 $$
-g_{s,t}=\ln\left(\frac{P_{s,t}}{L_{s,t}}\right),
+y_{s,t}=P_{s,t}-L_{s,t},
 \qquad
-\widehat{P}_{s,t}^{raw} = L_{s,t}\exp(\widehat{g}_{s,t}),
+\widehat{P}_{s,t}^{raw}=L_{s,t}+\widehat y_{s,t},
 \qquad
-\widehat{P}_{s,t} = \operatorname{round}_{2}\!\left(\widehat{P}_{s,t}^{raw}\right)
+\widehat{P}_{s,t}=\operatorname{round}_{2}\!\left(\widehat{P}_{s,t}^{raw}\right)
 $$
 
 ราคาที่ส่งคือ raw ปัด 2 ทศนิยม **ไม่ snap ลง tick grid** (ข้อ 5.1) ค่า $\widehat P^{snap}_{s,t}$
@@ -233,7 +233,7 @@ $$
 historical feature และ weak baseline ได้ แต่ไม่ใช่ฐานหลักในการแปลงกลับ
 
 **XD/XR ไม่ปนเปื้อน target — มันปนเปื้อน feature:** ในวัน XD ทั้ง $L_{s,t}$ และ $P_{s,t}$
-ต่างเป็นราคา ex-dividend เหมือนกัน $g_{s,t}$ จึงสะอาดสนิท สิ่งที่ปนเปื้อนคือ feature ข้ามคืน
+ต่างเป็นราคา ex-dividend เหมือนกัน $y_{s,t}$ จึงไม่รับ dividend jump ข้ามคืน สิ่งที่ปนเปื้อนคือ feature ข้ามคืน
 โดยเฉพาะ $r_{prevclose\rightarrow open}$ ซึ่งมี jump เทียมขนาด $-\text{div}/P$ ทุกวัน XD
 (เพราะ $P_{s,t-1}$ เป็น cum-dividend ส่วนราคาเปิดวัน $t$ เป็น ex-dividend)
 
@@ -245,22 +245,19 @@ historical feature และ weak baseline ได้ แต่ไม่ใช่
 
 ### 4.1 Loss function ต้องตรงกับ metric
 
-โมเดลวัดด้วย RMSE บนราคา (บาท) แต่เรียนบน log return · เนื่องจาก
-$\partial P_{s,t}/\partial g_{s,t}\approx L_{s,t}$ การ minimize MSE บน $g$ จึงเท่ากับ
-minimize MSE บนราคาที่ **ถ่วงน้ำหนักด้วย $1/L_{s,t}^{2}$** โดยไม่ตั้งใจ · ในข้อมูลจริงราคา
-วิ่ง 150–361 บาท ทำให้ช่วงราคาต่ำถูกให้น้ำหนักมากกว่าราว $(361/150)^2\approx 5.8$ เท่า —
-โมเดลจะถูกปรับให้เก่งในยุคที่ไม่ใช่ยุคที่ใช้สอบ
+`RMSE_raw` วัด squared error บนราคา (บาท) จึงบังคับให้ทุก model และ baseline เรียน target
+$y_{s,t}=P_{s,t}-L_{s,t}$ ด้วย unweighted squared loss บน training population ของหน่วย fit:
 
-**ข้อบังคับ:** เลือกอย่างใดอย่างหนึ่งและบันทึกใน run manifest
+$$
+\mathcal L_{s,b}
+=\frac{1}{\lvert T_{s,b}\rvert}
+\sum_{t\in T_{s,b}}\left(y_{s,t}-\widehat y_{s,t}\right)^2
+$$
 
-- **(ก) แนะนำ** — เรียนบน closing gap เชิงเลขคณิต $y_{s,t}=P_{s,t}-L_{s,t}$ (บาท) แล้ว
-  $\widehat P^{raw}_{s,t}=L_{s,t}+\widehat y_{s,t}$ · loss ตรงกับ metric พอดี ไม่มี Jensen
-  bias ไม่ต้องถ่วงน้ำหนัก
-- **(ข)** — เรียนบน $g$ ต่อ แต่ใส่ sample weight $w_{s,t}=L_{s,t}^{2}$
-
-หาก baseline ใดใช้ทางเลือกต่างจากโมเดล ต้องระบุชัดและห้ามเปรียบเทียบข้ามทางเลือก
-(สำหรับ (ข): Jensen bias จาก $\exp(\cdot)$ ขนาด $\tfrac12\sigma_g^2 L\approx 0.005$ บาท
-เล็กกว่า tick ราว 200 เท่า — **ไม่ต้องแก้**)
+ห้ามใช้ log-gap target, $L^2$ sample weighting หรือ target parameterization อื่นใน v3 ·
+$g_{s,t}=\ln(P_{s,t}/L_{s,t})$ ใช้ได้เฉพาะ historical feature/diagnostic ที่ผ่าน cutoff และ
+leakage contract ไม่ใช่ค่าที่ model พยากรณ์ · executable target/precision contract อยู่ที่
+[Protocol ข้อ 4.6](03_protocol_task3_v3.md#46-target-and-numeric-precision)
 
 ### 4.2 Training-history candidates
 
@@ -290,7 +287,8 @@ Model A ต่างจาก Model B พร้อมกัน **สามทา
 **กติกาตัดสิน:** ให้ **SETSMART-only validation** เป็นผู้ตัดสิน ห้ามใช้ test เลือก training
 history · หาก Full-history ไม่ชนะ Official-only อย่างสม่ำเสมอ ให้เลือก Official-only
 
-**การกู้ power:** ยุค Silver มี 1,063 วัน/symbol ที่ถูกกันออกจาก validation ทั้งหมด ให้เพิ่ม
+**การกู้ power:** ยุค Silver หลัง intersect กับ 10m coverage มี 907 วันสำหรับ `ADVANC` และ 910 วัน
+สำหรับ `KBANK` ซึ่งถูกกันออกจาก validation ทั้งหมด ให้เพิ่ม
 **secondary validation บนยุค Silver** รายงานแยก แต่ **ห้ามใช้ override** การตัดสินจาก
 SETSMART-only validation ซึ่งเป็น primary เพราะตรงกับ label ที่ใช้ให้คะแนนจริง
 
@@ -465,7 +463,7 @@ Blind window `26 ก.ย. – 25 ต.ค. 2026` มีวันทำการ ~
 
 **RMSE เป็น primary metric** · `KBANK`/`ADVANC` คนละโมเดลและคำนวณ metric แยก ไม่ pool
 prediction หรือ error ข้าม symbol · ให้ $D_s$ = วันประเมินของ symbol $s$ และ
-$e_{s,t}=\widehat P_{s,t}-P_{s,t}$
+$e_{s,t}=P_{s,t}-\widehat P_{s,t}$ เพื่อให้เครื่องหมายของ bias ตรงกับ Protocol ข้อ 8
 
 $$
 RMSE_s=\sqrt{\frac{1}{|D_s|}\sum_{t\in D_s}\left(\widehat P_{s,t}-P_{s,t}\right)^2},
@@ -479,117 +477,48 @@ $$
 
 ### 8.1 Required baselines
 
-ทุก baseline ต้องใช้ information cutoff, fallback population, rounding convention (raw 2
-ทศนิยม) และ evaluation dates เดียวกับโมเดล และ fit แยกต่อ symbol
+ต้องมี baseline สามตัว: `B0_RW` (strong primary comparator), `B1_DRIFT` (historical mean
+arithmetic gap) และ `B2_OLS_F0` (unregularized OLS บน F0 ทั้งห้าตัว) · ทุกตัวใช้ target ข้อ 4,
+cutoff, fit block, evaluation population, fallback และ rounding เดียวกับ candidate:
 
-1. **Random walk / last eligible price — strong primary baseline**
+$$
+\widehat y^{B0}_{s,t}=0,
+\qquad
+\widehat y^{B1}_{s,t}=\frac{1}{\lvert T_{s,b}\rvert}\sum_{u\in T_{s,b}}y_{s,u},
+\qquad
+\widehat y^{B2}_{s,t}=x_{s,t}^{\top}\widehat\beta_{s,b}^{OLS}
+$$
 
-   $$\widehat P^{RW}_{s,t}=L_{s,t}$$
-
-2. **Historical intraday drift** — estimate จาก training data เท่านั้นและ freeze ภายใน
-   evaluation fold ห้ามคำนวณใหม่ด้วย validation/test label
-
-   $$
-   \bar g_s^{train}=\frac{1}{N_s}\sum_{t\in train}g_{s,t},
-   \qquad
-   \widehat P^{drift}_{s,t}=L_{s,t}\exp(\bar g_s^{train})
-   $$
-
-3. **OLS closing-gap baseline**
-
-   $$
-   \widehat g_{s,t}
-   =
-   \beta_{0,s}
-   +\beta_{1,s}r_{prevclose\rightarrow open}
-   +\beta_{2,s}r_{open\rightarrow L}
-   +\beta_{3,s}r_{last30m}
-   +\beta_{4,s}range_{intraday}
-   +\beta_{5,s}realizedVolatility_{intraday}
-   $$
-
-   OLS core ใช้ price/OHLC-derived features เท่านั้น · `r_SET` ใช้ไม่ได้จนกว่าจะมี SET
-   intraday source ที่ผ่าน point-in-time contract · `VolumeRatio` ใช้ได้เฉพาะ
-   pre-registered ablation หลัง volume scale/regime gate ผ่าน
-
-   **นิยามที่ผูกมัด (ต้อง reproduce ได้ 100% ไม่งั้นไม่ใช่ baseline):** ให้ $B_t$ = เซตของ
-   bar ที่ผ่านข้อ 3 (`bar_end <= c_t`, `session != closing_label`) เรียงตามเวลา และ
-   $O_{s,t}=open$ ของ bar แรกใน $B_t$ ที่มี `session ∈ {morning, afternoon}` (ไม่ใช่แท่ง
-   auction ก่อนเปิด และไม่ใช่ราคาเปิดจาก daily file)
-
-   | ตัวแปร | นิยาม |
-   |---|---|
-   | $r_{prevclose\rightarrow open}$ | $\ln\bigl(O_{s,t}/P_{s,t-1}\bigr)$ — **ต้องปรับ XD/XR ตามข้อ 4** |
-   | $r_{open\rightarrow L}$ | $\ln\bigl(L_{s,t}/O_{s,t}\bigr)$ |
-   | $r_{last30m}$ | $\ln\bigl(L_{s,t}/C^{(-3)}_{s,t}\bigr)$ โดย $C^{(-3)}$ = close ของ bar ก่อน $\tau^*$ ไป 3 แท่ง (30 นาทีของเวลาซื้อขาย ข้ามพักกลางวัน ไม่ใช่ 30 นาทีนาฬิกา) |
-   | $range_{intraday}$ | $\bigl(\max_{B_t} high-\min_{B_t} low\bigr)/L_{s,t}$ |
-   | $realizedVolatility_{intraday}$ | $\sqrt{\sum_{\tau\in B_t}\bigl(\ln(c_\tau/c_{\tau-1})\bigr)^2}$ — **ไม่ annualize** และ **หารด้วย $\sqrt{\lvert B_t\rvert}$** เพื่อเทียบข้าม session regime (ข้อ 2.2) ได้ |
-
-   ทุกตัวใช้ bar 10m เท่านั้น · หาก $|B_t| < 12$ ให้ถือว่า feature ไม่สมบูรณ์ เข้า fallback
-   hierarchy (ข้อ 6) พร้อม flag `DATA_INCOMPLETE`
-
-$P_{s,t-1}$ รายงานเป็น weak reference baseline เพิ่มได้ แต่การตัดสินว่า ML มีประโยชน์ต้องเทียบ
-กับ strong random-walk baseline $L_{s,t}$
+สูตร F0, fit scope, rank-deficient behavior, common fallback และ fixture tests ที่มีผลบังคับอยู่ที่
+[Protocol ข้อ 7](03_protocol_task3_v3.md#7-required-baselines--fair-comparison-rules) ·
+$P_{s,t-1}$ รายงานเป็น weak reference ได้ แต่ H-P1 ต้องเทียบ operational prediction ของ `B0_RW`
 
 ### 8.2 Required metric panel
 
-นอกจาก primary `RMSE_raw` ต้องรายงานต่อ model และต่อ symbol:
+Primary metric คือ `RMSE_raw` บนราคาที่ส่งจริงหลัง common fallback แยกต่อ symbol:
 
-- **Magnitude:** `RMSE_snap` (diagnostic), MAE, median absolute error, MAPE บน price level,
-  mean error/bias, P90/P95 absolute error, maximum absolute error
-- **Market-grid:** RMSE/MAE หน่วย tick, exact-tick accuracy, within-one-tick และ
-  within-two-tick accuracy
-- **Relative skill:** out-of-sample RMSE skill เทียบ random walk
+$$
+\operatorname{RMSE}_{raw,s}
+=\sqrt{\frac{1}{\lvert D_s\rvert}\sum_{t\in D_s}(P_{s,t}-\widehat P_{s,t})^2}
+$$
 
-  $$
-  R^2_{OS,s}
-  =
-  1-
-  \frac{\sum_{t\in D_s}(P_{s,t}-\widehat P_{s,t})^2}
-       {\sum_{t\in D_s}(P_{s,t}-L_{s,t})^2}
-  $$
+relative skill ต้องเทียบกับ **operational `B0` prediction บนวันเดียวกัน** เพื่อรองรับ
+`FALLBACK_PREVCLOSE`:
 
-  $R^2_{OS,s}>0$ = ชนะ last-eligible-price baseline · ห้ามใช้ ordinary price-level $R^2$
-  เป็นหลักเพราะระดับราคาที่ persistent ทำให้ค่าดูสูงเกินจริง · **$\widehat P_{s,t}$ ในสูตรนี้
-  คือราคาที่ส่งจริง (raw ปัด 2 ทศนิยม)** ให้ตรงกับ primary metric · หากรายงานเวอร์ชัน
-  snapped ต้องติดป้าย $R^2_{OS}$-snap แยกชัดเจน
-- **Diagnostics:** Pearson/Spearman correlation ของ predicted กับ actual closing gap,
-  prediction coverage, fallback rate
-- **Directional accuracy (3 คลาส บังคับ):** ในข้อมูลจริง **32–39% ของวันมี
-  $P_{s,t}=L_{s,t}$ พอดี** การวัดทิศทางแบบ 2 คลาสจึงนิยามไม่ได้บนหนึ่งในสามของกลุ่มตัวอย่าง
+$$
+R^2_{OS,s}
+=1-
+\frac{\sum_{t\in D_s}(P_{s,t}-\widehat P_{s,t})^2}
+     {\sum_{t\in D_s}(P_{s,t}-\widehat P^{B0}_{s,t})^2}
+$$
 
-  $$
-  \operatorname{dir}(x)=
-  \begin{cases}
-  +1 & x > +\theta_s\\
-  0 & |x| \le \theta_s\\
-  -1 & x < -\theta_s
-  \end{cases}
-  \qquad \theta_s=\tfrac12\,\operatorname{tick}(L_{s,t})
-  $$
-
-  รายงานสามค่า: (1) 3-class accuracy บนทุกวัน (2) **2-class accuracy เฉพาะวันที่ actual
-  $\ne 0$** ซึ่งเป็นตัวที่บอกฝีมือจริง (3) สัดส่วนวันที่ actual = flat พร้อม confusion
-  matrix $3\times3$ เต็ม · ห้ามรายงานเฉพาะค่าแรกเพราะวัดแค่ว่าโมเดลทายศูนย์เก่งแค่ไหน
-- **Stability slices (บังคับทุก flag):** ปี, `session_schedule_v` (ข้อ 2.2), `SHORT_SESSION`
-  (ข้อ 3.1), XD/XR, halt/SP, ceiling/floor, `DATA_INCOMPLETE`, tick band (ข้อ 5) — ทุก slice ต้อง
-  รายงานจำนวนวันคู่กับ metric
-
-MAPE ใช้กับ price level เท่านั้น ไม่ใช้กับ return ที่ actual อาจใกล้ศูนย์ · MAE มีหน่วยบาท ·
-tick-normalized error ต้องคำนวณด้วย tick size ของ observation นั้นแบบ dynamic
-
-**Bootstrap:** รายงาน **paired bootstrap 95% CI** ของผลต่าง RMSE และ $R^2_{OS,s}$ เทียบ
-random walk โดย resample หน่วยเป็น `trade_date` · evaluation population มี 1 แถวต่อวันต่อ
-symbol อยู่แล้ว จึงเป็น i.i.d. bootstrap ธรรมดา · dependence ที่ต้องรักษามีสองอย่าง:
-
-1. **paired** — resample วันเดียวกันให้ทุกโมเดลที่เปรียบเทียบ เพื่อให้ผลต่างของ error ถูก
-   คำนวณบนวันชุดเดียวกัน
-2. **ข้าม symbol** — error ของ KBANK และ ADVANC ในวันเดียวกันสัมพันธ์กันผ่าน market factor
-   เมื่อรายงานตัวเลขระดับพอร์ตหรือเทียบสองหุ้นพร้อมกัน ต้อง resample `trade_date` พร้อมกัน
-   ทั้งสอง symbol (metric หลักยังแยกต่อ symbol ตามข้อ 8)
-
-หากพบ autocorrelation ของ squared error ข้ามวันอย่างมีนัยสำคัญ ให้เปลี่ยนเป็น moving-block
-bootstrap พร้อมระบุความยาว block และเหตุผลใน run manifest
+บนแถวปกติตัวส่วนลดรูปเป็น $\sum(P_{s,t}-L_{s,t})^2$ · ต้องรายงาน MAE, median/P90/P95/max
+absolute error, bias, price-level MAPE, tick/snap diagnostics, closing-gap Pearson/Spearman,
+direction 3 คลาส, coverage, fallback, imputation และ mandatory slices ด้วย แต่ทั้งหมดเป็น
+secondary/diagnostic ห้าม override `RMSE_raw` · ห้ามใช้ ordinary price-level $R^2$ หรือ in-sample
+metric · executable formula, OOF aggregation และ slice contract อยู่ที่
+[Protocol ข้อ 8](03_protocol_task3_v3.md#8-metrics-oof-aggregation--slice-reporting) ส่วน CI,
+bootstrap และ Diebold–Mariano test เป็น authority ของ Protocol ข้อ 9
 
 ### 8.3 Selection boundary
 
@@ -597,15 +526,12 @@ SETSMART-only validation เป็นผู้ตัดสิน Model A เท�
 เป็นเกณฑ์หลัก · ห้ามใช้ test เลือก training history, feature, model หรือ hyperparameter
 
 **Null hypothesis: random walk ชนะ** — จากผลของ V1 และ V2 ที่ baseline ชนะมาแล้วทั้งสองรอบ
-v3 ตั้งต้นว่า $\widehat P^{RW}_{s,t}=L_{s,t}$ คือคำตอบที่จะส่ง และ **ภาระพิสูจน์อยู่ที่โมเดล**
-
-**เกณฑ์ตัดสินที่ pre-register (แยกต่อ symbol ห้ามแก้หลังเห็นตัวเลข):**
-
-| เงื่อนไขบน SETSMART-only validation | ผลลัพธ์ |
-|---|---|
-| ขอบล่างของ 95% CI ของ $R^2_{OS,s}$ > 0 | ส่งโมเดล |
-| CI คร่อม 0 (ผลต่างอยู่ใน noise) | **ส่ง random walk** — ไม่ใช่ tie-break ด้วยค่ากลาง |
-| ขอบบนของ CI < 0 | ส่ง random walk |
+v3 ตั้งต้นว่า operational `B0_RW` คือคำตอบที่จะส่ง และ **ภาระพิสูจน์อยู่ที่โมเดล** · H-P1
+จะเป็น `SUPPORTED` ได้ต่อเมื่อ pooled $R^2_{OS,s}\ge0.02$, ขอบล่าง paired 95% CI $>0$,
+fold-level $R^2_{OS,s}>0$ อย่างน้อย 2/3 folds และ leave-best-fold-out $R^2_{OS,s}>0$
+พร้อมกัน · ขาดเงื่อนไขใดให้ใช้ random walk ตาม decision states ใน
+[Protocol ข้อ 2.4](03_protocol_task3_v3.md#24-primary-predictive-hypothesis-and-decision-states) และ
+inference contract ข้อ 9
 
 หากผลของสอง symbol ขัดกัน ให้ตัดสินแยกหุ้น (KBANK ส่งโมเดล ขณะที่ ADVANC ส่ง random walk ได้)
 
