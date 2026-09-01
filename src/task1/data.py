@@ -58,7 +58,9 @@ def sha256_file(path: Path) -> str:
     return digest.hexdigest()
 
 
-def _assert_parquet_signature(path: Path) -> None:
+def assert_parquet_signature(path: Path) -> None:
+    """Reject mislabeled downloads before passing them to PyArrow."""
+
     if path.stat().st_size < 8:
         raise ValueError(f"Input is too small to be a Parquet file: {path}")
     with path.open("rb") as handle:
@@ -159,7 +161,7 @@ def load_master_dataset(
     path = path.resolve()
     if not path.is_file():
         raise FileNotFoundError(path)
-    _assert_parquet_signature(path)
+    assert_parquet_signature(path)
     checksum = sha256_file(path)
     if expected_sha256 and checksum.lower() != expected_sha256.lower():
         raise ValueError(

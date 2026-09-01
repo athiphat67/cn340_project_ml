@@ -14,9 +14,13 @@ from src.task1.contracts import (
 from src.task1.pipeline import (
     candidate_selection_review,
     refit_for_final_test,
+    select_feature_columns,
+    select_feature_columns_by_symbol,
     select_candidate,
     train_symbol_candidates,
+    training_lookback_for_symbol,
 )
+from src.task1.features import FeatureSet
 
 
 def make_modeling_frame() -> pd.DataFrame:
@@ -92,6 +96,27 @@ class ModelingPipelineTests(unittest.TestCase):
         )
         self.assertEqual(selected.validation_metrics["accuracy"], 1.0)
 
+    def test_threshold_tuning_uses_declared_train_oof_grid(self):
+        settings = replace(
+            self.settings,
+            training=replace(
+                self.settings.training,
+                tune_decision_threshold=True,
+                decision_threshold_grid=(0.4, 0.5, 0.6),
+            ),
+        )
+        _, candidates = train_symbol_candidates(
+            make_modeling_frame(), "KBANK", ("signal", "noise"), settings
+        )
+        baseline = next(item for item in candidates if item.model_name == "majority")
+        logistic = next(
+            item for item in candidates if item.model_name == "logistic_regression"
+        )
+        self.assertEqual(baseline.decision_threshold, 0.5)
+        self.assertIsNone(baseline.threshold_oof_score)
+        self.assertIn(logistic.decision_threshold, (0.4, 0.5, 0.6))
+        self.assertIsNotNone(logistic.threshold_oof_score)
+
     def test_refits_frozen_candidate_on_train_and_validation(self):
         splits, candidates = train_symbol_candidates(
             make_modeling_frame(),
@@ -154,6 +179,72 @@ class ModelingPipelineTests(unittest.TestCase):
         self.assertFalse(review["eligible"])
         self.assertIn("train_validation_gap_exceeded", review["reasons"])
         self.assertIs(selected, baseline)
+
+    def test_selects_explicit_features_and_rejects_unknown_columns(self):
+        source = FeatureSet(
+            frame=make_modeling_frame(),
+            feature_columns=("signal", "noise"),
+            dropped_warmup_rows=0,
+        )
+        selected = select_feature_columns(source, ("signal",))
+        self.assertEqual(selected.feature_columns, ("signal",))
+        self.assertIs(selected.frame, source.frame)
+
+        with self.assertRaisesRegex(ValueError, "were not constructed"):
+            select_feature_columns(source, ("future_feature",))
+
+    def test_training_lookback_keeps_only_the_latest_train_rows(self):
+        settings = replace(
+            self.settings,
+            training=replace(
+                self.settings.training,
+                train_lookback_rows=30,
+            ),
+        )
+        splits, _ = train_symbol_candidates(
+            make_modeling_frame(),
+            "KBANK",
+            ("signal", "noise"),
+            settings,
+        )
+        self.assertEqual(len(splits["train"]), 30)
+        self.assertEqual(
+            splits["train"]["trade_date"].min(),
+            pd.Timestamp("2020-02-10"),
+        )
+
+    def test_symbol_specific_features_and_lookbacks_are_independent(self):
+        source_frame = pd.concat(
+            [
+                make_modeling_frame(),
+                make_modeling_frame().assign(symbol="ADVANC"),
+            ],
+            ignore_index=True,
+        )
+        source = FeatureSet(
+            frame=source_frame,
+            feature_columns=("signal", "noise"),
+            dropped_warmup_rows=0,
+        )
+        selected, columns = select_feature_columns_by_symbol(
+            source,
+            {
+                "ADVANC": ("noise",),
+                "KBANK": ("signal", "noise"),
+            },
+        )
+        settings = replace(
+            self.settings,
+            training=replace(
+                self.settings.training,
+                train_lookback_rows_by_symbol={"ADVANC": 20, "KBANK": 40},
+            ),
+        )
+
+        self.assertEqual(selected.feature_columns, ("signal", "noise"))
+        self.assertEqual(columns["ADVANC"], ("noise",))
+        self.assertEqual(training_lookback_for_symbol(settings, "ADVANC"), 20)
+        self.assertEqual(training_lookback_for_symbol(settings, "KBANK"), 40)
 
 
 if __name__ == "__main__":

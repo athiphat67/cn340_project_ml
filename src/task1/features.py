@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 
 from .contracts import FeatureSettings
+from .target import close_tick_parity
 
 
 @dataclass(frozen=True)
@@ -59,6 +60,40 @@ def _symbol_features(
         prior_close - prior_low, prior_high - prior_low
     ).fillna(0.5)
     features["previous_log_volume"] = np.log1p(prior_volume)
+
+    if settings.parity_windows:
+        parity = pd.Series(
+            [
+                close_tick_parity(price, trade_date=trade_date)
+                for price, trade_date in zip(
+                    close, group["trade_date"], strict=True
+                )
+            ],
+            index=group.index,
+            dtype=float,
+        )
+        previous_parity = parity.shift(1)
+        two_days_back_parity = parity.shift(2)
+        valid_change = previous_parity.notna() & two_days_back_parity.notna()
+        features["previous_tick_parity"] = previous_parity
+        features["previous_tick_change_parity"] = pd.Series(
+            np.where(
+                valid_change,
+                previous_parity.ne(two_days_back_parity).astype(float),
+                np.nan,
+            ),
+            index=group.index,
+        )
+        tick_switch = parity.ne(parity.shift(1)).astype(float)
+        tick_switch.loc[parity.shift(1).isna()] = np.nan
+        prior_tick_switch = tick_switch.shift(1)
+        for window in settings.parity_windows:
+            features[f"odd_tick_ratio_{window}"] = previous_parity.rolling(
+                window, min_periods=window
+            ).mean()
+            features[f"tick_switch_ratio_{window}"] = prior_tick_switch.rolling(
+                window, min_periods=window
+            ).mean()
 
     for lag in settings.return_lags:
         features[f"return_{lag}d"] = _safe_divide(

@@ -86,6 +86,68 @@ class DailyFeatureTests(unittest.TestCase):
         )
         self.assertNotIn("target", result.feature_columns)
 
+    def test_parity_history_features_use_only_dates_before_the_target(self):
+        settings = FeatureSettings(
+            return_lags=(1,),
+            rolling_windows=(3,),
+            parity_windows=(3, 5),
+        )
+        source = make_price_history()
+        target_date = source.loc[70, "trade_date"]
+        original = build_daily_features(
+            add_close_tick_parity(source), settings
+        )
+
+        changed = source.copy()
+        future_mask = changed["trade_date"] >= target_date
+        changed.loc[future_mask, "close"] = 75.0
+        changed.loc[future_mask, "open"] = 74.75
+        changed.loc[future_mask, "high"] = 75.50
+        changed.loc[future_mask, "low"] = 74.50
+        rebuilt = build_daily_features(add_close_tick_parity(changed), settings)
+
+        parity_columns = tuple(
+            column
+            for column in original.feature_columns
+            if "tick" in column
+        )
+        self.assertEqual(
+            parity_columns,
+            (
+                "previous_tick_parity",
+                "previous_tick_change_parity",
+                "odd_tick_ratio_3",
+                "tick_switch_ratio_3",
+                "odd_tick_ratio_5",
+                "tick_switch_ratio_5",
+            ),
+        )
+        original_row = original.frame[original.frame["trade_date"] == target_date]
+        rebuilt_row = rebuilt.frame[rebuilt.frame["trade_date"] == target_date]
+        np.testing.assert_allclose(
+            original_row.loc[:, parity_columns].to_numpy(),
+            rebuilt_row.loc[:, parity_columns].to_numpy(),
+            rtol=0,
+            atol=0,
+        )
+
+        prior_changed = source.copy()
+        prior_changed.loc[69, ["open", "high", "low", "close"]] = [
+            59.5,
+            60.5,
+            59.0,
+            60.0,
+        ]
+        prior_rebuilt = build_daily_features(
+            add_close_tick_parity(prior_changed), settings
+        )
+        original_parity = original_row["previous_tick_parity"].item()
+        rebuilt_parity = prior_rebuilt.frame.loc[
+            prior_rebuilt.frame["trade_date"] == target_date,
+            "previous_tick_parity",
+        ].item()
+        self.assertNotEqual(original_parity, rebuilt_parity)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -679,6 +679,8 @@ src/task1/
 ├── experiment.yaml
 ├── __init__.py
 ├── data.py
+├── intraday.py
+├── aggregate_10m_to_30m.py
 ├── target.py
 ├── features.py
 ├── split.py
@@ -689,6 +691,8 @@ src/task1/
 
 tests/task1/
 ├── test_data.py
+├── test_intraday.py
+├── test_aggregate_10m_to_30m.py
 ├── test_target.py
 ├── test_features.py
 ├── test_split.py
@@ -800,7 +804,15 @@ Candidate ML จะมีสิทธิ์ถูกเลือกต่อเ�
 
 ### 12.4 ตรวจผล Validation
 
-แต่ละ run ถูกเก็บแยกใต้ `outputs/task1/<run-id>/` และจะไม่เขียนทับ run เดิม โดยมี output สำคัญดังนี้:
+แต่ละ run ถูกเก็บแยกใต้ `result/task1/<run-id>/` โดยค่าเริ่มต้น และจะไม่เขียนทับ
+run เดิม หากไม่ได้ส่ง `--run-id` ระบบจะสร้าง ID จาก UTC timestamp และ checksum
+ของ input; หากส่งชื่อซ้ำ ระบบจะหยุดแทนการเขียนทับ สามารถเปลี่ยนปลายทางเฉพาะ run
+ด้วย `--output-root` โดยไม่เปลี่ยน experiment protocol
+
+ผลเก่าที่อยู่ใต้ `outputs/task1/` ยังคงเป็นหลักฐานของ run เดิมและไม่ต้องย้ายหรือแก้ไข
+รายละเอียดการจัดเก็บและตั้งชื่อ version อยู่ใน `result/README.md`
+
+output สำคัญของแต่ละ run มีดังนี้:
 
 | Output | ใช้ทำอะไร |
 |---|---|
@@ -808,6 +820,7 @@ Candidate ML จะมีสิทธิ์ถูกเลือกต่อเ�
 | `validation_metrics.csv` | เปรียบเทียบ metric, train-validation gap, convergence และ selection eligibility ของทุกโมเดล |
 | `validation_predictions.csv` | Prediction และ probability รายแถวของทุกโมเดล |
 | `cv_results.csv` | ผลทุก hyperparameter configuration ใน time-series CV |
+| `intraday_cutoff_audit.csv` | เมื่อเปิด 30m: จำนวนแท่งที่ใช้/ตัดหลัง cutoff และเวลาแท่งล่าสุดแยกตาม symbol/date |
 | `models/*.joblib` | Pipeline ที่รวม preprocessing และโมเดลที่ถูกเลือก |
 
 ก่อนผ่าน Phase 6 ต้องตรวจว่า selected model ชนะ majority baseline อย่างมีเหตุผล, ผลทั้งสอง symbol สม่ำเสมอ, train-validation gap ไม่ผิดปกติ และไม่มีสัญญาณ leakage
@@ -825,3 +838,502 @@ python -m src.task1.train --master-data "<path-to-approved-master-parquet>" --ex
 ### 12.6 ข้อจำกัดของข้อมูล V1
 
 Master Dataset V1 ปัจจุบันเป็นข้อมูล `1d` ดังนั้น implementation นี้ใช้เฉพาะข้อมูลรายวันที่ปิดสมบูรณ์ก่อนวันเป้าหมาย ผลที่ได้เป็น historical experiment ที่ป้องกัน leakage แต่ยังไม่ใช่หลักฐานว่าใช้ข้อมูล ณ เวลา 15:45 ของวันเดียวกันได้จริง การรองรับ cutoff ดังกล่าวต้องรอข้อมูล intraday ที่ผ่าน contract ของทีมก่อน
+
+---
+
+## 13. เตรียมและใช้งานข้อมูล 30 นาที
+
+โค้ดรองรับ `daily+30m` และค่าเริ่มต้นใน `experiment.yaml` ตอนนี้เปิดใช้
+configuration แบบ Overnight Gap สำหรับรอบ provisional นี้ ส่วน upstream source
+ยังระบุชัดเจนว่าเป็น local MT5 10m ที่แปลงเป็น 30m ไม่ใช่ official source
+
+### 13.1 ไฟล์ที่ Task 1 คาดหวัง
+
+ส่งเป็น canonical Parquet หนึ่งไฟล์ที่รวม `KBANK` และ `ADVANC` โดยอย่างน้อยต้องมี:
+
+```text
+timestamp, trade_date, symbol, source, source_symbol, market, currency,
+interval, open, high, low, close, volume, is_complete, retrieved_at,
+raw_record_id
+```
+
+กติกาที่เป็น blocking gate:
+
+- `interval` ต้องเป็น `30m` เท่านั้น
+- ต้องมีทั้ง `KBANK` และ `ADVANC`
+- `timestamp` ต้อง timezone-aware และแปลงเป็น `Asia/Bangkok` ได้
+- canonical `timestamp` ต้องหมายถึงเวลาเริ่มแท่ง
+- `trade_date` ต้องตรงกับวันที่ตามเวลา Bangkok ของ `timestamp`
+- primary key `symbol + interval + timestamp` ต้องไม่ซ้ำ
+- `is_complete` ต้องเป็น `true` ทุกแถว
+- ราคา OHLC ต้องเป็นค่าบวก, `volume >= 0` และช่วง OHLC ต้องถูกต้อง
+- ไฟล์ต้องมีสถานะ upstream approved และผ่าน session/bar semantics กับ pre-cutoff availability review ของทีม
+- ต้องมี checksum ที่ทีมอนุมัติ ห้ามใช้ชื่อไฟล์แทนการตรวจเนื้อหา
+
+Task 1 ไม่ใช้ `retrieved_at` ของ historical backfill เป็นหลักฐานว่าข้อมูลพร้อมในอดีต การตั้ง `availability_approved: true` ทำได้หลัง upstream ยืนยันเวลาเผยแพร่ของ bar แล้วเท่านั้น
+
+### 13.2 กฎ cutoff ที่ implementation บังคับ
+
+สำหรับ canonical start timestamp:
+
+```text
+bar_end = timestamp + 30 minutes
+usable  = is_complete และ bar_end <= prediction cutoff
+```
+
+cutoff อ่านจาก `configs/default.yaml` ปัจจุบันคือ `15:45 Asia/Bangkok` โดยไม่ hard-code ซ้ำใน Task 1 ตัวอย่างเช่นแท่งเริ่ม `15:00` และจบ `15:30` ใช้ได้ ส่วนแท่งเริ่ม `15:30` และจบ `16:00` ถูกตัดออก แม้ไฟล์จะระบุว่าแท่งนั้น complete ภายหลังแล้วก็ตาม
+
+ทุก run แบบ 30m สร้าง `intraday_cutoff_audit.csv` เพื่อแสดง `source_rows`, `usable_rows`, `excluded_after_cutoff`, `first_bar_start` และ `last_bar_end` แยกตามหุ้นและวัน
+
+### 13.3 ฟีเจอร์ที่เตรียมไว้
+
+ฟีเจอร์ intraday ทุกตัวมี prefix `intraday_` และสร้างจากแท่งที่ผ่าน cutoff เท่านั้น เช่น:
+
+- จำนวนแท่งที่ใช้และระยะเวลาจากแท่งล่าสุดถึง cutoff
+- ราคาเปิดแท่งแรกและราคาล่าสุดก่อน cutoff
+- return จากราคาเปิด, return ของแท่งล่าสุด และช่วง high-low
+- realized volatility จาก return ระหว่างแท่ง
+- cumulative volume แบบ log และ VWAP proxy
+- ตำแหน่งราคาล่าสุดภายในช่วง intraday
+- parity ของ tick ล่าสุดและ parity ของการเปลี่ยน tick ระหว่างวัน
+- เมื่อเปิด `include_overnight_gap_feature`: ผลตอบแทนจากราคาปิดวันก่อนถึงราคาเปิด
+  แท่งแรกของวัน (`overnight_gap_pct`) ซึ่งทราบก่อน cutoff
+- เมื่อเปิด `include_sequence_features`: parity ของแท่งรองสุดท้าย, สัดส่วนแท่ง Odd,
+  อัตราการสลับ parity, สัดส่วน Odd ในสามแท่งล่าสุด และระยะจาก VWAP proxy
+- gap ระหว่างราคาล่าสุดก่อน cutoffกับ previous daily close
+
+Target ยังคงสร้างจาก raw daily close ของวันเดียวกันหลังตลาดปิด ส่วน daily feature ยังใช้เฉพาะ completed daily row ก่อนวันเป้าหมาย
+
+### 13.4 เปิดโหมด 30m หลังข้อมูลผ่าน approval
+
+แก้เฉพาะส่วน Task 1 ใน `src/task1/experiment.yaml`:
+
+```yaml
+task1:
+  intraday:
+    enabled: true
+    availability_approved: true
+    bar_minutes: 30
+    timestamp_semantics: start
+    minimum_bars_per_day: 1
+```
+
+จากนั้นรัน Validation โดยยังไม่เปิด Test:
+
+```bash
+python -m src.task1.train \
+  --master-data "<approved-daily-master.parquet>" \
+  --expected-sha256 "<approved-daily-sha256>" \
+  --intraday-data "<approved-30m-master.parquet>" \
+  --expected-intraday-sha256 "<approved-30m-sha256>" \
+  --experiment-config "src/task1/experiment.yaml" \
+  --run-id "task1-30m-validation-v1"
+```
+
+บน Windows PowerShell สามารถเขียนคำสั่งบรรทัดเดียว หรือใช้ backtick ของ PowerShell แทน `\` สำหรับขึ้นบรรทัดใหม่
+
+### 13.5 Coverage gate
+
+การ join ใช้ `symbol + trade_date` แบบ inner join ดังนั้นจะเทรนเฉพาะวันที่มีทั้ง daily target/daily history และฟีเจอร์ 30m ที่ผ่าน cutoff ระบบยังคงใช้ boundary Train/Validation/Test เดิมและจะหยุดก่อน training เมื่อ:
+
+- หุ้นตัวใดไม่มีข้อมูลใน split ใด split หนึ่ง
+- split ใดมี target เพียง class เดียว
+- Daily กับ 30m ไม่มีวันที่ตรงกัน
+- ไม่มีวันใดมีจำนวนแท่งก่อน cutoff ถึง `minimum_bars_per_day`
+
+ข้อมูล 30m ระยะสั้นที่อยู่เฉพาะช่วง Test จึงไม่สามารถนำไป tune ย้อนหลังได้ และระบบจะไม่ย้าย split เพื่อบังคับให้รันผ่าน การเปลี่ยน split ต้องผ่านการอนุมัติของทีม
+
+### 13.6 Checklist เมื่อเพื่อนส่งไฟล์
+
+- [ ] ยืนยันว่าเป็น canonical Parquet และ checksum ตรง
+- [ ] ยืนยันว่าไฟล์มีสถานะ upstream approved
+- [ ] ยืนยันว่า timestamp คือเวลาเริ่มแท่งตาม `Asia/Bangkok`
+- [ ] ยืนยัน session mapping, missing-bar reason และ `is_complete`
+- [ ] ยืนยันว่า bar พร้อมใช้งานจริงก่อน 15:45 ไม่ใช่อาศัย timestamp ย้อนหลัง
+- [ ] ตรวจ coverage แยก symbol และ Train/Validation/Test
+- [ ] เปิด `enabled` และ `availability_approved` หลัง approval เท่านั้น
+
+### 13.7 แปลง local 10m เป็น provisional 30m
+
+ใช้ `src/task1/aggregate_10m_to_30m.py` เมื่อได้รับ local 10m extension ที่ต้องการนำมา
+ทดลองกับ pipeline 30m โดยไม่แก้ไข ZIP หรือ raw source เดิม ขั้นตอนนี้เป็นการสร้าง derived
+dataset สำหรับ validation เท่านั้น และไม่ถือเป็นการอนุมัติ source contract ใหม่
+
+กติกาการรวมแท่ง:
+
+- อ่านเฉพาะ Parquet ของ `ADVANC` และ `KBANK` จาก ZIP และเก็บ checksum ของ ZIP/member ไว้ใน manifest
+- รวม 10m จำนวน 3 แท่งที่ต่อเนื่องกัน ภายใน `symbol`, `trade_date` และ session เดียวกัน
+- ใช้ `open` แท่งแรก, `high` ค่าสูงสุด, `low` ค่าต่ำสุด และ `close` แท่งสุดท้าย
+- รวม `volume` และ `tick_volume` ด้วยผลบวกเพื่อเก็บ provenance เท่านั้น; volume จาก MT5
+  ยังไม่ใช่ SET total volume และห้ามเลือกเป็น feature จนกว่าจะมี approval
+- ไม่รวม `intermission`, `closing_label`, `outside_session` และกลุ่มที่มีแท่งไม่ครบ 3 แท่ง
+- บันทึกจำนวนแท่งต้นทาง, ช่วงเวลา source และ audit ของกลุ่มที่ถูกตัดออกทุกกลุ่ม
+
+ตัวอย่างคำสั่ง:
+
+```powershell
+python -m src.task1.aggregate_10m_to_30m `
+  --input-zip "C:\path\to\master_10m_data.zip" `
+  --output-parquet data/processed/task1-provisional/master_30m_from_10m.parquet `
+  --manifest data/processed/task1-provisional/master_30m_from_10m.manifest.json `
+  --audit data/processed/task1-provisional/master_30m_from_10m.audit.csv
+```
+
+ก่อนใช้ไฟล์ derived ในการทดลอง ต้องตรวจว่า validator ผ่าน, ทุก output row มี
+`source_bar_count=3`, manifest มี `status=PROVISIONAL_ONLY`, checksum ตรง และ cutoff audit
+ไม่พบการใช้ bar หลังเวลาที่อนุญาต จากนั้นจึงส่งไฟล์เข้า `train.py` ด้วย `--intraday-data`
+และ `--expected-intraday-sha256` โดยใช้ Train/Validation เท่านั้น ห้ามใช้ผลรอบนี้เลือก Test
+หรือแก้ default contract
+
+Checklist ปิด phase:
+
+- [ ] raw ZIP ไม่ถูกแก้ไข และมี ZIP/member checksum ใน manifest
+- [ ] OHLC aggregation และจำนวน source bars ถูกตรวจสอบแล้ว
+- [ ] กลุ่ม incomplete/session ที่ไม่เข้าเกณฑ์มี audit ครบและมีเหตุผล
+- [ ] derived 30m ผ่าน canonical intraday validator และ cutoff audit
+- [ ] volume ถูกระบุว่าเป็น MT5 provenance และไม่ถูกใช้เป็น feature โดยอัตโนมัติ
+- [ ] ผลการ train ระบุชัดว่าเป็น Validation-only และ Test/Holdout ยัง untouched
+- [ ] รัน `tests/task1` ให้ผ่าน
+- [ ] รัน Validation และตรวจ `intraday_cutoff_audit.csv`
+- [ ] เปรียบเทียบ daily-only baseline กับ daily+30m ด้วย metric และ split เดียวกัน
+- [ ] Freeze feature/model/config ก่อนใช้ `--evaluate-test` หนึ่งครั้ง
+
+---
+
+## 14. Feature Reduction และ Recency Experiment
+
+Feature reduction มีไว้ลด noise และความเสี่ยง overfitting ไม่ใช่ตัดฟีเจอร์จนคะแนน
+Validation สูงที่สุดเพียงครั้งเดียว การเปรียบเทียบต้องใช้ Train, time-series CV และ
+Validation เท่านั้น ห้ามดู Test/Holdout เพื่อเลือกคอลัมน์, lookback หรือโมเดล
+
+### 14.1 ตัวควบคุมใน experiment config
+
+| Config | ความหมาย | ค่าเริ่มต้น |
+|---|---|---|
+| `task1.features.parity_windows` | สร้างอัตรา Odd และอัตราการสลับ parity จาก daily close ที่จบก่อนวันเป้าหมาย | `[]` |
+| `task1.features.selected_columns` | เลือกเฉพาะคอลัมน์ที่ระบุหลังสร้าง daily+intraday features | `null` หรือใช้ทั้งหมด |
+| `task1.intraday.include_sequence_features` | เพิ่มสถิติลำดับ parity ของแท่ง 30 นาทีที่จบก่อน cutoff | `false` |
+| `task1.intraday.include_overnight_gap_feature` | เพิ่ม `(first intraday open / previous daily close) - 1`; ไม่ได้อ้างว่ามี after-hours/pre-market trades | `false` |
+| `task1.training.train_lookback_rows` | ใช้เฉพาะ Train ล่าสุดจำนวน N แถวต่อ symbol ระหว่าง fit/CV | `null` หรือใช้ Train ทั้งหมด |
+
+ค่าเริ่มต้นทั้งหมดรักษาพฤติกรรม baseline เดิม หากระบุชื่อใน `selected_columns` ที่
+pipeline ไม่ได้สร้าง ระบบจะหยุดทันทีแทนการข้ามคอลัมน์เงียบ ๆ ลำดับคอลัมน์ใน config
+เป็น feature contract ที่ถูกบันทึกใน `run_manifest.json`
+
+### 14.2 ชุด parity-reduced ที่ใช้ใน provisional experiment
+
+ชุดทดลองปัจจุบันมี 15 ฟีเจอร์ โดย daily parity ทุกตัวใช้เฉพาะ close ของวันก่อนหน้า
+และ intraday parity ทุกตัวใช้เฉพาะ complete bar ที่มี `bar_end <= 15:45`
+
+Daily parity history:
+
+- `previous_tick_parity`
+- `previous_tick_change_parity`
+- `odd_tick_ratio_{3,5,10,20}`
+- `tick_switch_ratio_{3,5,10,20}`
+
+Intraday parity sequence:
+
+- `intraday_latest_tick_parity`
+- `intraday_tick_change_parity`
+- `intraday_penultimate_tick_parity`
+- `intraday_odd_tick_ratio`
+- `intraday_tick_switch_ratio`
+
+นี่เป็น candidate profile สำหรับทดลอง ไม่ใช่การเปลี่ยน official feature contract
+และไม่ใช่หลักฐานว่าแต่ละฟีเจอร์มี causal effect ต่อราคาปิด
+
+### 14.3 ตัวอย่าง config
+
+```yaml
+task1:
+  features:
+    return_lags: [1, 2, 3, 5, 10, 20]
+    rolling_windows: [3, 5, 10, 20, 60]
+    parity_windows: [3, 5, 10, 20]
+    selected_columns:
+      - previous_tick_parity
+      - previous_tick_change_parity
+      - odd_tick_ratio_3
+      - tick_switch_ratio_3
+      # ระบุคอลัมน์ที่ freeze ไว้ให้ครบ
+
+  intraday:
+    enabled: true
+    availability_approved: true
+    include_sequence_features: true
+    include_overnight_gap_feature: true
+
+  training:
+    cv_splits: 5
+    selection_metric: balanced_accuracy
+    train_lookback_rows: 120
+```
+
+`train_lookback_rows` เปลี่ยนเฉพาะช่วง Train ที่ใช้ fit และ time-series CV ไม่ย้าย
+boundary ของ Train/Validation/Test และไม่อนุญาตให้ข้อมูลอนาคตไหลกลับมาใน Train
+ค่าที่สั้นเกินไปอาจทำให้คะแนนผันผวน จึงต้องเปรียบเทียบหลายช่วงและตรวจ class count,
+CV score, Validation score และ train-validation gap พร้อมกัน
+
+### 14.4 ขั้นตอนตัดสินใจ
+
+1. กำหนด feature profiles, lookback values และ model grid ก่อนอ่านผลรอบนั้น
+2. สร้างฟีเจอร์แบบ point-in-time และรัน leakage tests
+3. Tune hyperparameter ด้วย expanding-window CV ภายใน Train
+4. ใช้ Validation เปรียบเทียบ profile และตรวจ robustness gate
+5. เลือกชุดที่ให้ผลสม่ำเสมอทั้ง `KBANK` และ `ADVANC`; อย่าเลือกจาก symbol เดียว
+6. Freeze รายชื่อฟีเจอร์, lookback, preprocessing, model family และ hyperparameter
+7. ใช้ Test เพียงหนึ่งครั้งหลัง freeze และห้ามย้อนกลับมาปรับจากผล Test
+
+### 14.5 Checklist ก่อนยอมรับชุดฟีเจอร์ที่ลดแล้ว
+
+- [ ] รายชื่อคอลัมน์ถูกบันทึกใน config และ manifest
+- [ ] ทุกคอลัมน์มี availability ก่อน cutoff ที่ตรวจสอบได้
+- [ ] Mutation test ยืนยันว่าการแก้ข้อมูลหลัง cutoff/ในอนาคตไม่เปลี่ยนฟีเจอร์
+- [ ] CV balanced accuracy สูงกว่า baseline อย่างมีเหตุผล
+- [ ] Validation balanced accuracy ไม่ได้ดีเฉพาะ symbol เดียว
+- [ ] Train-validation gap ไม่เกิน gate
+- [ ] Prediction ไม่ยุบเหลือ class เดียวโดยไม่ตั้งใจ
+- [ ] Test/Holdout ไม่ถูกใช้เลือก feature, lookback หรือ hyperparameter
+- [ ] ระบุชัดเจนว่า prototype 30m ยังไม่ใช่ official source หาก upstream gate ยังไม่ผ่าน
+
+### 14.6 Overnight Gap Experiment
+
+`overnight_gap_pct` วัดการเปลี่ยนแปลงจาก completed daily close ของวันซื้อขายก่อนหน้า
+ไปยังราคาเปิดแท่ง intraday แรกของวันเป้าหมาย:
+
+```text
+overnight_gap_pct = intraday_first_open / previous_close - 1
+```
+
+ข้อมูลปัจจุบันไม่มี after-hours หรือ pre-market trades โดยตรง ชื่อนี้จึงหมายถึง gap
+ระหว่างสอง endpoint เท่านั้น ค่าเริ่มต้นใน `experiment.yaml` ตอนนี้ตั้งเป็น
+versioned Overnight Gap configuration นี้แล้ว แต่ยังมีสถานะ `PROVISIONAL_ONLY`
+เพราะ intraday source เป็นชุด 10m ที่แปลงเป็น 30m จาก local MT5 data
+
+ผล provisional Validation เมื่อเพิ่มจาก 15 เป็น 16 ฟีเจอร์ โดยคง split, lookback 120,
+model grid และ seed เดิม:
+
+| Symbol | Profile | CV balanced accuracy | Validation accuracy | Validation balanced accuracy |
+|---|---|---:|---:|---:|
+| ADVANC | parity 15f | 0.5648 | 0.6735 | 0.6798 |
+| ADVANC | parity 15f + overnight gap | 0.5497 | 0.6122 | 0.6171 |
+| KBANK | parity 15f | 0.6230 | 0.6327 | 0.6774 |
+| KBANK | parity 15f + overnight gap | 0.6148 | 0.6735 | 0.7086 |
+
+Overnight Gap ช่วย KBANK บน Validation โดยได้ Accuracy `0.6735` และ Balanced Accuracy
+`0.7086` แต่ ADVANC ลดลงเมื่อเทียบกับรุ่น 15 ฟีเจอร์ ดังนั้นค่าเริ่มต้นถูกตั้งกลับมาเป็น
+รุ่น Overnight ตาม configuration ที่ผู้รับผิดชอบเลือกใช้งาน ส่วนผล 15 ฟีเจอร์และผล
+Walk-forward ยังคงเก็บไว้เป็นหลักฐานเปรียบเทียบ ห้ามใช้ Test/Holdout ตัดสินผลย้อนหลัง
+
+### 14.7 Walk-forward Optimization และผลรอบ extended Train
+
+เมื่อข้อมูล 30m มี coverage ย้อนหลังมากกว่าช่วง Train เดิม ให้ใช้
+`src/task1/optimize.py` กับ `split_walk_forward_extended.yaml` เพื่อค้นหา profile,
+lookback และ model จาก Train เท่านั้น คำสั่งตัวอย่าง:
+
+```powershell
+python -m src.task1.optimize `
+  --master-data data/processed/task1-provisional/master_prices_v1_1.parquet `
+  --intraday-data data/processed/task1-provisional/master_30m_from_10m.parquet `
+  --shared-config data/processed/task1-provisional/split_walk_forward_extended.yaml `
+  --experiment-config data/processed/task1-provisional/experiment_walk_forward_search.yaml `
+  --expected-intraday-sha256 "<derived-30m-sha256>" `
+  --run-id task1-walk-forward-search-v1
+```
+
+รอบค้นหาใช้ lookback `120`, `250`, `500`, `full` และ profile 8 แบบ พบว่าชุดที่ชนะ
+บน Train CV ไม่ได้ชนะบน Validation ปัจจุบัน จึงต้องแยก CV winner ออกจากรุ่นที่พร้อม
+เลื่อนเป็น baseline เสมอ
+
+ผล full model search ของ shared parity baseline บน extended Train:
+
+| Symbol | Model | Features | Lookback | Validation accuracy | Validation balanced accuracy |
+|---|---|---:|---:|---:|---:|
+| ADVANC | Gradient Boosting | 15 | 120 | 0.6735 | 0.6798 |
+| KBANK | Logistic Regression | 15 | 120 | 0.6327 | 0.6774 |
+
+ผลนี้ยืนยันว่า optimizer-selected profile ที่ลดเหลือ ADVANC 13 ฟีเจอร์ และ KBANK
+11 ฟีเจอร์ ไม่ควรถูกใช้แทน configuration ที่กำลังใช้งาน เพราะ Validation ลดลง
+ส่วนรุ่น Overnight Gap ยังคงเป็นรุ่นที่เลือกใช้สำหรับรอบ provisional ปัจจุบัน
+
+ไฟล์หลักของรอบค้นหาอยู่ใน
+`result/task1/task1-walk-forward-search-v1/` ได้แก่ `screen_results.csv`,
+`permutation_importance_summary.csv`, `selection.json` และ `validation_summary.csv`
+ส่วน full baseline อยู่ใน `result/task1/task1-walk-forward-baseline15-v1/`
+
+Checklist ปิดรอบ walk-forward:
+
+- [ ] Search ใช้ Train/time-series CV เท่านั้น
+- [ ] Feature และ lookback ของแต่ละ symbol ถูกบันทึกใน selection artifact
+- [ ] Permutation importance ถูกคำนวณแยกตาม Fold และไม่ใช้ค่าจาก Fold เดียว
+- [ ] Baseline ถูกเทรนด้วย split เดียวกับ candidate เพื่อเทียบอย่างยุติธรรม
+- [ ] Validation ถูกใช้หลัง freeze search เพื่อรายงาน/ตัดสิน promotion
+- [ ] Test/Holdout ยัง untouched และไม่มีการเปิด `--evaluate-test`
+- [ ] MLP ที่ไม่ converge หรือมี train-validation gap สูงไม่ถูกเลือกเพียงเพราะ CV สูง
+
+### 14.8 Normalize direct SET export 30m
+
+เมื่อได้รับ `SET_DATA_EXPORT.zip` ที่มี direct 30m CSV ของ KBANK และ ADVANC ให้ใช้
+ตัวแปลงนี้ โดยไม่แก้ไข ZIP ต้นฉบับ:
+
+```powershell
+python -m src.task1.normalize_set_export_30m `
+  --input-zip "<path-to-SET_DATA_EXPORT.zip>" `
+  --output-dir "data/processed/task1-set-export-30m-v1" `
+  --run-id "set-export-30m-provisional-v1"
+```
+
+ตัวแปลงจะเลือกเฉพาะ direct 30m stock members, สร้าง canonical Parquet และเขียน
+`manifest.json`, `quality.json`, `coverage.json`, `cutoff_audit.csv` และ `checksums.json`
+ใน output directory เดียวกัน ไฟล์หลักที่ใช้กับ pipeline คือ
+`master_30m_set_export.parquet`
+
+ผลจาก `SET_DATA_EXPORT.zip` รอบนี้มี KBANK 22,765 แถว และ ADVANC 22,761 แถว
+ครอบคลุม `2019-01-02` ถึง `2026-08-31` ทั้งสอง symbol โดยผ่าน duplicate, timezone,
+timestamp alignment, OHLC และ volume non-negative checks แต่ยังมี warning เรื่อง
+timestamp semantics, bar completion, volume semantics และจำนวนแท่งต่อวันที่แตกต่างกัน
+จึงมีสถานะ `PASS_WITH_WARNINGS / PROVISIONAL_ONLY` และยังไม่ควรเรียกว่า official
+30m release
+
+ตัวอย่างการรัน Task 1 ด้วยข้อมูลที่ normalize แล้ว (ยังไม่ประเมิน Test):
+
+```powershell
+python -m src.task1.train `
+  --master-data "data/processed/task1-provisional/master_prices_v1_1.parquet" `
+  --intraday-data "data/processed/task1-set-export-30m-v1/master_30m_set_export.parquet" `
+  --shared-config "data/processed/task1-provisional/split.yaml" `
+  --experiment-config "src/task1/experiment.yaml" `
+  --expected-intraday-sha256 "<canonical-30m-sha256>" `
+  --run-id "task1-set-export-overnight-gap-validation-v1"
+```
+## SET_DATA_EXPORT market-context experiment
+
+The optional context path uses direct 30-minute `SET`, `SET50`, `BANK`, and
+`ICT` bars. Each intraday feature includes only bars whose computed `bar_end`
+is at or before 15:45 Asia/Bangkok. Context overnight gap uses the prior
+completed session close. The source does not document timestamp/completion
+semantics, so this workflow and every result it creates remain
+`PROVISIONAL_ONLY`.
+
+Normalize the immutable ZIP:
+
+```powershell
+python -m src.task1.normalize_set_context_30m `
+  --input-zip "C:\Users\Alt 3\Downloads\SET_DATA_EXPORT.zip" `
+  --output-dir data\processed\task1-set-export-context-30m-v1
+```
+
+The Train-only search contract is
+`experiment_set_export_context_walk_forward.yaml`. It compares 120, 250, 500,
+1,000, and full-history lookbacks with five predeclared feature profiles. Its
+winner is then checked with chronological Train out-of-fold threshold tuning.
+Threshold choices never use Validation or Test labels.
+
+The current per-symbol provisional champion contract is
+`experiment_set_export_symbol_champion.yaml`:
+
+- ADVANC: Random Forest, seven reduced parity/overnight features, 500 Train rows.
+- KBANK: Logistic Regression, 16 Overnight Gap features, 120 Train rows.
+
+The recorded Validation results are in
+`result/task1/task1-set-export-symbol-champion-v1`. Review
+`validation_metrics.csv`, `validation_error_analysis.csv`, and
+`validation_regime_summary.csv`. Test/Holdout remains unevaluated.
+
+## GitHub release guide for the current Task 1 model
+
+This section describes the reproducible source release. The trained `.joblib`
+files, generated `result/` files, and processed datasets remain local artifacts
+according to `.gitignore`; they should not be committed unless the team
+explicitly agrees on an artifact-storage policy.
+
+### Current provisional champion
+
+| Symbol | Model | Features | Train lookback | Validation accuracy | Validation balanced accuracy |
+|---|---|---:|---:|---:|---:|
+| ADVANC | Random Forest | 7 | 500 rows | 59.18% | 60.79% |
+| KBANK | Logistic Regression | 16 | 120 rows | 57.14% | 63.05% |
+
+The model selection metric is `balanced_accuracy`. The reported values are
+Validation-only and are not a Test/Holdout result. The current release is
+`PROVISIONAL_ONLY` because the source export does not formally document its
+30-minute timestamp and bar-completion semantics.
+
+### Reproduce the release locally
+
+Place the approved/provisional input files in the paths below, then run from
+the repository root with Python 3.11:
+
+```powershell
+python -m src.task1.normalize_set_context_30m `
+  --input-zip "C:\path\to\SET_DATA_EXPORT.zip" `
+  --output-dir "data\processed\task1-set-export-context-30m-v1"
+
+python -m src.task1.train `
+  --master-data "data\processed\task1-provisional\master_prices_v1_1.parquet" `
+  --intraday-data "data\processed\task1-set-export-30m-v1\master_30m_set_export.parquet" `
+  --market-context-data "data\processed\task1-set-export-context-30m-v1\market_context_30m_set_export.parquet" `
+  --shared-config "data\processed\task1-set-export-context-30m-v1\split_walk_forward.yaml" `
+  --experiment-config "src\task1\experiment_set_export_symbol_champion.yaml" `
+  --run-id "task1-set-export-symbol-champion-v1"
+```
+
+The command does not evaluate Test/Holdout. It writes local artifacts under
+`result/task1/`, including `validation_metrics.csv`, the selected models, the
+cutoff audits, and the error/regime reports.
+
+### What belongs in the GitHub commit
+
+Commit the reusable implementation and experiment specification:
+
+```text
+src/task1/*.py
+src/task1/README.md
+src/task1/experiment_set_export_context_walk_forward.yaml
+src/task1/experiment_set_export_threshold_selected.yaml
+src/task1/experiment_set_export_symbol_champion.yaml
+tests/task1/*.py
+```
+
+Do not add raw data, processed Parquet files, `.joblib` models, prediction
+exports, Python caches, or secret API tokens. If the team later needs to share
+the trained model itself, use an approved artifact registry or a deliberately
+versioned release file with its checksum.
+
+### Suggested commit sequence
+
+Use small, reviewable commits:
+
+```text
+feat(task1): add cutoff-safe market context normalization
+feat(task1): add train-only threshold tuning and diagnostics
+test(task1): cover context leakage and threshold selection
+docs(task1): document provisional champion and reproducibility
+```
+
+If the working tree already contains all four logical changes and the team
+prefers one commit, use:
+
+```text
+feat(task1): add reproducible provisional ML champion pipeline
+```
+
+Before pushing, review the staged file list and confirm that no data, model,
+secret, or unrelated teammate change is included:
+
+```powershell
+git status --short
+git diff --check
+git diff --cached --name-status
+git diff --cached --stat
+```
+
+Then push the current branch and open a Pull Request for review:
+
+```powershell
+git push -u origin task/1-Plan
+```
+
+The push command is intentionally shown for the current branch; it does not
+run automatically as part of this work.

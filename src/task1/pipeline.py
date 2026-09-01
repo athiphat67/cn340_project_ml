@@ -19,6 +19,15 @@ from sklearn.pipeline import Pipeline
 from .contracts import ExperimentSettings, ModelSpec, SelectionSettings
 from .evaluate import classification_metrics, model_selection_key
 from .features import FeatureSet, build_daily_features
+from .intraday import (
+    build_intraday_features,
+    combine_daily_and_intraday_features,
+    load_prediction_cutoff,
+)
+from .market_context import (
+    build_market_context_features,
+    combine_with_market_context,
+)
 from .models import (
     build_estimator,
     prefixed_parameter_grid,
@@ -54,6 +63,29 @@ class CandidateResult:
     validation_predict_seconds: float
     converged: bool | None
     convergence_by_cv_fold: tuple[bool, ...] | None
+    decision_threshold: float = 0.5
+    threshold_oof_score: float | None = None
+
+
+@dataclass
+class ThresholdedModel:
+    """Serializable selected estimator with its frozen class-1 threshold."""
+
+    estimator: Pipeline
+    decision_threshold: float
+    feature_columns: tuple[str, ...]
+
+    @property
+    def classes_(self) -> np.ndarray:
+        return np.asarray(self.estimator.classes_)
+
+    def predict_proba(self, features: pd.DataFrame) -> np.ndarray:
+        return np.asarray(self.estimator.predict_proba(features), dtype=float)
+
+    def predict(self, features: pd.DataFrame) -> np.ndarray:
+        return predict_with_threshold(
+            self.estimator, features, self.decision_threshold
+        )
 
 
 @dataclass
@@ -63,6 +95,85 @@ class PreparedTask1Data:
     frame: pd.DataFrame
     feature_columns: tuple[str, ...]
     dropped_warmup_rows: int
+    dropped_missing_intraday_rows: int = 0
+    intraday_audit: pd.DataFrame | None = None
+    feature_columns_by_symbol: dict[str, tuple[str, ...]] | None = None
+    dropped_missing_context_rows: int = 0
+    market_context_audit: pd.DataFrame | None = None
+
+    def columns_for_symbol(self, symbol: str) -> tuple[str, ...]:
+        """Return the frozen feature contract for one symbol."""
+
+        if self.feature_columns_by_symbol is None:
+            return self.feature_columns
+        try:
+            return self.feature_columns_by_symbol[symbol]
+        except KeyError as error:
+            raise ValueError(f"No Task 1 feature contract for {symbol}") from error
+
+
+def select_feature_columns(
+    feature_set: FeatureSet, selected_columns: tuple[str, ...] | None
+) -> FeatureSet:
+    """Apply an explicit experiment-only feature contract after construction."""
+
+    if selected_columns is None:
+        return feature_set
+    missing = sorted(set(selected_columns) - set(feature_set.feature_columns))
+    if missing:
+        raise ValueError(
+            "Selected Task 1 feature columns were not constructed: "
+            f"{missing}"
+        )
+    matrix = feature_set.frame.loc[:, selected_columns].to_numpy(dtype=float)
+    if not np.isfinite(matrix).all():
+        raise ValueError("Selected Task 1 feature matrix contains non-finite values")
+    return FeatureSet(
+        frame=feature_set.frame,
+        feature_columns=selected_columns,
+        dropped_warmup_rows=feature_set.dropped_warmup_rows,
+    )
+
+
+def select_feature_columns_by_symbol(
+    feature_set: FeatureSet,
+    selected_columns_by_symbol: dict[str, tuple[str, ...]],
+) -> tuple[FeatureSet, dict[str, tuple[str, ...]]]:
+    """Validate symbol-specific contracts and retain their ordered union."""
+
+    available = set(feature_set.feature_columns)
+    normalized: dict[str, tuple[str, ...]] = {}
+    for symbol, columns in sorted(selected_columns_by_symbol.items()):
+        missing = sorted(set(columns) - available)
+        if missing:
+            raise ValueError(
+                f"Selected Task 1 feature columns for {symbol} were not "
+                f"constructed: {missing}"
+            )
+        matrix = feature_set.frame.loc[
+            feature_set.frame["symbol"] == symbol, columns
+        ].to_numpy(dtype=float)
+        if matrix.size == 0:
+            raise ValueError(f"No modeling rows exist for {symbol}")
+        if not np.isfinite(matrix).all():
+            raise ValueError(
+                f"Selected Task 1 feature matrix contains non-finite values for {symbol}"
+            )
+        normalized[symbol] = columns
+
+    union = tuple(
+        column
+        for column in feature_set.feature_columns
+        if any(column in columns for columns in normalized.values())
+    )
+    return (
+        FeatureSet(
+            frame=feature_set.frame,
+            feature_columns=union,
+            dropped_warmup_rows=feature_set.dropped_warmup_rows,
+        ),
+        normalized,
+    )
 
 
 def prepare_task1_data(
@@ -70,17 +181,93 @@ def prepare_task1_data(
     settings: ExperimentSettings,
     *,
     shared_config_path: Path,
+    intraday_frame: pd.DataFrame | None = None,
+    market_context_frame: pd.DataFrame | None = None,
 ) -> PreparedTask1Data:
-    """Build target before split and features from prior completed rows only."""
+    """Build target and point-in-time features before approved date splitting."""
 
     labeled = add_close_tick_parity(master_frame)
     feature_set: FeatureSet = build_daily_features(labeled, settings.features)
+    dropped_missing_intraday_rows = 0
+    intraday_audit: pd.DataFrame | None = None
+    if settings.intraday.enabled:
+        if intraday_frame is None:
+            raise ValueError(
+                "task1.intraday.enabled=true requires an approved intraday dataset"
+            )
+        intraday_features = build_intraday_features(
+            intraday_frame,
+            settings=settings.intraday,
+            cutoff=load_prediction_cutoff(shared_config_path),
+        )
+        feature_set, dropped_missing_intraday_rows = (
+            combine_daily_and_intraday_features(
+                feature_set,
+                intraday_features,
+                include_overnight_gap_feature=(
+                    settings.intraday.include_overnight_gap_feature
+                ),
+            )
+        )
+        intraday_audit = intraday_features.audit
+    elif intraday_frame is not None:
+        raise ValueError(
+            "An intraday dataset was supplied while task1.intraday.enabled=false"
+        )
+
+    dropped_missing_context_rows = 0
+    market_context_audit: pd.DataFrame | None = None
+    if settings.market_context.enabled:
+        if market_context_frame is None:
+            raise ValueError(
+                "task1.market_context.enabled=true requires a market-context dataset"
+            )
+        context_features = build_market_context_features(
+            market_context_frame,
+            settings=settings.market_context,
+            cutoff=load_prediction_cutoff(shared_config_path),
+        )
+        feature_set, dropped_missing_context_rows = combine_with_market_context(
+            feature_set, context_features
+        )
+        market_context_audit = context_features.audit
+    elif market_context_frame is not None:
+        raise ValueError(
+            "A market-context dataset was supplied while "
+            "task1.market_context.enabled=false"
+        )
+
+    feature_columns_by_symbol: dict[str, tuple[str, ...]] | None = None
+    if settings.features.selected_columns_by_symbol is not None:
+        feature_set, feature_columns_by_symbol = select_feature_columns_by_symbol(
+            feature_set,
+            settings.features.selected_columns_by_symbol,
+        )
+    else:
+        feature_set = select_feature_columns(
+            feature_set, settings.features.selected_columns
+        )
+
     windows = load_split_windows(shared_config_path)
-    split_frame = assign_splits(feature_set.frame, windows)
+    try:
+        split_frame = assign_splits(feature_set.frame, windows)
+    except ValueError as error:
+        if settings.intraday.enabled or settings.market_context.enabled:
+            raise ValueError(
+                "Intraday coverage does not satisfy the approved chronological "
+                "Train/Validation/Test windows: "
+                f"{error}"
+            ) from error
+        raise
     return PreparedTask1Data(
         frame=split_frame,
         feature_columns=feature_set.feature_columns,
         dropped_warmup_rows=feature_set.dropped_warmup_rows,
+        dropped_missing_intraday_rows=dropped_missing_intraday_rows,
+        intraday_audit=intraday_audit,
+        feature_columns_by_symbol=feature_columns_by_symbol,
+        dropped_missing_context_rows=dropped_missing_context_rows,
+        market_context_audit=market_context_audit,
     )
 
 
@@ -103,6 +290,57 @@ def probability_odd(estimator: Pipeline, features: pd.DataFrame) -> np.ndarray:
         raise ValueError(f"Fitted estimator has unexpected classes: {classes.tolist()}")
     probabilities = np.asarray(estimator.predict_proba(features), dtype=float)
     return probabilities[:, int(matches[0])]
+
+
+def predict_with_threshold(
+    estimator: Pipeline,
+    features: pd.DataFrame,
+    threshold: float,
+) -> np.ndarray:
+    """Classify using a frozen class-1 probability threshold."""
+
+    if not 0.0 < threshold < 1.0:
+        raise ValueError("Decision threshold must be inside (0, 1)")
+    return (probability_odd(estimator, features) >= threshold).astype(int)
+
+
+def _tune_threshold_on_train_oof(
+    estimator: Pipeline,
+    x_train: pd.DataFrame,
+    y_train: pd.Series,
+    *,
+    splitter: TimeSeriesSplit,
+    settings: ExperimentSettings,
+    model_name: str,
+) -> tuple[float, float | None]:
+    """Choose a threshold from chronological Train OOF predictions only."""
+
+    training = settings.training
+    if not training.tune_decision_threshold or model_name == "majority":
+        return 0.5, None
+    targets: list[np.ndarray] = []
+    probabilities: list[np.ndarray] = []
+    for train_indices, valid_indices in splitter.split(x_train):
+        fitted = clone(estimator)
+        fitted.fit(x_train.iloc[train_indices], y_train.iloc[train_indices])
+        targets.append(y_train.iloc[valid_indices].to_numpy(dtype=int))
+        probabilities.append(
+            probability_odd(fitted, x_train.iloc[valid_indices])
+        )
+    target = np.concatenate(targets)
+    probability = np.concatenate(probabilities)
+    candidates: list[tuple[float, float]] = []
+    for threshold in training.decision_threshold_grid:
+        predictions = (probability >= threshold).astype(int)
+        score = float(
+            classification_metrics(target, predictions)[training.selection_metric]
+        )
+        candidates.append((threshold, score))
+    threshold, score = max(
+        candidates,
+        key=lambda item: (item[1], -abs(item[0] - 0.5), -item[0]),
+    )
+    return float(threshold), float(score)
 
 
 def _convergence_status(estimator: Pipeline) -> bool | None:
@@ -189,10 +427,20 @@ def _fit_candidate(
     )
     fit_seconds = perf_counter() - fit_started
 
-    training_predictions = np.asarray(fitted.predict(x_train), dtype=int)
+    decision_threshold, threshold_oof_score = _tune_threshold_on_train_oof(
+        fitted,
+        x_train,
+        y_train,
+        splitter=splitter,
+        settings=settings,
+        model_name=spec.name,
+    )
+    training_predictions = predict_with_threshold(
+        fitted, x_train, decision_threshold
+    )
     predict_started = perf_counter()
-    predictions = np.asarray(fitted.predict(x_valid), dtype=int)
     probabilities = probability_odd(fitted, x_valid)
+    predictions = (probabilities >= decision_threshold).astype(int)
     validation_predict_seconds = perf_counter() - predict_started
     metrics = classification_metrics(y_valid, predictions)
     return CandidateResult(
@@ -209,6 +457,8 @@ def _fit_candidate(
         validation_predict_seconds=validation_predict_seconds,
         converged=converged,
         convergence_by_cv_fold=convergence_by_cv_fold,
+        decision_threshold=decision_threshold,
+        threshold_oof_score=threshold_oof_score,
     )
 
 
@@ -221,6 +471,19 @@ def train_symbol_candidates(
     """Tune every candidate on train CV and evaluate it once on validation."""
 
     splits = split_symbol_frame(modeling_frame, symbol)
+    lookback_rows = training_lookback_for_symbol(settings, symbol)
+    if lookback_rows is not None:
+        train = splits["train"].tail(lookback_rows).reset_index(drop=True)
+        if len(train) <= settings.training.cv_splits + 1:
+            raise ValueError(
+                f"{symbol} train lookback has too few rows for "
+                f"{settings.training.cv_splits} chronological folds"
+            )
+        if train["target"].nunique() < 2:
+            raise ValueError(
+                f"{symbol} train lookback contains only one target class"
+            )
+        splits = {**splits, "train": train}
     candidates = [
         _fit_candidate(
             spec,
@@ -232,6 +495,19 @@ def train_symbol_candidates(
         for spec in settings.models
     ]
     return splits, candidates
+
+
+def training_lookback_for_symbol(
+    settings: ExperimentSettings, symbol: str
+) -> int | None:
+    """Resolve a symbol-specific lookback with legacy global fallback."""
+
+    if settings.training.train_lookback_rows_by_symbol is None:
+        return settings.training.train_lookback_rows
+    try:
+        return settings.training.train_lookback_rows_by_symbol[symbol]
+    except KeyError as error:
+        raise ValueError(f"No Task 1 train lookback for {symbol}") from error
 
 
 def candidate_selection_review(
@@ -335,12 +611,17 @@ def refit_for_final_test(
     train: pd.DataFrame,
     valid: pd.DataFrame,
     feature_columns: tuple[str, ...],
+    train_lookback_rows: int | None = None,
 ) -> Pipeline:
     """After selection is frozen, refit the selected pipeline on train+valid."""
 
     combined = pd.concat([train, valid], ignore_index=True).sort_values(
         "trade_date", kind="stable"
     )
+    if train_lookback_rows is not None:
+        combined = combined.tail(train_lookback_rows).reset_index(drop=True)
+        if combined["target"].nunique() < 2:
+            raise ValueError("Final lookback contains only one target class")
     estimator = clone(selected.estimator)
     estimator.fit(combined.loc[:, feature_columns], combined["target"].astype(int))
     return estimator

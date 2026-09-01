@@ -27,14 +27,19 @@ import sklearn
 from .contracts import ExperimentSettings, load_experiment_settings
 from .data import load_master_dataset, sha256_file
 from .evaluate import METRIC_NAMES, classification_metrics
+from .intraday import load_intraday_dataset, load_prediction_cutoff
+from .market_context import load_market_context_dataset
 from .pipeline import (
     CandidateResult,
     candidate_selection_review,
     prepare_task1_data,
     probability_odd,
+    predict_with_threshold,
     refit_for_final_test,
     select_candidate,
     train_symbol_candidates,
+    training_lookback_for_symbol,
+    ThresholdedModel,
 )
 from .target import TICK_RULE_EFFECTIVE_FROM, TICK_RULE_SOURCE
 
@@ -42,7 +47,7 @@ from .target import TICK_RULE_EFFECTIVE_FROM, TICK_RULE_SOURCE
 REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_SHARED_CONFIG = REPOSITORY_ROOT / "configs" / "default.yaml"
 DEFAULT_EXPERIMENT_CONFIG = Path(__file__).with_name("experiment.yaml")
-DEFAULT_OUTPUT_ROOT = REPOSITORY_ROOT / "outputs" / "task1"
+DEFAULT_OUTPUT_ROOT = REPOSITORY_ROOT / "result" / "task1"
 RUN_ID_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
 
 
@@ -108,9 +113,18 @@ def _git_metadata(repository_root: Path) -> dict[str, Any]:
     }
 
 
-def _make_run_id(dataset_sha256: str) -> str:
+def _make_run_id(
+    dataset_sha256: str,
+    intraday_sha256: str | None = None,
+    context_sha256: str | None = None,
+) -> str:
     timestamp = _utc_now().strftime("%Y%m%dT%H%M%S%fZ")
-    return f"task1-{timestamp}-{dataset_sha256[:8]}"
+    checksum_suffix = dataset_sha256[:8]
+    if intraday_sha256 is not None:
+        checksum_suffix = f"{checksum_suffix}-{intraday_sha256[:8]}"
+    if context_sha256 is not None:
+        checksum_suffix = f"{checksum_suffix}-{context_sha256[:8]}"
+    return f"task1-{timestamp}-{checksum_suffix}"
 
 
 def _validate_run_id(run_id: str) -> str:
@@ -138,6 +152,7 @@ def _prediction_records(
     model_name: str,
     split_name: str,
     selected_model: bool,
+    decision_threshold: float = 0.5,
 ) -> pd.DataFrame:
     actual = frame["target"].to_numpy(dtype=int)
     predicted = np.asarray(predictions, dtype=int)
@@ -158,6 +173,7 @@ def _prediction_records(
             "split": split_name,
             "model": model_name,
             "selected_model": selected_model,
+            "decision_threshold": decision_threshold,
             "actual_class_id": actual,
             "actual_class": [_class_name(value) for value in actual],
             "predicted_class_id": predicted,
@@ -189,6 +205,8 @@ def _metric_row(
         "converged": candidate.converged,
         "convergence_by_cv_fold": json.dumps(candidate.convergence_by_cv_fold),
         "best_cv_score": candidate.best_cv_score,
+        "decision_threshold": candidate.decision_threshold,
+        "threshold_oof_score": candidate.threshold_oof_score,
         "fit_seconds": candidate.fit_seconds,
         "validation_predict_seconds": candidate.validation_predict_seconds,
         "best_parameters": json.dumps(
@@ -224,6 +242,8 @@ def _candidate_manifest(
         "convergence_by_cv_fold": candidate.convergence_by_cv_fold,
         "best_parameters": candidate.best_parameters,
         "best_cv_score": candidate.best_cv_score,
+        "decision_threshold": candidate.decision_threshold,
+        "threshold_oof_score": candidate.threshold_oof_score,
         "cv_configurations": int(len(candidate.cv_results)),
         "training_metrics": candidate.training_metrics,
         "validation_metrics": candidate.validation_metrics,
@@ -274,13 +294,75 @@ def _test_metric_row(
     }
 
 
+def _validation_error_and_regime_records(
+    splits: dict[str, pd.DataFrame],
+    selected: CandidateResult,
+    feature_columns: tuple[str, ...],
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Build diagnostic-only Validation errors using Train-derived regimes."""
+
+    valid = splits["valid"]
+    details = valid[["symbol", "trade_date", "target"]].copy()
+    details["model"] = selected.model_name
+    details["prediction"] = selected.validation_predictions
+    details["probability_odd"] = selected.validation_probability_odd
+    details["decision_threshold"] = selected.decision_threshold
+    details["confidence_from_threshold"] = np.abs(
+        details["probability_odd"] - selected.decision_threshold
+    )
+    details["is_correct"] = details["target"] == details["prediction"]
+    for column in feature_columns:
+        details[column] = valid[column].to_numpy()
+
+    summaries: list[dict[str, Any]] = []
+    train = splits["train"]
+    for feature in feature_columns:
+        lower = float(train[feature].quantile(1 / 3))
+        upper = float(train[feature].quantile(2 / 3))
+        if np.isclose(lower, upper):
+            continue
+        regimes = pd.cut(
+            valid[feature],
+            bins=[-np.inf, lower, upper, np.inf],
+            labels=["low", "mid", "high"],
+            include_lowest=True,
+        )
+        for regime in ("low", "mid", "high"):
+            mask = regimes.astype(str) == regime
+            if not mask.any():
+                continue
+            actual = valid.loc[mask, "target"].to_numpy(dtype=int)
+            prediction = selected.validation_predictions[mask.to_numpy()]
+            metrics = classification_metrics(actual, prediction)
+            summaries.append(
+                {
+                    "symbol": str(valid["symbol"].iloc[0]),
+                    "model": selected.model_name,
+                    "feature": feature,
+                    "regime": regime,
+                    "train_lower_boundary": lower,
+                    "train_upper_boundary": upper,
+                    "rows": len(actual),
+                    "errors": int((actual != prediction).sum()),
+                    "accuracy": metrics["accuracy"],
+                    "balanced_accuracy": metrics["balanced_accuracy"],
+                    "mean_feature_value": float(valid.loc[mask, feature].mean()),
+                }
+            )
+    return details, pd.DataFrame(summaries)
+
+
 def run_training(
     master_data_path: Path,
     *,
+    intraday_data_path: Path | None = None,
+    market_context_data_path: Path | None = None,
     shared_config_path: Path = DEFAULT_SHARED_CONFIG,
     experiment_config_path: Path = DEFAULT_EXPERIMENT_CONFIG,
     output_root: Path = DEFAULT_OUTPUT_ROOT,
     expected_sha256: str | None = None,
+    expected_intraday_sha256: str | None = None,
+    expected_context_sha256: str | None = None,
     run_id: str | None = None,
     evaluate_test: bool = False,
 ) -> Path:
@@ -293,16 +375,73 @@ def run_training(
     output_root = output_root.resolve()
 
     settings: ExperimentSettings = load_experiment_settings(experiment_config_path)
+    if settings.intraday.enabled != (intraday_data_path is not None):
+        if settings.intraday.enabled:
+            raise ValueError(
+                "task1.intraday.enabled=true requires --intraday-data"
+            )
+        raise ValueError(
+            "--intraday-data requires task1.intraday.enabled=true in the "
+            "experiment config"
+        )
+    if expected_intraday_sha256 is not None and intraday_data_path is None:
+        raise ValueError("expected_intraday_sha256 requires intraday_data_path")
+    if settings.market_context.enabled != (market_context_data_path is not None):
+        if settings.market_context.enabled:
+            raise ValueError(
+                "task1.market_context.enabled=true requires --market-context-data"
+            )
+        raise ValueError(
+            "--market-context-data requires task1.market_context.enabled=true"
+        )
+    if expected_context_sha256 is not None and market_context_data_path is None:
+        raise ValueError("expected_context_sha256 requires market_context_data_path")
+
     master_frame, data_summary = load_master_dataset(
         master_data_path, expected_sha256=expected_sha256
     )
+    intraday_frame: pd.DataFrame | None = None
+    intraday_summary = None
+    market_context_frame: pd.DataFrame | None = None
+    market_context_summary = None
+    if intraday_data_path is not None:
+        if not settings.intraday.availability_approved:
+            raise ValueError(
+                "Intraday availability is not approved in the experiment config"
+            )
+        cutoff = load_prediction_cutoff(shared_config_path)
+        intraday_frame, intraday_summary = load_intraday_dataset(
+            intraday_data_path,
+            timezone=cutoff.timezone,
+            expected_sha256=expected_intraday_sha256,
+        )
+    if market_context_data_path is not None:
+        if not settings.market_context.availability_approved:
+            raise ValueError(
+                "Market-context availability is not approved in the experiment config"
+            )
+        cutoff = load_prediction_cutoff(shared_config_path)
+        market_context_frame, market_context_summary = load_market_context_dataset(
+            market_context_data_path,
+            timezone=cutoff.timezone,
+            expected_sha256=expected_context_sha256,
+        )
     prepared = prepare_task1_data(
         master_frame,
         settings,
         shared_config_path=shared_config_path,
+        intraday_frame=intraday_frame,
+        market_context_frame=market_context_frame,
     )
 
-    resolved_run_id = _validate_run_id(run_id or _make_run_id(data_summary.sha256))
+    resolved_run_id = _validate_run_id(
+        run_id
+        or _make_run_id(
+            data_summary.sha256,
+            None if intraday_summary is None else intraday_summary.sha256,
+            None if market_context_summary is None else market_context_summary.sha256,
+        )
+    )
     run_directory = output_root / resolved_run_id
     run_directory.mkdir(parents=True, exist_ok=False)
     model_directory = run_directory / "models"
@@ -313,11 +452,15 @@ def run_training(
     test_prediction_frames: list[pd.DataFrame] = []
     test_metric_rows: list[dict[str, Any]] = []
     cv_frames: list[pd.DataFrame] = []
+    validation_error_frames: list[pd.DataFrame] = []
+    validation_regime_frames: list[pd.DataFrame] = []
     symbol_results: dict[str, Any] = {}
 
     primary_metric = settings.training.selection_metric
     symbols = sorted(prepared.frame["symbol"].astype(str).unique())
     for symbol in symbols:
+        symbol_feature_columns = prepared.columns_for_symbol(symbol)
+        symbol_lookback_rows = training_lookback_for_symbol(settings, symbol)
         print(
             f"[Task 1] {symbol}: tuning {len(settings.models)} candidate models "
             f"with {settings.training.cv_splits} chronological folds...",
@@ -326,7 +469,7 @@ def run_training(
         splits, candidates = train_symbol_candidates(
             prepared.frame,
             symbol,
-            prepared.feature_columns,
+            symbol_feature_columns,
             settings,
         )
         baseline = next(
@@ -346,6 +489,11 @@ def run_training(
             )
             for candidate in candidates
         }
+        error_details, regime_summary = _validation_error_and_regime_records(
+            splits, selected, symbol_feature_columns
+        )
+        validation_error_frames.append(error_details)
+        validation_regime_frames.append(regime_summary)
 
         for candidate in candidates:
             validation_prediction_frames.append(
@@ -356,6 +504,7 @@ def run_training(
                     model_name=candidate.model_name,
                     split_name="valid",
                     selected_model=candidate is selected,
+                    decision_threshold=candidate.decision_threshold,
                 )
             )
             validation_metric_rows.append(
@@ -372,13 +521,17 @@ def run_training(
                 cv_result.insert(0, "symbol", symbol)
                 cv_frames.append(cv_result)
 
-        model_to_save = selected.estimator
+        model_to_save: Any = ThresholdedModel(
+            selected.estimator,
+            selected.decision_threshold,
+            symbol_feature_columns,
+        )
         model_training_scope = "train"
         test_metrics: dict[str, Any] | None = None
         baseline_test_metrics: dict[str, Any] | None = None
         if evaluate_test:
             model_training_scope = "train+valid"
-            test_features = splits["test"].loc[:, prepared.feature_columns]
+            test_features = splits["test"].loc[:, symbol_feature_columns]
             final_test_candidates = [baseline]
             if selected is not baseline:
                 final_test_candidates.append(selected)
@@ -387,10 +540,13 @@ def run_training(
                     test_candidate,
                     train=splits["train"],
                     valid=splits["valid"],
-                    feature_columns=prepared.feature_columns,
+                    feature_columns=symbol_feature_columns,
+                    train_lookback_rows=symbol_lookback_rows,
                 )
-                test_predictions = np.asarray(
-                    fitted_for_test.predict(test_features), dtype=int
+                test_predictions = predict_with_threshold(
+                    fitted_for_test,
+                    test_features,
+                    test_candidate.decision_threshold,
                 )
                 test_probabilities = probability_odd(fitted_for_test, test_features)
                 candidate_test_metrics = classification_metrics(
@@ -405,6 +561,7 @@ def run_training(
                         model_name=test_candidate.model_name,
                         split_name="test",
                         selected_model=is_selected,
+                        decision_threshold=test_candidate.decision_threshold,
                     )
                 )
                 test_metric_rows.append(
@@ -418,13 +575,20 @@ def run_training(
                 if test_candidate is baseline:
                     baseline_test_metrics = candidate_test_metrics
                 if is_selected:
-                    model_to_save = fitted_for_test
+                    model_to_save = ThresholdedModel(
+                        fitted_for_test,
+                        test_candidate.decision_threshold,
+                        symbol_feature_columns,
+                    )
                     test_metrics = candidate_test_metrics
 
         model_path = model_directory / f"{symbol.lower()}_selected.joblib"
         joblib.dump(model_to_save, model_path)
         symbol_results[symbol] = {
             "splits": _split_summary(splits),
+            "feature_columns": symbol_feature_columns,
+            "feature_count": len(symbol_feature_columns),
+            "train_lookback_rows": symbol_lookback_rows,
             "candidates": [
                 _candidate_manifest(
                     candidate,
@@ -435,6 +599,7 @@ def run_training(
                 for candidate in candidates
             ],
             "selected_model": selected.model_name,
+            "selected_decision_threshold": selected.decision_threshold,
             "selected_validation_metric": float(
                 selected.validation_metrics[primary_metric]
             ),
@@ -479,6 +644,24 @@ def run_training(
         "cross_validation_results": cv_results_path.name,
         "models": "models/",
     }
+    validation_error_path = run_directory / "validation_error_analysis.csv"
+    validation_regime_path = run_directory / "validation_regime_summary.csv"
+    pd.concat(validation_error_frames, ignore_index=True).to_csv(
+        validation_error_path, index=False
+    )
+    pd.concat(validation_regime_frames, ignore_index=True).to_csv(
+        validation_regime_path, index=False
+    )
+    artifact_paths["validation_error_analysis"] = validation_error_path.name
+    artifact_paths["validation_regime_summary"] = validation_regime_path.name
+    if prepared.intraday_audit is not None:
+        intraday_audit_path = run_directory / "intraday_cutoff_audit.csv"
+        prepared.intraday_audit.to_csv(intraday_audit_path, index=False)
+        artifact_paths["intraday_cutoff_audit"] = intraday_audit_path.name
+    if prepared.market_context_audit is not None:
+        context_audit_path = run_directory / "market_context_cutoff_audit.csv"
+        prepared.market_context_audit.to_csv(context_audit_path, index=False)
+        artifact_paths["market_context_cutoff_audit"] = context_audit_path.name
     if evaluate_test:
         test_predictions_path = run_directory / "test_predictions.csv"
         test_metrics_path = run_directory / "test_metrics.csv"
@@ -502,10 +685,25 @@ def run_training(
             "selection_metric": primary_metric,
             "selection_data": "validation",
             "cross_validation": "expanding-window TimeSeriesSplit on train only",
+            "train_lookback_rows": settings.training.train_lookback_rows,
+            "train_lookback_rows_by_symbol": (
+                settings.training.train_lookback_rows_by_symbol
+            ),
             "test_evaluated": evaluate_test,
             "test_used_for_selection": False,
+            "decision_threshold_selection": (
+                "chronological out-of-fold predictions on train only"
+                if settings.training.tune_decision_threshold
+                else "fixed at 0.5"
+            ),
+            "validation_error_analysis": (
+                "diagnostic only; regimes use Train tercile boundaries and are "
+                "not used for model selection"
+            ),
             "prediction_cutoff_status": (
-                "historical experiment: features use prior completed daily rows only"
+                "approved complete 30m bars with computed bar_end at or before cutoff"
+                if settings.intraday.enabled
+                else "historical experiment: features use prior completed daily rows only"
             ),
         },
         "input": {
@@ -516,6 +714,26 @@ def run_training(
             "shared_config_sha256": sha256_file(shared_config_path),
             "experiment_config_path": str(experiment_config_path),
             "experiment_config_sha256": sha256_file(experiment_config_path),
+            "intraday": (
+                None
+                if intraday_summary is None or intraday_data_path is None
+                else {
+                    "path": str(intraday_data_path.resolve()),
+                    "summary": intraday_summary.to_dict(),
+                    "expected_sha256_supplied": (
+                        expected_intraday_sha256 is not None
+                    ),
+                }
+            ),
+            "market_context": (
+                None
+                if market_context_summary is None or market_context_data_path is None
+                else {
+                    "path": str(market_context_data_path.resolve()),
+                    "summary": market_context_summary.to_dict(),
+                    "expected_sha256_supplied": expected_context_sha256 is not None,
+                }
+            ),
         },
         "target": {
             "name": "close_tick_parity",
@@ -526,8 +744,31 @@ def run_training(
         "features": {
             "columns": prepared.feature_columns,
             "count": len(prepared.feature_columns),
+            "columns_by_symbol": (
+                None
+                if prepared.feature_columns_by_symbol is None
+                else prepared.feature_columns_by_symbol
+            ),
+            "count_by_symbol": {
+                symbol: len(prepared.columns_for_symbol(symbol))
+                for symbol in symbols
+            },
             "dropped_warmup_rows": prepared.dropped_warmup_rows,
-            "availability_rule": "at least one completed daily row before target date",
+            "dropped_missing_intraday_rows": (
+                prepared.dropped_missing_intraday_rows
+            ),
+            "dropped_missing_context_rows": prepared.dropped_missing_context_rows,
+            "mode": (
+                "daily+30m+market-context"
+                if settings.market_context.enabled
+                else "daily+30m" if settings.intraday.enabled else "daily-only"
+            ),
+            "availability_rule": (
+                "prior completed daily rows plus complete 30m bars whose computed "
+                "bar_end is at or before the shared prediction cutoff"
+                if settings.intraday.enabled
+                else "at least one completed daily row before target date"
+            ),
         },
         "settings": asdict(settings),
         "environment": {
@@ -562,6 +803,19 @@ def build_argument_parser() -> argparse.ArgumentParser:
         help="Path to the approved Master Dataset Parquet (suffix is not trusted).",
     )
     parser.add_argument(
+        "--intraday-data",
+        type=Path,
+        help=(
+            "Optional approved canonical 30m Parquet. Requires "
+            "task1.intraday.enabled=true and availability_approved=true."
+        ),
+    )
+    parser.add_argument(
+        "--market-context-data",
+        type=Path,
+        help="Optional provisional SET/SET50/BANK/ICT canonical 30m Parquet.",
+    )
+    parser.add_argument(
         "--shared-config",
         type=Path,
         default=DEFAULT_SHARED_CONFIG,
@@ -577,11 +831,22 @@ def build_argument_parser() -> argparse.ArgumentParser:
         "--output-root",
         type=Path,
         default=DEFAULT_OUTPUT_ROOT,
-        help="Directory for immutable per-run artifacts.",
+        help=(
+            "Directory for immutable per-run artifacts. Defaults to "
+            "result/task1 under the repository root."
+        ),
     )
     parser.add_argument(
         "--expected-sha256",
         help="Optional approved SHA-256; training stops if the input differs.",
+    )
+    parser.add_argument(
+        "--expected-intraday-sha256",
+        help="Optional approved 30m SHA-256; training stops if the input differs.",
+    )
+    parser.add_argument(
+        "--expected-context-sha256",
+        help="Optional market-context SHA-256; training stops if it differs.",
     )
     parser.add_argument(
         "--run-id",
@@ -602,10 +867,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = build_argument_parser().parse_args(argv)
     run_directory = run_training(
         args.master_data,
+        intraday_data_path=args.intraday_data,
+        market_context_data_path=args.market_context_data,
         shared_config_path=args.shared_config,
         experiment_config_path=args.experiment_config,
         output_root=args.output_root,
         expected_sha256=args.expected_sha256,
+        expected_intraday_sha256=args.expected_intraday_sha256,
+        expected_context_sha256=args.expected_context_sha256,
         run_id=args.run_id,
         evaluate_test=args.evaluate_test,
     )
