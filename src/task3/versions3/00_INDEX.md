@@ -1,0 +1,55 @@
+---
+version: task3-v3
+last_updated: 2026-09-01
+purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก่อนเปิดไฟล์อื่นเสมอ
+---
+
+# Task 3 v3 — Index
+
+**อ่านไฟล์นี้ก่อน** แล้วค่อยเปิดเฉพาะไฟล์ที่เกี่ยวกับคำถามตรงหน้า ·
+ห้ามโหลดทั้งชุดเพื่อหาข้อเดียว
+
+## ไฟล์ไหนตอบอะไร
+
+| ไฟล์ | ขนาด | ตอบคำถามว่า | เปิดเมื่อ |
+|---|---:|---|---|
+| [`02_prediction_spec_task3_v3.md`](02_prediction_spec_task3_v3.md) | ~59 KB | **ทำนายอะไร** — target, information set $F_t$, timeline, rounding, edge case, evaluation ที่อาจารย์กำหนด | ถามเรื่องนิยามปัญหา, cutoff, blind window, tick, baseline ที่ต้องมี |
+| [`03_protocol_task3_v3.md`](03_protocol_task3_v3.md) | ~111 KB | **ทำยังไง (แกนหลัก)** — หัวข้อ 1 governance, หัวข้อ 2 hypotheses, หัวข้อ 3 data universe & split registry, หัวข้อ 4 sample construction, หัวข้อ 7–12 (ยังไม่เขียน) | ถามเรื่อง freeze rule, สมมติฐาน, ข้อมูล/split, การสร้าง sample |
+| [`03a_feature_registry_task3_v3.md`](03a_feature_registry_task3_v3.md) | ~57 KB | **หัวข้อ 5 — feature มีอะไรบ้าง** สูตร, lookback, กลไก, budget, ban list | ถามเรื่อง feature ตัวใดตัวหนึ่ง หรือ budget/drop order |
+| [`03b_walkforward_task3_v3.md`](03b_walkforward_task3_v3.md) | ~56 KB | **หัวข้อ 6 — แบ่งข้อมูลยังไง** fold table, purge/embargo, refit schedule, as-of assertion | ถามเรื่อง fold, leakage เชิงเวลา, การ refit |
+| [`feature_registry.yaml`](feature_registry.yaml) | ~9 KB | **index เครื่องอ่านได้** ของ feature ทั้ง 45 ตัว | pipeline validation, เช็ค cap/family เร็ว ๆ |
+| [`section2_economic_mechanism_research.md`](section2_economic_mechanism_research.md) | ~24 KB | หลักฐานเชิงเศรษฐศาสตร์ที่หนุนหัวข้อ 2 | ต้องอ้างอิงวรรณกรรม |
+| [`alternative_feature_extraction_quant_kbank_advanc.md`](alternative_feature_extraction_quant_kbank_advanc.md) | ~64 KB | คลัง feature ทางเลือกที่ยังไม่ถูกเลือก | หา feature เพิ่ม / ตอบว่าทำไมไม่เอาตัวนั้น |
+
+`core_structure.md` = implementation — **ไม่ใช่** source of truth ของกฎ
+
+## ตัวเลขที่ปิดไปแล้ว — อย่าถามซ้ำ
+
+| เรื่อง | ค่าที่ตรึงแล้ว | ที่มา |
+|---|---|---|
+| Symbol | `KBANK`, `ADVANC` · **คนละโมเดล** ไม่ pool | 02 หัวข้อ 1 |
+| Target | official SET close วันเดียวกัน ส่งก่อน 16:00 · โมเดลเรียน closing-gap | 02 หัวข้อ 1 |
+| Blind window | **45–50 นาที** (ไม่ใช่ 36–41) | 02 หัวข้อ 2.1 |
+| Structural break ตารางเวลา | `2024-03-25` (`session_schedule_v` A→B) | 02 หัวข้อ 2.2, 03 หัวข้อ 3 |
+| Rounding | **ส่ง raw 2 ทศนิยม — ไม่ snap ลง tick grid** (tick ใหญ่กว่า signal) | 02 หัวข้อ 5.1 |
+| Label quality break | Silver (Yahoo) ก่อน `2021-01-04` · Gold (SETSMART) ตั้งแต่นั้น | 03 หัวข้อ 3 |
+| Split S0 SILVER_TRAIN | universe start → `2020-12-30` · ห้ามให้คะแนน | 03 หัวข้อ 3 |
+| Split S1 GOLD_DEV | `2021-01-04` → `2025-08-25` · budget **20 configs/symbol** | 03 หัวข้อ 3 |
+| Split S2 SEALED | `2025-08-26` → `2026-08-25` · เปิดครั้งเดียวหลัง freeze | 03 หัวข้อ 3 |
+| Split S3 DEAD_ZONE | `2026-08-26` → `2026-09-25` · ห้ามประเมินผล | 03 หัวข้อ 3 |
+| Feature cap | F0 5 · F0C 6 · F1 21 · F2 8 · F3 5 = **45** · F2 เฉพาะ `KBANK` | 03a หัวข้อ 5.6–5.11 |
+| Out of scope | volume, order book, execution price, transaction cost | 02 หัวข้อ 1 |
+
+## กติกาการเขียนต่อ (หัวข้อ 7–12)
+
+1. **section ละไม่เกิน ~25 KB** — เกินเมื่อไรให้แตกเป็น `03c`, `03d`, … ทันที
+   (หัวข้อ 5 กับหัวข้อ 6 บวมถึง 60/55 KB ก่อนถูกแยก — อย่าให้ซ้ำ โดยเฉพาะหัวข้อ 10 และหัวข้อ 11)
+2. **ห้ามเขียนตารางสรุปที่ทวนนิยามซ้ำ** — ถ้าอยากได้ตารางรวม ให้ไปเป็น YAML/CSV แล้วลิงก์
+3. **ตัวเลขที่ใช้ซ้ำหลายที่ ให้อยู่ที่เดียว** แล้วที่อื่นอ้างถึง — เพิ่มลงตารางข้างบนนี้ด้วย
+4. เลขหัวข้อ (`5.x`, `6.x`) **ไม่เปลี่ยน** แม้ย้ายไฟล์ — อ้างอิงเดิมต้องใช้ได้เสมอ
+
+## สถานะ
+
+- 02 — `READY TO FREEZE` (คำถามอาจารย์ปิดครบ 8/8)
+- 03 หัวข้อ 1–6 — draft รอ owner + review · หัวข้อ 7–12 **ยังไม่เขียน**
+- freeze target: as soon as gates pass · progress presentation `2026-09-14` · blind deployment `2026-09-26`
