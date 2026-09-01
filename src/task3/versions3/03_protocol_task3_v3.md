@@ -4,7 +4,7 @@ author: Codex (drafted with Big)
 owner: Big
 data_source_owner: MetaTrader
 last_updated: 2026-09-01
-status: DRAFT — Sections 1–2 awaiting owner + Claude Opus Max review; Sections 3–12 pending
+status: DRAFT — Sections 1–3 awaiting owner + Claude Opus Max review; Sections 4–12 pending
 authoring_target: 2026-09-01
 freeze_target: "AS_SOON_AS_GATES_PASS (aspirational 2026-09-01)"
 progress_presentation: 2026-09-14
@@ -33,13 +33,13 @@ implementation และโครงสร้างโค้ดอยู่ใ�
 
 ### Document map
 
-ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review 2/12 หัวข้อ**
+ความคืบหน้าปัจจุบัน: **เสร็จแล้ว 0/12 หัวข้อ · draft รอ review 3/12 หัวข้อ**
 
 | บล็อก | ข้อ | หัวข้อ | สิ่งที่ต้องตรึงก่อนเปลี่ยนเป็น `เสร็จแล้ว` | สถานะ |
 |---|---:|---|---|---|
 | A — เจตนา | 1 | Document Control, Contract Pinning & Change Governance | authority, reference/version/hash, freeze gate, change class, visibility declaration, sign-off | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
 | A — เจตนา | 2 | Objective, Economic Hypotheses & Null | decision problem, mechanism, expected sign/regime, falsification rule, random-walk null | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
-| A — เจตนา | 3 | Data Universe, Sample Eligibility & Split Registry | immutable inputs, sample grain, eligibility/exclusion, Gold/Silver labels, exact date boundaries, sealed windows | `รอเขียน` |
+| A — เจตนา | 3 | Data Universe, Sample Eligibility & Split Registry | immutable inputs, sample grain, eligibility/exclusion, Gold/Silver labels, exact date boundaries, sealed windows | `ยังไม่เสร็จ` — รอ owner + Claude Opus Max review |
 | B — วิธีทำ | 4 | Point-in-Time Sample Construction & Preprocessing | cutoff-first aggregation, missing/outlier/fallback policy, arithmetic-gap target, train-only learned transforms | `รอเขียน` |
 | B — วิธีทำ | 5 | Feature Registry & Feature Budget | feature ID, formula, inputs, lookback, mechanism, availability edge, missing behavior, family/config budget | `รอเขียน` |
 | B — วิธีทำ | 6 | Walk-Forward Validation, Purge/Embargo & Refit Schedule | fold table, expanding/rolling rule, validation roles, as-of assertion, purge/embargo, refit cadence | `รอเขียน` |
@@ -131,9 +131,11 @@ checksum/commit ที่ตรวจซ้ำได้ก่อน freeze:
 |---|---|---|---|
 | Repository governance | `AGENTS.md`, `CONTRIBUTING.md`, project/task README | Git commit containing reviewed versions | `PENDING_FREEZE` |
 | Prediction contract | `02_prediction_spec_task3_v3.md`, `task3-v3` | Git commit + content SHA-256 | `PENDING_FREEZE` — file ยัง untracked |
-| 10m feature data contract | `master-data-10m-v3`, project-approved `2026-08-31` | README hash + exact ADVANC/KBANK Parquet hashes + release manifest identifier | `PENDING_FREEZE` |
-| Daily label contract | `master-prices-v1-1` | approval/manifest/checksum files + exact label Parquet hash | `PENDING_FREEZE` |
-| Split/fold registry | จะกำหนดในข้อ 3 และ 6 | machine-readable date/fold config hash | `NOT_CREATED` |
+| 10m feature data contract | `master-data-10m-v3`, project-approved `2026-08-31` | README hash + exact ADVANC/KBANK Parquet hashes + release manifest identifier | `PENDING_FREEZE` — Parquet hashes บันทึกแล้วในข้อ 3.1 |
+| Daily label contract | `master-prices-v1-1` | approval/manifest/checksum files + exact label Parquet hash | `PENDING_FREEZE` — label Parquet hash บันทึกแล้วในข้อ 3.1 |
+| Corporate-action ledger | reconciliation snapshot `20260829T164000000000Z` | ledger JSON hash (ข้อ 3.1 I4) | `PENDING_FREEZE` |
+| Official holiday calendar | `set_holidays_2022_2026.csv` (`2022-01-03` → `2026-08-28`) | CSV hash (ข้อ 3.1 I5) | `PENDING_FREEZE` |
+| Split/fold registry | date boundaries ตรึงในข้อ 3.8 · fold ตรึงในข้อ 6 | machine-readable date/fold config hash (schema ข้อ 3.10) | `DEFINED_NOT_BUILT` |
 | Feature registry | จะกำหนดในข้อ 5 | registry/config hash | `NOT_CREATED` |
 | Model/search registry | จะกำหนดในข้อ 11 | candidate list + config hashes | `NOT_CREATED` |
 | Experiment-log template | จะกำหนดในข้อ 12 | template hash + required fields/rules | `NOT_CREATED` |
@@ -166,6 +168,7 @@ Protocol เปลี่ยนเป็น `READY_FOR_FREEZE` ได้เมื
 - [ ] ไม่มี `TBD`, `PENDING_OWNER_ATTESTATION`, open question หรือกฎที่มีหลายทางเลือก
 - [ ] Prediction Specification และ data/label contracts ผ่าน review และ pin แล้ว
 - [ ] exact dataset artifacts, sample grain, eligibility, date boundaries และ fold table ถูกตรึง
+      (ข้อ 3 draft แล้ว รอ owner approval · fold table ยังรอข้อ 6)
 - [ ] target/loss, feature registry, preprocessing, baselines และ model candidates มีนิยามเดียว
 - [ ] metric, aggregation, CI/test, success/failure/tie rule และ mandatory slices ถูกตรึง
 - [ ] deterministic leakage gates, negative controls, fallback และ invalidation rule ถูกตรึง
@@ -231,7 +234,7 @@ Prediction Specification มี descriptive evidence และ baseline analysis
 | Row-level target, feature EDA และ feature-target analysis ของ v3 | `NOT_OPENED` — owner attested `2026-09-01` | รักษาการเข้าถึงตาม split/visibility rules ในข้อ 3, 5, 6 และ 11 |
 | Existing `master-prices-v1-1-splits` สำหรับงาน v3 | `NOT_OPENED_FOR_V3` — owner attested `2026-09-01` | ห้ามสืบทอด split เดิมอัตโนมัติ · v3 ต้องกำหนดและ pin split ใหม่ |
 | Candidate-model development validation | `NOT_OPENED` — owner attested `2026-09-01` | ทุก run ต้องเข้า validation/experiment ledger ตามข้อ 11–12 |
-| Sealed confirmation validation | `PENDING_DEFINITION` | ต้องกำหนด date window และ seal evidence ในข้อ 3, 6, 9 และ 11 |
+| Sealed confirmation validation `S2_SEALED` `2025-08-26` → `2026-08-25` | `SEALED_NEVER_OPENED` — owner attested `2026-09-01` | เปิดครั้งเดียวหลัง champion freeze ตามข้อ 3.9, 9 และ 11 |
 | Blind deployment `2026-09-26` ถึง `2026-10-25` | `NOT_STARTED` | timestamp/lock prediction ก่อน label ทุกวัน · ห้าม adaptive change ระหว่าง window |
 
 Owner attestation (`2026-09-01`): v3 เริ่ม dataset, feature, model และ experiment ใหม่ทั้งหมด ·
@@ -260,6 +263,9 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | Outline + ข้อ 1 | Scientific draft | สร้างโครง 12 หัวข้อและ draft document control/pinning/freeze/change governance | `PENDING_OWNER_ATTESTATION` | `PENDING_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 1 | Governance decision | บันทึก owner/approval/review, v3 boundary, prior-evidence skepticism, visibility attestation, snapshot/version policy และ experiment-log requirement | candidate/row-level v3 evidence `NOT_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 2 | Scientific draft | ตรึง objective, random-walk null, primary/feature/model/robustness hypotheses, practical threshold, falsification และ exploratory boundary | candidate/row-level v3 evidence `NOT_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 3 | Scientific draft | ตรึง immutable inputs I1–I5 + hashes, Parquet-only rule, calendar authority, corporate-action tier/fail-closed, grain, universe boundaries, exclusion E1–E3, Gold/Silver usage, split registry `S0`–`S4` และ registry artifact schema | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED` (owner attested); blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 3.5 | Clarification (ต้องแก้ Prediction Spec ข้อ 4.2) | จำนวนวันยุค Silver หลัง intersect กับ 10m coverage = ADVANC 907 / KBANK 910 ไม่ใช่ 1,063 | ไม่เปลี่ยน visibility | `PENDING_OWNER_APPROVAL` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 1.4, 1.8 | Governance update | เพิ่ม corporate-action ledger และ holiday calendar เข้า pinning register · เปลี่ยน sealed-window status จาก `PENDING_DEFINITION` เป็น `SEALED_NEVER_OPENED` | `S2_SEALED` attested ยังไม่เคยเปิด | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
 
 ### 2. Objective, Economic Hypotheses & Null
 
@@ -533,7 +539,7 @@ stability/falsification rules และขอบเขต exploratory แล้�
 
 | Delegated item | Authoritative section before freeze |
 |---|---|
-| exact data dates, Gold/Silver eligibility และ sealed windows | ข้อ 3 |
+| exact data dates, Gold/Silver eligibility และ sealed windows | ข้อ 3 (ตรึงแล้ว) |
 | arithmetic-gap construction, fallback และ preprocessing | ข้อ 4 |
 | exact feature formula/lookback/regime threshold/wavelet configuration | ข้อ 5 |
 | exact folds, purge/embargo และ refit schedule | ข้อ 6 |
@@ -550,7 +556,253 @@ governance ในข้อ 1
 
 ### 3. Data Universe, Sample Eligibility & Split Registry
 
-> **สถานะ: `รอเขียน`** — รอตรึง immutable inputs, sample grain, eligibility และ date windows
+
+
+หัวข้อนี้เป็น authoritative source ของคำถาม *แถวไหนมีสิทธิ์อยู่ในการทดลอง และแถวนั้นอยู่ split ใด*
+กติกาการสร้างค่าในแถว (cutoff-first aggregation, fallback, preprocessing) อยู่ในข้อ 4 ส่วนโครงสร้าง
+fold ภายใน development window อยู่ในข้อ 6 · จำนวนวันทุกตัวในหัวข้อนี้นับจาก pinned artifacts เมื่อ
+`2026-09-01` โดยใช้เฉพาะ date-level metadata (`timestamp`, `trade_date`, `symbol`, `source`)
+**ยังไม่มีการเปิดค่า target หรือ feature รายแถว**
+
+#### 3.1 Immutable input register
+
+Universe ของ `task3-v3` ประกอบด้วย input 4 ชุดนี้เท่านั้น · การเพิ่มแหล่งข้อมูลใหม่เป็น
+scientific change ตามข้อ 1.6 · **Parquet เป็น authoritative format** ส่วน CSV คู่กันในโฟลเดอร์
+เดียวกันเป็น convenience copy ห้ามใช้เป็น input ของ pipeline และห้ามนับซ้ำ
+
+| # | Input | Path | Role | SHA-256 (2026-09-01) |
+|---:|---|---|---|---|
+| I1 | 10m feature bars — ADVANC | `data/final_data/master-data-10m-v3/ADVANC_10M_20170412_20260828.parquet` | feature source เดียว | `20e2b81d…1d9543` |
+| I2 | 10m feature bars — KBANK | `data/final_data/master-data-10m-v3/KBANK_10M_20170407_20260828.parquet` | feature source เดียว | `5c53e1f5…52b0b11` |
+| I3 | Daily official label | `data/final_data/master-prices-v1-1/master_prices_v1_1.parquet` | target $P_{s,t}$ เดียว | `afe92b55…dee24872` |
+| I4 | Corporate-action ledger | `data/processed/reconciliation/20260829T164000000000Z/corporate_action_ledger.json` | XD/dividend flag สำหรับ overnight feature | `6e4e495b…59d1687` |
+| I5 | Official holiday calendar | `data/final_data/master-data-10m-v3/official_calendar/set_holidays_2022_2026.csv` | holiday reference `2022-01-03` → `2026-08-28` | `166cd753…c864bc02` |
+
+**ห้ามใช้:** `secondary_stock/` ของ 10m contract, ไฟล์ CSV ทั้งหมด, `master-prices-v1-1-splits`
+(ข้อ 1.8), artifact ใด ๆ ของ v1/v2 และ reconciliation snapshot อื่นนอกจาก I4 · การเปลี่ยน snapshot
+ต้องทำตาม data snapshot policy ในข้อ 1.4 · hash เต็มบันทึกใน split registry artifact (ข้อ 3.9)
+
+#### 3.2 Trading-day authority
+
+Trading day ของ symbol $s$ นิยามจาก **การมีอยู่ของ 10m bar** ไม่ใช่จากปฏิทิน เพราะ I5 ครอบคลุม
+เฉพาะ `2022-01-03` เป็นต้นไป และ 10m contract ระบุ official calendar reconciliation ปี 2017–2021
+ว่า `PASS_WITH_HISTORICAL_LIMITATION`
+
+| ช่วง | Trading-day source | Flag |
+|---|---|---|
+| `2022-01-03` → ปัจจุบัน | I5 official holiday calendar ตรวจกับ bar data (contract รายงาน 100% coverage, ไม่มี bar ในวันหยุด) | `CALENDAR_OFFICIAL` |
+| ก่อน `2022-01-03` | derive จากการมี bar ของ I1/I2 | `CALENDAR_DERIVED` |
+
+ทุกแถวต้องเก็บ `calendar_authority` ∈ {`CALENDAR_OFFICIAL`, `CALENDAR_DERIVED`} และข้อ 8 ต้องรายงาน
+slice ตาม flag นี้ · `CALENDAR_DERIVED` ครอบคลุมทั้ง Silver era และส่วนต้นของ Gold development
+window จึงเป็น limitation ที่ต้องเปิดเผย ไม่ใช่รายละเอียดปลีกย่อย · `session_close(t)` และ dynamic
+cutoff ยังคง derive จาก bar data ตาม Prediction Specification ข้อ 3.1 ในทุกช่วง
+
+#### 3.3 Corporate-action tier
+
+I4 มี 88 events (`2016-09-06` → `2026-08-20`) แต่คุณภาพไม่เท่ากัน และ **ข้อจำกัดสำคัญคือ XD ที่
+official ไม่มีจำนวนเงิน**:
+
+| Event class | จำนวน | Source | ช่วง | มี `amount` |
+|---|---:|---|---|---|
+| XD benefit sign | 48 | `setsmart_historical_trading.benefit_sign` | `2021-02-19` → `2026-08-20` | ไม่มี (`null`) |
+| Dividend amount | 40 | `yahoo_chart.events` | `2016-09-06` → `2026-08-19` | มี |
+
+กติกาที่ตรึง:
+
+1. `is_xd(s,t)` = `TRUE` เมื่อมี XD benefit sign ของ $s$ ที่ `event_date = t` · ใช้ได้เฉพาะช่วง
+   ตั้งแต่ `2021-02-19` เท่านั้นที่ถือเป็น `XD_OFFICIAL`
+2. ก่อน `2021-02-19` ใช้ Yahoo dividend event เป็น XD proxy และ flag `XD_UNVERIFIED`
+3. `dividend_amount` ทุกค่ามาจาก Yahoo จึงเป็น `AMOUNT_UNVERIFIED` **ทั้งหมด** รวมถึงในยุค Gold ·
+   ห้ามอ้างว่าเป็น official
+4. **Fail-closed rule (บังคับ):** วันที่ `is_xd = TRUE` แต่ไม่มี `dividend_amount` จับคู่ได้ ให้ตั้ง
+   `XD_UNKNOWN = TRUE` และ **ห้ามใช้ overnight feature ทุกตัวในแถวนั้น** ตาม Prediction
+   Specification ข้อ 4 · แถวยังอยู่ใน population พร้อม flag
+5. I4 รายงาน `adjusted_price_parity = PASS` ทั้งสอง symbol บน 1,369 แถว (raw = adjusted) แปลว่า
+   **ไม่มี split, par change หรือ rights issue** ในหน้าต่างที่ตรวจ จึงไม่ต้องทำ multiplicative
+   adjustment ใด ๆ · ผลนี้ครอบคลุมเฉพาะยุค SETSMART ก่อนหน้านั้นถือว่ายังไม่ตรวจ
+6. `decision: do_not_rewrite_raw_or_adjusted_series` ของ ledger เป็นข้อผูกพัน — ห้ามแก้ราคาใน I1–I3
+   ทุกกรณี corporate action จัดการที่ระดับ feature และ flag เท่านั้น
+
+การจับคู่ XD กับ amount ต้องทำแบบ exact date + symbol เท่านั้น ห้าม fuzzy match ข้ามวัน · จำนวนวัน
+ที่ลงเอยเป็น `XD_UNKNOWN` ต้องรายงานเป็น coverage statistic ในข้อ 8
+
+#### 3.4 Sample grain
+
+- **Unit of observation:** `(symbol, trade_date)` — หนึ่งแถวต่อหนึ่งหุ้นต่อหนึ่งวันทำการ
+- **Unit of modelling:** หนึ่งโมเดลต่อ symbol · ห้าม pool ข้าม symbol และห้ามคำนวณ metric รวม
+- **Unit of resampling:** `trade_date` (ข้อ 9) เพื่อรักษา cross-symbol correlation ในวันเดียวกัน
+- **Primary key:** `(symbol, trade_date)` ต้อง unique · duplicate = integrity incident ตามข้อ 1.6
+
+`split_id` ถูกกำหนด **ต่อ trade_date และเหมือนกันทั้งสอง symbol** แม้ universe start จะต่างกัน 3 วัน
+ทำแบบนี้เพื่อให้ paired comparison ข้าม symbol และ shared-date resampling ในข้อ 9 ถูกต้อง
+
+#### 3.5 Universe boundaries
+
+Universe = **intersection ของช่วงที่มี 10m feature และช่วงที่มี daily label** ต่อ symbol:
+
+| | ADVANC | KBANK |
+|---|---|---|
+| 10m coverage | `2017-04-12` → `2026-08-28` (2,277 วัน) | `2017-04-07` → `2026-08-28` (2,280 วัน) |
+| Label coverage | `2016-08-25` → `2026-08-25` (2,429 วัน) | `2016-08-25` → `2026-08-25` (2,429 วัน) |
+| **Universe start** | `2017-04-12` | `2017-04-07` |
+| **Universe end** | `2026-08-25` | `2026-08-25` |
+
+- **Label ที่ไม่มี feature** — ADVANC 156 วัน (`2016-08-25` → `2017-04-11`), KBANK 153 วัน
+  (`2016-08-25` → `2017-04-05`) — ตัดออกทั้งหมด ไม่มี $L_{s,t}$ จึงสร้าง target ไม่ได้
+- **Feature ที่ไม่มี label** — 4 วันต่อ symbol: `2017-05-05` และ `2026-08-26` → `2026-08-28` —
+  ตัดออกตามกฎ E1 ในข้อ 3.6
+- ตัวเลข **1,063 วันของยุค Silver** ที่อ้างใน Prediction Specification ข้อ 4.2 นับจาก `2016-08-25`
+  จึงเกินจริง · หลัง intersect เหลือ **ADVANC 907 วัน / KBANK 910 วัน** — ข้อ 3 ฉบับนี้เป็นตัวเลข
+  authoritative และต้องแก้ Prediction Specification เป็น clarification ตามข้อ 1.6
+
+**Effective start (warm-up):** แถวจะมีสิทธิ์ก็ต่อเมื่อ feature lookback ที่ยาวที่สุดในข้อ 5 ครบแล้ว
+นิยามเป็น rule ไม่ใช่ค่าคงที่: $\text{effective\_start}(s) = $ วันทำการลำดับที่ $W+1$ นับจาก
+universe start ของ $s$ โดย $W = \max$ lookback (หน่วยวันทำการ) ของ feature registry · ข้อ 5 ต้อง
+ตรึงค่า $W$ และ split registry artifact ต้องบันทึกค่าที่ใช้จริง · **ห้ามเติมค่าเพื่อให้ warm-up ครบ**
+
+**Dead zone `2026-08-26` → `2026-09-25`:** ไม่มีทั้ง label ที่ pin แล้วและ prediction ที่ล็อกไว้
+ห้ามใช้ประเมินผลใด ๆ · ข้อมูลช่วงนี้เข้าสู่ live pipeline ได้เฉพาะเป็น feature history ของ blind
+deployment ภายใต้ append-only contract ในข้อ 1.4 เท่านั้น
+
+#### 3.6 Eligibility and exclusion
+
+**กติกาแม่:** สถานการณ์ผิดปกติทำให้ *cutoff และ flag* เปลี่ยน ไม่ใช่ทำให้ *แถวหายไป* — ตาม
+Prediction Specification ข้อ 6 · มีเพียง 3 เงื่อนไขที่ตัดแถวออก:
+
+| ID | เงื่อนไข exclusion | เหตุผล |
+|---|---|---|
+| E1 | ไม่มี official close ของ $(s,t)$ ใน I3 (วันหยุด, SP ทั้งวัน, วันที่เกิน label coverage) | ไม่มี target |
+| E2 | ไม่มี 10m bar ใดของ $(s,t)$ ที่ `bar_end <= c_t` | ไม่มี forecast origin $L_{s,t}$ |
+| E3 | warm-up ยังไม่ครบตามข้อ 3.5 | feature ไม่นิยาม |
+
+**จำนวนแท่งน้อยไม่ใช่เงื่อนไข exclusion** — สอดคล้องกับ Prediction Specification ข้อ 3.1 ที่พบว่า
+มี 15 วันที่แท่ง ≤ 28 แต่มีเพียง 2 วันที่ session จบเร็วจริง · วันข้อมูลไม่ครบได้ flag
+`DATA_INCOMPLETE` และอยู่ใน main population ต่อไป
+
+แถวที่ยังอยู่ใน population พร้อม flag บังคับ (ข้อ 8 ต้องรายงานเป็น slice แยกทุกตัว):
+
+| Flag | ความหมาย | ผลต่อ cutoff |
+|---|---|---|
+| `SHORT_SESSION` | session จบเร็ว (half-day, halt, circuit breaker) | `session_close − 10 นาที` |
+| `DATA_INCOMPLETE` | แท่งขาดกลาง session แต่ปิดปกติ | `15:59:00` |
+| `XD_UNKNOWN` | XD แต่ไม่รู้ amount → ปิด overnight feature | ไม่เปลี่ยน |
+| `XD_UNVERIFIED` | XD proxy จาก Yahoo (ก่อน `2021-02-19`) | ไม่เปลี่ยน |
+| `CALENDAR_DERIVED` | trading day มาจาก bar ไม่ใช่ปฏิทิน official | ไม่เปลี่ยน |
+| `session_schedule_v` | `A` = ก่อน `2024-03-25`, `B` = ตั้งแต่นั้น | ไม่เปลี่ยน |
+| `label_source` | `setsmart_eod` / `yahoo_chart` — metadata เท่านั้น | ไม่เปลี่ยน |
+
+`label_source` **ห้ามเป็น feature** ในทุกรูปแบบ รวม lag, rolling statistic และ interaction ตาม
+Prediction Specification ข้อ 4 — มันเปลี่ยนค่าครั้งเดียวที่ `2021-01-04` จึงเทียบเท่า split indicator
+
+**SP บางส่วน / halt ระหว่างวัน:** ถ้ายังมี official close ให้ถือเป็นแถวปกติ · โครงการ **ไม่มี SP/halt
+ledger** จึงแยก halt ออกจาก data gap ไม่ได้ ต้องบันทึกเป็น known limitation และไม่อ้างว่า flag
+`DATA_INCOMPLETE` แยกสองกรณีนี้ออกจากกันได้
+
+จำนวนแถวที่ถูกตัดด้วย E1/E2/E3 ต้องรายงานเป็นตาราง reconciliation จาก raw ถึง final population ใน
+run manifest (ข้อ 12) · **ห้ามให้จำนวนแถวเปลี่ยนโดยไม่มีบรรทัดอธิบาย**
+
+#### 3.7 Label tier and usage rule
+
+| Tier | Source | ช่วงใน universe | ใช้ train | ใช้ validation หลัก | ใช้ sealed / holdout |
+|---|---|---|---|---|---|
+| **Silver** | `yahoo_chart` | `2017-04-07/12` → `2020-12-30` | ได้ (Model A เท่านั้น) | **ไม่ได้** | **ไม่ได้** |
+| **Gold** | `setsmart_eod` | `2021-01-04` → `2026-08-25` | ได้ | ได้ | ได้ |
+
+Silver ใช้เป็น training history ได้อย่างเดียว ตลอดทุก fold และทุกขั้นตอน · secondary validation บน
+ยุค Silver รายงานแยกได้เป็น diagnostic แต่ **ห้าม override** การตัดสินจาก Gold validation ซึ่งเป็น
+primary เพราะตรงกับ label ที่ใช้ให้คะแนนจริง (Prediction Specification ข้อ 4.2)
+
+Model A (full history) vs Model B (official only) ใช้ **development window และชุดวัน validation
+เดียวกันเป๊ะ** ต่างกันเพียง Model A มียุค Silver ต่อท้ายด้านหน้าใน training set เท่านั้น · หาก
+population ของสองโมเดลไม่ตรงกันแม้แถวเดียว ห้ามเปรียบเทียบ · ข้อสรุปที่อนุญาตเมื่อ Model B ชนะคือ
+*ข้อมูลเก่าไม่ generalize มายัง regime ปัจจุบัน* **ห้ามสรุปว่า Yahoo คุณภาพแย่** เพราะ label สอง
+source ไม่มีวันซ้อนทับกันเลย และ Model A/B ต่างกันพร้อมกันสามทาง (label source, session regime mix,
+market regime)
+
+#### 3.8 Split registry
+
+Split เป็น **time-ordered, ไม่ทับซ้อน, ครอบคลุมทั้ง universe** และใช้วันเดียวกันทั้งสอง symbol
+
+| Split ID | ช่วง (inclusive) | ADVANC | KBANK | บทบาท |
+|---|---|---:|---:|---|
+| `S0_SILVER_TRAIN` | universe start → `2020-12-30` | 907 | 910 | training history เสริม (Model A) · ห้ามให้คะแนน |
+| `S1_GOLD_DEV` | `2021-01-04` → `2025-08-25` | 1,124 | 1,124 | walk-forward train + development validation ทั้งหมด · budget 20 configs/symbol |
+| `S2_SEALED` | `2025-08-26` → `2026-08-25` | 242 | 242 | sealed confirmation · เปิดครั้งเดียวหลัง freeze champion |
+| `S3_DEAD_ZONE` | `2026-08-26` → `2026-09-25` | — | — | ไม่มี label ที่ pin · ห้ามประเมินผล |
+| `S4_BLIND` | `2026-09-26` → `2026-10-25` | TBD-by-calendar | TBD-by-calendar | blind deployment · prediction ถูก timestamp ก่อน label |
+
+จำนวนวันของ `S0` ยังไม่หัก warm-up ตามข้อ 3.5 · `S4` นับได้จริงหลังจบ window เท่านั้น จึงไม่ใช่
+`TBD` ที่ขวาง freeze ตามข้อ 1.5 เพราะกฎการกำหนดสมาชิกถูกตรึงครบแล้ว (ทุกวันทำการใน window ที่ผ่าน
+E1–E3)
+
+**องค์ประกอบ session regime** (`session_schedule_v` ข้อ 2.2):
+
+| Split | regime A | regime B |
+|---|---:|---:|
+| `S1_GOLD_DEV` | 783 (70%) | 341 (30%) |
+| `S2_SEALED` | 0 | 242 (100%) |
+
+sealed window เป็น regime B ล้วน ตรงกับ regime ของ blind deployment ซึ่งเป็นสิ่งที่ต้องการ แต่แปลว่า
+**sealed confirmation ไม่ให้หลักฐานเรื่อง regime A เลย** · ข้อบังคับที่ตามมา:
+
+1. ทุก validation fold ในข้อ 6 ที่อยู่หลัง `2024-03-25` ต้องมีวัน regime B และข้อ 6 ต้องออกแบบ fold
+   ให้มี fold ที่เป็น regime B ล้วนอย่างน้อยหนึ่ง fold
+2. ข้อ 8 ต้องรายงาน metric แยกตาม `session_schedule_v` ทุกครั้ง
+3. ห้ามใช้ผลรวมของ `S1` มาอ้าง generalization ไปยัง blind deployment โดยไม่แสดง regime B slice
+
+`S2_SEALED` ยาว 12 เดือนโดยตั้งใจ เพื่อ (ก) ครอบคลุมช่วงที่ KBANK กลับขึ้นเหนือ 200 บาท ซึ่งเป็น
+tick regime ปัจจุบัน (Prediction Specification ข้อ 5) และ (ข) ให้ ~242 วันต่อ symbol ซึ่งพอสำหรับ
+paired bootstrap ในข้อ 9 · การย่นหรือขยาย window นี้หลัง freeze เป็น scientific change
+
+**Purge/embargo:** ขอบเขตระหว่าง split และระหว่าง fold ต้องมี purge/embargo ตามข้อ 6 · ข้อ 3 ตรึง
+เพียงว่า **ขอบเขตในตารางนี้เป็น inclusive และ embargo กินเข้าไปในฝั่ง train เท่านั้น ห้ามกินเข้าไป
+ในฝั่ง validation/sealed** เพื่อไม่ให้จำนวนวันประเมินเปลี่ยนตามการตั้งค่า
+
+#### 3.9 Seal, visibility and prior-version declaration
+
+| Window | Visibility ณ `2026-09-01` | กติกา |
+|---|---|---|
+| `S0`, `S1` | `NOT_OPENED` — owner attested | เปิดได้เมื่อเริ่ม implementation หลัง freeze · ทุก run เข้า ledger ข้อ 11–12 |
+| `S2_SEALED` | `SEALED_NEVER_OPENED` — owner attested `2026-09-01` | เปิดได้ครั้งเดียวหลัง champion ถูก freeze ตามข้อ 11 |
+| `S4_BLIND` | `NOT_STARTED` | timestamp/lock prediction ก่อน label ทุกวัน |
+
+**Owner attestation (`2026-09-01`, ยืนยันในแชต):** v3 เริ่มใหม่ทั้งหมด · ไม่เคยเปิดหรือใช้แถวใดใน
+`S2_SEALED` (`2025-08-26` → `2026-08-25`) ในบริบทของ v3 · v1 และ v2 เป็น dataset, feature และ
+model คนละชุด และ v3 ไม่ reuse artifact ใดจากทั้งสอง (ข้อ 1.2, 1.8) · หากภายหลังพบว่าเคยมี run,
+plot, metric หรือ EDA ใดที่แตะช่วง `S2_SEALED` ต้องแก้ attestation นี้ทันที, ประกาศ window เป็น
+`PARTIALLY_SEEN_IN_PRIOR_VERSION` และหา confirmation window ใหม่ที่ยังไม่ถูกเห็น — **ห้ามลบบันทึก
+และห้ามเรียก window ที่เคยเห็นแล้วว่า sealed อีก** (ข้อ 1.7)
+
+การเปิด `S2_SEALED` ต้องบันทึก timestamp, champion identity, ผู้อนุมัติ และ hash ของ prediction file
+ที่สร้าง **ก่อน** เข้าถึง label ลงใน freeze/experiment record (ข้อ 12) · หลังเปิดแล้วห้ามปรับ
+champion, feature, hyperparameter, threshold หรือ selection rule จากผลนั้น
+
+#### 3.10 Split registry artifact
+
+Split registry ต้องเป็น **machine-readable artifact** ไม่ใช่ค่าที่ hardcode ในโค้ด · schema ขั้นต่ำ:
+
+| Field | ความหมาย |
+|---|---|
+| `registry_version`, `created_at`, `protocol_version` | identity |
+| `inputs[]` | `path` + `sha256` ของ I1–I5 ตามข้อ 3.1 |
+| `warmup_days` | ค่า $W$ ที่ใช้จริงจากข้อ 5 |
+| `splits[]` | `split_id`, `start_date`, `end_date`, `role`, `label_tier`, `scoring_allowed` |
+| `symbols[]` | `symbol`, `universe_start`, `effective_start`, `universe_end` |
+| `excluded_dates[]` | วันที่ถูกตัดพร้อม exclusion ID (E1/E2/E3) |
+| `counts` | จำนวนแถวต่อ split ต่อ symbol หลัง eligibility |
+
+registry ต้องถูก pin ด้วย SHA-256 ใน contract pinning register ข้อ 1.4 (แถว `Split/fold registry`
+เปลี่ยนจาก `NOT_CREATED` เป็น pinned เมื่อสร้าง) · pipeline ต้องอ่าน split จาก artifact นี้เท่านั้น
+และต้อง assert ว่า hash ของ I1–I5 ตรงก่อนรันทุกครั้ง — ไม่ตรง = หยุดทันที ไม่ใช่เตือน
+
+ข้อ 3 มอบรายละเอียดต่อไปนี้ให้หัวข้อเจ้าของ: fold ภายใน `S1` และ purge/embargo → ข้อ 6 · ค่า $W$
+และนิยาม lookback → ข้อ 5 · cutoff-first aggregation และ fallback → ข้อ 4 · required slices จาก flag
+ในข้อ 3.6 → ข้อ 8 · schema/ตำแหน่งไฟล์ registry → ข้อ 12 และ `core_structure.md`
+
+ก่อนเปลี่ยนข้อ 3 เป็น `เสร็จแล้ว` ต้อง (1) owner อนุมัติ normative text นี้ (2) ปิด Claude Opus Max
+review และ (3) อนุมัติ clarification ที่แก้จำนวนวันยุค Silver ใน Prediction Specification ข้อ 4.2
+จาก 1,063 เป็น 907/910 ตาม change governance ข้อ 1.6
 
 ---
 
