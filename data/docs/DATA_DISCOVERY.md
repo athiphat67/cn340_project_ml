@@ -4,6 +4,10 @@
 
 วันที่ตรวจ: **2026-08-25**
 
+Contract update: เมื่อ `2026-09-01` ทีมอนุมัติให้ใช้ intraday `10m` แทน `30m` สำหรับ master
+dataset รุ่นถัดไป ข้อมูลสำรวจ `30m` ในเอกสารนี้เป็น historical evidence ที่ไม่ใช่ contract
+ปัจจุบัน และยังต้องทำ discovery/source validation ใหม่สำหรับ `10m`
+
 Timezone ที่ใช้แสดงผล: **Asia/Bangkok**
 
 ## คำถามที่ต้องตอบ

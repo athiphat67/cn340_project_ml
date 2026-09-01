@@ -18,11 +18,11 @@
 - เก็บ schema ของข้อมูล เช่น `timestamp`, `symbol`, `open`, `high`, `low`, `close`, `volume`
 - หากเปลี่ยนขั้นตอน preprocessing ควรสร้าง version หรือไฟล์ใหม่ เพื่อให้ reproduce ผลได้
 
-## iTick 30m prototype
+## Intraday 10m contract
 
-คู่มือ iTick, schema, session/cutoff policy, checklist และคำสั่งเดียวสำหรับสร้าง raw → processed
-อยู่ที่ [`../raw/itick/README.md`](../raw/itick/README.md). iTick `30m` ยังเป็น prototype และ
-ยังไม่ผ่าน Phase 2 final-source gate
+ทีมอนุมัติให้ใช้ `10m` แทน `30m` สำหรับ intraday master dataset เมื่อ `2026-09-01` แต่ยังไม่มี
+intraday release ใน V1 ชุดข้อมูลใหม่ต้องผ่าน source, session/cutoff, completeness และ
+point-in-time validation ก่อนนำไปสร้าง master dataset
 
 ## Current Phase 5 release
 

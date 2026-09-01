@@ -40,13 +40,10 @@ data/predictions/  prediction และ actual ที่บันทึกภา
 data/
 ├── docs/                 # กติกา, contract และคู่มือกลาง
 ├── raw/                  # immutable provider responses
-│   ├── itick/<run-id>/
 │   ├── yahoo/<run-id>/
 │   └── probe/
-│       ├── itick-probe/<run-id>/
 │       └── source-comparison/<run-id>/
 ├── processed/            # clean datasets และ local evidence
-│   ├── itick/            # canonical 30m files + feature-readiness flag
 │   ├── daily/            # normalized daily datasets
 │   ├── master/           # approved master datasets/splits
 │   └── reports/          # validation, reconciliation, release, monitoring
@@ -71,14 +68,14 @@ interval, open, high, low, close, volume, is_complete, retrieved_at
 - `symbol` ต้องเป็น `KBANK` หรือ `ADVANC` ตามข้อมูลที่ใช้
 - `open`, `high`, `low`, `close`, `volume` ต้องเป็นตัวเลข
 - ราคาต้องใช้หน่วยเดียวกันทั้ง pipeline
-- interval ที่อนุมัติใน Phase 1 คือ `30m` และ `1d`
+- interval ที่อนุมัติใน Phase 1 คือ `10m` และ `1d`; `10m` แทน `30m` ตาม contract amendment วันที่ `2026-09-01`
 - ห้ามมี duplicate ของ primary key ตาม grain ที่กำหนดใน contract
 
 ถ้าใช้ข้อมูลภายนอก เช่น SET Index หรือหุ้นอีกตัวเป็น feature ต้องระบุ source และวิธีจับคู่ timestamp ให้ชัดเจน
 
 รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md)
 
-Phase 1 contract ได้รับอนุมัติเมื่อ `2026-08-25`: ใช้ raw price, interval `30m`/`1d`, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่เลือกใช้ Yahoo historical `1d` ย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC`; SET ใช้ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume` ส่วน `30m` ยัง deferred และยังไม่ผ่าน final-source gate
+Phase 1 contract เดิมได้รับอนุมัติเมื่อ `2026-08-25` และแก้ไขเมื่อ `2026-09-01` ให้ใช้ interval `10m`/`1d` โดย `10m` แทน `30m`; ยังคงใช้ raw price, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่เลือกใช้ Yahoo historical `1d` ย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC`; SET ใช้ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume` โดยยังไม่มี `10m` release ใน V1
 
 Phase 3 ปิดสถานะ `PASS` สำหรับ `1d`: run `20260825T121909129585Z` เก็บ immutable Yahoo raw
 พร้อม manifest, retrieval log และ SHA-256 checksum ได้ 2,435 แถวต่อหุ้น ครอบคลุมช่วงที่อนุมัติ
@@ -121,7 +118,7 @@ Phase 4/6 และ final-release approval ที่ยังไม่ปิด
 Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลังผู้ใช้อนุมัติ exclusion-based release:
 ส่งมอบ 4,721 แถวใน `data/processed/master/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
 zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
-ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `30m` ยัง deferred
+ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `10m` ได้รับอนุมัติเป็น intraday scope ถัดไป แต่ยังไม่รวมใน V1
 
 ## V1 evaluation split
 
@@ -150,7 +147,7 @@ Derived split files สร้างจาก Final Master V1 โดยไม่�
 - แหล่งที่มาและ URL/API ที่ใช้
 - วันที่และเวลาที่ดาวน์โหลด
 - ช่วงเวลาของข้อมูล
-- interval เช่น `30m` หรือ `1d`
+- interval เช่น `10m` หรือ `1d`
 - timezone
 - ขั้นตอน preprocessing และ version
 - ผู้รับผิดชอบหรือ commit ที่สร้างข้อมูล
@@ -166,7 +163,7 @@ Derived split files สร้างจาก Final Master V1 โดยไม่�
 ตัวอย่าง:
 
 ```text
-KBANK_30m_2025-01-01_2025-03-31.parquet
+KBANK_10m_2025-01-01_2025-03-31.parquet
 ADVANC_1d_2024-01-01_2025-03-31.parquet
 ```
 

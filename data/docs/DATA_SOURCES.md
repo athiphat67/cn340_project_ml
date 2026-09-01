@@ -2,7 +2,9 @@
 
 เอกสารนี้เป็นผลสำรวจและบันทึก source decision สำหรับหุ้น **KBANK** และ **ADVANC** ณ วันที่
 25 สิงหาคม 2026 โดย `1d` ปิด source gate แบบ `PASS_WITH_WARNINGS` สำหรับ coursework release;
-ส่วน `30m` ยังเป็น deferred prototype และยังไม่ใช่ final source
+ส่วน intraday เดิม `30m` ถูก supersede แล้วโดย contract amendment วันที่ `2026-09-01` ซึ่ง
+อนุมัติให้ใช้ `10m` แทน; ข้อค้นพบเกี่ยวกับ `30m` ด้านล่างจึงเป็น historical evidence และต้อง
+ประเมิน source ใหม่สำหรับ `10m` ก่อนสร้าง release
 
 หลักฐานในเอกสารนี้ให้ลำดับความสำคัญกับ SET, Settrade, SEC Thailand และเว็บไซต์
 Investor Relations ของผู้ออกหลักทรัพย์ ส่วน Yahoo Finance/yfinance ถูกจัดเป็น
