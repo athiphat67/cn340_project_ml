@@ -316,6 +316,9 @@ history · หาก Full-history ไม่ชนะ Official-only อย่า�
 **secondary validation บนยุค Silver** รายงานแยก แต่ **ห้ามใช้ override** การตัดสินจาก
 SETSMART-only validation ซึ่งเป็น primary เพราะตรงกับ label ที่ใช้ให้คะแนนจริง
 
+ตัวเลข 907/910 เป็น label-covered ก่อน warm-up; pipeline model-ready หลัง E3 มี 847/850 แถวตามลำดับ
+และ Model A fit ได้เฉพาะ population หลัง E3 นี้เท่านั้น (owner-approved M6 correction `2026-09-02`)
+
 ## 5. Rounding & tick rules
 
 ไฟล์ส่งผลแสดงราคาเป็นทศนิยม 2 ตำแหน่ง (เช่น `253.41`) · tick grid ยังจำเป็นต่อการอ่านผล

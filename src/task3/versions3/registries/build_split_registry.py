@@ -4,9 +4,10 @@ Run from the repository root:
 
     .venv/bin/python -m src.task3.versions3.registries.build_split_registry
 
-The split pin in ``configs/frozen_task3_v3.yaml`` must read ``DEFINED_NOT_BUILT``
-while this runs — the config cannot verify the digest of the file the run is
-about to replace — and is set to the printed digest afterwards.
+The existing split/fold registry must match its configured pin before this
+one-shot command replaces it.  The printed digest is then pinned for both the
+``split`` and ``fold`` pointers because protocol 03b section 6.12 makes them
+two views of the same document.
 """
 
 from __future__ import annotations
@@ -18,7 +19,8 @@ from typing import Sequence
 
 from ..pipeline import paths as pipeline_paths
 from ..pipeline.config import load_frozen_config
-from ..pipeline.io import registries, writers
+from ..pipeline.evaluate import folds
+from ..pipeline.io import loaders, registries, writers
 
 CONFIG_SUBPATH = Path("src/task3/versions3/configs/frozen_task3_v3.yaml")
 REGISTRY_SUBPATH = Path("src/task3/versions3/registries/split_registry.json")
@@ -63,6 +65,23 @@ def main(argv: Sequence[str] | None = None) -> int:
         code_version=_code_version(root),
         schedule_sha256=schedule_digest,
     )
+    feature_pin = config.registries["feature"]
+    feature_registry = registries.load_feature_registry(
+        feature_pin.resolve(root), expected_sha256=feature_pin.sha256
+    )
+    trading_dates_by_symbol = {
+        symbol: loaders.trading_dates(config, symbol, root=root, verify=False)
+        for symbol in sorted(config.symbols)
+    }
+    eligible_dates = folds.eligible_dates_from_registry(
+        document, trading_dates_by_symbol
+    )
+    document = folds.attach_fold_section(
+        document,
+        eligible_dates,
+        target_derived_lookbacks=folds.target_derived_lookbacks(feature_registry),
+    )
+    registries.validate_split_document(document)
 
     target = root / REGISTRY_SUBPATH
     if target.exists():
@@ -78,6 +97,10 @@ def main(argv: Sequence[str] | None = None) -> int:
                     f"label_covered={entry['n_label_covered']:5d} "
                     f"exclusions={ {k: v for k, v in entry['exclusions'].items() if v} }"
                 )
+    print(
+        f"  folds={len(document['folds'])} fit_blocks={len(document['fit_blocks'])} "
+        f"oof={sum(int(entry['n_predict']) for entry in document['fit_blocks'])}"
+    )
     return 0
 
 

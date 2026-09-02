@@ -303,10 +303,10 @@ def derive_seed(symbol: str, config_id: str, model_variant: str,
 | T1 unit | `test_task3_v3_io.py` | hash assert ตอนโหลด I1-I5, calendar, registry reader | 3.1, 3.2 |
 | T1 unit | `test_task3_v3_build.py` | `c_t`, drop by `bar_end`, A1-A4, `expected(t)`, tick, rounding | — |
 | T1 unit | `test_task3_v3_features.py` | สูตรแต่ละ family, cap/ban/symbol scope, FS0-FS3 | 5.11, 5.13 |
-| T1 unit | `test_task3_v3_folds.py` | fold table, embargo, fit block, V1-V8 | `T10-G4` |
+| T1 unit | `test_task3_v3_folds.py` | **[DONE M6]** generator 3 folds/24 fit blocks, OOF 510, policy derivation และ `V1–V8` | 6.3–6.8, `T10-G4` |
 | T2 metamorphic | `test_task3_v3_seal.py` | **[DONE M2]** FULL vs TRUNCATED ที่ seal boundary, perturb/ลบ row ใน `S2_SEALED`, perturb/ลบ bar หลัง cutoff, ledger ที่ถูกตัด, snapshot row-group audit | 3.9, 4.2, `T10-G0`, `T10-G2` |
 | T2 metamorphic | `test_task3_v3_invariance.py` | **[DONE M5]** perturbation ทั้งสามแบบของ `T10-G2`, การเทียบค่าที่ข้าม representation, verdict ของ gate เมื่อค่าขยับ, และ acceptance `build`+`audit` บน fixture | `T10-G2`, `T10-G3`, `T10-G6` |
-| T2 metamorphic | `test_task3_v3_fit_scope.py` | perturb label นอก training -> transform/coef ไม่เปลี่ยน · **M6** ทำเวอร์ชันเต็มบน fit block จริง · ส่วนที่ทำได้แล้วอยู่ใน `gates/leakage.gate_fit_scope` (`coverage: M5_SCOPE`) และถูก assert ใน `_invariance.py` | `T10-G3` |
+| T2 metamorphic | `test_task3_v3_fit_scope.py` | **[DONE M6]** perturb non-input rows นอก training บน 24 fit blocks -> transform ไม่เปลี่ยน; coefficient/prediction parity รอ M7 · `coverage: M6_SCOPE` | `T10-G3` |
 | T3 fixture gate | `test_task3_v3_baselines.py` | B0/B1/B2 กับ fixture ที่คำนวณมือได้ | 7.3 |
 | T3 fixture gate | `test_task3_v3_metrics.py` | metric panel, `R2_OS`, bootstrap ด้วย seed ตรึง | 8.3, 9.2 |
 | T4 negative control | `test_task3_v3_controls.py` | **[DONE M5]** `NC1` canary ทั้งห้า (ต้องถูกจับด้วย check ที่ตรงกับ leak), `NC2` as-of perturbation, gate report/verdict/incident record, CLI exit code · `NC3/NC4` รอ M9 | 10.2, 10.3 |
@@ -420,8 +420,8 @@ tests/fixtures/task3_v3/universe.py
   (ข้อ 12.2) · `T10-G4`, `NC3`, `NC4` รายงาน `NOT_APPLICABLE` พร้อมชื่อ module ที่จะทำ
 - **gate ไม่ raise** — คืน `GateResult` ให้ stage เขียน `gate_report.json` ก่อน แล้วค่อยหยุด run
   (ข้อ 10.3 ต้องการหลักฐาน ไม่ใช่ traceback) · fail = exit 3 และ `verdict: INVALID`
-- `coverage` แยก `FULL` ออกจาก `M5_SCOPE` และ `deferred` ระบุส่วนที่ยังทำไม่ได้ —
-  gate **ห้าม** รายงาน `PASS` ให้สิ่งที่ยังไม่ได้ตรวจ (`G3` fit block จริงรอ M6 · `G5`
+- `coverage` แยก `FULL`, `M5_SCOPE`, `M6_SCOPE` และ `deferred` ระบุส่วนที่ยังทำไม่ได้ —
+  gate **ห้าม** รายงาน `PASS` ให้สิ่งที่ยังไม่ได้ตรวจ (`G3/G4` ส่วน fitted model รอ M7 · `G5`
   prediction parity รอ M7)
 - `G2` build ซ้ำจาก input 3 แบบ: `SEALED_ROWS_APPENDED` และ `PERTURBED_POST_CUTOFF`
   เทียบ **ทุกคอลัมน์**, `DELETED_POST_CUTOFF` เทียบ model input และบังคับทิศทางเดียว
@@ -435,7 +435,7 @@ tests/fixtures/task3_v3/universe.py
   ผลรันจริง `2026-09-02`: parent `20260902T052613Z-build-183c3b44` ->
   `20260902T074346Z-audit-b0cfccd5` · `verdict: PASS`, `phase5_exit: PASS`
 
-**M6 — Fold machinery** · L3 · ต้องมี M5
+**M6 — Fold machinery** · L3 · ต้องมี M5 · **[DONE]**
 
 ```
 pipeline/evaluate/folds.py
@@ -443,7 +443,11 @@ tests/test_task3_v3_folds.py  test_task3_v3_fit_scope.py
 ```
 
 - ผลิต **`fold_registry` artifact** — คนละตัวกับ `split_registry` ของ M1
-- DoD: OOF union = 510 rows/symbol · assertion `V1`-`V8` ผ่าน · `T10-G3` เต็มรูปผ่าน
+- DoD: OOF union = 510 rows/symbol · assertion `V1`-`V8` ผ่าน · `T10-G3` ผ่าน fit-block/transform
+  scope จริง (`M6_SCOPE`); ส่วน coefficient และ prediction parity รอ M7 ตาม gate report
+- ผลรันจริง `2026-09-02`: registry `5fbf672d…d5c9a5` · parent
+  `20260902T095823Z-build-38db1fa8` -> `20260902T100651Z-audit-f83b843d` ·
+  `T10-G3/G4: PASS (M6_SCOPE)`, `metrics_opened: false`
 
 **M7 — Scoring engine** · L3 · ต้องมี M6
 
@@ -531,7 +535,7 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | # | เรื่อง | สถานะ |
 |---|---|---|
 | 1 | ลบโฟลเดอร์ว่าง `src/task3/versions3/src/` — ขัดกับ module path ข้อ 12.2 | รอ owner ยืนยัน |
-| 2 | `split_registry` สร้างและ pin แล้ว (M1) · `fold_registry` ยัง `DEFINED_NOT_BUILT` — M6 ต้องสร้างก่อน fit | blocking M6 |
+| 2 | split/fold registry สร้างร่วมไฟล์และ pin hash เดียวกันแล้ว (M6) · 3 folds / 24 fit blocks / OOF 510 | ปิดแล้ว `2026-09-02` |
 | 3 | PyWavelets ยังไม่ผ่าน dependency approval -> `F3`/`FS3`/`C11-C19` รันไม่ได้ (ข้อ 5.14) | blocking Phase 6 ครึ่งหลัง |
 | 4 | I6/I7 (peer/XD source ของ F2) ยังไม่ pin -> `F2`, `FS2`, `C09-C10` คง `BLOCKED` | KBANK เท่านั้น |
 | 5 | `requirements-lock-task3-v3.txt` — **สร้างแล้ว `2026-09-02`** จาก .venv ของโปรเจกต์ (CPython 3.11.15, macOS arm64) pin SHA-256 ครบ 25 distribution + sidecar · ตรวจด้วย `pip install --require-hashes` ผ่าน | ต้องสร้างใหม่ถ้าเปลี่ยน dependency หรือย้าย platform |
@@ -549,3 +553,4 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 2026-09-02 | ปิดงานค้าง 4 ข้อ — (1) Arrow type ของ artifact มาจาก `schemas.ARROW_BY_FAMILY` ไม่ใช่ inference (`decimal128(38,15)` สำหรับ L/P/y) (2) เพิ่ม open decision #7-#8 (3) เพิ่ม `records/` + README + ledger เปล่า 2 ไฟล์ (`freeze_record.yaml` ยังไม่มีโดยตั้งใจ) (4) สร้าง `requirements-lock-task3-v3.txt` + sidecar |
 | 2026-09-02 | ข้อ 3.3 กฎที่ 7 (ยุบป้าย benefit sign สองวัน) — แก้ `build/sample.py` `corporate_actions()` · `XD_UNKNOWN` เหลือ 0 วัน · imputation สูงสุดเหลือ 2.0% · build report เพิ่ม `zero_variance_features` และ `n_collapsed_sign_echoes` · เพิ่ม `records/incident_ledger.jsonl` (การอ่าน I4 นอก bounded reader ระหว่างสืบสวน) |
 | 2026-09-02 | M4 implement แล้ว (`build/target.py`, `transforms.py`, `sample.py`, `govern/manifest.py`, `stages/build.py`, `cli.py`, `__main__.py`) · เพิ่ม **completeness policy registry** เป็น artifact ที่ 3 เพราะข้อ 4.5 สั่งให้ modal count/threshold ถูก *บันทึก* ไม่ใช่ hardcode และไม่มี registry เดิมรับค่านี้ · stage `build` ผ่านทั้ง 2 symbol (ADVANC 1,968 / KBANK 1,971 แถว ตรง `counts` ของ split registry) รันซ้ำ hash ตรงทุกไฟล์ |
+| 2026-09-02 | M6 implement แล้ว (`evaluate/folds.py`, `test_task3_v3_folds.py`, `test_task3_v3_fit_scope.py`) · registry derive 3 folds/24 fit blocks จาก eligible dates และ pin hash เดียวกับ split · แก้ Model A S0 fit population เป็น eligible 847/850 (label-covered ยังคง 907/910) · audit จริงผ่าน `T10-G3/G4` โดยไม่เปิด metric |

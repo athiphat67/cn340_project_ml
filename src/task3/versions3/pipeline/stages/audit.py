@@ -53,9 +53,6 @@ from .build import registry_handles
 STAGE = "audit"
 PARENT_STAGE = "build"
 
-#: Synthetic fit blocks of ``T10-G3`` before the real ones arrive with M6.
-FIT_BLOCK_ROWS = 60
-
 #: Families that keep the ``BLOCKED`` state ``NC4`` is waiting on (03a 5.14).
 BLOCKED_FAMILIES: tuple[str, ...] = ("F2", "F3")
 
@@ -250,6 +247,8 @@ def run(
     handles = registry_handles(config, root)
     split_registry = handles["split"]
     split_registry.verify_inputs(root=root)
+    fold_pin = config.registries["fold"]
+    fold_section = split_registry.require_folds() if fold_pin.is_pinned else None
     policy = CompletenessPolicy(**handles["completeness"].policy_kwargs())
 
     artifacts_root = Path(artifacts_root) if artifacts_root else pipeline_paths.artifact_root(root)
@@ -288,7 +287,7 @@ def run(
         "feature": handles["feature"].sha256,
         "session_schedule": handles["schedule_sha256"],
         "completeness": handles["completeness"].sha256,
-        "fold": config.registries["fold"].state,
+        "fold": fold_pin.sha256 if fold_pin.is_pinned else fold_pin.state,
     }
     input_hashes = {
         name.split(":", 1)[-1]: digest
@@ -310,6 +309,16 @@ def run(
     run_dir = pipeline_paths.create_run_dir(artifacts_root, run_id)
 
     try:
+        fit_scope_result = (
+            leakage.gate_fit_scope(samples=samples, fold_section=fold_section)
+            if fold_section is not None
+            else leakage.gate_fit_scope(samples=samples, block_size=60)
+        )
+        time_split_result = leakage.gate_time_split(
+            fold_state=fold_pin.state,
+            fold_section=fold_section,
+            samples=samples if fold_section is not None else None,
+        )
         results = [
             leakage.gate_contract(
                 manifest=manifest,
@@ -328,8 +337,8 @@ def run(
                 schedule=handles["schedule"],
                 feature_registry=handles["feature"],
             ),
-            leakage.gate_fit_scope(samples=samples, block_size=FIT_BLOCK_ROWS),
-            leakage.gate_time_split(fold_state=config.registries["fold"].state),
+            fit_scope_result,
+            time_split_result,
             leakage.gate_target_and_fallback(samples=samples),
             leakage.correlation_audit(samples),
             controls.nc1_forbidden_canary(
@@ -471,7 +480,11 @@ def run(
             resolved_params={
                 "feature_set": feature_set,
                 "parent_run_id": parent_run_id,
-                "fit_block_rows": FIT_BLOCK_ROWS,
+                "fit_block_days": (
+                    int(fold_section["policy"]["fit_block_days"])
+                    if fold_section is not None
+                    else manifest_module.NOT_APPLICABLE
+                ),
                 "nc2_future_days": int(window_days),
                 "nc2_as_of": {symbol: str(day) for symbol, day in sorted(as_of.items())},
                 "invariance_variants": dict(leakage.VARIANT_POLICY),
@@ -496,10 +509,19 @@ def run(
                     for symbol in wanted
                 },
             },
-            folds={
-                "status": config.registries["fold"].state,
-                "reason": "the fold table is built by M6 (03b 6.12)",
-            },
+            folds=(
+                {
+                    "status": split_registry.fold_status,
+                    "sha256": fold_pin.sha256,
+                    "n_folds": len(fold_section["folds"]),
+                    "n_fit_blocks": len(fold_section["fit_blocks"]),
+                }
+                if fold_section is not None
+                else {
+                    "status": fold_pin.state,
+                    "reason": "the fold table is built by M6 (03b 6.12)",
+                }
+            ),
             fits={
                 "status": "NO_FIT",
                 "reason": "stage audit computes no metric and fits no model (12.2)",

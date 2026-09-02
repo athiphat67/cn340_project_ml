@@ -13,7 +13,8 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
 - `audit` ใช้งานได้: ตรวจ leakage gate, negative control และ reproducibility โดยไม่เปิด metric
 - `develop`, `confirm-predict`, `confirm-score` และ `deploy-predict` ยังไม่ implement
 - feature family `F2` และ `F3` ยังอยู่ในสถานะ blocked ตาม dependency ที่ยังไม่ได้รับอนุมัติ
-- fold registry ยังอยู่ในสถานะ `DEFINED_NOT_BUILT`; งาน model development เริ่มหลัง M6
+- M6 fold registry สร้างและ pin แล้ว: 3 folds, 24 fit blocks และ OOF 510 วันต่อ symbol
+- งานถัดไปคือ M7 scoring engine; ยังไม่มี model fit หรือ metric ถูกเปิด
 
 ## แผนที่โฟลเดอร์
 

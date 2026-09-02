@@ -5,7 +5,7 @@ Every function here answers one question and returns a
 report is the evidence protocol 10.3 asks for and a raised exception destroys
 it. The stage writes the report first and stops afterwards.
 
-What each gate can honestly do at M5:
+Coverage advances as its subject becomes available:
 
 ``T10-G0`` / ``T10-G1``
     Full. They read the artifacts of the parent ``build`` run and the pinned
@@ -17,11 +17,12 @@ What each gate can honestly do at M5:
     be compared. Comparison policy lives in :data:`VARIANT_POLICY`; the
     perturbations themselves are pure frame transforms below.
 ``T10-G3``
-    ``M5_SCOPE``. The fit-scope guard is real, but the fit blocks it guards
-    arrive with M6, so the gate exercises it on synthetic blocks cut from the
-    sample and says so in ``coverage``.
+    ``M6_SCOPE`` with a built fold registry: the fit-scope guard runs over all
+    24 real blocks; coefficient/prediction checks remain deferred to M7. It
+    retains the synthetic ``M5_SCOPE`` path for pre-M6 fixtures.
 ``T10-G4``
-    Not applicable: there is no fold table yet.
+    ``M6_SCOPE`` for registry-level V1-V8 and the OOF union; fitted-artifact and
+    prediction-row parity remain deferred to M7.
 ``T10-G5``
     ``M5_SCOPE``. Target arithmetic, rounding, tick band and the fallback ladder
     are all in the sample table; the "two models agree on a fallback row" half
@@ -44,6 +45,7 @@ from ..build import target as target_module
 from ..build.transforms import FitScope, fit_pca, fit_standardizer
 from ..contracts import sha256_canonical, sha256_file
 from ..errors import ContractError, Task3Error
+from ..evaluate import folds as fold_module
 from ..io.calendar import SessionSchedule, cutoff_for
 from ..paths import parse_run_id
 from ..schemas import (
@@ -56,6 +58,7 @@ from ..seal import ACCESS_PRE_SEAL, SEAL_BOUNDARY
 from .report import (
     COVERAGE_FULL,
     COVERAGE_M5,
+    COVERAGE_M6,
     GateCheck,
     GateResult,
     check,
@@ -841,7 +844,10 @@ def gate_reproducibility(
 
 
 def gate_fit_scope(
-    *, samples: Mapping[str, pd.DataFrame], block_size: int = 60
+    *,
+    samples: Mapping[str, pd.DataFrame],
+    block_size: int = 60,
+    fold_section: Mapping[str, Any] | None = None,
 ) -> GateResult:
     """A learned parameter may only come from its own training partition (4.8).
 
@@ -852,6 +858,9 @@ def gate_fit_scope(
     block cannot change what another block fits. ``coverage`` says ``M5_SCOPE``
     so that nobody reads this as the full audit of protocol 10.1.
     """
+    if fold_section is not None:
+        return _gate_fit_scope_m6(samples=samples, fold_section=fold_section)
+
     checks: list[GateCheck] = []
     evidence: dict[str, Any] = {}
     for symbol in sorted(samples):
@@ -974,6 +983,189 @@ def gate_fit_scope(
     )
 
 
+def _gate_fit_scope_m6(
+    *, samples: Mapping[str, pd.DataFrame], fold_section: Mapping[str, Any]
+) -> GateResult:
+    """Exercise the transform guard over all 24 real M6 fit blocks."""
+    checks: list[GateCheck] = []
+    evidence: dict[str, Any] = {}
+    blocks = tuple(fold_section.get("fit_blocks") or ())
+    checks.append(
+        check(
+            len(blocks) == 24,
+            "registered_fit_block_count",
+            expected=24,
+            actual=len(blocks),
+            first_bad_key="fit_blocks",
+        )
+    )
+    if not blocks:
+        return result(
+            GATE_FIT_SCOPE,
+            checks,
+            coverage=COVERAGE_M6,
+            deferred=("fitted model checks (M7)",),
+            evidence={"n_fit_blocks": 0},
+        )
+    for symbol in sorted(samples):
+        frame = samples[symbol].reset_index(drop=True)
+        matrix = list(feature_columns(frame.columns))
+        if not matrix:
+            checks.append(
+                failed(
+                    f"feature_matrix::{symbol}",
+                    expected="at least one registered feature",
+                    actual=0,
+                    first_bad_key=symbol,
+                )
+            )
+            continue
+        scope_hashes: dict[str, str] = {}
+        for block in blocks:
+            prediction = fold_module.prediction_partition(frame, block)
+            checks.append(
+                check(
+                    len(prediction) == int(block["n_predict"]),
+                    f"prediction_population::{symbol}::{block['block_id']}",
+                    expected=int(block["n_predict"]),
+                    actual=int(len(prediction)),
+                    first_bad_key=[symbol, block["block_id"]],
+                )
+            )
+            for variant in ("A", "B"):
+                allowed_splits = {fold_module.S1} if variant == "B" else {
+                    fold_module.S0,
+                    fold_module.S1,
+                }
+                train_end = date.fromisoformat(str(block["train_end"]))
+                population = frame.loc[
+                    frame["split_id"].astype(str).isin(allowed_splits)
+                    & frame["trade_date"].le(train_end)
+                ]
+                expected_population = (
+                    int(block["n_train_model_b"])
+                    if variant == "B"
+                    else int(block["n_train_model_a"][symbol])
+                )
+                checks.append(
+                    check(
+                        len(population) == expected_population,
+                        f"training_population::{symbol}::{block['block_id']}::{variant}",
+                        expected=expected_population,
+                        actual=int(len(population)),
+                        first_bad_key=[symbol, block["block_id"], variant],
+                    )
+                )
+                scope = fold_module.fit_scope(frame, block, model_variant=variant)
+                training = fold_module.training_partition(
+                    frame, block, model_variant=variant
+                )
+                baseline = fit_standardizer(frame, matrix, scope)
+                digest = sha256_canonical(baseline.params)
+
+                perturbed = frame.copy()
+                outside = pd.Series(
+                    [
+                        (str(row.symbol), row.trade_date) not in scope.keys
+                        for row in perturbed.itertuples(index=False)
+                    ],
+                    index=perturbed.index,
+                )
+                for column in matrix:
+                    perturbed.loc[outside, column] = (
+                        perturbed.loc[outside, column].astype("float64")
+                        + _PERTURBATION_OFFSET
+                    )
+                for column in ("y", "P"):
+                    if column in perturbed.columns:
+                        perturbed.loc[outside, column] = Decimal(
+                            str(_PERTURBATION_OFFSET)
+                        )
+                after = fit_standardizer(perturbed, matrix, scope)
+                checks.append(
+                    check(
+                        sha256_canonical(after.params) == digest,
+                        f"outside_scope_invariance::{symbol}::{block['block_id']}::{variant}",
+                        expected=digest,
+                        actual=sha256_canonical(after.params),
+                        first_bad_key=[symbol, block["block_id"], variant],
+                    )
+                )
+                try:
+                    scope.assert_within(training)
+                    contained = True
+                except ContractError:
+                    contained = False
+                checks.append(
+                    check(
+                        contained,
+                        f"fit_rows_within_scope::{symbol}::{block['block_id']}::{variant}",
+                        expected="all fit-row keys are in the block training partition",
+                        actual="contained" if contained else "outside row accepted",
+                        first_bad_key=[symbol, block["block_id"], variant],
+                    )
+                )
+                required_fit_rows = (
+                    int(fold_section["policy"]["sample_size"]["minimum_required_rows"])
+                )
+                checks.append(
+                    check(
+                        len(training) >= required_fit_rows,
+                        f"sample_size::{symbol}::{block['block_id']}::{variant}",
+                        expected=f">= {required_fit_rows}",
+                        actual=int(len(training)),
+                        first_bad_key=[symbol, block["block_id"], variant],
+                    )
+                )
+                scope_hashes[f"{block['block_id']}::{variant}"] = scope.sha256
+
+        # PCA is the other learned transform available before M7. One real
+        # block is sufficient: the same FitScope implementation guards all 24.
+        first = blocks[0]
+        pca_scope = fold_module.fit_scope(frame, first, model_variant="B")
+        n_components = min(2, len(matrix))
+        pca = fit_pca(
+            frame,
+            matrix,
+            pca_scope,
+            config_id="H-M2",
+            n_components=n_components,
+            random_state=0,
+        )
+        checks.append(
+            check(
+                pca.scope_sha256 == pca_scope.sha256,
+                f"pca_scope::{symbol}",
+                expected=pca_scope.sha256,
+                actual=pca.scope_sha256,
+                first_bad_key=symbol,
+            )
+        )
+        evidence[symbol] = {
+            "n_fit_blocks": len(blocks),
+            "n_scopes": len(scope_hashes),
+            "scope_sha256": scope_hashes,
+            "n_features": len(matrix),
+            "fallback_rows_excluded_from_fit": int(
+                frame.loc[
+                    frame["split_id"].astype(str).isin({fold_module.S0, fold_module.S1}),
+                    "fallback_layer",
+                ].astype("int64").gt(1).sum()
+            ),
+        }
+
+    return result(
+        GATE_FIT_SCOPE,
+        checks,
+        coverage=COVERAGE_M6,
+        deferred=(
+            "threshold and coefficient hashes when M7 creates fitted models",
+            "prediction-window label perturbation against a fitted model (M7)",
+        ),
+        evidence=evidence,
+    )
+
+
 def _scope(frame: pd.DataFrame, symbol: str, block_id: str, start: int, size: int) -> FitScope:
     rows = frame.iloc[start : start + size]
     return FitScope(
@@ -990,13 +1182,56 @@ def _scope(frame: pd.DataFrame, symbol: str, block_id: str, start: int, size: in
 # --------------------------------------------------------------------------
 
 
-def gate_time_split(*, fold_state: str) -> GateResult:
-    """No fold table, no chronology audit (03b 6.12)."""
-    return not_applicable(
+def gate_time_split(
+    *,
+    fold_state: str | None = None,
+    fold_section: Mapping[str, Any] | None = None,
+    samples: Mapping[str, pd.DataFrame] | None = None,
+) -> GateResult:
+    """Validate the M6 fold structure, chronology and exact OOF population."""
+    if fold_section is None or samples is None:
+        return not_applicable(
+            GATE_TIME_SPLIT,
+            reason="V1-V8 and the 510-row OOF union need the fold registry",
+            owner="M6",
+            evidence={"fold_registry_state": fold_state},
+        )
+    eligible = {
+        symbol: tuple(
+            sorted(
+                frame.loc[
+                    frame["split_id"].astype(str).eq(fold_module.S1), "trade_date"
+                ].tolist()
+            )
+        )
+        for symbol, frame in sorted(samples.items())
+    }
+    assertions = fold_module.evaluate_assertions(fold_section, eligible)
+    checks = [
+        check(
+            assertion.passed,
+            assertion_id,
+            expected=assertion.expected,
+            actual=assertion.actual,
+            first_bad_key=assertion.first_bad_key,
+            note=assertion.note,
+        )
+        for assertion_id, assertion in sorted(assertions.items())
+    ]
+    return result(
         GATE_TIME_SPLIT,
-        reason="V1-V8 and the 510-row OOF union need the fold registry",
-        owner="M6",
-        evidence={"fold_registry_state": fold_state},
+        checks,
+        coverage=COVERAGE_M6,
+        deferred=(
+            "V2 learned-artifact edge timestamps (M7)",
+            "A/B/baseline/candidate prediction-row parity (M7)",
+        ),
+        evidence={
+            "fold_registry_state": fold_module.FOLD_STATUS_BUILT,
+            "symbols": sorted(samples),
+            "n_fit_blocks": len(tuple(fold_section.get("fit_blocks") or ())),
+            "n_oof_rows": 510,
+        },
     )
 
 

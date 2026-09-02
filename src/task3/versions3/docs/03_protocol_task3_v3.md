@@ -141,7 +141,7 @@ checksum/commit ที่ตรวจซ้ำได้ก่อน freeze:
 | Daily label contract | `master-prices-v1-1` | approval/manifest/checksum files + exact label Parquet hash | `PENDING_FREEZE` — label Parquet hash บันทึกแล้วในข้อ 3.1 |
 | Corporate-action ledger | reconciliation snapshot `20260829T164000000000Z` | ledger JSON hash (ข้อ 3.1 I4) | `PENDING_FREEZE` |
 | Official holiday calendar | `set_holidays_2022_2026.csv` (`2022-01-03` → `2026-08-28`) | CSV hash (ข้อ 3.1 I5) | `PENDING_FREEZE` |
-| Split/fold registry | date boundaries ตรึงในข้อ 3.8 · fold/fit-block/embargo ตรึงในข้อ 6.3, 6.6, 6.7 | machine-readable date/fold config hash (schema ข้อ 3.10 + ข้อ 6.12) | `DEFINED_NOT_BUILT` |
+| Split/fold registry | `src/task3/versions3/registries/split_registry.json` · SHA-256 `5fbf672d70e4aca2f21347690b147e1ef98b78772142ce7444c92dc583d5c9a5` | machine-readable date/fold config hash (schema ข้อ 3.10 + ข้อ 6.12) | `PINNED` — M6 built |
 | Feature registry | จะกำหนดในข้อ 5 | registry/config hash | `NOT_CREATED` |
 | Model/search registry | จะกำหนดในข้อ 11 | candidate list + config hashes | `NOT_CREATED` |
 | Experiment-log template | จะกำหนดในข้อ 12 | template hash + required fields/rules | `NOT_CREATED` |
@@ -277,7 +277,8 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | ข้อ 1.4, 1.8 | Governance update | เพิ่ม corporate-action ledger และ holiday calendar เข้า pinning register · เปลี่ยน sealed-window status จาก `PENDING_DEFINITION` เป็น `SEALED_NEVER_OPENED` | `S2_SEALED` attested ยังไม่เคยเปิด | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 5 | Scientific draft | ตรึง feature registry ครบทุกตัว (สูตร/lookback/กลไก/edge), กฎเหล็ก L1–L7, feature set `FS0`–`FS3`, เพดาน 48 และ drop order, $W=61$, imputation constant และ ban list · เปิด blocking dependency I6/I7 | ไม่เปลี่ยน visibility | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 6 | Scientific draft | ตรึง expanding forward-only walk-forward 3 folds อิง structural break `2024-03-25`, fold table พร้อมวันที่จริง (512 OOF วัน/symbol — แก้เป็น 510 เมื่อ `2026-09-02`), `purge_days = 0` โดยการพิสูจน์, embargo $E=22$, fit block $B=22$ (24 block/config/symbol), as-of assertion `V1`–`V8`, champion refit + sealed one-fit contract, deployment refit `R3`, fold registry artifact และ ban list `X1`–`X11` | นับเฉพาะ date-level metadata; `S2_SEALED` `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
-| 2026-09-01 | `task3-v3` | ข้อ 6.7 + sync ข้อ 2.5, 4.8, 5.2/5.11 | Approved clarification | หน่วยของการ fit คือ **fit block** (22 วันทำการ) ไม่ใช่ fold — fit scope แคบลงและ refit บ่อยขึ้น 24 ครั้งแทน 3 ครั้ง · $N^{\min}_{train}$ ที่ผูกพันไม่เปลี่ยน (590 ที่ `FB1.1`) | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
+| 2026-09-01 | `task3-v3` | ข้อ 6.7 + sync ข้อ 2.5, 4.8, 5.2/5.11 | Approved clarification | หน่วยของการ fit คือ **fit block** (22 วันทำการ) ไม่ใช่ fold — fit scope แคบลงและ refit บ่อยขึ้น 24 ครั้งแทน 3 ครั้ง · $N^{\min}_{train}$ ตรวจจาก generator ที่ `FB1.1` | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
+| 2026-09-02 | `task3-v3` | ข้อ 3.5, 3.7, 6.3–6.12 | M6 implementation + owner-approved population correction | สร้าง fold registry 3 folds/24 fit blocks/510 OOF; Model A เพิ่มเฉพาะ S0 model-ready หลัง E3 = ADVANC 847 / KBANK 850 ไม่ใช่ label-covered 907/910; first block Model B = 589 ก่อนตัด fallback และ 588 ตอน fit | ใช้ date-level metadata ถึง S1 เท่านั้น; `S2_SEALED` ไม่ถูกเปิด; metric ไม่ถูกอ่าน | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 7 | Scientific draft | ตรึง baseline 3 ตัวบน arithmetic gap (`B0` random walk, `B1` historical intraday drift, `B2` OLS-F0), fit-block scope, paired comparison contract และ fixture gates | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 8 | Scientific draft | ตรึง `RMSE_raw` เป็น primary, $R^2_{OS}$ เทียบ `B0`, secondary/diagnostic panel, row-level OOF aggregation 24 fit blocks, mandatory slices, coverage/fallback/imputation reporting และ score artifact ที่ส่งต่อให้ข้อ 9 | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `PENDING_OWNER_AND_CLAUDE_REVIEW` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | ข้อ 2.3, 7–8 + Prediction Specification | Consistency sync | ใช้ arithmetic target ทางเดียว, operational `B0` loss ใน $R^2_{OS}$, selection boundary เดียวกัน และแก้ research-note links ให้ตรงตำแหน่งไฟล์ | ไม่เปลี่ยน visibility | `OWNER_APPROVED`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
@@ -623,7 +624,7 @@ policy ในข้อ 1.4 · hash เต็มบันทึกใน split re
 
 | Registry | Path | Role |
 |---|---|---|
-| split (+ fold) | `src/task3/versions3/registries/split_registry.json` | ข้อ 3.10 · fold ยัง `DEFINED_NOT_BUILT` |
+| split (+ fold) | `src/task3/versions3/registries/split_registry.json` | ข้อ 3.10 และ 6.12 · split/fold pin hash เดียวกัน |
 | feature | `src/task3/versions3/docs/feature_registry.yaml` | 03a ข้อ 5.5 |
 | session schedule | `src/task3/versions3/registries/session_schedule_registry.json` | **แหล่งเดียวของ $c_t$** (ข้อ 4.2) · ปัจจุบัน `special_sessions: []`, `special_sessions_status: NO_POINT_IN_TIME_SOURCE` |
 
@@ -813,6 +814,10 @@ population ของสองโมเดลไม่ตรงกันแม้
 *ข้อมูลเก่าไม่ generalize มายัง regime ปัจจุบัน* **ห้ามสรุปว่า Yahoo คุณภาพแย่** เพราะ label สอง
 source ไม่มีวันซ้อนทับกันเลย และ Model A/B ต่างกันพร้อมกันสามทาง (label source, session regime mix,
 market regime)
+
+จำนวน 907/910 ของ `S0` ในข้อ 3.8 คือ label-covered population ก่อน warm-up · fit population ของ
+Model A ต้องใช้เฉพาะแถวที่ผ่าน E3 และอยู่ใน model-ready sample จึงเพิ่ม **847 แถวสำหรับ ADVANC**
+และ **850 แถวสำหรับ KBANK** ตาม split registry; ห้ามสร้าง 60 แถวแรกกลับเข้ามาเพื่อให้ตรงตัวเลขก่อน E3
 
 #### 3.8 Split registry
 
@@ -1387,8 +1392,9 @@ $$
 
 **ห้าม macro-average RMSE ของ fit block หรือ fold** เพราะ RMSE ไม่ additive และ block/fold มีขนาด
 ไม่เท่ากัน · fold-level RMSE เป็น stability slice เท่านั้น ไม่ใช่ส่วนประกอบที่นำมาเฉลี่ยกลับเป็น
-OOF RMSE · ต้องรายงาน `oof_scored_rows = 510`, `S1_eligible_rows = 1,124` และ
-`oof_window_coverage = 510/1,124 = 45.4%` แยกจาก prediction coverage
+OOF RMSE · ต้องรายงาน `oof_scored_rows = 510`, `S1_eligible_rows = 1,121` และ
+`oof_window_coverage = 510/1,121 = 45.5%` ของ eligible S1 และต้องรายงาน lineage
+`510/1,124 = 45.4%` ของ label-covered S1 แยกจาก prediction coverage
 
 `S2_SEALED` คิดจาก prediction file 242 แถวที่ hash ก่อนเปิด label ตามข้อ 6.10; ห้ามนำมาต่อกับ OOF
 หรือใช้ย้อนกลับไปแก้ metric/selection ของ development

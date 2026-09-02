@@ -349,7 +349,8 @@ Percival & Walden (2000), *Wavelet Methods for Time Series Analysis*, CUP · Gen
 
 **เพดานแข็ง: $\lvert F_s\rvert\le 48$ ต่อ symbol** · headroom ปัจจุบัน 3 (KBANK) / 11 (ADVANC) ·
 ที่มาของเพดาน: convention 10–15 observation ต่อ predictor สำหรับ regression ที่ต้องการ coefficient
-ที่ไม่ overfit (Harrell 2015) เทียบกับ training partition ของ fit block ที่เล็กที่สุดของ Model B ใน `S1`
+ที่ไม่ overfit (Harrell 2015) เทียบกับ training partition ของ fit block ที่เล็กที่สุดของ Model B ใน `S1`;
+M6 generator ให้ 589 แถวก่อนตัด fallback และ 588 แถวใน fit population จริง จึงยังผ่าน $12\times48=576$
 
 **Sample-size constraint (บังคับ):** ข้อ 6 ต้องออกแบบ fold ให้
 $$N^{\min}_{train}\ \ge\ 12\,\lvert F_s\rvert$$

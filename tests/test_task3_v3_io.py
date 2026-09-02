@@ -22,6 +22,7 @@ import pyarrow.parquet as pq
 from src.task3.versions3.pipeline import contracts, paths, schemas
 from src.task3.versions3.pipeline.config import load_frozen_config
 from src.task3.versions3.pipeline.errors import ArtifactExistsError, ContractError, SchemaError
+from src.task3.versions3.pipeline.evaluate import folds
 from src.task3.versions3.pipeline import seal
 from src.task3.versions3.pipeline.io import calendar as trading_calendar
 from src.task3.versions3.pipeline.io import loaders, registries, writers
@@ -597,10 +598,16 @@ class CommittedArtifactsTest(unittest.TestCase):
             self.config.registries["split"].sha256, contracts.sha256_file(COMMITTED_REGISTRY)
         )
 
-    def test_fold_pin_is_still_declared_unbuilt(self) -> None:
-        self.assertEqual([pin.name for pin in self.config.unbuilt], ["registry:fold"])
-        with self.assertRaises(ContractError):
-            self.config.verify_pins(root=REPO, require_pinned=True)
+    def test_split_and_fold_pin_the_same_built_registry(self) -> None:
+        self.assertEqual(self.config.unbuilt, ())
+        self.assertEqual(
+            self.config.registries["fold"].sha256,
+            self.config.registries["split"].sha256,
+        )
+        self.assertEqual(len(self.config.verify_pins(root=REPO, require_pinned=True)), 10)
+        section = registries.load_split_registry(COMMITTED_REGISTRY).require_folds()
+        self.assertEqual(len(section["folds"]), 3)
+        self.assertEqual(len(section["fit_blocks"]), 24)
 
     def test_registry_reconciles_with_the_protocol_day_counts(self) -> None:
         registry = registries.load_split_registry(COMMITTED_REGISTRY)
@@ -695,6 +702,20 @@ class CommittedArtifactsTest(unittest.TestCase):
             created_at=document["created_at"],
             code_version=document["generator"]["code_version"],
             schedule_sha256=digest,
+        )
+        feature_pin = self.config.registries["feature"]
+        feature_registry = registries.load_feature_registry(
+            feature_pin.resolve(REPO), expected_sha256=feature_pin.sha256
+        )
+        trading_dates_by_symbol = {
+            symbol: loaders.trading_dates(self.config, symbol, root=REPO, verify=False)
+            for symbol in sorted(self.config.symbols)
+        }
+        eligible = folds.eligible_dates_from_registry(rebuilt, trading_dates_by_symbol)
+        rebuilt = folds.attach_fold_section(
+            rebuilt,
+            eligible,
+            target_derived_lookbacks=folds.target_derived_lookbacks(feature_registry),
         )
         self.assertEqual(
             contracts.sha256_canonical(rebuilt), contracts.sha256_file(COMMITTED_REGISTRY)

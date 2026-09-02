@@ -7,7 +7,7 @@ one-shot builder ของ registry เหล่านั้น Registry เป�
 
 | Artifact | Builder/ต้นทาง | หน้าที่ |
 |---|---|---|
-| `split_registry.json` + `.sha256` | `build_split_registry.py` | split population, eligible/excluded dates, counts และ input lineage |
+| `split_registry.json` + `.sha256` | `build_split_registry.py` | split population, fold/fit-block schedule, eligible/excluded dates, counts และ input lineage |
 | `session_schedule_registry.json` + `.sha256` | `build_session_schedule.py` | scheduled close regime และ special session ซึ่งเป็นแหล่งเดียวของ `c_t` |
 | `completeness_policy.json` + `.sha256` | `build_completeness_policy.py` | expected bar grid, completeness ratio และ lag cap |
 | `pit_snapshot_manifest.json` + `.sha256` | `pipeline/io/snapshot.py` | source/output lineage และ zone ของ point-in-time snapshot I1-I3 |
@@ -15,8 +15,9 @@ one-shot builder ของ registry เหล่านั้น Registry เป�
 feature registry ไม่อยู่ที่นี่ แต่อยู่ที่ [`../docs/feature_registry.yaml`](../docs/feature_registry.yaml)
 เพราะสร้างคู่กับเอกสาร feature normative
 
-fold registry ยังไม่ถูกสร้าง ปัจจุบัน frozen config ระบุสถานะ `DEFINED_NOT_BUILT` โดยชี้ไปยัง
-split registry ตามแผน M6
+M6 สร้าง fold registry แล้วและเก็บเป็น `policy`, `folds`, `fit_blocks`, `confirmation` และ
+`deployment` ภายใน `split_registry.json` ตามข้อ 6.12; frozen config จึง pin `split` และ `fold`
+ไปยังไฟล์และ SHA-256 เดียวกัน
 
 ## Runtime flow
 
@@ -43,7 +44,8 @@ python -m src.task3.versions3.registries.build_session_schedule
 python -m src.task3.versions3.registries.build_completeness_policy
 ```
 
-- `build_split_registry.py` โหลด frozen inputs และ reconcile counts กับ protocol
+- `build_split_registry.py` โหลด frozen inputs, reconcile counts กับ protocol แล้ว derive M6 fold
+  จาก date-only eligible population และ target-derived lookback ใน feature registry
 - `build_session_schedule.py` เขียน document ที่ review แล้ว; แก้เมื่อมี point-in-time schedule source ใหม่
 - `build_completeness_policy.py` วัด modal bar grid จากข้อมูลที่ pin แล้ว
 - builder เหล่านี้เป็น one-shot maintenance command ที่ลบ artifact/sidecar ปัจจุบันก่อนเขียนชุดใหม่

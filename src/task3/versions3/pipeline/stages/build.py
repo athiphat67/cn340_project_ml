@@ -99,6 +99,8 @@ def run(
     handles = registry_handles(config, root)
     split_registry = handles["split"]
     split_registry.verify_inputs(root=root)
+    fold_pin = config.registries["fold"]
+    fold_section = split_registry.require_folds() if fold_pin.is_pinned else None
 
     policy = CompletenessPolicy(**handles["completeness"].policy_kwargs())
     wanted = tuple(symbols) if symbols else config.symbols
@@ -188,7 +190,7 @@ def run(
             "feature": handles["feature"].sha256,
             "session_schedule": handles["schedule_sha256"],
             "completeness": handles["completeness"].sha256,
-            "fold": config.registries["fold"].state,
+            "fold": fold_pin.sha256 if fold_pin.is_pinned else fold_pin.state,
         }
         environment = (fingerprint or runtime_module.fingerprint()).as_dict()
         environment["env_sha256"] = (
@@ -253,10 +255,19 @@ def run(
                 "n_rows": {build.symbol: build.report["n_rows"] for build in builds},
                 "keys": "sample_<symbol>.parquet (symbol, trade_date)",
             },
-            folds={
-                "status": config.registries["fold"].state,
-                "reason": "the fold table is built by M6 (03b 6.12)",
-            },
+            folds=(
+                {
+                    "status": split_registry.fold_status,
+                    "sha256": fold_pin.sha256,
+                    "n_folds": len(fold_section["folds"]),
+                    "n_fit_blocks": len(fold_section["fit_blocks"]),
+                }
+                if fold_section is not None
+                else {
+                    "status": fold_pin.state,
+                    "reason": "the fold table is built by M6 (03b 6.12)",
+                }
+            ),
         )
         manifest_module.validate_manifest(document)
         manifest_result = writers.write_json(run_paths.manifest, document)

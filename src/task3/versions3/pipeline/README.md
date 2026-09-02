@@ -203,8 +203,8 @@ cli._dispatch_audit()
 |---|---|---|
 | T10-G0 | `leakage.gate_contract()` | manifest, pin, sidecar, schema และ population contract |
 | T10-G1 | `leakage.gate_cutoff()` | cutoff, feature edge และ post-cutoff exclusion |
-| T10-G3 | `leakage.gate_fit_scope()` | preprocessing fit scope ด้วย synthetic block ก่อน M6 |
-| T10-G4 | `leakage.gate_time_split()` | รายงาน not applicable จน fold registry ถูกสร้าง |
+| T10-G3 | `leakage.gate_fit_scope()` | fit scope ของ standardizer/PCA บน 24 fit blocks จริง; model coefficient รอ M7 |
+| T10-G4 | `leakage.gate_time_split()` | `V1–V8`, chronology และ OOF union 510 วัน; prediction parity รอ M7 |
 | T10-G5 | `leakage.gate_target_and_fallback()` | target identity และ fallback contract |
 | PS-G3 | `leakage.correlation_audit()` | soft stop หาก feature คล้าย label ผิดปกติ |
 | NC1 | `controls.nc1_forbidden_canary()` | forbidden column canary ต้องถูกปฏิเสธ |
@@ -227,6 +227,13 @@ SHA-256 ของ bytes ไม่ได้เทียบเพียงค่�
 จาก input ที่เปลี่ยนเฉพาะข้อมูลซึ่งไม่ควรมีผลต่ออดีต
 
 NC3 และ NC4 รายงาน `NOT_APPLICABLE` จนกว่าจะมี champion และ dependency ของ F2/F3
+
+## M6 fold machinery
+
+`evaluate/folds.py` เป็น pure layer ที่รับ eligible trading dates จาก split registry แล้ว derive
+fold/fit-block ตามข้อ 6.3–6.8 โดยไม่อ่านไฟล์เอง Registry builder เป็นผู้ส่งเฉพาะ date-level metadata
+เข้าไปและเขียนผลกลับใน split registry ไฟล์เดียวกัน จากนั้น `audit` ใช้ section นี้ตรวจ `T10-G3/G4`
+ก่อนมี model fit หรือ metric ใด ๆ
 
 ### 4. รายงานผล
 

@@ -45,7 +45,8 @@ python -m src.task3.versions3.pipeline build \
 - การเปลี่ยน input, target, split, cutoff, metric หรือ registry เป็น protocol/data change ที่ต้องได้รับ
   อนุมัติก่อน
 - ห้ามใส่ secret หรือ credential ลง YAML
-- เมื่อ fold registry ยังไม่ build ค่า `sha256` ของ fold ใช้สถานะ `DEFINED_NOT_BUILT` ไม่ใช้ hash ปลอม
+- หลัง M6 ค่า `split` และ `fold` ต้องชี้ไฟล์เดียวกันและมี SHA-256 เดียวกัน; สถานะ
+  `DEFINED_NOT_BUILT` ใช้ได้เฉพาะ fixture หรือขั้น bootstrap ก่อนสร้าง registry ครั้งแรก
 
 รายละเอียด validator อยู่ที่ [`../pipeline/config.py`](../pipeline/config.py) และภาพรวม flow อยู่ที่
 [`../pipeline/README.md`](../pipeline/README.md)

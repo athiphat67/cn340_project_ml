@@ -243,6 +243,8 @@ class SplitRegistry:
             "policy": self.document["policy"],
             "folds": self.document["folds"],
             "fit_blocks": self.document["fit_blocks"],
+            "confirmation": self.document["confirmation"],
+            "deployment": self.document["deployment"],
         }
 
 
@@ -301,6 +303,24 @@ def validate_split_document(document: Mapping[str, Any]) -> None:
                     expected=list(REQUIRED_SYMBOL_KEYS),
                     actual=sorted(str(name) for name in entry),
                 )
+    fold_status = str(document.get("fold_status", FOLD_STATUS_NOT_BUILT))
+    if fold_status not in {FOLD_STATUS_NOT_BUILT, FOLD_STATUS_BUILT}:
+        raise ContractError(
+            "split registry has an unknown fold status",
+            first_bad_key="fold_status",
+            expected=[FOLD_STATUS_NOT_BUILT, FOLD_STATUS_BUILT],
+            actual=fold_status,
+        )
+    if fold_status == FOLD_STATUS_BUILT:
+        required = ("policy", "folds", "fit_blocks", "confirmation", "deployment")
+        missing = [key for key in required if document.get(key) is None]
+        if missing:
+            raise ContractError(
+                "built fold registry is missing its M6 section",
+                first_bad_key=missing[0],
+                expected=list(required),
+                actual=sorted(str(name) for name in document),
+            )
 
 
 def load_split_registry(path: Path | str, *, expected_sha256: str | None = None) -> SplitRegistry:

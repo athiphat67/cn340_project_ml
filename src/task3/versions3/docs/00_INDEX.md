@@ -62,6 +62,12 @@ baseline ของ Task 3 v3 ยัง **รอการเขียนโค้
 
 ## สถานะ
 
+- **`2026-09-02` — M6 ลงแล้ว: fold machinery และ registry ผ่านการรันจริง**
+  `pipeline/evaluate/folds.py` สร้าง 3 folds / 24 fit blocks / OOF 510 วันต่อ symbol จาก eligible
+  date-level population; `purge=0`, `embargo=22`, `fit_block_days=22`, assertions `V1–V8` ผ่าน ·
+  split/fold registry ใช้ SHA-256 เดียวกัน `5fbf672d…d5c9a5` · `T10-G3/G4` ผ่านด้วย coverage
+  `M6_SCOPE` บน parent `20260902T095823Z-build-38db1fa8` ->
+  `20260902T100651Z-audit-f83b843d`; `metrics_opened: false` · ขั้นถัดไป M7 scoring engine
 - **`2026-09-02` — M5 ลงแล้ว: stage `audit` รันจริงและผ่าน**
   `pipeline/gates/{leakage,controls,report}.py` + `stages/audit.py` ·
   `T10-G0/G1/G2/G3/G5/G6` + `NC1/NC2` = `PASS` ทั้งสอง symbol,
