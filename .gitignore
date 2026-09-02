@@ -63,3 +63,7 @@ experiments/
 *.log
 *.tmp
 *.swp
+
+# v3 generated build output and predictions (produced by build_splits_30m and runs)
+src/task2/v3_arch/data-30m-splits/
+src/task2/v3_arch/predictions/

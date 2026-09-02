@@ -107,3 +107,13 @@ Report:
 - Whether anything was committed, pushed, merged, or changed remotely.
 
 Propose the next useful step, then wait for approval before taking it.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in this repo's GitHub Issues (athiphat67/cn340_project_ml); use the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: one `CONTEXT.md` + `docs/adr/` at the repo root. See `docs/agents/domain.md`.
