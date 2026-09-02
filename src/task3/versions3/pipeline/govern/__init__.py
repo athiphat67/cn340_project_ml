@@ -8,4 +8,4 @@ rewritten for every run, the ledger may never be rewritten at all
 
 from __future__ import annotations
 
-__all__ = ["manifest"]
+__all__ = ["ledger", "manifest"]

@@ -18,15 +18,16 @@ Coverage advances as its subject becomes available:
     perturbations themselves are pure frame transforms below.
 ``T10-G3``
     ``M6_SCOPE`` with a built fold registry: the fit-scope guard runs over all
-    24 real blocks; coefficient/prediction checks remain deferred to M7. It
-    retains the synthetic ``M5_SCOPE`` path for pre-M6 fixtures.
+    24 real blocks. :func:`gate_m7_fit_scope` adds fitted-baseline and model-hash
+    checks under ``M7_SCOPE``. The audit path retains the synthetic
+    ``M5_SCOPE`` path for pre-M6 fixtures.
 ``T10-G4``
-    ``M6_SCOPE`` for registry-level V1-V8 and the OOF union; fitted-artifact and
-    prediction-row parity remain deferred to M7.
+    ``M6_SCOPE`` for registry-level V1-V8 and the OOF union;
+    :func:`gate_m7_time_split` checks exact prediction rows under ``M7_SCOPE``.
 ``T10-G5``
     ``M5_SCOPE``. Target arithmetic, rounding, tick band and the fallback ladder
-    are all in the sample table; the "two models agree on a fallback row" half
-    needs predictions and is deferred to M7.
+    are all in the sample table; :func:`gate_m7_target_and_fallback` checks
+    row-level prediction overrides under ``M7_SCOPE``.
 
 The one soft stop of protocol 10.1 is :func:`correlation_audit` (``PS-G3`` of
 Prediction Spec 7.1): a feature that *is* the answer stops the audit for a
@@ -43,8 +44,9 @@ import pandas as pd
 
 from ..build import target as target_module
 from ..build.transforms import FitScope, fit_pca, fit_standardizer
-from ..contracts import sha256_canonical, sha256_file
+from ..contracts import sha256_bytes, sha256_canonical, sha256_file
 from ..errors import ContractError, Task3Error
+from ..evaluate import baselines as baseline_module
 from ..evaluate import folds as fold_module
 from ..io.calendar import SessionSchedule, cutoff_for
 from ..paths import parse_run_id
@@ -59,6 +61,7 @@ from .report import (
     COVERAGE_FULL,
     COVERAGE_M5,
     COVERAGE_M6,
+    COVERAGE_M7,
     GateCheck,
     GateResult,
     check,
@@ -1323,4 +1326,287 @@ def gate_target_and_fallback(*, samples: Mapping[str, pd.DataFrame]) -> GateResu
             "operational prediction parity against protocol 7 (M7)",
         ),
         evidence={"symbols": sorted(samples)},
+    )
+
+
+# --------------------------------------------------------------------------
+# M7 fitted-baseline coverage for T10-G3/G4/G5
+# --------------------------------------------------------------------------
+
+
+def gate_m7_fit_scope(
+    *,
+    sample: pd.DataFrame,
+    fold_section: Mapping[str, Any],
+    runs: Mapping[str, Any],
+) -> GateResult:
+    """Verify each fitted baseline records the scope and as-of edge of its block."""
+    checks: list[GateCheck] = [
+        check(
+            bool(runs),
+            "baseline_runs",
+            expected="at least one registered baseline run",
+            actual=len(runs),
+            first_bad_key="runs",
+        )
+    ]
+    blocks = tuple(fold_section.get("fit_blocks") or ())
+    for config_id, run in sorted(runs.items()):
+        registered = baseline_module.CONFIG_VARIANTS.get(config_id)
+        fits = tuple(run.fits)
+        checks.append(
+            check(
+                len(fits) == len(blocks) == 24,
+                f"fit_count::{config_id}",
+                expected=24,
+                actual=len(fits),
+                first_bad_key=config_id,
+            )
+        )
+        for block, fitted in zip(blocks, fits):
+            block_id = str(block["block_id"])
+            expected_block_id = "NO_FIT" if config_id == "C00" else block_id
+            expected_algorithm = registered[0] if registered else "REGISTERED_CONFIG"
+            expected_variant = registered[1] if registered else "REGISTERED_CONFIG"
+            checks.append(
+                check(
+                    (
+                        str(fitted.get("config_id")) == config_id
+                        and str(fitted.get("algorithm")) == expected_algorithm
+                        and str(fitted.get("model_variant")) == expected_variant
+                    ),
+                    f"fit_identity::{config_id}::{block_id}",
+                    expected=[config_id, expected_algorithm, expected_variant],
+                    actual=[
+                        fitted.get("config_id"),
+                        fitted.get("algorithm"),
+                        fitted.get("model_variant"),
+                    ],
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+            checks.append(
+                check(
+                    str(fitted.get("block_id")) == expected_block_id,
+                    f"fit_block::{config_id}::{block_id}",
+                    expected=expected_block_id,
+                    actual=fitted.get("block_id"),
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+            checks.append(
+                check(
+                    str(fitted.get("asof_ts")) == str(block["asof_ts"]),
+                    f"artifact_edge::{config_id}::{block_id}",
+                    expected=str(block["asof_ts"]),
+                    actual=fitted.get("asof_ts"),
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+            if config_id == "C00":
+                expected_scope = "NOT_APPLICABLE"
+                expected_n_fit = 0
+            else:
+                expected_scope = fold_module.fit_scope(
+                    sample,
+                    block,
+                    model_variant=str(fitted["model_variant"]),
+                ).sha256
+                expected_n_fit = len(
+                    fold_module.training_partition(
+                        sample,
+                        block,
+                        model_variant=str(fitted["model_variant"]),
+                    )
+                )
+            checks.append(
+                check(
+                    str(fitted.get("fit_scope_sha256")) == expected_scope,
+                    f"fit_scope::{config_id}::{block_id}",
+                    expected=expected_scope,
+                    actual=fitted.get("fit_scope_sha256"),
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+            checks.append(
+                check(
+                    int((fitted.get("params") or {}).get("n_fit_rows", -1))
+                    == expected_n_fit,
+                    f"fit_population::{config_id}::{block_id}",
+                    expected=expected_n_fit,
+                    actual=(fitted.get("params") or {}).get("n_fit_rows"),
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+            params_hash = sha256_canonical(fitted.get("params") or {})
+            checks.append(
+                check(
+                    str(fitted.get("params_sha256")) == params_hash,
+                    f"params_hash::{config_id}::{block_id}",
+                    expected=params_hash,
+                    actual=fitted.get("params_sha256"),
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+            reconstructed = baseline_module.FittedBaseline(
+                config_id=str(fitted["config_id"]),
+                algorithm=str(fitted["algorithm"]),
+                model_variant=str(fitted["model_variant"]),
+                block_id=str(fitted["block_id"]),
+                fit_scope_sha256=str(fitted["fit_scope_sha256"]),
+                params=dict(fitted.get("params") or {}),
+            )
+            expected_model_hash = sha256_bytes(
+                baseline_module.serialize_fitted(reconstructed)
+            )
+            checks.append(
+                check(
+                    str(fitted.get("model_sha256")) == expected_model_hash,
+                    f"model_hash::{config_id}::{block_id}",
+                    expected=expected_model_hash,
+                    actual=fitted.get("model_sha256"),
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+    return result(
+        GATE_FIT_SCOPE,
+        checks,
+        coverage=COVERAGE_M7,
+        deferred=("candidate model coefficients and transforms (M9)",),
+        evidence={"configs": sorted(runs), "n_fit_blocks": len(blocks)},
+    )
+
+
+def gate_m7_time_split(
+    *,
+    sample: pd.DataFrame,
+    fold_section: Mapping[str, Any],
+    runs: Mapping[str, Any],
+) -> GateResult:
+    """Verify every baseline prediction covers the exact registered OOF keys."""
+    expected = pd.concat(
+        [
+            fold_module.prediction_partition(sample, block)
+            for block in fold_section.get("fit_blocks") or ()
+        ],
+        ignore_index=True,
+    )
+    expected_keys = {
+        (str(row.symbol), row.trade_date) for row in expected.itertuples(index=False)
+    }
+    checks: list[GateCheck] = [
+        check(
+            bool(runs),
+            "baseline_runs",
+            expected="at least one registered baseline run",
+            actual=len(runs),
+            first_bad_key="runs",
+        )
+    ]
+    for config_id, run in sorted(runs.items()):
+        predictions = run.predictions
+        keys = [(str(row.symbol), row.trade_date) for row in predictions.itertuples(index=False)]
+        checks.append(
+            check(
+                len(keys) == 510 and len(set(keys)) == 510 and set(keys) == expected_keys,
+                f"oof_population::{config_id}",
+                expected="510 unique registered OOF keys",
+                actual=[len(keys), len(set(keys))],
+                first_bad_key=config_id,
+            )
+        )
+        counts = predictions.groupby(predictions["block_id"].astype(str)).size().to_dict()
+        for block in fold_section.get("fit_blocks") or ():
+            block_id = str(block["block_id"])
+            checks.append(
+                check(
+                    int(counts.get(block_id, 0)) == int(block["n_predict"]),
+                    f"prediction_block::{config_id}::{block_id}",
+                    expected=int(block["n_predict"]),
+                    actual=int(counts.get(block_id, 0)),
+                    first_bad_key=[config_id, block_id],
+                )
+            )
+    return result(
+        GATE_TIME_SPLIT,
+        checks,
+        coverage=COVERAGE_M7,
+        deferred=("candidate prediction-key parity (M9)",),
+        evidence={"configs": sorted(runs), "n_oof_rows": len(expected_keys)},
+    )
+
+
+def gate_m7_target_and_fallback(
+    *, sample: pd.DataFrame, runs: Mapping[str, Any]
+) -> GateResult:
+    """Check each baseline's row-level fallback against the sample contract."""
+    ordered = sample.sort_values("trade_date", kind="mergesort").reset_index(drop=True)
+    sample_by_key = {
+        (str(row.symbol), row.trade_date): row for row in ordered.itertuples(index=False)
+    }
+    previous_close = {
+        (str(row.symbol), row.trade_date): previous
+        for row, previous in zip(ordered.itertuples(index=False), ordered["P"].shift(1))
+    }
+    checks: list[GateCheck] = [
+        check(
+            bool(runs),
+            "baseline_runs",
+            expected="at least one registered baseline run",
+            actual=len(runs),
+            first_bad_key="runs",
+        )
+    ]
+    for config_id, run in sorted(runs.items()):
+        wrong: list[Any] | None = None
+        n_wrong = 0
+        for prediction in run.predictions.itertuples(index=False):
+            key = (str(prediction.symbol), prediction.trade_date)
+            source = sample_by_key.get(key)
+            if source is None:
+                n_wrong += 1
+                wrong = wrong or [*key, "missing sample row"]
+                continue
+            layer = int(source.fallback_layer)
+            if layer == 1:
+                valid = str(prediction.fallback_flag) == ""
+                if config_id == "C00":
+                    valid = valid and float(prediction.P_hat_raw) == float(
+                        target_module.predicted_close(source.L, 0.0)
+                    )
+            elif layer == 2:
+                valid = (
+                    str(prediction.fallback_flag) == "FALLBACK_RW"
+                    and float(prediction.P_hat_raw)
+                    == float(target_module.predicted_close(source.L, 0.0))
+                )
+            elif layer == 3:
+                previous = previous_close.get(key)
+                valid = (
+                    previous is not None
+                    and not pd.isna(previous)
+                    and str(prediction.fallback_flag) == "FALLBACK_PREVCLOSE"
+                    and float(prediction.P_hat_raw)
+                    == float(target_module.round2(previous, field="previous_close"))
+                )
+            else:
+                valid = False
+            if not valid:
+                n_wrong += 1
+                wrong = wrong or [*key, layer]
+        checks.append(
+            check(
+                n_wrong == 0,
+                f"fallback_rule::{config_id}",
+                expected="every prediction follows its row fallback layer",
+                actual=n_wrong,
+                first_bad_key=wrong,
+            )
+        )
+    return result(
+        GATE_TARGET,
+        checks,
+        coverage=COVERAGE_M7,
+        deferred=("candidate fallback coverage (M9)",),
+        evidence={"configs": sorted(runs)},
     )

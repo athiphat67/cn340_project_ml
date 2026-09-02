@@ -10,7 +10,8 @@ Three fields keep the report honest about what was actually checked:
 
 * ``status`` — ``PASS`` / ``FAIL`` / ``NOT_APPLICABLE`` / ``SOFT_STOP``;
 * ``coverage`` — ``FULL`` when the gate ran the check protocol 10.1 describes,
-  ``M5_SCOPE`` before folds, or ``M6_SCOPE`` after folds but before models;
+  ``M5_SCOPE`` before folds, ``M6_SCOPE`` after folds, or ``M7_SCOPE`` for
+  fitted baselines and row-level OOF predictions;
 * ``deferred`` — the named parts that could not run yet, with the module that
   brings them. A gate is never allowed to report ``PASS`` for something it did
   not do.
@@ -39,6 +40,8 @@ COVERAGE_FULL = "FULL"
 COVERAGE_M5 = "M5_SCOPE"
 #: Registry-level fold and transform scope exists, but fitted model artifacts do not.
 COVERAGE_M6 = "M6_SCOPE"
+#: Fitted baselines and row-level OOF predictions exist; candidates arrive at M9.
+COVERAGE_M7 = "M7_SCOPE"
 
 #: Verdict of a run in which a blocking gate failed (protocol 10.1).
 VERDICT_INVALID = "INVALID"

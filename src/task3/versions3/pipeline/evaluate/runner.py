@@ -1,0 +1,402 @@
+"""OOF baseline runner for Task 3 v3 M7 (protocol sections 6-7)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from typing import Any, Mapping
+
+import pandas as pd
+
+from ..build import target
+from ..build.completeness import FALLBACK_PREVCLOSE, FALLBACK_RW
+from ..contracts import sha256_bytes, sha256_canonical
+from ..errors import ContractError, LedgerError
+from ..govern.ledger import ValidationPermit, assert_permit
+from ..schemas import PREDICTION_FRAME, SCORE_FRAME
+from . import baselines, folds
+
+
+@dataclass(frozen=True)
+class BaselineRun:
+    """Predictions and fitted-baseline evidence for one configuration."""
+
+    predictions: pd.DataFrame
+    fits: tuple[Mapping[str, Any], ...]
+
+
+def _one_symbol(frame: pd.DataFrame) -> str:
+    symbols = tuple(sorted(str(value) for value in frame["symbol"].unique()))
+    if len(symbols) != 1:
+        raise ContractError(
+            "the M7 runner scores one symbol at a time",
+            first_bad_key="symbol",
+            expected="one symbol",
+            actual=list(symbols),
+        )
+    return symbols[0]
+
+
+def _assert_registered_permit(
+    permit: ValidationPermit, *, config_id: str, model_variant: str
+) -> None:
+    """Require the permit to pin the frozen baseline tuple before OOF access."""
+    expected_spec = baselines.specification(config_id, model_variant)
+    expected_hash = baselines.specification_sha256(config_id, model_variant)
+    if (
+        permit.config_sha256 != expected_hash
+        or permit.feature_set != str(expected_spec["feature_set"])
+    ):
+        raise LedgerError(
+            "validation permit does not pin the requested baseline specification",
+            first_bad_key=[config_id, model_variant],
+            expected=[expected_hash, expected_spec["feature_set"]],
+            actual=[permit.config_sha256, permit.feature_set],
+        )
+
+
+def _previous_close(frame: pd.DataFrame, dates: set[Any] | None = None) -> dict[Any, Any]:
+    """Read only the prior labels needed by layer-3 fallback rows."""
+    wanted = set(dates or ())
+    if not wanted:
+        return {}
+    if "P" not in frame.columns:
+        raise ContractError(
+            "previous-close fallback requires official historical closes",
+            first_bad_key="P",
+            expected="P[s,t-1] for each layer-3 row",
+            actual="missing",
+        )
+    ordered = frame.sort_values("trade_date", kind="mergesort").reset_index(drop=True)
+    positions = {day: index for index, day in enumerate(ordered["trade_date"])}
+    output: dict[Any, Any] = {}
+    for day in wanted:
+        position = positions.get(day)
+        if position is not None and position > 0:
+            output[day] = ordered.at[position - 1, "P"]
+    return output
+
+
+def _prediction_rows(
+    evaluation: pd.DataFrame,
+    gaps: pd.Series,
+    *,
+    block: Mapping[str, Any],
+    config_id: str,
+    model_variant: str,
+    run_id: str,
+    previous_close: Mapping[Any, Any],
+) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for position, row in enumerate(evaluation.itertuples(index=False)):
+        layer = int(row.fallback_layer)
+        if layer == 1:
+            y_hat = float(gaps.iloc[position])
+            price = target.predicted_close(row.L, y_hat)
+            flag = ""
+        elif layer == 2:
+            y_hat = 0.0
+            price = target.predicted_close(row.L, y_hat)
+            flag = FALLBACK_RW
+        elif layer == 3:
+            previous = previous_close.get(row.trade_date)
+            if previous is None or pd.isna(previous):
+                raise ContractError(
+                    "previous-close fallback has no prior official close",
+                    first_bad_key=[str(row.symbol), str(row.trade_date)],
+                    expected="P[s,t-1]",
+                    actual="missing",
+                )
+            price = target.round2(previous, field="previous_close")
+            y_hat = float(price - target.as_decimal(row.L, field="L"))
+            flag = FALLBACK_PREVCLOSE
+        else:
+            raise ContractError(
+                "prediction row has an unknown fallback layer",
+                first_bad_key=[str(row.symbol), str(row.trade_date)],
+                expected=[1, 2, 3],
+                actual=layer,
+            )
+        rows.append(
+            {
+                "symbol": str(row.symbol),
+                "trade_date": row.trade_date,
+                "config_id": str(config_id),
+                "model_variant": str(model_variant),
+                "y_hat": float(y_hat),
+                "P_hat_raw": float(price),
+                "P_hat_snap": float(target.snap_to_tick(price)),
+                "fallback_flag": flag,
+                "block_id": str(block["block_id"]),
+                "run_id": str(run_id),
+            }
+        )
+    return rows
+
+
+def run_oof_predictions(
+    frame: pd.DataFrame,
+    fold_section: Mapping[str, Any],
+    *,
+    config_id: str,
+    model_variant: str,
+    run_id: str,
+    permit: ValidationPermit,
+) -> BaselineRun:
+    """Fit/predict all 24 blocks without reading validation labels."""
+    symbol = _one_symbol(frame)
+    variant = str(model_variant).upper()
+    assert_permit(
+        permit,
+        symbol=symbol,
+        config_id=config_id,
+        model_variant=variant,
+        run_id=run_id,
+    )
+    _assert_registered_permit(permit, config_id=config_id, model_variant=variant)
+    blocks = tuple(fold_section.get("fit_blocks") or ())
+    if len(blocks) != 24:
+        raise ContractError(
+            "M7 requires the registered 24 fit blocks",
+            gate_id="T10-G4_TIME_SPLIT",
+            first_bad_key="fit_blocks",
+            expected=24,
+            actual=len(blocks),
+        )
+
+    evaluations = [folds.prediction_partition(frame, block) for block in blocks]
+    layer3_dates = {
+        row.trade_date
+        for evaluation in evaluations
+        for row in evaluation.loc[
+            evaluation["fallback_layer"].astype("int64").eq(3)
+        ].itertuples(index=False)
+    }
+    prior = _previous_close(frame, layer3_dates)
+    output: list[dict[str, Any]] = []
+    fits: list[Mapping[str, Any]] = []
+    for block, evaluation in zip(blocks, evaluations):
+        if config_id == "C00":
+            training = frame.iloc[:0]
+            scope = None
+        else:
+            training = folds.training_partition(frame, block, model_variant=variant)
+            scope = folds.fit_scope(frame, block, model_variant=variant)
+        model = baselines.fit_baseline(
+            training,
+            config_id=config_id,
+            model_variant=variant,
+            scope=scope,
+        )
+        gaps = baselines.predict_gap(model, evaluation)
+        output.extend(
+            _prediction_rows(
+                evaluation,
+                gaps,
+                block=block,
+                config_id=config_id,
+                model_variant=variant,
+                run_id=run_id,
+                previous_close=prior,
+            )
+        )
+        model_bytes = baselines.serialize_fitted(model)
+        fits.append(
+            {
+                **model.as_dict(),
+                "asof_ts": str(block["asof_ts"]),
+                "model_sha256": sha256_bytes(model_bytes),
+                "params_sha256": sha256_canonical(model.params),
+            }
+        )
+
+    predictions = pd.DataFrame.from_records(output)
+    for column in ("symbol", "config_id", "model_variant", "fallback_flag", "block_id", "run_id"):
+        predictions[column] = predictions[column].astype("string")
+    for column in ("y_hat", "P_hat_raw", "P_hat_snap"):
+        predictions[column] = predictions[column].astype("float64")
+    predictions = predictions.sort_values(
+        ["symbol", "trade_date"], kind="mergesort"
+    ).reset_index(drop=True)
+    PREDICTION_FRAME.validate(predictions)
+    if len(predictions) != 510:
+        raise ContractError(
+            "OOF prediction population is incomplete",
+            gate_id="T10-G4_TIME_SPLIT",
+            first_bad_key=symbol,
+            expected=510,
+            actual=len(predictions),
+        )
+    return BaselineRun(predictions=predictions, fits=tuple(fits))
+
+
+def build_row_scores(
+    predictions: pd.DataFrame,
+    sample: pd.DataFrame,
+    fold_section: Mapping[str, Any],
+    *,
+    permit: ValidationPermit,
+) -> pd.DataFrame:
+    """Join labels only after prediction construction and return row errors."""
+    PREDICTION_FRAME.validate(predictions)
+    identities = predictions.loc[
+        :, ["symbol", "config_id", "model_variant", "run_id"]
+    ].drop_duplicates()
+    if len(identities) != 1:
+        raise ContractError(
+            "row scoring requires one prediction identity",
+            first_bad_key="prediction_identity",
+            expected=1,
+            actual=int(len(identities)),
+        )
+    identity = identities.iloc[0]
+    assert_permit(
+        permit,
+        symbol=str(identity["symbol"]),
+        config_id=str(identity["config_id"]),
+        model_variant=str(identity["model_variant"]),
+        run_id=str(identity["run_id"]),
+    )
+    _assert_registered_permit(
+        permit,
+        config_id=str(identity["config_id"]),
+        model_variant=str(identity["model_variant"]),
+    )
+
+    expected = pd.concat(
+        [folds.prediction_partition(sample, block) for block in fold_section["fit_blocks"]],
+        ignore_index=True,
+    )
+    expected_keys = set(
+        (str(row.symbol), row.trade_date) for row in expected.itertuples(index=False)
+    )
+    prediction_keys = set(
+        (str(row.symbol), row.trade_date) for row in predictions.itertuples(index=False)
+    )
+    if prediction_keys != expected_keys or len(predictions) != len(expected_keys):
+        raise ContractError(
+            "prediction keys do not equal the registered OOF population",
+            gate_id="T10-G4_TIME_SPLIT",
+            first_bad_key="prediction_keys",
+            expected=len(expected_keys),
+            actual=len(prediction_keys),
+        )
+
+    score_metadata = [
+        "session_schedule_v",
+        "calendar_authority",
+        "label_source",
+        "feature_history_tier",
+        "fallback_layer",
+        "tick_band",
+        "SHORT_SESSION",
+        "DATA_INCOMPLETE",
+        "XD_OFFICIAL",
+        "XD_UNVERIFIED",
+        "XD_UNKNOWN",
+        "L_lag_bars",
+        "f0c_ca_window_open",
+    ]
+    labels = sample.loc[
+        :, ["symbol", "trade_date", "y", "P", "L", "split_id", *score_metadata]
+    ].copy()
+    labels["symbol"] = labels["symbol"].astype("string")
+    joined = predictions.merge(
+        labels,
+        on=["symbol", "trade_date"],
+        how="left",
+        validate="one_to_one",
+        sort=False,
+    )
+    if joined[["y", "P", "L", "split_id", *score_metadata]].isna().any().any():
+        raise ContractError(
+            "an OOF prediction has no score row",
+            gate_id="T10-G5_TARGET_FALLBACK",
+            first_bad_key="score_join",
+            expected="one label row per prediction key",
+            actual="missing",
+        )
+
+    blocks = {str(block["block_id"]): block for block in fold_section["fit_blocks"]}
+    fold_by_block = {
+        str(block["block_id"]): str(block["fold_id"])
+        for block in fold_section["fit_blocks"]
+    }
+    calendar = tuple(
+        sorted(
+            sample.loc[sample["split_id"].astype(str).eq(folds.S1), "trade_date"].tolist()
+        )
+    )
+    positions = {day: index for index, day in enumerate(calendar)}
+
+    layer3_dates = set(
+        joined.loc[
+            joined["fallback_flag"].astype(str).eq(FALLBACK_PREVCLOSE), "trade_date"
+        ].tolist()
+    )
+    prior = _previous_close(sample, layer3_dates)
+    p_hat_b0: list[float] = []
+    staleness: list[int] = []
+    ticks: list[float] = []
+    for row in joined.itertuples(index=False):
+        if str(row.fallback_flag) == FALLBACK_PREVCLOSE:
+            previous = prior.get(row.trade_date)
+            if previous is None or pd.isna(previous):
+                raise ContractError(
+                    "B0 previous-close fallback has no prior official close",
+                    gate_id="T10-G5_TARGET_FALLBACK",
+                    first_bad_key=[str(row.symbol), str(row.trade_date)],
+                    expected="P[s,t-1]",
+                    actual="missing",
+                )
+            b0 = target.round2(previous, field="previous_close")
+        else:
+            b0 = target.predicted_close(row.L, 0.0)
+        p_hat_b0.append(float(b0))
+        block = blocks[str(row.block_id)]
+        train_end = date.fromisoformat(str(block["train_end"]))
+        staleness.append(positions[row.trade_date] - positions[train_end])
+        ticks.append(float(target.tick_size(row.L)))
+
+    joined["P_hat_B0"] = pd.Series(p_hat_b0, dtype="float64")
+    joined["fold_id"] = joined["block_id"].astype(str).map(fold_by_block).astype("string")
+    joined["staleness_days"] = pd.Series(staleness, dtype="int64")
+    joined["tick"] = pd.Series(ticks, dtype="float64")
+    for column in ("y", "P", "L"):
+        joined[column] = joined[column].astype("float64")
+    joined["error"] = joined["P"] - joined["P_hat_raw"]
+    joined["error"] = joined["error"].astype("float64")
+    joined["squared_error"] = joined["error"].pow(2).astype("float64")
+    joined["absolute_error"] = joined["error"].abs().astype("float64")
+    b0_error = joined["P"] - joined["P_hat_B0"]
+    joined["b0_squared_error"] = b0_error.pow(2).astype("float64")
+    joined["loss_diff_B0"] = (
+        joined["squared_error"] - joined["b0_squared_error"]
+    ).astype("float64")
+    joined["split_id"] = joined["split_id"].astype("string")
+    for column in (
+        "session_schedule_v",
+        "calendar_authority",
+        "label_source",
+        "feature_history_tier",
+        "tick_band",
+    ):
+        joined[column] = joined[column].astype("string")
+    for column in (
+        "SHORT_SESSION",
+        "DATA_INCOMPLETE",
+        "XD_OFFICIAL",
+        "XD_UNVERIFIED",
+        "XD_UNKNOWN",
+    ):
+        joined[column] = joined[column].astype("bool")
+    for column in ("fallback_layer", "L_lag_bars"):
+        joined[column] = joined[column].astype("int64")
+    joined["f0c_ca_window_open"] = joined["f0c_ca_window_open"].astype("float64")
+
+    columns = [spec.name for spec in SCORE_FRAME.columns]
+    scores = joined.loc[:, columns].sort_values(
+        ["symbol", "trade_date"], kind="mergesort"
+    ).reset_index(drop=True)
+    SCORE_FRAME.validate(scores)
+    return scores
