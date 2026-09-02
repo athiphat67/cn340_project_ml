@@ -27,9 +27,8 @@ from . import runtime as runtime_module
 from .errors import ContractError, Task3Error, exit_code_for
 from .paths import STAGES
 
-IMPLEMENTED_STAGES: tuple[str, ...] = ("build",)
+IMPLEMENTED_STAGES: tuple[str, ...] = ("build", "audit")
 STAGE_OWNER: dict[str, str] = {
-    "audit": "M5",
     "develop": "M9",
     "confirm-predict": "M10",
     "confirm-score": "M10",
@@ -72,6 +71,12 @@ def build_parser() -> argparse.ArgumentParser:
         help="last trade date to read; defaults to the seal boundary (protocol 3.9)",
     )
     parser.add_argument("--trade-date", default=None, help="deploy-predict trade date")
+    parser.add_argument(
+        "--nc2-window-days",
+        type=int,
+        default=None,
+        help="days at the end of the sample that NC2 perturbs (audit; default 30)",
+    )
     return parser
 
 
@@ -83,6 +88,9 @@ def _dispatch(args: argparse.Namespace, fingerprint: runtime_module.RuntimeFinge
             expected=list(IMPLEMENTED_STAGES),
             actual=f"{args.stage} arrives with module {STAGE_OWNER.get(args.stage, '?')}",
         )
+    if args.stage == "audit":
+        return _dispatch_audit(args, fingerprint)
+
     from .seal import SEAL_BOUNDARY
     from .stages import build as build_stage
 
@@ -107,6 +115,45 @@ def _dispatch(args: argparse.Namespace, fingerprint: runtime_module.RuntimeFinge
     )
 
 
+def _dispatch_audit(
+    args: argparse.Namespace, fingerprint: runtime_module.RuntimeFingerprint
+) -> dict:
+    """Stage ``audit`` consumes exactly one ``build`` run (core_structure 4)."""
+    from .stages import audit as audit_stage
+
+    if args.parent_run_id is None:
+        raise ContractError(
+            "stage audit needs the build run it audits",
+            first_bad_key="--parent-run-id",
+            expected="the RUN_ID of a build run",
+            actual="missing",
+        )
+    if args.max_trade_date is not None:
+        raise ContractError(
+            "the audit window comes from the parent run, not from the command line",
+            first_bad_key="--max-trade-date",
+            expected="omitted for audit; the parent manifest fixes the bound",
+            actual=args.max_trade_date,
+        )
+    if args.symbols:
+        raise ContractError(
+            "an audit covers every symbol of the run it audits",
+            first_bad_key="--symbol",
+            expected="omitted for audit (protocol 10.1: both symbols)",
+            actual=args.symbols,
+        )
+    extra = {} if args.nc2_window_days is None else {"window_days": args.nc2_window_days}
+    return audit_stage.run(
+        args.config,
+        parent_run_id=args.parent_run_id,
+        run_id=args.run_id,
+        root=Path(args.root) if args.root else None,
+        artifacts_root=Path(args.artifacts_root) if args.artifacts_root else None,
+        fingerprint=fingerprint,
+        **extra,
+    )
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     fingerprint = runtime_module.enforce()
     args = build_parser().parse_args(argv)
@@ -115,16 +162,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Task3Error as error:
         print(json.dumps(error.to_record(), indent=2, sort_keys=True), file=sys.stderr)
         return exit_code_for(error)
-    print(
-        json.dumps(
-            {
-                "stage": args.stage,
-                "run_id": summary["run_id"],
-                "run_dir": summary["run_dir"],
-                "artifacts": summary["artifacts"],
-            },
-            indent=2,
-            sort_keys=True,
-        )
-    )
+    printed = {
+        "stage": args.stage,
+        "run_id": summary["run_id"],
+        "run_dir": summary["run_dir"],
+        "artifacts": summary["artifacts"],
+    }
+    for key in ("parent_run_id", "verdict", "gates"):
+        if key in summary:
+            printed[key] = summary[key]
+    print(json.dumps(printed, indent=2, sort_keys=True))
     return 0

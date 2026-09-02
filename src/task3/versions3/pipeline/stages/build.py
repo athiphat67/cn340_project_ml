@@ -41,8 +41,13 @@ from ..seal import SEAL_BOUNDARY
 STAGE = "build"
 
 
-def _registry_handles(config: FrozenConfig, root: Path) -> dict[str, Any]:
-    """Load every registry the build needs, asserting the pinned digest."""
+def registry_handles(config: FrozenConfig, root: Path) -> dict[str, Any]:
+    """Load every registry a stage needs, asserting the pinned digest.
+
+    Shared with stage ``audit``: the gates of protocol 10.1 compare what the
+    build recorded against the registries as they are now, which is only a
+    comparison if both stages read them the same way.
+    """
     handles: dict[str, Any] = {}
     for name in ("split", "feature", "session_schedule", "completeness"):
         if name not in config.registries:
@@ -91,7 +96,7 @@ def run(
 
     # 1. pins first: nothing is read before every declared digest matches.
     verified = config.verify_pins(root=root)
-    handles = _registry_handles(config, root)
+    handles = registry_handles(config, root)
     split_registry = handles["split"]
     split_registry.verify_inputs(root=root)
 

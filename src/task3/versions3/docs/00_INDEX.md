@@ -62,6 +62,13 @@ baseline ของ Task 3 v3 ยัง **รอการเขียนโค้
 
 ## สถานะ
 
+- **`2026-09-02` — M5 ลงแล้ว: stage `audit` รันจริงและผ่าน**
+  `pipeline/gates/{leakage,controls,report}.py` + `stages/audit.py` ·
+  `T10-G0/G1/G2/G3/G5/G6` + `NC1/NC2` = `PASS` ทั้งสอง symbol,
+  `PS-G3` soft stop ไม่ติด, `T10-G4`/`NC3`/`NC4` = `NOT_APPLICABLE` (รอ M6/M9) ·
+  parent `20260902T052613Z-build-183c3b44` -> `20260902T074346Z-audit-b0cfccd5`
+  (`verdict: PASS`, `metrics_opened: false`) · **ประตูจบ Phase 5 ผ่านแล้ว** ·
+  ดูรายละเอียดที่ `core_structure.md` หัวข้อ 10 บล็อก M5
 - **`2026-09-02` — leak remediation ลงแล้ว** (cross-team data/split change, owner-confirmed):
   cutoff เป็น schedule-driven, exclusion **E4**, I1–I3 ย้ายไป point-in-time snapshot,
   ขอบเขต seal เป็น argument บังคับ, EDA ไม่มี `seal` flag, `tests/test_task3_v3_seal.py` +

@@ -193,7 +193,7 @@ build ──> audit ──> develop ──> confirm-predict ──> confirm-scor
 | Stage | input | ขั้นตอนหลัก | artifact ที่ผลิต | exit gate |
 |---|---|---|---|---|
 | `build` | I1-I5, split registry, feature registry | verify pin -> loop วัน eligible -> `build_sample()` -> เขียน sample/feature | `sample_<sym>.parquet`, `features_<sym>.parquet`, `build_report.json` | hash I1-I5 ตรง · row count ตรง `counts` ของ split registry · ไม่มี banned column |
-| `audit` | artifact ของ `build` | รัน `T10-G0/G1/G2/G3` + `NC1/NC2` บน sample จริงและ fixture | `gate_report.json` | ทุก gate `PASS` · **ยังไม่เปิด metric ใด ๆ** |
+| `audit` | artifact ของ `build` (ทุก symbol ของ run นั้น) | รัน `T10-G0/G1/G2/G3/G5/G6` + `PS-G3` (soft) + `NC1/NC2` · `G2/G6/NC2` **build ซ้ำ** จาก input ที่ perturb แล้วเทียบทีละบิต | `gate_report.json` | blocking gate `PASS` ครบ · **ยังไม่เปิด metric ใด ๆ** (`metrics_opened: false`) |
 | `develop` | artifact ของ `build`+`audit`, fold registry | ต่อ config: append ledger -> loop 24 fit block -> predict -> row score -> metric -> bootstrap | `predictions_*.parquet`, `row_scores_*.parquet`, `metrics_*.json`, `models/`, `transforms/` | `T10-G4/G5` ต่อ block · ledger record ต้องมีก่อนอ่าน metric · budget ไม่เกิน 20/18 |
 | `confirm-predict` | champion ที่ freeze แล้ว | fit `R2` -> ทำนาย `S2` ครบ 242 วัน -> lock ไฟล์ + hash **ก่อนแตะ label** | `s2_predictions.parquet` + `.sha256` | `freeze_record.yaml` มีอยู่ · label ยังไม่ถูกอ่าน |
 | `confirm-score` | prediction ที่ lock แล้ว | verify hash -> join label -> metric -> inference ข้อ 9 -> final decision | `s2_scores.parquet`, `confirmation_report.json` | hash prediction ตรงกับตอน lock · เปิดได้ครั้งเดียว |
@@ -305,15 +305,15 @@ def derive_seed(symbol: str, config_id: str, model_variant: str,
 | T1 unit | `test_task3_v3_features.py` | สูตรแต่ละ family, cap/ban/symbol scope, FS0-FS3 | 5.11, 5.13 |
 | T1 unit | `test_task3_v3_folds.py` | fold table, embargo, fit block, V1-V8 | `T10-G4` |
 | T2 metamorphic | `test_task3_v3_seal.py` | **[DONE M2]** FULL vs TRUNCATED ที่ seal boundary, perturb/ลบ row ใน `S2_SEALED`, perturb/ลบ bar หลัง cutoff, ledger ที่ถูกตัด, snapshot row-group audit | 3.9, 4.2, `T10-G0`, `T10-G2` |
-| T2 metamorphic | `test_task3_v3_invariance.py` | FULL vs TRUNCATED บน **pipeline เต็ม** (feature + sample table) -> ผลเท่ากันทุกบิต · ต่อยอดจาก `_seal.py` เมื่อ builder ครบ | `T10-G2` |
-| T2 metamorphic | `test_task3_v3_fit_scope.py` | perturb label นอก training -> transform/coef ไม่เปลี่ยน | `T10-G3` |
+| T2 metamorphic | `test_task3_v3_invariance.py` | **[DONE M5]** perturbation ทั้งสามแบบของ `T10-G2`, การเทียบค่าที่ข้าม representation, verdict ของ gate เมื่อค่าขยับ, และ acceptance `build`+`audit` บน fixture | `T10-G2`, `T10-G3`, `T10-G6` |
+| T2 metamorphic | `test_task3_v3_fit_scope.py` | perturb label นอก training -> transform/coef ไม่เปลี่ยน · **M6** ทำเวอร์ชันเต็มบน fit block จริง · ส่วนที่ทำได้แล้วอยู่ใน `gates/leakage.gate_fit_scope` (`coverage: M5_SCOPE`) และถูก assert ใน `_invariance.py` | `T10-G3` |
 | T3 fixture gate | `test_task3_v3_baselines.py` | B0/B1/B2 กับ fixture ที่คำนวณมือได้ | 7.3 |
 | T3 fixture gate | `test_task3_v3_metrics.py` | metric panel, `R2_OS`, bootstrap ด้วย seed ตรึง | 8.3, 9.2 |
-| T4 negative control | `test_task3_v3_controls.py` | NC1-NC4 บน synthetic fixture | 10.2 |
-| T5 acceptance | `test_task3_v3_cli.py` | รัน `build`+`audit` บน fixture เล็ก, no-overwrite, manifest ครบ field | 12.2, 12.3 |
+| T4 negative control | `test_task3_v3_controls.py` | **[DONE M5]** `NC1` canary ทั้งห้า (ต้องถูกจับด้วย check ที่ตรงกับ leak), `NC2` as-of perturbation, gate report/verdict/incident record, CLI exit code · `NC3/NC4` รอ M9 | 10.2, 10.3 |
+| T5 acceptance | `test_task3_v3_cli.py` | รัน `build` บน fixture เล็ก, no-overwrite, manifest ครบ field, rebuild hash ตรง · acceptance ของ `audit` อยู่ใน `_invariance.py` | 12.2, 12.3 |
 
-- fixture สังเคราะห์ทั้งหมดอยู่ที่ `tests/fixtures/task3_v3/` · **ห้าม** fixture ที่มาจาก
-  row-level ของ `S2_SEALED`
+- fixture สังเคราะห์ทั้งหมดอยู่ที่ `tests/fixtures/task3_v3/universe.py` — universe เดียวที่ทุก
+  suite ใช้ร่วมกัน · **ห้าม** fixture ที่มาจาก row-level ของ `S2_SEALED`
 - T2/T4 ต้องเขียนให้ **แดงก่อน** แล้วค่อย implement — เป็นหลักฐานว่า gate จับได้จริง
 
 ---
@@ -407,17 +407,33 @@ tests/test_task3_v3_cli.py
 - `transforms.py` **เขียน**ที่นี่ แต่ทดสอบ `T10-G3` เต็มรูปได้หลัง M6
 - DoD: `sample_<sym>.parquet` + manifest ครบ field ข้อ 12.3 · รันซ้ำแล้ว hash ตรง
 
-**M5 — Audit + stage `audit`** · L4+L5 · ต้องมี M4
+**M5 — Audit + stage `audit`** · L4+L5 · ต้องมี M4 · **[DONE]**
 
 ```
-pipeline/gates/leakage.py  controls.py  report.py
+pipeline/gates/leakage.py  controls.py  report.py  __init__.py
 pipeline/stages/audit.py
 tests/test_task3_v3_invariance.py  test_task3_v3_controls.py
-tests/fixtures/task3_v3/*
+tests/fixtures/task3_v3/universe.py
 ```
 
-- รัน `T10-G0/G1/G2/G3` + `NC1/NC2` โดย **ยังไม่เปิด metric ใด ๆ** (ข้อ 12.2)
-- DoD: **ประตูจบ Phase 5** — gate ทุกตัว `PASS` ทั้งสอง symbol
+- รัน `T10-G0/G1/G2/G3/G5/G6` + `PS-G3` (soft) + `NC1/NC2` โดย **ยังไม่เปิด metric ใด ๆ**
+  (ข้อ 12.2) · `T10-G4`, `NC3`, `NC4` รายงาน `NOT_APPLICABLE` พร้อมชื่อ module ที่จะทำ
+- **gate ไม่ raise** — คืน `GateResult` ให้ stage เขียน `gate_report.json` ก่อน แล้วค่อยหยุด run
+  (ข้อ 10.3 ต้องการหลักฐาน ไม่ใช่ traceback) · fail = exit 3 และ `verdict: INVALID`
+- `coverage` แยก `FULL` ออกจาก `M5_SCOPE` และ `deferred` ระบุส่วนที่ยังทำไม่ได้ —
+  gate **ห้าม** รายงาน `PASS` ให้สิ่งที่ยังไม่ได้ตรวจ (`G3` fit block จริงรอ M6 · `G5`
+  prediction parity รอ M7)
+- `G2` build ซ้ำจาก input 3 แบบ: `SEALED_ROWS_APPENDED` และ `PERTURBED_POST_CUTOFF`
+  เทียบ **ทุกคอลัมน์**, `DELETED_POST_CUTOFF` เทียบ model input และบังคับทิศทางเดียว
+  ของ `DATA_INCOMPLETE`/`fallback_layer` · `bar_end`/`timestamp`/`session` ห้าม perturb
+  เพราะเป็นที่มาของ observed close ที่ข้อ 3.6 ใช้ตัดวันทิ้ง (E4)
+- `G6` เขียน artifact ที่ build ซ้ำลง scratch dir ด้วย writer ตัวเดิม แล้วเทียบ **sha256
+  ของไฟล์** กับที่ manifest ของ parent บันทึกไว้
+- audit ครอบ **ทุก symbol ของ run ที่ audit** เสมอ (`--symbol` ถูกปฏิเสธ) และรับขอบเขต
+  `max_trade_date` จาก manifest ของ parent ไม่ใช่จาก command line
+- DoD: **ประตูจบ Phase 5** — gate ทุกตัว `PASS` ทั้งสอง symbol ·
+  ผลรันจริง `2026-09-02`: parent `20260902T052613Z-build-183c3b44` ->
+  `20260902T074346Z-audit-b0cfccd5` · `verdict: PASS`, `phase5_exit: PASS`
 
 **M6 — Fold machinery** · L3 · ต้องมี M5
 

@@ -6,10 +6,9 @@ sidecars exist, ``run_manifest.json`` carries every field protocol 12.3 requires
 and a rebuild on the same inputs is byte-identical (protocol 4.10). The
 no-overwrite rule of protocol 12.3 is checked on the same fixture.
 
-The fixture is synthetic and built from scratch here: 150 trading days of 10m
-bars on the real grid, the real feature registry, and the two registries the
-one-shot builders produce. Nothing in ``tests/fixtures`` may come from row-level
-``S2_SEALED`` data (core_structure section 9), and nothing here does.
+The fixture itself lives in ``tests/fixtures/task3_v3/universe.py`` — stage
+``audit`` (M5) runs against the same universe, and two generators that drifted
+apart would make the two suites disagree about what a clean build looks like.
 
 Run with ``python -m pytest tests/test_task3_v3_cli.py``.
 """
@@ -18,162 +17,23 @@ from __future__ import annotations
 
 import json
 import unittest
-from datetime import date, datetime, time, timedelta
+from datetime import date, timedelta
 from decimal import Decimal
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import pandas as pd
-import pyarrow as pa
-import pyarrow.parquet as pq
 
+from fixtures.task3_v3 import universe
 from src.task3.versions3.pipeline import cli, paths as pipeline_paths
 from src.task3.versions3.pipeline.build import sample, target, transforms
-from src.task3.versions3.pipeline.config import load_frozen_config
 from src.task3.versions3.pipeline.errors import ArtifactExistsError, ContractError
 from src.task3.versions3.pipeline.govern import manifest as manifest_module
 from src.task3.versions3.pipeline.io import registries, writers
 from src.task3.versions3.pipeline.schemas import assert_no_banned_features, feature_columns
 
-BANGKOK = "Asia/Bangkok"
-SYMBOLS = ("ADVANC", "KBANK")
-FIRST_DAY = date(2021, 1, 4)
-N_DAYS = 150
-PRICE_TYPE = pa.decimal128(18, 4)
-
-#: Bar endpoints of one full regime-A day: 10:00-12:30 and 14:30-16:30. Twenty
-#: five of them end at or before ``c_t = 15:59``; the rest are what step 4 has
-#: to drop, and the session must still be observed to close at 16:30 or every
-#: day would look like an unpublished early close (E4, protocol 3.6).
-BAR_ENDS: tuple[time, ...] = tuple(
-    [(datetime(2021, 1, 4, 10, 0) + timedelta(minutes=10 * step)).time() for step in range(16)]
-    + [(datetime(2021, 1, 4, 14, 30) + timedelta(minutes=10 * step)).time() for step in range(13)]
-)
-
-
-def _trading_days(first: date, count: int) -> list[date]:
-    days: list[date] = []
-    day = first
-    while len(days) < count:
-        if day.weekday() < 5:
-            days.append(day)
-        day += timedelta(days=1)
-    return days
-
-
-def _stamp(day: date, moment: time) -> pd.Timestamp:
-    return pd.Timestamp(
-        year=day.year, month=day.month, day=day.day,
-        hour=moment.hour, minute=moment.minute, tz=BANGKOK,
-    )
-
-
-def _bars(symbol: str, days: list[date], base: Decimal) -> pa.Table:
-    rows: list[dict[str, object]] = []
-    price = base
-    for index, day in enumerate(days):
-        for step, end in enumerate(BAR_ENDS):
-            price = price + Decimal("0.01") * Decimal((index + step) % 7 - 3)
-            rows.append(
-                {
-                    "symbol": symbol,
-                    "trade_date": day,
-                    "timestamp": _stamp(day, end) - pd.Timedelta(minutes=10),
-                    "bar_end": _stamp(day, end),
-                    "session": "morning" if end < time(13, 0) else "afternoon",
-                    "open": price,
-                    "high": price + Decimal("0.05"),
-                    "low": price - Decimal("0.05"),
-                    "close": price,
-                }
-            )
-        # The answer bar: after the cutoff, dropped by step 4 and gate A4.
-        rows.append(
-            {
-                "symbol": symbol,
-                "trade_date": day,
-                "timestamp": _stamp(day, time(16, 30)),
-                "bar_end": _stamp(day, time(16, 40)),
-                "session": "closing_label",
-                "open": price,
-                "high": price + Decimal("0.05"),
-                "low": price - Decimal("0.05"),
-                "close": price + Decimal("0.02"),
-            }
-        )
-    frame = pd.DataFrame.from_records(rows)
-    schema = pa.schema(
-        [
-            ("symbol", pa.large_string()),
-            ("trade_date", pa.date32()),
-            ("timestamp", pa.timestamp("us", tz=BANGKOK)),
-            ("bar_end", pa.timestamp("us", tz=BANGKOK)),
-            ("session", pa.large_string()),
-            ("open", PRICE_TYPE),
-            ("high", PRICE_TYPE),
-            ("low", PRICE_TYPE),
-            ("close", PRICE_TYPE),
-        ]
-    )
-    return pa.Table.from_pandas(frame, schema=schema, preserve_index=False)
-
-
-def _labels(days: list[date], bases: dict[str, Decimal]) -> pa.Table:
-    rows: list[dict[str, object]] = []
-    for symbol, base in bases.items():
-        for index, day in enumerate(days):
-            rows.append(
-                {
-                    "symbol": symbol,
-                    "trade_date": day,
-                    "source": "setsmart_eod",
-                    "close": base + Decimal("0.01") * Decimal(index % 11),
-                }
-            )
-    schema = pa.schema(
-        [
-            ("symbol", pa.large_string()),
-            ("trade_date", pa.date32()),
-            ("source", pa.large_string()),
-            ("close", PRICE_TYPE),
-        ]
-    )
-    return pa.Table.from_pandas(
-        pd.DataFrame.from_records(rows), schema=schema, preserve_index=False
-    )
-
-
-def _write_config(root: Path, digests: dict[str, str]) -> Path:
-    path = root / "src/task3/versions3/configs/frozen_task3_v3.yaml"
-    path.parent.mkdir(parents=True, exist_ok=True)
-    body = [
-        "protocol_version: task3-v3",
-        'python: "3.11"',
-        "registries:",
-        f"  split:            {{path: registries/split_registry.json, sha256: {digests['split']}}}",
-        f"  fold:             {{path: registries/split_registry.json, sha256: {digests['split_fold']}}}",
-        f"  feature:          {{path: registries/feature_registry.yaml, sha256: {digests['feature']}}}",
-        f"  session_schedule: {{path: registries/session_schedule_registry.json, sha256: {digests['schedule']}}}",
-        f"  completeness:     {{path: registries/completeness_policy.json, sha256: {digests['completeness']}}}",
-        "inputs:",
-        f"  I1: {{path: inputs/ADVANC.parquet, sha256: {digests['I1']}}}",
-        f"  I2: {{path: inputs/KBANK.parquet, sha256: {digests['I2']}}}",
-        f"  I3: {{path: inputs/labels.parquet, sha256: {digests['I3']}}}",
-        f"  I4: {{path: inputs/ca_ledger.json, sha256: {digests['I4']}}}",
-        f"  I5: {{path: inputs/holidays.csv, sha256: {digests['I5']}}}",
-        "runtime: {tz: Asia/Bangkok, n_jobs: 1, dtype: float64}",
-        "seeds:   {base_seed: 3403}",
-        "symbols: [ADVANC, KBANK]",
-        "",
-    ]
-    path.write_text("\n".join(body), encoding="utf-8")
-    return path
-
-
-def _sha(path: Path) -> str:
-    from src.task3.versions3.pipeline.contracts import sha256_file
-
-    return sha256_file(path)
+SYMBOLS = universe.SYMBOLS
+FIRST_DAY = universe.FIRST_DAY
 
 
 class BuildStageFixture(unittest.TestCase):
@@ -182,70 +42,12 @@ class BuildStageFixture(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
         cls._temporary = TemporaryDirectory()
-        root = Path(cls._temporary.name)
-        cls.root = root
-        (root / ".git").mkdir()
-        (root / "inputs").mkdir()
-        (root / "registries").mkdir()
-
-        days = _trading_days(FIRST_DAY, N_DAYS)
-        cls.days = days
-        bases = {"ADVANC": Decimal("180.00"), "KBANK": Decimal("130.00")}
-        pq.write_table(_bars("ADVANC", days, bases["ADVANC"]), root / "inputs/ADVANC.parquet")
-        pq.write_table(_bars("KBANK", days, bases["KBANK"]), root / "inputs/KBANK.parquet")
-        pq.write_table(_labels(days, bases), root / "inputs/labels.parquet")
-        (root / "inputs/ca_ledger.json").write_text(
-            json.dumps({"status": "FIXTURE", "events": []}), encoding="utf-8"
-        )
-        (root / "inputs/holidays.csv").write_text(
-            "date\n2022-01-03\n", encoding="utf-8"
-        )
-
-        repo = pipeline_paths.repo_root(Path(__file__))
-        schedule_source = repo / "src/task3/versions3/registries/session_schedule_registry.json"
-        (root / "registries/session_schedule_registry.json").write_text(
-            schedule_source.read_text(encoding="utf-8"), encoding="utf-8"
-        )
-        feature_source = repo / "src/task3/versions3/docs/feature_registry.yaml"
-        (root / "registries/feature_registry.yaml").write_text(
-            feature_source.read_text(encoding="utf-8"), encoding="utf-8"
-        )
-
-        digests = {
-            "I1": _sha(root / "inputs/ADVANC.parquet"),
-            "I2": _sha(root / "inputs/KBANK.parquet"),
-            "I3": _sha(root / "inputs/labels.parquet"),
-            "I4": _sha(root / "inputs/ca_ledger.json"),
-            "I5": _sha(root / "inputs/holidays.csv"),
-            "feature": _sha(root / "registries/feature_registry.yaml"),
-            "schedule": _sha(root / "registries/session_schedule_registry.json"),
-            "split": "DEFINED_NOT_BUILT",
-            "split_fold": "DEFINED_NOT_BUILT",
-            "completeness": "DEFINED_NOT_BUILT",
-        }
-        config_path = _write_config(root, digests)
-        config = load_frozen_config(config_path)
-        schedule, _ = registries.load_session_schedule(
-            root / "registries/session_schedule_registry.json"
-        )
-
-        split_document = registries.build_split_registry(
-            config, schedule=schedule, root=root, created_at="2026-09-02T00:00:00Z"
-        )
-        split_result = writers.write_json(root / "registries/split_registry.json", split_document)
-        completeness_document = registries.build_completeness_policy(
-            config, schedule=schedule, root=root, created_at="2026-09-02T00:00:00Z"
-        )
-        completeness_result = writers.write_json(
-            root / "registries/completeness_policy.json", completeness_document
-        )
-        digests["split"] = split_result.sha256
-        digests["split_fold"] = "DEFINED_NOT_BUILT"
-        digests["completeness"] = completeness_result.sha256
-        cls.config_path = _write_config(root, digests)
-        cls.split_registry = registries.load_split_registry(
-            root / "registries/split_registry.json"
-        )
+        repo = universe.build_repo(Path(cls._temporary.name))
+        cls.repo = repo
+        cls.root = repo.root
+        cls.days = list(repo.days)
+        cls.config_path = repo.config_path
+        cls.split_registry = repo.split_registry
 
     @classmethod
     def tearDownClass(cls) -> None:
