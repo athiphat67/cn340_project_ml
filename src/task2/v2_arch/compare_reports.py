@@ -23,7 +23,7 @@ from pathlib import Path
 
 import pandas as pd
 
-from task2.config import get_section, load_config
+from v2_arch.config import get_section, load_config
 
 VERSIONS = ("v1", "v2")
 V1_FEATURE_COUNT = 18

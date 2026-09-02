@@ -16,18 +16,18 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 
-from task2.config import get_section
-from task2.features import (
+from v2_arch.config import get_section
+from v2_arch.features import (
     Winsorizer,
     build_features,
     complete_cases,
     resolve_features,
     rolling_zscore,
 )
-from task2.load_data import combine_splits, load_split_frames
-from task2.models.torch_gru import make_windows
-from task2.split import assign_split_labels, load_windows
-from task2.target import build_target
+from v2_arch.load_data import combine_splits, load_split_frames
+from v2_arch.models.torch_gru import make_windows
+from v2_arch.split import assign_split_labels, load_windows
+from v2_arch.target import build_target
 
 
 def assemble_symbol_dataset(cfg: dict, symbol: str) -> dict:

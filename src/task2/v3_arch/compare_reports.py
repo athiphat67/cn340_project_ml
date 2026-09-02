@@ -93,7 +93,8 @@ def build_comparison(config_path: str | Path, out: str | Path | None = None, bot
         lines.extend(_render_section(symbol, combined))
 
     if both:
-        v2 = _load_leaderboard(reports_dir, "v2")
+        v2_reports_dir = reports_dir.parent.parent / "v2_arch" / "reports"
+        v2 = _load_leaderboard(v2_reports_dir, "v2")
         if v2 is not None and not v2.empty:
             lines.append("## v2 vs v3 cross-pipeline (validation balanced accuracy)")
             lines.append("")

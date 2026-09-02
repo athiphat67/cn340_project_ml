@@ -5,7 +5,7 @@ import pandas as pd
 import pytest
 
 from conftest import rising_closes_frame
-from task2.visualize import (
+from v2_arch.visualize import (
     autocorrelation,
     ks_statistic,
     plot_data_diagnostics,

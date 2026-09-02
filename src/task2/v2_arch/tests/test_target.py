@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-import task2.target as target_mod
+import v2_arch.target as target_mod
 
 
 def _frame(symbol: str, closes: list[float]) -> pd.DataFrame:

@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from task2.features import (
+from v2_arch.features import (
     GROUP_FEATURES,
     FEAT_EPS,
     Winsorizer,

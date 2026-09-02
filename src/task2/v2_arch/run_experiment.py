@@ -26,14 +26,14 @@ from pathlib import Path
 
 import numpy as np
 
-from task2.config import config_hash, get_section, load_config
-from task2.evaluate import evaluate, select_threshold
-from task2.models import torch_training as tt
-from task2.models.torch_gru import load_model_from_bundle as load_gru_bundle
-from task2.models.torch_gru import train_gru
-from task2.models.torch_mlp import load_model_from_bundle as load_mlp_bundle
-from task2.models.torch_mlp import train_mlp
-from task2.pipeline import assemble_symbol_dataset, gru_window_dataset
+from v2_arch.config import config_hash, get_section, load_config
+from v2_arch.evaluate import evaluate, select_threshold
+from v2_arch.models import torch_training as tt
+from v2_arch.models.torch_gru import load_model_from_bundle as load_gru_bundle
+from v2_arch.models.torch_gru import train_gru
+from v2_arch.models.torch_mlp import load_model_from_bundle as load_mlp_bundle
+from v2_arch.models.torch_mlp import train_mlp
+from v2_arch.pipeline import assemble_symbol_dataset, gru_window_dataset
 
 LEADERBOARD_COLUMNS = [
     "run_ts",

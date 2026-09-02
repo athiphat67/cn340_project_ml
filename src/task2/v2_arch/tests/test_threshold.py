@@ -2,7 +2,7 @@
 
 import numpy as np
 
-from task2.evaluate import evaluate, select_threshold
+from v2_arch.evaluate import evaluate, select_threshold
 
 
 class TestSelectThreshold:

@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from conftest import build_split_env, make_test_config
-from task2.run_experiment import LEADERBOARD_COLUMNS, LEADERBOARD_FILE, main as run_main
+from v2_arch.run_experiment import LEADERBOARD_COLUMNS, LEADERBOARD_FILE, main as run_main
 
 
 @pytest.fixture(scope="module")

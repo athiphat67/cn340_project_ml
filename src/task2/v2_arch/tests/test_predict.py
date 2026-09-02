@@ -6,9 +6,9 @@ from pathlib import Path
 import pytest
 
 from conftest import build_split_env, make_test_config
-from task2.config import load_config
-from task2.predict import PREDICTION_COLUMNS, latest_bundle, predict_latest
-from task2.run_experiment import main as run_main
+from v2_arch.config import load_config
+from v2_arch.predict import PREDICTION_COLUMNS, latest_bundle, predict_latest
+from v2_arch.run_experiment import main as run_main
 
 
 def _prepare(tmp_path: Path, model: str) -> object:

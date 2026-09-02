@@ -17,10 +17,10 @@ from pathlib import Path
 
 import pandas as pd
 
-from task2.config import get_section, load_config
-from task2.load_data import combine_splits, load_split_frames
-from task2.pipeline import assemble_symbol_dataset
-from task2.visualize import plot_data_diagnostics, plot_feature_report
+from v2_arch.config import get_section, load_config
+from v2_arch.load_data import combine_splits, load_split_frames
+from v2_arch.pipeline import assemble_symbol_dataset
+from v2_arch.visualize import plot_data_diagnostics, plot_feature_report
 
 
 def _load_symbol_frame(cfg: dict, symbol: str) -> pd.DataFrame:

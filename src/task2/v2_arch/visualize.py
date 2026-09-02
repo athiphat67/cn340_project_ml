@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
-from task2.target import build_target
+from v2_arch.target import build_target
 
 SIGMA_BOUNDS = (0.008, 0.030)
 BIG_MOVE_THRESHOLD = 0.07

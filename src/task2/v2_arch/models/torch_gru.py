@@ -12,8 +12,8 @@ import pandas as pd
 import torch
 from torch import nn
 
-from task2.config import config_hash
-from task2.models import torch_training as tt
+from v2_arch.config import config_hash
+from v2_arch.models import torch_training as tt
 
 
 class GRUClassifier(nn.Module):

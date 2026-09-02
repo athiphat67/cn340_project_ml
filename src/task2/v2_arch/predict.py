@@ -14,12 +14,12 @@ from pathlib import Path
 
 import pandas as pd
 
-from task2.config import get_section
-from task2.models import torch_training as tt
-from task2.models.torch_gru import load_model_from_bundle as load_gru_bundle
-from task2.models.torch_gru import make_windows
-from task2.models.torch_mlp import load_model_from_bundle as load_mlp_bundle
-from task2.pipeline import assemble_symbol_dataset
+from v2_arch.config import get_section
+from v2_arch.models import torch_training as tt
+from v2_arch.models.torch_gru import load_model_from_bundle as load_gru_bundle
+from v2_arch.models.torch_gru import make_windows
+from v2_arch.models.torch_mlp import load_model_from_bundle as load_mlp_bundle
+from v2_arch.pipeline import assemble_symbol_dataset
 
 PREDICTION_COLUMNS = [
     "date",
