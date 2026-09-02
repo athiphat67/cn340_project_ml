@@ -13,7 +13,8 @@ purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก
 
 baseline `C00–C04` ของ Task 3 v3 **เขียนและรัน governed OOF จริงแล้ว** บน ADVANC/KBANK
 ผล point estimate มี script, input, configuration, ledger และ artifact รองรับ แต่ยังไม่ใช่ผลตัดสิน
-champion จนกว่า M9 จะทำ bootstrap/inference และ selection ตาม protocol ครบ
+champion · M9 implementation สำหรับ candidate/bootstrap/selection พร้อมแล้ว แต่ `C05+`
+**ยังไม่ได้รันกับข้อมูลจริง** จึงยังไม่มี `DEV_CHAMPION`
 
 ## ไฟล์ไหนตอบอะไร
 
@@ -62,6 +63,11 @@ champion จนกว่า M9 จะทำ bootstrap/inference และ select
 
 ## สถานะ
 
+- **`2026-09-02` — M9 implementation ลงแล้ว แต่ยังไม่มี governed candidate run จริง**
+  เพิ่ม registry/fit ของ `C05–C19`, stage `develop`, 24-block candidate artifacts, paired stationary
+  bootstrap 10,000/block 22, eligibility/selection, DM–HLN/Holm และ M9 gates · fixture tests ผ่าน;
+  `C05–C08` runnable ส่วน `C09–C19` fail closed ตาม F2/F3 blockers · ไม่มีการเปิด `S2_SEALED`,
+  ไม่มีผล candidate metric และยังไม่ freeze champion
 - **`2026-09-02` — M7–M8 ลงและรัน baseline จริงครบแล้ว**
   เพิ่ม ledger, baseline `C00–C04`, 24-block runner, row losses, metric panel 7 กลุ่ม และ mandatory
   slices · governed OOF run ครบ 10 configs × 510 แถว, `T10-G3/G4/G5: PASS` ทุก run, artifact

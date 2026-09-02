@@ -368,6 +368,10 @@ class PathsTest(TempDirTestCase):
             run.model("KBANK", "C07", "b01"), run.models_dir / "KBANK_C07_b01.joblib"
         )
         self.assertEqual(
+            run.model("KBANK", "C07", "FB1.1"),
+            run.models_dir / "KBANK_C07_FB1.1.joblib",
+        )
+        self.assertEqual(
             run.transform("KBANK", "C07", "b01"), run.transforms_dir / "KBANK_C07_b01.joblib"
         )
         self.assertEqual(run.manifest.name, "run_manifest.json")

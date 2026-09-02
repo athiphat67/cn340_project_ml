@@ -9,11 +9,11 @@
 |---|---|---|
 | `build.py` | ใช้งานได้ | verify pins, โหลด bounded inputs, เรียก sample builder ต่อ symbol และเขียน build artifacts |
 | `audit.py` | ใช้งานได้ | โหลด parent build, รัน direct gates, replay/perturb builder และเขียน audit artifacts |
+| `develop.py` | ใช้งานได้ | โหลด passed audit/build lineage, ledger candidate, ทำ OOF + metric/inference และเขียน fitted artifacts |
 | `__init__.py` | ใช้งานได้ | package exports |
 
-stage ที่ระบุใน protocol แต่ยังไม่มีไฟล์คือ `develop.py`, `confirm_predict.py`,
-`confirm_score.py` และ `deploy_predict.py` การเลือกชื่อบน CLI สำหรับ stage เหล่านี้จะหยุดก่อน
-dispatch จนกว่าจะ implement
+stage M10 ที่ยังไม่มีไฟล์คือ `confirm_predict.py`, `confirm_score.py` และ `deploy_predict.py`
+การเลือกชื่อบน CLI จะหยุดก่อน dispatch จนกว่าจะ implement
 
 ## Parent-child flow
 
@@ -29,6 +29,13 @@ build RUN_ID
 audit RUN_ID
   +-- gate_report.json
   +-- run_manifest.json (มี parent_run_id และ parent artifact hashes)
+           |
+           | --parent-run-id + candidate identity
+           v
+develop RUN_ID
+  +-- predictions + row scores + metrics
+  +-- models/ + transforms/ (24 blocks)
+  +-- gate_report + run_manifest
 ```
 
 ## `build.py`
@@ -63,5 +70,12 @@ overwrite แบบเงียบ ๆ
 
 `audit` ไม่รับ `--symbol` เพราะ verdict ต้องครอบคลุม parent run ทั้งก้อน และไม่รับ
 `--max-trade-date` เพราะขอบเขตต้องมาจาก parent manifest
+
+## `develop.py`
+
+`run()` ทำงานทีละ candidate tuple: ตรวจ audit/build lineage และ sidecar, append `ACCESS` ก่อนโหลด
+development sample, fit/predict 24 blocks, รัน M9 G3/G4/G5 แล้วจึง join label เป็น 510 row scores
+และคำนวณ metric/bootstrap/eligibility ก่อนเขียน artifacts กับ append `OUTCOME` · `C05–C08`
+runnable ตอนนี้ ส่วน config ที่ใช้ F2/F3 จะหยุดก่อน ledger/OOF
 
 ดูรายละเอียดระดับ function และ artifact ที่ [`../README.md`](../README.md)

@@ -309,7 +309,9 @@ def derive_seed(symbol: str, config_id: str, model_variant: str,
 | T2 metamorphic | `test_task3_v3_fit_scope.py` | **[DONE M6]** perturb non-input rows นอก training บน 24 fit blocks -> transform ไม่เปลี่ยน · `coverage: M6_SCOPE` | `T10-G3` |
 | T3 fixture gate | `test_task3_v3_baselines.py` | **[DONE M7]** B0/B1/B2, deterministic model artifact, append-only permit, 24-block fit scope, exact OOF keys, label perturbation, fallback และ row score · `coverage: M7_SCOPE` | 7.3, `T10-G3/G4/G5` |
 | T3 fixture gate | `test_task3_v3_metrics.py` | **[DONE M8]** worked metric panel 7 กลุ่ม, signed-error assertion, `R2_OS`, binary complements, empty buckets และ unavailable-ledger slices | 8.3, 8.4 |
-| T4 negative control | `test_task3_v3_controls.py` | **[DONE M5]** `NC1` canary ทั้งห้า (ต้องถูกจับด้วย check ที่ตรงกับ leak), `NC2` as-of perturbation, gate report/verdict/incident record, CLI exit code · `NC3/NC4` รอ M9 | 10.2, 10.3 |
+| T3 fixture gate | `test_task3_v3_models.py`, `test_task3_v3_inference.py` | **[DONE M9 CODE]** C05-C19 registry/blockers, exact-scope candidate artifacts, stationary bootstrap, eligibility/selection และ zero denominator | 9, 11 |
+| T4 negative control | `test_task3_v3_controls.py` | `NC1` canary ทั้งห้า, `NC2` as-of perturbation, report/verdict/incident และ NC3 result gate; NC3 real run รอ champion, NC4 รอ F2/F3 | 10.2, 10.3 |
+| T5 acceptance | `test_task3_v3_develop.py` | **[DONE M9 FIXTURE]** develop lineage/CLI, ledger ACCESS→OUTCOME, 24 model/transform artifacts และ fixture bootstrap | 9, 11.3, 12.2 |
 | T5 acceptance | `test_task3_v3_cli.py` | รัน `build` บน fixture เล็ก, no-overwrite, manifest ครบ field, rebuild hash ตรง · acceptance ของ `audit` อยู่ใน `_invariance.py` | 12.2, 12.3 |
 
 - fixture สังเคราะห์ทั้งหมดอยู่ที่ `tests/fixtures/task3_v3/universe.py` — universe เดียวที่ทุก
@@ -420,8 +422,8 @@ tests/fixtures/task3_v3/universe.py
   (ข้อ 12.2) · `T10-G4`, `NC3`, `NC4` รายงาน `NOT_APPLICABLE` พร้อมชื่อ module ที่จะทำ
 - **gate ไม่ raise** — คืน `GateResult` ให้ stage เขียน `gate_report.json` ก่อน แล้วค่อยหยุด run
   (ข้อ 10.3 ต้องการหลักฐาน ไม่ใช่ traceback) · fail = exit 3 และ `verdict: INVALID`
-- `coverage` แยก `FULL`, `M5_SCOPE`, `M6_SCOPE`, `M7_SCOPE` และ `deferred` ระบุส่วนที่ยังทำไม่ได้ —
-  M7 ตรวจ fitted baseline, exact OOF population และ common fallback แล้ว; candidate model รอ M9
+- `coverage` แยก `FULL`, `M5_SCOPE`, `M6_SCOPE`, `M7_SCOPE`, `M9_SCOPE` และ `deferred` —
+  M7 ตรวจ baseline และ M9 ตรวจ candidate model/transform, exact OOF population และ fallback แล้ว
 - `G2` build ซ้ำจาก input 3 แบบ: `SEALED_ROWS_APPENDED` และ `PERTURBED_POST_CUTOFF`
   เทียบ **ทุกคอลัมน์**, `DELETED_POST_CUTOFF` เทียบ model input และบังคับทิศทางเดียว
   ของ `DATA_INCOMPLETE`/`fallback_layer` · `bar_end`/`timestamp`/`session` ห้าม perturb
@@ -473,7 +475,7 @@ tests/test_task3_v3_metrics.py
 
 - DoD: metric panel ข้อ 8.3 ครบ 7 กลุ่ม · slice ข้อ 8.4 ครบพร้อม complement · ไม่มีแถวถูกซ่อน
 - `error = P - P_hat_raw`, row loss จับคู่ B0, `RMSE_raw` รวมจาก 510 rows โดยตรง และ slice ว่าง/
-  external ledger ที่ไม่มีถูกเขียน `NA_EMPTY`/`NOT_AVAILABLE`; bootstrap/selection ยังเป็น M9
+  external ledger ที่ไม่มีถูกเขียน `NA_EMPTY`/`NOT_AVAILABLE`; M9 นำ row loss นี้ไป bootstrap/selection
 
 | Symbol | C00 RW | C01 Drift A | C02 Drift B | C03 OLS A | C04 OLS B |
 |---|---:|---:|---:|---:|---:|
@@ -489,6 +491,9 @@ pipeline/stages/develop.py
 
 - DoD: **ประตูเข้า Phase 6** — bootstrap 10,000 ครั้ง block 22 reproducible ด้วย seed ตรึง ·
   `models.py` คืน resolved params ตรงตารางข้อ 11.1 ทุกตัว
+- **Implementation status `2026-09-02`:** code + fixture tests พร้อม; `C05–C08` runnable,
+  `C09–C19` fail closed ตาม F2/F3 blockers · ยังไม่ได้รัน governed candidate กับข้อมูลจริง,
+  ยังไม่มี provisional champion และ NC3 placebo 20 ชุดจึงยังไม่เริ่ม
 
 **M10 — Confirm & Deploy** · Phase 7-8 · **นอกขอบเขตเอกสารนี้** จองไฟล์ไว้เท่านั้น
 

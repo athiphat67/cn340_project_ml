@@ -275,6 +275,43 @@ class TestGateReport(unittest.TestCase):
         self.assertEqual(soft.status, gate_report.STATUS_SOFT_STOP)
         self.assertFalse(soft.blocking)
 
+    def test_develop_report_can_inherit_the_passed_phase5_gates(self) -> None:
+        gate = gate_report.result(leakage.GATE_FIT_SCOPE, [])
+        inherited = {
+            gate_id: gate_report.STATUS_PASS
+            for gate_id in gate_report.PHASE5_BLOCKING
+            if gate_id != leakage.GATE_FIT_SCOPE
+        }
+        document = gate_report.build_report(
+            stage="develop",
+            run_id="20260902T000000Z-develop-00000000",
+            parent_run_id="20260902T000000Z-audit-00000000",
+            symbols=["KBANK"],
+            results=[gate],
+            hashes={},
+            inherited_phase5=inherited,
+        )
+        self.assertEqual(document["phase5_exit"]["status"], gate_report.STATUS_PASS)
+
+
+class TestShiftedTargetControl(unittest.TestCase):
+    def test_all_twenty_placebos_must_fail_development_eligibility(self) -> None:
+        decisions = [
+            {"shift_k": index, "status": "NOT_SUPPORTED"}
+            for index in range(1, 21)
+        ]
+        passed = controls.nc3_shifted_target(
+            champion_state="C07", placebo_decisions=decisions
+        )
+        self.assertEqual(passed.status, gate_report.STATUS_PASS)
+
+        decisions[4]["status"] = "DEV_ELIGIBLE"
+        alert = controls.nc3_shifted_target(
+            champion_state="C07", placebo_decisions=decisions
+        )
+        self.assertEqual(alert.status, gate_report.STATUS_FAIL)
+        self.assertEqual(alert.failed_checks[0].first_bad_key, 5)
+
 
 class TestAuditCli(BuiltUniverse):
     def test_audit_needs_the_run_it_audits(self) -> None:

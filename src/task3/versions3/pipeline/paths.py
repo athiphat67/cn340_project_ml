@@ -36,6 +36,7 @@ RUN_ID_PATTERN = re.compile(
     r"^(?P<stamp>\d{8}T\d{6}Z)-(?P<stage>[a-z-]+)-(?P<code_hash>[0-9a-f]{8})$"
 )
 _TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_]*$")
+_BLOCK_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.]*$")
 _TRADE_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _STAMP_FORMAT = "%Y%m%dT%H%M%SZ"
 
@@ -58,6 +59,18 @@ def _token(name: str, value: str) -> str:
             "artifact name token is not allowed",
             first_bad_key=name,
             expected="alphanumeric token, underscores allowed",
+            actual=value,
+        )
+    return value
+
+
+def _block_token(value: str) -> str:
+    """Validate registry block IDs such as ``FB1.1`` for artifact names."""
+    if not isinstance(value, str) or not _BLOCK_TOKEN_PATTERN.match(value):
+        raise ContractError(
+            "artifact block token is not allowed",
+            first_bad_key="block_id",
+            expected="alphanumeric block token; underscores and dots allowed",
             actual=value,
         )
     return value
@@ -230,7 +243,7 @@ class RunPaths:
             (
                 _token("symbol", symbol),
                 _token("config_id", config_id),
-                _token("block_id", block_id),
+                _block_token(block_id),
             )
         )
 

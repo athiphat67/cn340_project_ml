@@ -11,13 +11,18 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
 
 - `build` ใช้งานได้: สร้าง sample และ feature audit frame จากข้อมูลก่อน seal boundary
 - `audit` ใช้งานได้: ตรวจ leakage gate, negative control และ reproducibility โดยไม่เปิด metric
-- `develop`, `confirm-predict`, `confirm-score` และ `deploy-predict` ยังไม่ implement
+- `develop` implement แล้ว: รัน candidate ทีละ `(symbol, config, variant)`, เขียน ledger ก่อน OOF,
+  สร้าง prediction/score/model/transform และทำ bootstrap + development decision
+- `confirm-predict`, `confirm-score` และ `deploy-predict` ยังไม่ implement
 - feature family `F2` และ `F3` ยังอยู่ในสถานะ blocked ตาม dependency ที่ยังไม่ได้รับอนุมัติ
 - M6 fold registry สร้างและ pin แล้ว: 3 folds, 24 fit blocks และ OOF 510 วันต่อ symbol
 - M7–M8 ใช้งานได้ระดับ callable: baseline C00–C04, 24-block runner, row losses, metric panel,
   mandatory slices และ append-only validation ledger
 - governed OOF run จริงครบ 10 configs × 510 แถว; C04 (OLS F0 แบบ B) มี RMSE ต่ำสุดทั้งสอง symbol
-- CLI `develop`, bootstrap/selection และ candidate models ยังรอ M9
+- candidate `C05–C08` พร้อมรัน แต่ **ยังไม่ได้รันกับข้อมูลจริง**; `C09–C19` ยัง fail closed เพราะ
+  ต้องใช้ F2/F3 ที่ blocked จึงยังไม่มี `DEV_CHAMPION`
+- M9 bootstrap/eligibility/selection และ DM–HLN API implement แล้ว; DM–HLN กับ NC3 ใช้หลัง freeze
+  provisional champion เท่านั้น
 
 ## แผนที่โฟลเดอร์
 
@@ -45,15 +50,15 @@ python -m src.task3.versions3.pipeline
                 v
       cli.py parse + dispatch
                 |
-        +-------+-------+
-        |               |
-        v               v
- stages/build.py   stages/audit.py
-        |               |
-        v               v
- sample + features   gate report
-        |               |
-        +------ parent--+
+        +-------+-------+----------+
+        |               |          |
+        v               v          v
+ stages/build.py   stages/audit.py  stages/develop.py
+        |               |          |
+        v               v          v
+ sample + features   gate report   OOF + metric + inference
+        |               |          ^
+        +------ parent--+----------+
 ```
 
 รายละเอียดระดับไฟล์ ลำดับ function และ artifact ของแต่ละ stage อยู่ที่
@@ -75,6 +80,18 @@ python -m src.task3.versions3.pipeline audit \
   --config src/task3/versions3/configs/frozen_task3_v3.yaml \
   --parent-run-id <BUILD_RUN_ID>
 ```
+
+`develop` เป็น governed run ที่เขียน validation ledger และแตะ OOF จริง จึงต้องระบุผู้รันและเหตุผล:
+
+```bash
+python -m src.task3.versions3.pipeline develop \
+  --config src/task3/versions3/configs/frozen_task3_v3.yaml \
+  --parent-run-id <AUDIT_RUN_ID> \
+  --symbol ADVANC --config-id C05 --model-variant A \
+  --actor <NAME> --reason "pre-registered C05 development run"
+```
+
+สถานะ repository ตอนนี้ยังไม่ได้เรียกคำสั่งนี้กับข้อมูลจริง
 
 ห้ามชี้ `--max-trade-date` ข้าม seal boundary ในงานพัฒนา และห้ามแก้ artifact ภายใต้
 `RUN_ID` เดิม เพราะ pipeline ออกแบบให้ fail closed และ artifact เป็น immutable

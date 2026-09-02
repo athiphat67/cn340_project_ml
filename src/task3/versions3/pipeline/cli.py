@@ -27,9 +27,8 @@ from . import runtime as runtime_module
 from .errors import ContractError, Task3Error, exit_code_for
 from .paths import STAGES
 
-IMPLEMENTED_STAGES: tuple[str, ...] = ("build", "audit")
+IMPLEMENTED_STAGES: tuple[str, ...] = ("build", "audit", "develop")
 STAGE_OWNER: dict[str, str] = {
-    "develop": "M9",
     "confirm-predict": "M10",
     "confirm-score": "M10",
     "deploy-predict": "M10",
@@ -77,6 +76,12 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="days at the end of the sample that NC2 perturbs (audit; default 30)",
     )
+    parser.add_argument("--config-id", default=None, help="registered develop config, e.g. C05")
+    parser.add_argument(
+        "--model-variant", default=None, help="registered history variant for develop"
+    )
+    parser.add_argument("--actor", default=None, help="validation-ledger actor for develop")
+    parser.add_argument("--reason", default=None, help="validation-ledger reason for develop")
     return parser
 
 
@@ -90,6 +95,8 @@ def _dispatch(args: argparse.Namespace, fingerprint: runtime_module.RuntimeFinge
         )
     if args.stage == "audit":
         return _dispatch_audit(args, fingerprint)
+    if args.stage == "develop":
+        return _dispatch_develop(args, fingerprint)
 
     from .seal import SEAL_BOUNDARY
     from .stages import build as build_stage
@@ -151,6 +158,64 @@ def _dispatch_audit(
         artifacts_root=Path(args.artifacts_root) if args.artifacts_root else None,
         fingerprint=fingerprint,
         **extra,
+    )
+
+
+def _dispatch_develop(
+    args: argparse.Namespace, fingerprint: runtime_module.RuntimeFingerprint
+) -> dict:
+    """Stage ``develop`` runs one ledgered candidate tuple."""
+    from .stages import develop as develop_stage
+
+    required = {
+        "--parent-run-id": args.parent_run_id,
+        "--symbol": None if not args.symbols else args.symbols[0],
+        "--config-id": args.config_id,
+        "--model-variant": args.model_variant,
+        "--actor": args.actor,
+        "--reason": args.reason,
+    }
+    missing = [name for name, value in required.items() if value is None]
+    if missing:
+        raise ContractError(
+            "stage develop needs one complete governed candidate identity",
+            first_bad_key=missing[0],
+            expected=list(required),
+            actual="missing",
+        )
+    if len(args.symbols) != 1:
+        raise ContractError(
+            "stage develop scores one symbol per run",
+            first_bad_key="--symbol",
+            expected="exactly one",
+            actual=args.symbols,
+        )
+    if args.max_trade_date is not None or args.trade_date is not None:
+        raise ContractError(
+            "develop inherits its bounded window from the audited build",
+            first_bad_key="--max-trade-date" if args.max_trade_date else "--trade-date",
+            expected="omitted for develop",
+            actual=args.max_trade_date or args.trade_date,
+        )
+    if args.nc2_window_days is not None:
+        raise ContractError(
+            "NC2 window belongs to audit, not develop",
+            first_bad_key="--nc2-window-days",
+            expected="omitted for develop",
+            actual=args.nc2_window_days,
+        )
+    return develop_stage.run(
+        args.config,
+        parent_run_id=args.parent_run_id,
+        symbol=args.symbols[0],
+        config_id=args.config_id,
+        model_variant=args.model_variant,
+        actor=args.actor,
+        reason=args.reason,
+        run_id=args.run_id,
+        root=Path(args.root) if args.root else None,
+        artifacts_root=Path(args.artifacts_root) if args.artifacts_root else None,
+        fingerprint=fingerprint,
     )
 
 

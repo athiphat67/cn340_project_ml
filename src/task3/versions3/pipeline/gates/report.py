@@ -10,8 +10,8 @@ Three fields keep the report honest about what was actually checked:
 
 * ``status`` — ``PASS`` / ``FAIL`` / ``NOT_APPLICABLE`` / ``SOFT_STOP``;
 * ``coverage`` — ``FULL`` when the gate ran the check protocol 10.1 describes,
-  ``M5_SCOPE`` before folds, ``M6_SCOPE`` after folds, or ``M7_SCOPE`` for
-  fitted baselines and row-level OOF predictions;
+  ``M5_SCOPE`` before folds, ``M6_SCOPE`` after folds, ``M7_SCOPE`` for fitted
+  baselines, or ``M9_SCOPE`` for candidate models and transforms;
 * ``deferred`` — the named parts that could not run yet, with the module that
   brings them. A gate is never allowed to report ``PASS`` for something it did
   not do.
@@ -42,6 +42,8 @@ COVERAGE_M5 = "M5_SCOPE"
 COVERAGE_M6 = "M6_SCOPE"
 #: Fitted baselines and row-level OOF predictions exist; candidates arrive at M9.
 COVERAGE_M7 = "M7_SCOPE"
+#: Fitted candidates, learned transforms, and dependent inference exist.
+COVERAGE_M9 = "M9_SCOPE"
 
 #: Verdict of a run in which a blocking gate failed (protocol 10.1).
 VERDICT_INVALID = "INVALID"
@@ -231,6 +233,7 @@ def build_report(
     results: Sequence[GateResult],
     hashes: Mapping[str, Any],
     metrics_opened: bool = False,
+    inherited_phase5: Mapping[str, str] | None = None,
 ) -> dict[str, Any]:
     """Assemble ``gate_report.json`` (core_structure section 4).
 
@@ -255,11 +258,16 @@ def build_report(
     blocking_failures = sorted(
         gate.gate_id for gate in results if gate.blocking and gate.failed
     )
-    missing = [gate_id for gate_id in PHASE5_BLOCKING if gate_id not in by_id]
+    inherited = dict(inherited_phase5 or {})
+    effective_status = {
+        gate_id: by_id[gate_id].status if gate_id in by_id else inherited.get(gate_id)
+        for gate_id in PHASE5_BLOCKING
+    }
+    missing = [gate_id for gate_id, status in effective_status.items() if status is None]
     not_passed = [
         gate_id
         for gate_id in PHASE5_BLOCKING
-        if gate_id in by_id and by_id[gate_id].status != STATUS_PASS
+        if effective_status[gate_id] is not None and effective_status[gate_id] != STATUS_PASS
     ]
     return {
         "stage": stage,
@@ -274,6 +282,11 @@ def build_report(
             "missing": missing,
             "not_passed": not_passed,
             "status": STATUS_PASS if not (missing or not_passed) else STATUS_FAIL,
+            "inherited": {
+                gate_id: inherited[gate_id]
+                for gate_id in PHASE5_BLOCKING
+                if gate_id in inherited and gate_id not in by_id
+            },
         },
         "gates": {gate.gate_id: gate.as_dict() for gate in results},
         "incidents": incident_records(

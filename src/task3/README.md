@@ -7,6 +7,8 @@ Task 3 ทำนายราคาปิด raw ของ `KBANK` และ `ADV
   30-minute experiment `task3-30m-v2` (protocol · source of truth)
 - [`versions2/PHASE_LOG_30M.md`](versions2/PHASE_LOG_30M.md) — ผลของแต่ละ phase ใน V2
   (RUN_ID และ checksum ของ artifact ที่ถูก `.gitignore`)
+- [`versions3/README.md`](versions3/README.md) — point-in-time `task3-v3`, governed walk-forward,
+  baseline และ candidate pipeline ปัจจุบัน
 
 ## Version boundary
 

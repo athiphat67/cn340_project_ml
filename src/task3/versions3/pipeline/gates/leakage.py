@@ -19,15 +19,15 @@ Coverage advances as its subject becomes available:
 ``T10-G3``
     ``M6_SCOPE`` with a built fold registry: the fit-scope guard runs over all
     24 real blocks. :func:`gate_m7_fit_scope` adds fitted-baseline and model-hash
-    checks under ``M7_SCOPE``. The audit path retains the synthetic
+    checks under ``M7_SCOPE``; :func:`gate_m9_fit_scope` adds candidate model and
+    transform artifacts under ``M9_SCOPE``. The audit path retains the synthetic
     ``M5_SCOPE`` path for pre-M6 fixtures.
 ``T10-G4``
     ``M6_SCOPE`` for registry-level V1-V8 and the OOF union;
-    :func:`gate_m7_time_split` checks exact prediction rows under ``M7_SCOPE``.
+    M7/M9 checks exact baseline/candidate prediction rows.
 ``T10-G5``
     ``M5_SCOPE``. Target arithmetic, rounding, tick band and the fallback ladder
-    are all in the sample table; :func:`gate_m7_target_and_fallback` checks
-    row-level prediction overrides under ``M7_SCOPE``.
+    are all in the sample table; M7/M9 checks row-level prediction overrides.
 
 The one soft stop of protocol 10.1 is :func:`correlation_audit` (``PS-G3`` of
 Prediction Spec 7.1): a feature that *is* the answer stops the audit for a
@@ -48,6 +48,7 @@ from ..contracts import sha256_bytes, sha256_canonical, sha256_file
 from ..errors import ContractError, Task3Error
 from ..evaluate import baselines as baseline_module
 from ..evaluate import folds as fold_module
+from ..evaluate import models as candidate_module
 from ..io.calendar import SessionSchedule, cutoff_for
 from ..paths import parse_run_id
 from ..schemas import (
@@ -62,6 +63,7 @@ from .report import (
     COVERAGE_M5,
     COVERAGE_M6,
     COVERAGE_M7,
+    COVERAGE_M9,
     GateCheck,
     GateResult,
     check,
@@ -1609,4 +1611,183 @@ def gate_m7_target_and_fallback(
         coverage=COVERAGE_M7,
         deferred=("candidate fallback coverage (M9)",),
         evidence={"configs": sorted(runs)},
+    )
+
+
+def gate_m9_fit_scope(
+    *,
+    sample: pd.DataFrame,
+    fold_section: Mapping[str, Any],
+    runs: Mapping[str, Any],
+) -> GateResult:
+    """Verify candidate models and transforms against every exact M6 scope."""
+    blocks = tuple(fold_section.get("fit_blocks") or ())
+    checks: list[GateCheck] = [
+        check(
+            bool(runs),
+            "candidate_runs",
+            expected="at least one registered candidate run",
+            actual=len(runs),
+            first_bad_key="runs",
+        )
+    ]
+    for config_id, run in sorted(runs.items()):
+        fits = tuple(run.fits)
+        registered = candidate_module.CANDIDATE_REGISTRY.get(config_id)
+        checks.append(
+            check(
+                len(fits) == len(blocks) == 24,
+                f"fit_count::{config_id}",
+                expected=24,
+                actual=len(fits),
+                first_bad_key=config_id,
+            )
+        )
+        for block, fitted in zip(blocks, fits):
+            block_id = str(block["block_id"])
+            variant = str(fitted.get("model_variant"))
+            expected_scope = fold_module.fit_scope(
+                sample, block, model_variant=variant
+            ).sha256
+            expected_n_fit = len(
+                fold_module.training_partition(sample, block, model_variant=variant)
+            )
+            transforms = tuple(fitted.get("transforms") or ())
+            needs_transform = config_id in candidate_module.STANDARDIZED_CONFIGS
+            transforms_in_scope = (
+                (not needs_transform and not transforms)
+                or (
+                    bool(transforms)
+                    and all(
+                        str(transform.get("block_id")) == block_id
+                        and str(transform.get("fit_scope_sha256")) == expected_scope
+                        for transform in transforms
+                    )
+                )
+            )
+            identity_ok = bool(registered) and (
+                str(fitted.get("config_id")) == config_id
+                and str(fitted.get("algorithm")) == str(registered[0])
+                and str(fitted.get("feature_set")) == str(registered[1])
+                and (
+                    str(registered[2]) == "H*"
+                    or variant == str(registered[2])
+                )
+            )
+            checks.extend(
+                (
+                    check(
+                        identity_ok,
+                        f"fit_identity::{config_id}::{block_id}",
+                        expected=None if registered is None else list(registered),
+                        actual=[
+                            fitted.get("algorithm"),
+                            fitted.get("feature_set"),
+                            fitted.get("model_variant"),
+                        ],
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        str(fitted.get("block_id")) == block_id,
+                        f"fit_block::{config_id}::{block_id}",
+                        expected=block_id,
+                        actual=fitted.get("block_id"),
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        str(fitted.get("asof_ts")) == str(block["asof_ts"]),
+                        f"artifact_edge::{config_id}::{block_id}",
+                        expected=str(block["asof_ts"]),
+                        actual=fitted.get("asof_ts"),
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        str(fitted.get("fit_scope_sha256")) == expected_scope,
+                        f"fit_scope::{config_id}::{block_id}",
+                        expected=expected_scope,
+                        actual=fitted.get("fit_scope_sha256"),
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        int((fitted.get("params") or {}).get("n_fit_rows", -1))
+                        == expected_n_fit,
+                        f"fit_population::{config_id}::{block_id}",
+                        expected=expected_n_fit,
+                        actual=(fitted.get("params") or {}).get("n_fit_rows"),
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        transforms_in_scope,
+                        f"transform_scope::{config_id}::{block_id}",
+                        expected={"block_id": block_id, "fit_scope_sha256": expected_scope},
+                        actual=[
+                            {
+                                "block_id": transform.get("block_id"),
+                                "fit_scope_sha256": transform.get("fit_scope_sha256"),
+                            }
+                            for transform in transforms
+                        ],
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        str(fitted.get("params_sha256"))
+                        == sha256_canonical(fitted.get("params") or {}),
+                        f"params_hash::{config_id}::{block_id}",
+                        expected=sha256_canonical(fitted.get("params") or {}),
+                        actual=fitted.get("params_sha256"),
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        str(fitted.get("model_sha256"))
+                        == sha256_bytes(run.model_artifacts.get(block_id, b"")),
+                        f"model_hash::{config_id}::{block_id}",
+                        expected=sha256_bytes(run.model_artifacts.get(block_id, b"")),
+                        actual=fitted.get("model_sha256"),
+                        first_bad_key=[config_id, block_id],
+                    ),
+                    check(
+                        str(fitted.get("transform_sha256"))
+                        == sha256_bytes(run.transform_artifacts.get(block_id, b"")),
+                        f"transform_hash::{config_id}::{block_id}",
+                        expected=sha256_bytes(run.transform_artifacts.get(block_id, b"")),
+                        actual=fitted.get("transform_sha256"),
+                        first_bad_key=[config_id, block_id],
+                    ),
+                )
+            )
+    return result(
+        GATE_FIT_SCOPE,
+        checks,
+        coverage=COVERAGE_M9,
+        evidence={"configs": sorted(runs), "n_fit_blocks": len(blocks)},
+    )
+
+
+def gate_m9_time_split(
+    *, sample: pd.DataFrame, fold_section: Mapping[str, Any], runs: Mapping[str, Any]
+) -> GateResult:
+    """Candidate form of the exact OOF population gate."""
+    observed = gate_m7_time_split(sample=sample, fold_section=fold_section, runs=runs)
+    return GateResult(
+        gate_id=observed.gate_id,
+        status=observed.status,
+        checks=observed.checks,
+        blocking=observed.blocking,
+        coverage=COVERAGE_M9,
+        evidence={**observed.evidence, "subject": "candidate"},
+    )
+
+
+def gate_m9_target_and_fallback(
+    *, sample: pd.DataFrame, runs: Mapping[str, Any]
+) -> GateResult:
+    """Candidate form of the row-level target and common-fallback gate."""
+    observed = gate_m7_target_and_fallback(sample=sample, runs=runs)
+    return GateResult(
+        gate_id=observed.gate_id,
+        status=observed.status,
+        checks=observed.checks,
+        blocking=observed.blocking,
+        coverage=COVERAGE_M9,
+        evidence={**observed.evidence, "subject": "candidate"},
     )

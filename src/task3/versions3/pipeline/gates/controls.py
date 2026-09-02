@@ -425,8 +425,50 @@ def nc2_future_perturbation(
 # --------------------------------------------------------------------------
 
 
-def nc3_shifted_target(*, champion_state: str) -> GateResult:
-    """Circular-shift placebos need a provisional champion (protocol 10.2)."""
+def nc3_shifted_target(
+    *, champion_state: str, placebo_decisions: Sequence[Mapping[str, Any]] | None = None
+) -> GateResult:
+    """Reject a provisional champion when any of its 20 target shifts passes."""
+    if placebo_decisions is not None:
+        decisions = tuple(dict(item) for item in placebo_decisions)
+        eligible = [
+            item for item in decisions if str(item.get("status")) == "DEV_ELIGIBLE"
+        ]
+        shifts = sorted(int(item.get("shift_k", -1)) for item in decisions)
+        return result(
+            CONTROL_SHIFTED_TARGET,
+            (
+                check(
+                    len(decisions) == 20,
+                    "placebo_count",
+                    expected=20,
+                    actual=len(decisions),
+                    first_bad_key="NC3",
+                ),
+                check(
+                    not eligible,
+                    "no_shifted_target_passes_h_p1",
+                    expected="zero DEV_ELIGIBLE placebos",
+                    actual=[item.get("shift_k") for item in eligible],
+                    first_bad_key=None if not eligible else eligible[0].get("shift_k"),
+                ),
+                check(
+                    shifts == list(range(1, 21)),
+                    "registered_shift_set",
+                    expected=list(range(1, 21)),
+                    actual=shifts,
+                    first_bad_key="shift_k",
+                ),
+            ),
+            coverage=COVERAGE_FULL,
+            evidence={
+                "champion_state": champion_state,
+                "run_role": RUN_ROLE,
+                "shifts": [22 * index for index in range(1, 21)],
+                "alert_status": "NEGATIVE_CONTROL_ALERT" if eligible else "PASS",
+            },
+        )
+    # Circular-shift placebos have no subject before a provisional champion.
     return GateResult(
         gate_id=CONTROL_SHIFTED_TARGET,
         status=STATUS_NOT_APPLICABLE,

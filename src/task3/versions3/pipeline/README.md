@@ -12,12 +12,12 @@ point-in-time, สร้าง sample, ตรวจ leakage ไปจนถึ�
 |---|---|---|---|
 | `build` | ใช้งานได้ | [`stages/build.py`](stages/build.py) | sample, feature audit frame, build report, manifest |
 | `audit` | ใช้งานได้ | [`stages/audit.py`](stages/audit.py) | gate report และ manifest ที่ผูกกับ parent build |
-| `develop` | ยังไม่ implement | รอ M9 | prediction, row score, metric และ fitted artifact |
+| `develop` | ใช้งานได้ | [`stages/develop.py`](stages/develop.py) | prediction, row score, metric/inference และ fitted artifact |
 | `confirm-predict` | ยังไม่ implement | รอ M10 | locked S2 prediction |
 | `confirm-score` | ยังไม่ implement | รอ M10 | S2 score และ confirmation report |
 | `deploy-predict` | ยังไม่ implement | รอ M10 | blind daily prediction |
 
-`cli.py` รู้จักชื่อ stage ทั้งหมดตาม protocol แต่จะปฏิเสธ stage ที่ยังไม่ implement ด้วย
+`cli.py` รู้จักชื่อ stage ทั้งหมดตาม protocol แต่จะปฏิเสธ stage M10 ที่ยังไม่ implement ด้วย
 `ContractError`
 
 ## Entry flow
@@ -34,8 +34,9 @@ python -m src.task3.versions3.pipeline <stage> ...
               +-- _dispatch()
                     |
                     +-- build  -> stages.build.run()
-                    +-- audit  -> _dispatch_audit() -> stages.audit.run()
-                    +-- อื่น ๆ -> ContractError จนกว่า module จะถูก implement
+                    +-- audit   -> _dispatch_audit() -> stages.audit.run()
+                    +-- develop -> _dispatch_develop() -> stages.develop.run()
+                    +-- stage M10 -> ContractError จนกว่า module จะถูก implement
 ```
 
 เหตุผลที่ `runtime.enforce()` มาก่อน import module ของ stage คือ thread-count environment
@@ -53,7 +54,7 @@ variables ต้องถูกตรึงก่อน backend เชิงต�
 | `config.py` | โหลดและ validate frozen YAML เป็น `FrozenConfig` immutable รวมถึงห้ามย้ายกฎวิทยาศาสตร์มาไว้ใน config | stage ทั้งสอง |
 | `contracts.py` | canonical JSON/YAML, SHA-256, pin parsing และ pin verification | config, registry, writer, manifest |
 | `paths.py` | หา repo/artifact root, สร้างและ parse `RUN_ID`, ตั้งชื่อ artifact, ป้องกัน overwrite | CLI, stages, writers |
-| `seeds.py` | derive deterministic seed จาก symbol/config/variant/block/stage | negative control และ stage ในอนาคต |
+| `seeds.py` | derive deterministic seed จาก symbol/config/variant/block/stage | model fit, bootstrap และ negative control |
 | `seal.py` | กำหนด seal boundary และบังคับ read bound ผ่าน `resolve_bound()`/`SealedAccess` | loaders และ stage ที่เปิด seal ในอนาคต |
 | `schemas.py` | ประกาศ dtype/column contract ของ frame และ ban list | builders, writers, gates |
 
@@ -61,7 +62,8 @@ package ย่อย:
 
 - [`io/`](io/) รับผิดชอบการอ่าน/เขียนและ registry adapter
 - [`build/`](build/) รับผิดชอบ pure sample construction
-- [`evaluate/`](evaluate/) รับผิดชอบ fold registry, baseline fit/predict และ row-level scoring
+- [`evaluate/`](evaluate/) รับผิดชอบ fold registry, baseline/candidate fit, row-level scoring,
+  metric และ dependent inference
 - [`gates/`](gates/) รับผิดชอบ leakage gate และ negative control
 - [`govern/`](govern/) รับผิดชอบ manifest และ governance artifact
 - [`stages/`](stages/) เป็น orchestration layer ที่รู้จัก path และ `RUN_ID`
@@ -227,7 +229,8 @@ original input
 SHA-256 ของ bytes ไม่ได้เทียบเพียงค่าภายใน DataFrame ส่วน `_variant_builds()` สร้าง sample
 จาก input ที่เปลี่ยนเฉพาะข้อมูลซึ่งไม่ควรมีผลต่ออดีต
 
-NC3 และ NC4 รายงาน `NOT_APPLICABLE` จนกว่าจะมี champion และ dependency ของ F2/F3
+NC3 รายงาน `NOT_APPLICABLE` จนกว่าจะมี provisional champion; เมื่อมีผล shifted-target placebo
+ครบ 20 ชุด control จะหยุด selection หากชุดใดผ่าน eligibility ส่วน NC4 ยังรอ dependency ของ F2/F3
 
 ## M6 fold machinery
 
@@ -252,7 +255,7 @@ manifest ของ audit มี `parent_run_id` และ hash ของ parent 
 
 ## M7 baseline scoring API
 
-M7 ยังไม่ถูก dispatch จาก CLI เพราะ `develop` orchestration เป็นงาน M9 แต่ callable หลักพร้อมใช้:
+baseline callable ที่ใช้สร้าง governed C00–C04 เดิมยังคงเดิม:
 
 ```text
 govern.ledger.append_access()       -> ValidationPermit
@@ -270,7 +273,32 @@ prediction ถูกสร้างก่อน join `y/P`; learned baseline fit
 
 `evaluate.metrics.metric_panel()` คำนวณ point-estimate panel 7 กลุ่มจาก 510 OOF rows โดยไม่
 macro-average block/fold; `evaluate.slices.mandatory_slices()` รายงาน complement, empty bucket และ
-known limitation ครบ · bootstrap, inference, selection และ CLI orchestration ยังเป็น M9
+known limitation ครบ
+
+## M9 candidate และ stage `develop`
+
+`evaluate.models` มี registry `C05–C19` และ estimator factory ตาม protocol; candidate ทุกตัว refit
+ใหม่ใน 24 blocks และ learned standardizer/PCA ถูกผูกกับ exact training scope ของ block นั้น
+`C05–C08` ใช้ FS0/FS1 จึง runnable ตอนนี้ ส่วน `C09–C19` ถูกปฏิเสธก่อน OOF เพราะ F2/F3 ยัง blocked
+
+stage รับ input เป็น passed `AUDIT_RUN_ID`, หนึ่ง symbol, config/variant, actor และ reason แล้วทำงานดังนี้:
+
+```text
+audit manifest + gate report + build sample
+  -> verify lineage/sidecars/pins
+  -> append ACCESS ใน validation ledger
+  -> fit/predict 24 blocks -> 510 OOF predictions
+  -> M9 G3/G4/G5
+  -> join labels เป็น row scores
+  -> metric panel + slices
+  -> paired stationary bootstrap 10,000 ครั้ง, block 22
+  -> DEV_ELIGIBLE / INCONCLUSIVE / NOT_SUPPORTED
+  -> write artifacts + append OUTCOME
+```
+
+output ต่อ run คือ prediction/row-score/metric/gate report, model + transform อย่างละ 24 ไฟล์ และ
+manifest พร้อม hash/seed/resolved params · run หนึ่ง config ยังไม่ใช่การเลือก champion ทั้ง registry;
+DM–HLN และ NC3 ทำหลัง provisional champion freeze
 
 ## Data และ artifact flow รวม
 
@@ -284,6 +312,8 @@ frozen config
 source input -- rebuild/perturb --> gates + controls <---------------+
                                      |
                                      +--> audit artifacts
+                                             |
+                                             +--> develop -> OOF/model/metric/inference
 ```
 
 I/O อยู่ที่ `io/` และ `stages/` ส่วน `build/` รับ object ที่เตรียมแล้วและไม่รู้จัก path หรือ
@@ -298,7 +328,7 @@ I/O อยู่ที่ `io/` และ `stages/` ส่วน `build/` รั
 | 2 | config/hash/schema/runtime contract ผิด |
 | 3 | blocking gate ไม่ผ่าน |
 | 4 | model config budget เกิน; ใช้ใน stage อนาคต |
-| 5 | ledger/permit contract ผิด; M7 callable ใช้แล้ว แต่ CLI stage ยังรอ M9 |
+| 5 | ledger/permit contract ผิด; `develop` จะหยุดก่อน score |
 | 6 | artifact หรือ `RUN_ID` มีอยู่แล้ว |
 
 writer ใช้ temporary file แล้ว `os.replace()` และสร้าง `.sha256` sidecar ทุก artifact
@@ -329,6 +359,21 @@ python -m src.task3.versions3.pipeline audit \
   --config src/task3/versions3/configs/frozen_task3_v3.yaml \
   --parent-run-id <BUILD_RUN_ID>
 ```
+
+รัน candidate หนึ่ง tuple (คำสั่งนี้เขียน ledger และแตะ development OOF จริง):
+
+```bash
+python -m src.task3.versions3.pipeline develop \
+  --config src/task3/versions3/configs/frozen_task3_v3.yaml \
+  --parent-run-id <AUDIT_RUN_ID> \
+  --symbol ADVANC \
+  --config-id C05 \
+  --model-variant A \
+  --actor <NAME> \
+  --reason "pre-registered C05 development run"
+```
+
+implementation พร้อมแล้ว แต่ยังไม่ได้รัน candidate กับข้อมูลจริงใน repository นี้
 
 ดู argument ทั้งหมดด้วย
 

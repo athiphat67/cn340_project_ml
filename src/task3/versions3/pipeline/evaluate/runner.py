@@ -1,4 +1,4 @@
-"""OOF baseline runner for Task 3 v3 M7 (protocol sections 6-7)."""
+"""OOF baseline and candidate runners for Task 3 v3 (protocol sections 6-9)."""
 
 from __future__ import annotations
 
@@ -14,7 +14,8 @@ from ..contracts import sha256_bytes, sha256_canonical
 from ..errors import ContractError, LedgerError
 from ..govern.ledger import ValidationPermit, assert_permit
 from ..schemas import PREDICTION_FRAME, SCORE_FRAME
-from . import baselines, folds
+from ..seeds import derive_seed
+from . import baselines, folds, models
 
 
 @dataclass(frozen=True)
@@ -23,6 +24,16 @@ class BaselineRun:
 
     predictions: pd.DataFrame
     fits: tuple[Mapping[str, Any], ...]
+
+
+@dataclass(frozen=True)
+class CandidateRun:
+    """Predictions, fitted evidence, and serialized M9 block artifacts."""
+
+    predictions: pd.DataFrame
+    fits: tuple[Mapping[str, Any], ...]
+    model_artifacts: Mapping[str, bytes]
+    transform_artifacts: Mapping[str, bytes]
 
 
 def _one_symbol(frame: pd.DataFrame) -> str:
@@ -51,6 +62,24 @@ def _assert_registered_permit(
             "validation permit does not pin the requested baseline specification",
             first_bad_key=[config_id, model_variant],
             expected=[expected_hash, expected_spec["feature_set"]],
+            actual=[permit.config_sha256, permit.feature_set],
+        )
+
+
+def _assert_candidate_permit(
+    permit: ValidationPermit,
+    *,
+    config_sha256: str,
+    feature_set: str,
+    config_id: str,
+    model_variant: str,
+) -> None:
+    """Require the permit to pin the resolved symbol-specific candidate."""
+    if permit.config_sha256 != config_sha256 or permit.feature_set != feature_set:
+        raise LedgerError(
+            "validation permit does not pin the requested candidate specification",
+            first_bad_key=[config_id, model_variant],
+            expected=[config_sha256, feature_set],
             actual=[permit.config_sha256, permit.feature_set],
         )
 
@@ -230,12 +259,154 @@ def run_oof_predictions(
     return BaselineRun(predictions=predictions, fits=tuple(fits))
 
 
+def run_candidate_oof_predictions(
+    frame: pd.DataFrame,
+    fold_section: Mapping[str, Any],
+    *,
+    feature_registry: Any,
+    config_id: str,
+    model_variant: str,
+    run_id: str,
+    permit: ValidationPermit,
+) -> CandidateRun:
+    """Fit and predict one frozen M9 candidate over all 24 OOF blocks."""
+    symbol = _one_symbol(frame)
+    config_id = str(config_id).upper()
+    variant = str(model_variant).upper()
+    if config_id not in models.CANDIDATE_REGISTRY:
+        raise ContractError(
+            "candidate runner accepts only C05-C19",
+            first_bad_key=config_id,
+            expected=list(models.CANDIDATE_REGISTRY),
+            actual=config_id,
+        )
+    specification = models.specification(
+        config_id,
+        variant,
+        symbol=symbol,
+        feature_registry=feature_registry,
+    )
+    models.assert_runnable(specification)
+    specification_hash = models.specification_sha256(
+        config_id,
+        variant,
+        symbol=symbol,
+        feature_registry=feature_registry,
+    )
+    assert_permit(
+        permit,
+        symbol=symbol,
+        config_id=config_id,
+        model_variant=variant,
+        run_id=run_id,
+    )
+    _assert_candidate_permit(
+        permit,
+        config_sha256=specification_hash,
+        feature_set=str(specification["feature_set"]),
+        config_id=config_id,
+        model_variant=variant,
+    )
+    blocks = tuple(fold_section.get("fit_blocks") or ())
+    if len(blocks) != 24:
+        raise ContractError(
+            "M9 requires the registered 24 fit blocks",
+            gate_id="T10-G4_TIME_SPLIT",
+            first_bad_key="fit_blocks",
+            expected=24,
+            actual=len(blocks),
+        )
+
+    evaluations = [folds.prediction_partition(frame, block) for block in blocks]
+    layer3_dates = {
+        row.trade_date
+        for evaluation in evaluations
+        for row in evaluation.loc[
+            evaluation["fallback_layer"].astype("int64").eq(3)
+        ].itertuples(index=False)
+    }
+    prior = _previous_close(frame, layer3_dates)
+    output: list[dict[str, Any]] = []
+    fits: list[Mapping[str, Any]] = []
+    model_artifacts: dict[str, bytes] = {}
+    transform_artifacts: dict[str, bytes] = {}
+    for block, evaluation in zip(blocks, evaluations):
+        block_id = str(block["block_id"])
+        training = folds.training_partition(frame, block, model_variant=variant)
+        scope = folds.fit_scope(frame, block, model_variant=variant)
+        random_state = derive_seed(symbol, config_id, variant, block_id, "develop")
+        model = models.fit_candidate(
+            training,
+            specification=specification,
+            scope=scope,
+            random_state=random_state,
+        )
+        gaps = models.predict_gap(model, evaluation)
+        output.extend(
+            _prediction_rows(
+                evaluation,
+                gaps,
+                block=block,
+                config_id=config_id,
+                model_variant=variant,
+                run_id=run_id,
+                previous_close=prior,
+            )
+        )
+        model_bytes = models.serialize_fitted(model)
+        transform_bytes = models.serialize_transforms(model)
+        model_artifacts[block_id] = model_bytes
+        transform_artifacts[block_id] = transform_bytes
+        fits.append(
+            {
+                **model.as_dict(),
+                "asof_ts": str(block["asof_ts"]),
+                "model_sha256": sha256_bytes(model_bytes),
+                "transform_sha256": sha256_bytes(transform_bytes),
+                "params_sha256": sha256_canonical(model.params),
+            }
+        )
+
+    predictions = pd.DataFrame.from_records(output)
+    for column in (
+        "symbol",
+        "config_id",
+        "model_variant",
+        "fallback_flag",
+        "block_id",
+        "run_id",
+    ):
+        predictions[column] = predictions[column].astype("string")
+    for column in ("y_hat", "P_hat_raw", "P_hat_snap"):
+        predictions[column] = predictions[column].astype("float64")
+    predictions = predictions.sort_values(
+        ["symbol", "trade_date"], kind="mergesort"
+    ).reset_index(drop=True)
+    PREDICTION_FRAME.validate(predictions)
+    if len(predictions) != 510:
+        raise ContractError(
+            "candidate OOF prediction population is incomplete",
+            gate_id="T10-G4_TIME_SPLIT",
+            first_bad_key=symbol,
+            expected=510,
+            actual=len(predictions),
+        )
+    return CandidateRun(
+        predictions=predictions,
+        fits=tuple(fits),
+        model_artifacts=model_artifacts,
+        transform_artifacts=transform_artifacts,
+    )
+
+
 def build_row_scores(
     predictions: pd.DataFrame,
     sample: pd.DataFrame,
     fold_section: Mapping[str, Any],
     *,
     permit: ValidationPermit,
+    specification_sha256: str | None = None,
+    feature_set: str | None = None,
 ) -> pd.DataFrame:
     """Join labels only after prediction construction and return row errors."""
     PREDICTION_FRAME.validate(predictions)
@@ -257,11 +428,30 @@ def build_row_scores(
         model_variant=str(identity["model_variant"]),
         run_id=str(identity["run_id"]),
     )
-    _assert_registered_permit(
-        permit,
-        config_id=str(identity["config_id"]),
-        model_variant=str(identity["model_variant"]),
-    )
+    if specification_sha256 is None and feature_set is None:
+        _assert_registered_permit(
+            permit,
+            config_id=str(identity["config_id"]),
+            model_variant=str(identity["model_variant"]),
+        )
+    elif specification_sha256 is None or feature_set is None:
+        raise ContractError(
+            "candidate row scoring needs both specification hash and feature set",
+            first_bad_key="candidate_permit",
+            expected=["specification_sha256", "feature_set"],
+            actual={
+                "specification_sha256": specification_sha256,
+                "feature_set": feature_set,
+            },
+        )
+    else:
+        _assert_candidate_permit(
+            permit,
+            config_sha256=specification_sha256,
+            feature_set=feature_set,
+            config_id=str(identity["config_id"]),
+            model_variant=str(identity["model_variant"]),
+        )
 
     expected = pd.concat(
         [folds.prediction_partition(sample, block) for block in fold_section["fit_blocks"]],
