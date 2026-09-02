@@ -13,6 +13,7 @@ Three rules, all fail-closed:
 from __future__ import annotations
 
 import os
+import re
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -130,6 +131,56 @@ def write_text(path: Path, text: str, *, sidecar: bool = True) -> WriteResult:
     return write_bytes(path, text.encode("utf-8"), sidecar=sidecar)
 
 
+_ARROW_FIXED: dict[str, Any] = {}
+_TIMESTAMP = re.compile(r"^timestamp\[(?P<unit>[a-z]+)(?:,\s*(?P<tz>[^\]]+))?\]$")
+_DECIMAL = re.compile(r"^decimal128\((?P<precision>\d+),\s*(?P<scale>\d+)\)$")
+
+
+def _arrow_type(declared: str) -> Any:
+    """Resolve one declared Arrow type string from ``schemas.py``.
+
+    The schema layer names its on-disk types as strings so that it stays free of
+    pyarrow (core_structure section 2); this is the one place that turns them
+    into real types.
+    """
+    if not _ARROW_FIXED:
+        _ARROW_FIXED.update(
+            {
+                "large_string": pa.large_string(),
+                "string": pa.string(),
+                "bool": pa.bool_(),
+                "int64": pa.int64(),
+                "float64": pa.float64(),
+                "date32": pa.date32(),
+            }
+        )
+    if declared in _ARROW_FIXED:
+        return _ARROW_FIXED[declared]
+    stamp = _TIMESTAMP.match(declared)
+    if stamp is not None:
+        return pa.timestamp(stamp.group("unit"), tz=stamp.group("tz"))
+    decimal = _DECIMAL.match(declared)
+    if decimal is not None:
+        return pa.decimal128(int(decimal.group("precision")), int(decimal.group("scale")))
+    raise ContractError(
+        "declared Arrow type is not recognised",
+        first_bad_key=declared,
+        expected=sorted(_ARROW_FIXED) + ["timestamp[unit, tz]", "decimal128(p, s)"],
+        actual=declared,
+    )
+
+
+def arrow_schema(schema: Any, frame: pd.DataFrame) -> Any:
+    """Build the Parquet schema a frame must be written with."""
+    dtypes = {str(column): str(frame[column].dtype) for column in frame.columns}
+    return pa.schema(
+        [
+            pa.field(name, _arrow_type(declared))
+            for name, declared in schema.arrow_fields(frame.columns, dtypes)
+        ]
+    )
+
+
 def write_parquet(
     path: Path,
     frame: pd.DataFrame,
@@ -140,13 +191,23 @@ def write_parquet(
     """Write a frame to Parquet with pinned options, then hash the real bytes.
 
     ``schema`` is a :class:`~..schemas.FrameSchema`; when given, the frame is
-    validated before anything reaches the disk.
+    validated *and* the Parquet types are taken from the schema instead of being
+    inferred from the values. Inference is not stable across runs for decimal
+    columns — the precision follows the largest value present — so two artifacts
+    of the same frame could disagree on their own type. Without a schema the
+    frame is written by inference, which is safe for the fixed-width types of the
+    audit frames but is not a substitute for declaring one.
     """
     if schema is not None:
         schema.validate(frame)
     path = guard_new_file(Path(path))
     path.parent.mkdir(parents=True, exist_ok=True)
-    table = pa.Table.from_pandas(frame, preserve_index=False)
+    if schema is not None:
+        table = pa.Table.from_pandas(
+            frame, schema=arrow_schema(schema, frame), preserve_index=False
+        )
+    else:
+        table = pa.Table.from_pandas(frame, preserve_index=False)
     handle, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     os.close(handle)
     try:

@@ -17,7 +17,7 @@ Two facts drive the dtype choices:
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any, Iterable, Sequence
+from typing import Any, Iterable, Mapping, Sequence
 
 from .errors import SchemaError
 
@@ -39,6 +39,32 @@ TS: tuple[str, ...] = (
 
 #: Feature-column prefixes of the registry families (03a sections 5.6-5.10).
 FEATURE_PREFIXES: tuple[str, ...] = ("f0_", "f0c_", "f1_", "f2_", "f3_")
+
+#: On-disk (Arrow) type of each declared dtype family. Parquet types are derived
+#: here rather than inferred at write time: inference reads the *values*, so a
+#: decimal column becomes ``decimal128(18, 15)`` in one run and something else in
+#: the next as soon as a price needs another digit, and two artifacts of the same
+#: frame stop being comparable. The strings are resolved by ``io/writers.py`` so
+#: that this layer keeps importing nothing (core_structure section 2).
+#: A price column is ``Decimal`` while it still carries the target (protocol
+#: 4.6) and ``float64`` once a frame has crossed into metric space, and both are
+#: declared in :data:`PRICE`. Its on-disk type therefore follows the column's
+#: **pandas dtype** — still a declaration, never a look at the values.
+ARROW_BY_PANDAS_DTYPE: dict[str, str] = {
+    "object": "decimal128(38, 15)",
+    "float64": "float64",
+    "Float64": "float64",
+}
+
+ARROW_BY_FAMILY: dict[tuple[str, ...], str] = {
+    TEXT: "large_string",
+    BOOL: "bool",
+    INT: "int64",
+    FLOAT: "float64",
+    PRICE: "decimal128(38, 15)",
+    DATE: "date32",
+    TS: "timestamp[us, Asia/Bangkok]",
+}
 
 #: Mirror of the banned-feature list (03a section 5.13). The normative list is
 #: the document; this constant only lets the code enforce it. Some of these
@@ -77,10 +103,14 @@ class ColumnSpec:
     name: str
     dtypes: tuple[str, ...]
     note: str = ""
+    #: Arrow type written to Parquet; empty when the family has no fixed one.
+    arrow: str = ""
 
 
 def _spec(name: str, dtypes: tuple[str, ...], note: str = "") -> ColumnSpec:
-    return ColumnSpec(name=name, dtypes=dtypes, note=note)
+    return ColumnSpec(
+        name=name, dtypes=dtypes, note=note, arrow=ARROW_BY_FAMILY.get(dtypes, "")
+    )
 
 
 @dataclass(frozen=True)
@@ -93,6 +123,8 @@ class FrameSchema:
     optional: tuple[ColumnSpec, ...] = ()
     dynamic_prefixes: tuple[str, ...] = ()
     forbidden: frozenset[str] = field(default_factory=frozenset)
+    #: Arrow type of the dynamic (feature) columns.
+    dynamic_arrow: str = ""
 
     @property
     def required_names(self) -> tuple[str, ...]:
@@ -104,6 +136,50 @@ class FrameSchema:
 
     def is_dynamic(self, column: str) -> bool:
         return any(column.startswith(prefix) for prefix in self.dynamic_prefixes)
+
+    def arrow_type(self, column: str, pandas_dtype: str | None = None) -> str:
+        """Declared Arrow type of one column, or stop the run.
+
+        An undeclared column has no on-disk type by construction, and guessing
+        one is exactly the inference this table exists to remove.
+        """
+        spec = self.declared.get(column)
+        if spec is not None and spec.dtypes == PRICE:
+            declared = ARROW_BY_PANDAS_DTYPE.get(str(pandas_dtype), "")
+            if not declared:
+                raise SchemaError(
+                    "price column has no Arrow type for its pandas dtype",
+                    first_bad_key=column,
+                    expected=sorted(ARROW_BY_PANDAS_DTYPE),
+                    actual=str(pandas_dtype),
+                    context={"frame": self.name},
+                )
+            return declared
+        if spec is not None and spec.arrow:
+            return spec.arrow
+        if self.is_dynamic(column) and self.dynamic_arrow:
+            return self.dynamic_arrow
+        raise SchemaError(
+            "column has no declared Arrow type",
+            first_bad_key=column,
+            expected="an entry in ARROW_BY_FAMILY or dynamic_arrow",
+            actual="missing",
+            context={"frame": self.name},
+        )
+
+    def arrow_fields(
+        self, columns: Iterable[str], dtypes: Mapping[str, Any] | None = None
+    ) -> tuple[tuple[str, str], ...]:
+        """Return ``(column, arrow type)`` for ``columns``, in their own order.
+
+        ``dtypes`` maps a column to its pandas dtype and is required for the
+        price columns, whose representation the schema declares twice.
+        """
+        lookup = dict(dtypes or {})
+        return tuple(
+            (str(column), self.arrow_type(str(column), lookup.get(str(column))))
+            for column in columns
+        )
 
     def validate(
         self,
@@ -307,6 +383,7 @@ SAMPLE_FRAME = FrameSchema(
     ),
     dynamic_prefixes=FEATURE_PREFIXES,
     forbidden=frozenset({"closing_label"}),
+    dynamic_arrow="float64",
 )
 
 FOLD_FRAME = FrameSchema(

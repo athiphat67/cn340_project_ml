@@ -44,6 +44,13 @@ python -m pip install -r src/task2/requirements_task2.txt
 python -m pip install -r src/task3/requirements_task3.txt
 ```
 
+สำหรับงาน `task3-v3` ที่ต้องการ environment เดิมทุก byte (reproducibility ข้อ 12.1) ให้ติดตั้งจาก lock
+ที่ pin SHA-256 ของทุก distribution แทน — ไฟล์นี้ผูกกับ CPython 3.11 บน macOS arm64:
+
+```bash
+python -m pip install --require-hashes -r requirements-lock-task3-v3.txt
+```
+
 เลือกติดตั้งเฉพาะ task ที่รับผิดชอบ ไม่จำเป็นต้องรันทั้งสามคำสั่ง จากนั้นตรวจสอบ environment ด้วยคำสั่ง:
 
 ```bash

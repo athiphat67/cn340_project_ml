@@ -518,8 +518,10 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 2 | `split_registry` สร้างและ pin แล้ว (M1) · `fold_registry` ยัง `DEFINED_NOT_BUILT` — M6 ต้องสร้างก่อน fit | blocking M6 |
 | 3 | PyWavelets ยังไม่ผ่าน dependency approval -> `F3`/`FS3`/`C11-C19` รันไม่ได้ (ข้อ 5.14) | blocking Phase 6 ครึ่งหลัง |
 | 4 | I6/I7 (peer/XD source ของ F2) ยังไม่ pin -> `F2`, `FS2`, `C09-C10` คง `BLOCKED` | KBANK เท่านั้น |
-| 5 | `requirements-lock-task3-v3.txt` ต้องสร้างจาก clean env + pin SHA-256 ก่อน freeze | ก่อนประตู 6 -> 7 |
+| 5 | `requirements-lock-task3-v3.txt` — **สร้างแล้ว `2026-09-02`** จาก .venv ของโปรเจกต์ (CPython 3.11.15, macOS arm64) pin SHA-256 ครบ 25 distribution + sidecar · ตรวจด้วย `pip install --require-hashes` ผ่าน | ต้องสร้างใหม่ถ้าเปลี่ยน dependency หรือย้าย platform |
 | 6 | รูปแบบ serialization ของ model artifact (`joblib` vs `pickle` protocol 5) | รอเลือกตอน M7 |
+| 7 | `zero_volume_bars` (diagnostic ข้อ 4.3) **ไม่ถูกเก็บ** — `io/loaders.BAR_COLUMNS` ไม่ส่ง `volume` เข้า pipeline เป็น defence in depth ของ ban list ข้อ 5.13 · build report เขียน `NOT_AVAILABLE` ตรง ๆ | ยอมรับตามนี้ · จะเก็บได้ต้องผ่อนขอบ loader ซึ่งไม่คุ้มกับ diagnostic ตัวเดียว |
+| 8 | Arrow type ของ artifact มาจาก `schemas.ARROW_BY_FAMILY` แล้ว (ไม่ให้ pyarrow infer) · frame ที่ยังไม่มี schema ประกาศ (`features_<sym>.parquet`) ยังเขียนแบบ infer | ปิดเมื่อมีเหตุให้ประกาศ frame นั้น |
 
 ---
 
@@ -528,5 +530,6 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | วันที่ | การเปลี่ยนแปลง |
 |---|---|
 | 2026-09-01 | สร้างเอกสาร — โครง layer/module/stage/artifact/test/build order สำหรับ Phase 5-6 |
+| 2026-09-02 | ปิดงานค้าง 4 ข้อ — (1) Arrow type ของ artifact มาจาก `schemas.ARROW_BY_FAMILY` ไม่ใช่ inference (`decimal128(38,15)` สำหรับ L/P/y) (2) เพิ่ม open decision #7-#8 (3) เพิ่ม `records/` + README + ledger เปล่า 2 ไฟล์ (`freeze_record.yaml` ยังไม่มีโดยตั้งใจ) (4) สร้าง `requirements-lock-task3-v3.txt` + sidecar |
 | 2026-09-02 | ข้อ 3.3 กฎที่ 7 (ยุบป้าย benefit sign สองวัน) — แก้ `build/sample.py` `corporate_actions()` · `XD_UNKNOWN` เหลือ 0 วัน · imputation สูงสุดเหลือ 2.0% · build report เพิ่ม `zero_variance_features` และ `n_collapsed_sign_echoes` · เพิ่ม `records/incident_ledger.jsonl` (การอ่าน I4 นอก bounded reader ระหว่างสืบสวน) |
 | 2026-09-02 | M4 implement แล้ว (`build/target.py`, `transforms.py`, `sample.py`, `govern/manifest.py`, `stages/build.py`, `cli.py`, `__main__.py`) · เพิ่ม **completeness policy registry** เป็น artifact ที่ 3 เพราะข้อ 4.5 สั่งให้ modal count/threshold ถูก *บันทึก* ไม่ใช่ hardcode และไม่มี registry เดิมรับค่านี้ · stage `build` ผ่านทั้ง 2 symbol (ADVANC 1,968 / KBANK 1,971 แถว ตรง `counts` ของ split registry) รันซ้ำ hash ตรงทุกไฟล์ |

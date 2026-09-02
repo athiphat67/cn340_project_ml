@@ -35,6 +35,7 @@ from ..config import FrozenConfig, load_frozen_config
 from ..errors import ContractError
 from ..govern import manifest as manifest_module
 from ..io import loaders, registries, writers
+from ..schemas import SAMPLE_FRAME
 from ..seal import SEAL_BOUNDARY
 
 STAGE = "build"
@@ -152,8 +153,12 @@ def run(
         artifacts: dict[str, str] = {}
         for build in builds:
             sample_result = writers.write_parquet(
-                run_paths.sample(build.symbol), build.sample
+                run_paths.sample(build.symbol), build.sample, schema=SAMPLE_FRAME
             )
+            # The feature audit frame is raw values, per-feature edges and the
+            # imputation mask — float64, timestamps and booleans only, whose
+            # inferred Parquet types do not depend on the values. It has no
+            # declared frame in schemas.py, so it is written by inference.
             feature_result = writers.write_parquet(
                 run_paths.features(build.symbol), build.features
             )
