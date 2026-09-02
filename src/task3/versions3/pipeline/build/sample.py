@@ -40,7 +40,7 @@ writing the artifacts is ``stages/build.py``.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Iterable, Mapping, Sequence
 
@@ -90,11 +90,18 @@ class DayState:
 
 @dataclass(frozen=True)
 class CorporateActions:
-    """Point-in-time XD state of one symbol (protocol 3.3)."""
+    """Point-in-time XD state of one symbol (protocol 3.3).
+
+    ``official_dates`` holds the ex-dates after the benefit-sign clusters have
+    been collapsed; ``echo_dates`` holds the second sign day of each collapsed
+    pair, kept for the build report so the correction is visible rather than
+    silent.
+    """
 
     official_from: date | None
     official_dates: frozenset[date]
     dividends: Mapping[date, Decimal]
+    echo_dates: frozenset[date] = frozenset()
 
     def state(self, trade_date: date) -> dict[str, Any]:
         """Return the XD flags and dividend amount of one day.
@@ -133,11 +140,70 @@ class SampleBuild:
     report: dict[str, Any]
 
 
+def previous_business_day(day: date) -> date:
+    """The previous Mon-Fri day. Holidays are not consulted on purpose.
+
+    A cluster separated by a public holiday therefore does not collapse and
+    falls back to the fail-closed branch of :func:`collapse_sign_clusters`,
+    which is the safe direction.
+    """
+    candidate = day - timedelta(days=1)
+    while candidate.weekday() >= 5:
+        candidate -= timedelta(days=1)
+    return candidate
+
+
+def collapse_sign_clusters(
+    signs: Iterable[date], dividends: Mapping[date, Decimal]
+) -> tuple[frozenset[date], frozenset[date]]:
+    """Collapse a two-day benefit sign into the one ex-date it describes (3.3).
+
+    SETSMART posts the XD benefit sign on **two consecutive business days** for
+    a single dividend, while the amount source records one event, on the first
+    of the two. Matching amounts date-by-date therefore produced a second,
+    amount-less "XD day" for every dividend, which fail-closed rule 4 of
+    protocol 3.3 turned into ``XD_UNKNOWN`` — and 03a 5.4 then voided every
+    daily feature whose window covered it. Half of ``S1`` was imputed because of
+    a sign that was posted twice.
+
+    The evidence for the collapse is in the pinned ledger and needs nothing from
+    outside it: read before the seal boundary, both symbols have 20 sign days
+    forming 10 clusters, every cluster is exactly two business days long, and
+    the amount sits on the first day of all 10. The official closes agree on
+    which day is the ex-date: the price falls on the first day of the cluster,
+    not on the second.
+
+    **Fail closed on anything else.** A cluster that is not exactly two days, or
+    whose first day carries no amount, keeps every one of its days as an XD date
+    — the behaviour before this rule existed — so an unfamiliar shape becomes
+    ``XD_UNKNOWN`` again instead of being silently reinterpreted.
+    """
+    days = sorted(set(signs))
+    clusters: list[list[date]] = []
+    for day in days:
+        if clusters and previous_business_day(day) == clusters[-1][-1]:
+            clusters[-1].append(day)
+        else:
+            clusters.append([day])
+
+    ex_dates: set[date] = set()
+    echoes: set[date] = set()
+    for cluster in clusters:
+        if len(cluster) == 2 and cluster[0] in dividends:
+            ex_dates.add(cluster[0])
+            echoes.add(cluster[1])
+        else:
+            ex_dates.update(cluster)
+    return frozenset(ex_dates), frozenset(echoes)
+
+
 def corporate_actions(symbol: str, events: Iterable[Mapping[str, Any]]) -> CorporateActions:
     """Index I4 for one symbol (protocol 3.3).
 
     The seam is *derived* from the ledger — the first official benefit sign —
     rather than written in, so the artifact and the rule cannot drift apart.
+    Consecutive sign days are collapsed by :func:`collapse_sign_clusters` before
+    anything is flagged.
     """
     official: set[date] = set()
     dividends: dict[date, Decimal] = {}
@@ -171,10 +237,12 @@ def corporate_actions(symbol: str, events: Iterable[Mapping[str, Any]]) -> Corpo
                     context={"symbol": symbol},
                 )
             dividends[event_date] = amount
+    ex_dates, echoes = collapse_sign_clusters(official, dividends)
     return CorporateActions(
         official_from=seam,
-        official_dates=frozenset(official),
+        official_dates=ex_dates,
         dividends=dividends,
+        echo_dates=echoes,
     )
 
 
@@ -586,6 +654,15 @@ def _build_report(
             "imputation_over_20pct": sorted(
                 name for name, rate in rates.items() if rate > 0.20
             ),
+            # A registered feature that never varies carries no information for
+            # this split. It stays in the matrix — the family caps of 03a 5.5
+            # are normative and a build may not edit the registry — but it is
+            # reported so that M6/M7 do not read a constant as a signal.
+            "zero_variance_features": sorted(
+                str(name)
+                for name in feature_ids
+                if group[name].nunique(dropna=False) <= 1
+            ),
         }
 
     mismatched = sorted(
@@ -618,6 +695,7 @@ def _build_report(
             else actions.official_from.isoformat(),
             "n_official_xd_dates": len(actions.official_dates),
             "n_dividend_amounts": len(actions.dividends),
+            "n_collapsed_sign_echoes": len(actions.echo_dates),
         },
         "splits": per_split,
         "diagnostics": {

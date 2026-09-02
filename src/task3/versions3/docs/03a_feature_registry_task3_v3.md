@@ -176,6 +176,12 @@ $$
 | `f0c_is_xd` | `int(is_xd[t])` | $\mathbb{1}[\text{XD}_t]$ | 0 | วัน XD มี flow และ pricing basis ต่างจากวันปกติ | I4 (ก่อน cutoff) |
 | `f0c_ca_window_open` | `int(any(xd_unknown[t-60:t]))` | $\mathbb{1}\big[\exists\,d\in[t-60,t]:\texttt{XD\_UNKNOWN}_d\big]$ | 61 วัน | บอกโมเดลว่า daily feature ในแถวนี้ถูก impute เพราะ CA ไม่ครบ | I4 (ก่อน cutoff) |
 
+> **`f0c_ca_window_open` เป็นค่าคงที่ `0` ตั้งแต่ `2026-09-02`** — หลังกฎยุบป้าย benefit sign
+> (ข้อ 3.3 กฎที่ 7) ไม่มีวัน `XD_UNKNOWN` เหลือใน `S0∪S1` เลย · feature ยังอยู่ในชุดเพราะ cap
+> ของ `F0C` เป็น normative (ข้อ 5.5) แต่ build report ต้องรายงานเป็น **zero-variance feature**
+> และข้อ 8 ห้ามตีความค่าคงที่ว่าเป็นสัญญาณ · ถ้าอนาคตมี XD ที่จับคู่ amount ไม่ได้จริง feature
+> ตัวนี้จะกลับมาทำงานเองโดยไม่ต้องแก้อะไร
+
 **Reference:** Andersen & Bollerslev (1997), *J. Empirical Finance* 4(2–3), intraday periodicity
 
 #### 5.8 F1 — Own-price multi-horizon state (`H-F1`) · cap 21

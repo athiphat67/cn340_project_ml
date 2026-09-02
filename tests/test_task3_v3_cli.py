@@ -28,7 +28,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from src.task3.versions3.pipeline import cli, paths as pipeline_paths
-from src.task3.versions3.pipeline.build import target, transforms
+from src.task3.versions3.pipeline.build import sample, target, transforms
 from src.task3.versions3.pipeline.config import load_frozen_config
 from src.task3.versions3.pipeline.errors import ArtifactExistsError, ContractError
 from src.task3.versions3.pipeline.govern import manifest as manifest_module
@@ -354,6 +354,103 @@ class TestCliContract(unittest.TestCase):
             ["build", "--config", "missing.yaml", "--parent-run-id", "20260901T000000Z-build-00000000"]
         )
         self.assertEqual(code, ContractError.exit_code)
+
+
+class TestCorporateActionReconciliation(unittest.TestCase):
+    """Protocol 3.3 rule 7 — a two-day benefit sign is one dividend event.
+
+    SETSMART posts the XD sign on two consecutive business days while the amount
+    source records one event on the first of them. Before the rule, the second
+    day became an amount-less XD day, ``XD_UNKNOWN`` closed every daily feature
+    whose window covered it (03a 5.4) and half of ``S1`` was imputed. The rule
+    collapses the pair — and refuses to collapse anything it has not seen.
+    """
+
+    SEAM = date(2021, 2, 19)  # Friday; the Monday after is 2021-02-22
+
+    @staticmethod
+    def _sign(day: date) -> dict[str, object]:
+        return {
+            "symbol": "ADVANC",
+            "event_type": "XD",
+            "event_date": day.isoformat(),
+            "amount": None,
+            "verification_status": "OFFICIAL_SET_BENEFIT_SIGN",
+        }
+
+    @staticmethod
+    def _dividend(day: date, amount: str) -> dict[str, object]:
+        return {
+            "symbol": "ADVANC",
+            "event_type": "dividends",
+            "event_date": day.isoformat(),
+            "amount": amount,
+            "verification_status": "UNVERIFIED_AGAINST_SET_LEDGER",
+        }
+
+    def test_two_day_sign_collapses_to_its_ex_date(self) -> None:
+        echo = date(2021, 2, 22)
+        actions = sample.corporate_actions(
+            "ADVANC",
+            [self._sign(self.SEAM), self._sign(echo), self._dividend(self.SEAM, "3.68")],
+        )
+        self.assertEqual(actions.official_dates, frozenset({self.SEAM}))
+        self.assertEqual(actions.echo_dates, frozenset({echo}))
+
+        first = actions.state(self.SEAM)
+        self.assertTrue(first["is_xd"] and first["XD_OFFICIAL"])
+        self.assertFalse(first["XD_UNKNOWN"])
+        self.assertEqual(first["dividend"], 3.68)
+
+        second = actions.state(echo)
+        self.assertFalse(second["is_xd"])
+        self.assertFalse(second["XD_UNKNOWN"])
+
+    def test_a_pair_without_an_amount_still_fails_closed(self) -> None:
+        echo = date(2021, 2, 22)
+        actions = sample.corporate_actions(
+            "ADVANC", [self._sign(self.SEAM), self._sign(echo)]
+        )
+        self.assertEqual(actions.official_dates, frozenset({self.SEAM, echo}))
+        self.assertEqual(actions.echo_dates, frozenset())
+        for day in (self.SEAM, echo):
+            with self.subTest(day=day):
+                self.assertTrue(actions.state(day)["XD_UNKNOWN"])
+
+    def test_an_unfamiliar_cluster_shape_is_not_collapsed(self) -> None:
+        days = [self.SEAM, date(2021, 2, 22), date(2021, 2, 23)]
+        actions = sample.corporate_actions(
+            "ADVANC", [self._sign(day) for day in days] + [self._dividend(self.SEAM, "3.68")]
+        )
+        self.assertEqual(actions.official_dates, frozenset(days))
+        self.assertTrue(actions.state(days[2])["XD_UNKNOWN"])
+
+    def test_signs_that_are_not_consecutive_are_separate_events(self) -> None:
+        # 2021-04-12 and 2021-04-14 have a business day between them.
+        first, later = date(2021, 4, 12), date(2021, 4, 14)
+        actions = sample.corporate_actions(
+            "ADVANC",
+            [self._sign(first), self._sign(later), self._dividend(first, "1.00")],
+        )
+        self.assertEqual(actions.official_dates, frozenset({first, later}))
+        self.assertTrue(actions.state(later)["XD_UNKNOWN"])
+
+    def test_before_the_seam_a_dividend_event_is_the_proxy(self) -> None:
+        early = date(2019, 8, 16)
+        actions = sample.corporate_actions(
+            "ADVANC",
+            [
+                self._sign(self.SEAM),
+                self._sign(date(2021, 2, 22)),
+                self._dividend(self.SEAM, "3.68"),
+                self._dividend(early, "3.45"),
+            ],
+        )
+        self.assertEqual(actions.official_from, self.SEAM)
+        state = actions.state(early)
+        self.assertTrue(state["is_xd"] and state["XD_UNVERIFIED"])
+        self.assertFalse(state["XD_OFFICIAL"] or state["XD_UNKNOWN"])
+        self.assertEqual(state["dividend"], 3.45)
 
 
 class TestTargetAndTransforms(unittest.TestCase):

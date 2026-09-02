@@ -284,6 +284,8 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-01 | `task3-v3` | ข้อ 4.8, 9–12 | Scientific draft + approved clarification | อนุญาต train-only PCA เฉพาะ `H-M2`; ตรึง inference/confirmation, leakage controls, exact model ladder+20-config budget และ reproducibility/operational handoff | ไม่เปิด candidate/row-level/validation/holdout เพิ่ม | `OWNER_APPROVED_DRAFT_SCOPE`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-01 | `task3-v3` | EDA-1 + EDA-2 (`docs/04` G0–G3) | Clarification + data-quality finding | Reproduce/ปิดค่าที่ยังไม่ถูกวัดของข้อ 3–6 บน `S0∪S1` (EDA ไม่แตะ `S2_SEALED`) — reconciliation, session taxonomy, calendar_derived (241 วัน), cutoff/short-session/lag-bar mechanics, closing_label vs official close, XD_UNKNOWN count และ `f0c_ca_window_open` prevalence ตรงตามข้อ 5 ส่วนใหญ่ผลตรงกับ protocol เดิม ยกเว้น (1) circuit breaker regime A แก้จาก 1 เป็น 2 วัน fail (ข้อ 4.5) (2) `f0c_ca_window_open` prevalence จริง = 27.2%/27.8% (ADVANC/KBANK) เกินเพดาน imputation 20% ข้อ 5.12 (3) `F1h` ACF อ่อน บันทึกเป็น weak-evidence hypothesis ตามข้อ 2.10 · รายละเอียดเต็มใน `src/task3/versions3/eda/EDA_REPORT.md` | เปลี่ยน visibility ของ row-level target/feature EDA v3 จาก `NOT_OPENED` เป็น `OPENED_ZONE_A_ONLY_FOR_DATA_AUDIT` (`S0` + `S1` prefix ถึง `2023-07-13`); `S2_SEALED` ยังคง `SEALED_NEVER_OPENED` | `PENDING_OWNER_REVIEW` (dividend-amount patch สำหรับ `f0c_ca_window_open` ยังไม่ apply เข้า I4 pinned — ดู open items ในรายงาน) | `PENDING_FREEZE` |
 
+| 2026-09-02 | `task3-v3` | ข้อ 4.4, 4.5 (implementation) | Implementation record | เพิ่ม **completeness policy registry** (`registries/completeness_policy.json` + one-shot builder + pin ใน frozen config) เพราะข้อ 4.5 สั่งให้ modal count/threshold ถูก *บันทึก* ไม่ใช่ hardcode และ config ห้ามเก็บ threshold · modal ที่วัดได้จาก I1/I2 ก่อน seal ตรงตารางข้อ 4.5 (regime A 25, regime B 28) · config hash เปลี่ยนตามการเพิ่ม pin | ใช้เฉพาะ bar count ก่อน seal boundary; ไม่เปลี่ยน visibility | `PENDING_OWNER_REVIEW` | `PENDING_FREEZE` |
+| 2026-09-02 | `task3-v3` | ข้อ 3.3 (กฎที่ 7 ใหม่) + sync 03a ข้อ 5.4, 5.7, 5.12 | Clarification + data-quality correction | ยุบป้าย benefit sign ที่ติดกันสองวันทำการเป็นเหตุการณ์เดียว (ex-date = วันแรก) · `XD_UNKNOWN` ใน `S1` 10 วัน → **0 วัน** ต่อ symbol · imputation `f1_dret_60d` 49.7% → 1.7%, `f1_gap_sd22` 20.1% → 2.0% และไม่มีตัวใดเกินเพดาน 20% อีก · ไม่แตะ bytes ของ I4 ไม่ต้องสร้าง split registry ใหม่ (E1–E4 ไม่ใช้ CA) · ผลข้างเคียง: `f0c_ca_window_open` เป็นค่าคงที่ `0` และ build report รายงาน zero-variance feature | หลักฐานโครงสร้าง + ราคาปิด อ่านเฉพาะ `S0∪S1` ผ่าน bounded reader · **incident:** ระหว่างสืบสวนมีการอ่าน I4 ตรงจากไฟล์โดยไม่ผ่าน bounded reader ทำให้เห็น XD date/dividend amount ในหน้าต่างที่ seal (metadata ไม่ใช่ราคา/label) — ไม่มี artifact ใดพกข้อมูลนั้นและข้อสรุปยืนได้ด้วยข้อมูลก่อน seal ล้วน · บันทึกใน `records/incident_ledger.jsonl` · `S2_SEALED` คง `SEALED_NEVER_OPENED` | `OWNER_APPROVED` (`2026-09-02`); `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-02 | `task3-v3` | ข้อ 3.1, 3.6, 3.9, 4.2, 4.3, 4.5 + Prediction Spec ข้อ 3.1, 7.1 | **Leak remediation** (cross-team data/split change, owner-confirmed) | (1) $c_t$ อ่านจาก session-schedule registry + `trade_date` เท่านั้น เลิก derive จาก $\max(\operatorname{bar\_end})$ (2) เพิ่ม exclusion **E4** — ปิดเร็วโดยไม่มี schedule → ตัดวัน + fallback ชั้น 3 (3) I1–I3 ย้ายไป point-in-time snapshot ที่ row group ไม่คร่อม seal boundary ต้นฉบับไม่ถูกแก้ (4) ขอบเขตวันเป็น argument บังคับและถูก push เข้า Parquet scan; เปิด sealed window ต้องใช้ token ที่มีเหตุผล+ผู้อนุมัติ (5) I4 ตัดตาม `event_date` และ withhold บล็อกสรุปคร่อม window (6) EDA เลิกรับพารามิเตอร์ `seal` (7) session-taxonomy gate ย้ายไปหลัง destructive cutoff (8) เพิ่ม `tests/test_task3_v3_seal.py` (FULL/TRUNCATED + future-metadata perturbation) และเพิ่ม pytest เข้า CI | `S2_SEALED` คง `SEALED_NEVER_OPENED` — ยังไม่มี train/model selection จึงไม่มี artifact ที่ปนเปื้อน (บันทึกเหตุการณ์ในข้อ 3.9 และใน `seal.s2_visibility_basis` ของ split registry) · S1 eligible 1,123 → **1,121** ต่อ symbol; `n_label_covered` และ reconciliation ข้อ 3.5/3.8 ไม่เปลี่ยน | `OWNER_CONFIRMED_SCOPE`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 
 ### 2. Objective, Economic Hypotheses & Null
@@ -679,6 +681,25 @@ official ไม่มีจำนวนเงิน**:
 
 การจับคู่ XD กับ amount ต้องทำแบบ exact date + symbol เท่านั้น ห้าม fuzzy match ข้ามวัน · จำนวนวัน
 ที่ลงเอยเป็น `XD_UNKNOWN` ต้องรายงานเป็น coverage statistic ในข้อ 8
+
+**7. การยุบป้าย benefit sign ที่ติดกัน (เพิ่ม `2026-09-02`)** — SETSMART ติดป้าย XD **สองวันทำการ
+ติดกันต่อการจ่ายปันผลหนึ่งครั้ง** ส่วน `yahoo_chart.events` บันทึกเหตุการณ์เดียวที่วันแรก ·
+ก่อนกฎนี้ การจับคู่วันต่อวันจึงผลิต "วัน XD ที่ไม่มี amount" ขึ้นมาหนึ่งวันต่อการจ่ายปันผลทุกครั้ง
+แล้ว fail-closed ข้อ 4 กับ 03a ข้อ 5.4 ก็ปิด daily feature ทุกตัวที่ window คลุมวันนั้น · ผลคือ
+imputation ของ `f1_dret_60d` สูงถึง **49.7%** ใน `S1` — มาจาก **ป้ายที่ถูกติดซ้ำ ไม่ใช่ข้อมูลที่หายไป**
+
+กฎที่ตรึง: ป้าย benefit sign ที่เป็น **วันทำการติดกันพอดีสองวัน** และ **วันแรกจับคู่ `dividend_amount`
+แบบ exact date ได้** ถือเป็น **เหตุการณ์เดียว** โดย ex-date คือ **วันแรก** และวันที่สอง
+`is_xd = FALSE` · cluster ที่ยาวไม่เท่ากับสองวัน หรือวันแรกไม่มี amount ให้คงพฤติกรรมเดิมทุกวัน
+(`XD_UNKNOWN` ตามข้อ 4) — **fail closed กับรูปแบบที่ยังไม่เคยพิสูจน์** · กฎนี้ไม่ใช่ fuzzy match:
+amount ยังผูกกับวันของตัวเองแบบ exact เหมือนเดิม สิ่งที่ยุบคือป้ายซ้ำ ไม่ใช่การย้ายตัวเลขข้ามวัน
+
+หลักฐาน (อ่านผ่าน reader ที่มีขอบเขต ก่อน seal boundary ทั้งหมด): ทั้งสอง symbol มีป้าย 20 วัน =
+**10 cluster · ยาว 2 วันทุก cluster · amount อยู่วันแรก 10/10** ไม่มีข้อยกเว้น · ราคาปิดทางการ
+ยืนยันว่าวันแรกคือ ex-date จริง — ค่าเฉลี่ย $(\Delta P + \delta)$ ที่วันแรก `+0.92` (ADVANC) /
+`+2.31` (KBANK) เทียบกับวันที่สอง `+3.77` / `+3.50` · หลังใช้กฎนี้ `XD_UNKNOWN` ใน `S1` = **0 วัน**
+ทั้งสอง symbol และไม่มี feature ใดเกินเพดาน imputation 20% ข้อ 5.12 อีก · **ผลข้างเคียงที่ต้องรายงาน:**
+`f0c_ca_window_open` กลายเป็นค่าคงที่ `0` ทั้ง sample (ดู 03a ข้อ 5.7)
 
 #### 3.4 Sample grain
 

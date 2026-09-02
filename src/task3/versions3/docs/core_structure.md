@@ -528,4 +528,5 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | วันที่ | การเปลี่ยนแปลง |
 |---|---|
 | 2026-09-01 | สร้างเอกสาร — โครง layer/module/stage/artifact/test/build order สำหรับ Phase 5-6 |
+| 2026-09-02 | ข้อ 3.3 กฎที่ 7 (ยุบป้าย benefit sign สองวัน) — แก้ `build/sample.py` `corporate_actions()` · `XD_UNKNOWN` เหลือ 0 วัน · imputation สูงสุดเหลือ 2.0% · build report เพิ่ม `zero_variance_features` และ `n_collapsed_sign_echoes` · เพิ่ม `records/incident_ledger.jsonl` (การอ่าน I4 นอก bounded reader ระหว่างสืบสวน) |
 | 2026-09-02 | M4 implement แล้ว (`build/target.py`, `transforms.py`, `sample.py`, `govern/manifest.py`, `stages/build.py`, `cli.py`, `__main__.py`) · เพิ่ม **completeness policy registry** เป็น artifact ที่ 3 เพราะข้อ 4.5 สั่งให้ modal count/threshold ถูก *บันทึก* ไม่ใช่ hardcode และไม่มี registry เดิมรับค่านี้ · stage `build` ผ่านทั้ง 2 symbol (ADVANC 1,968 / KBANK 1,971 แถว ตรง `counts` ของ split registry) รันซ้ำ hash ตรงทุกไฟล์ |
