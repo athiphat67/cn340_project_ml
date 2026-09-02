@@ -61,6 +61,7 @@ package ย่อย:
 
 - [`io/`](io/) รับผิดชอบการอ่าน/เขียนและ registry adapter
 - [`build/`](build/) รับผิดชอบ pure sample construction
+- [`evaluate/`](evaluate/) รับผิดชอบ fold registry, baseline fit/predict และ row-level scoring
 - [`gates/`](gates/) รับผิดชอบ leakage gate และ negative control
 - [`govern/`](govern/) รับผิดชอบ manifest และ governance artifact
 - [`stages/`](stages/) เป็น orchestration layer ที่รู้จัก path และ `RUN_ID`
@@ -203,8 +204,8 @@ cli._dispatch_audit()
 |---|---|---|
 | T10-G0 | `leakage.gate_contract()` | manifest, pin, sidecar, schema และ population contract |
 | T10-G1 | `leakage.gate_cutoff()` | cutoff, feature edge และ post-cutoff exclusion |
-| T10-G3 | `leakage.gate_fit_scope()` | fit scope ของ standardizer/PCA บน 24 fit blocks จริง; model coefficient รอ M7 |
-| T10-G4 | `leakage.gate_time_split()` | `V1–V8`, chronology และ OOF union 510 วัน; prediction parity รอ M7 |
+| T10-G3 | `leakage.gate_fit_scope()` | fit scope ของ standardizer/PCA บน 24 fit blocks จริง; M7 มี `gate_m7_fit_scope()` สำหรับ fitted baseline |
+| T10-G4 | `leakage.gate_time_split()` | `V1–V8`, chronology และ OOF union 510 วัน; M7 มี `gate_m7_time_split()` สำหรับ prediction จริง |
 | T10-G5 | `leakage.gate_target_and_fallback()` | target identity และ fallback contract |
 | PS-G3 | `leakage.correlation_audit()` | soft stop หาก feature คล้าย label ผิดปกติ |
 | NC1 | `controls.nc1_forbidden_canary()` | forbidden column canary ต้องถูกปฏิเสธ |
@@ -249,6 +250,28 @@ artifacts/task3/v3/<AUDIT_RUN_ID>/
 manifest ของ audit มี `parent_run_id` และ hash ของ parent artifact ถ้า blocking gate ไม่ผ่าน
 รายงานหลักฐานจะถูกเขียนก่อน `assert_all_pass()` raise `GateFailure`
 
+## M7 baseline scoring API
+
+M7 ยังไม่ถูก dispatch จาก CLI เพราะ `develop` orchestration เป็นงาน M9 แต่ callable หลักพร้อมใช้:
+
+```text
+govern.ledger.append_access()       -> ValidationPermit
+evaluate.runner.run_oof_predictions()
+                                      -> 510 predictions + 24 fitted records
+evaluate.runner.build_row_scores() -> 510 row-level errors
+gates.leakage.gate_m7_*()          -> G3/G4/G5, coverage M7_SCOPE
+govern.ledger.append_outcome()      -> append evidence; ไม่ rewrite ACCESS
+```
+
+prediction ถูกสร้างก่อน join `y/P`; learned baseline fit เฉพาะ training partition ของแต่ละ block
+และ runner จะไม่ทำงานหาก permit ไม่ตรงกับ ledger/config hash
+
+## M8 measurement API
+
+`evaluate.metrics.metric_panel()` คำนวณ point-estimate panel 7 กลุ่มจาก 510 OOF rows โดยไม่
+macro-average block/fold; `evaluate.slices.mandatory_slices()` รายงาน complement, empty bucket และ
+known limitation ครบ · bootstrap, inference, selection และ CLI orchestration ยังเป็น M9
+
 ## Data และ artifact flow รวม
 
 ```text
@@ -275,7 +298,7 @@ I/O อยู่ที่ `io/` และ `stages/` ส่วน `build/` รั
 | 2 | config/hash/schema/runtime contract ผิด |
 | 3 | blocking gate ไม่ผ่าน |
 | 4 | model config budget เกิน; ใช้ใน stage อนาคต |
-| 5 | ledger contract ผิด; ใช้ใน stage อนาคต |
+| 5 | ledger/permit contract ผิด; M7 callable ใช้แล้ว แต่ CLI stage ยังรอ M9 |
 | 6 | artifact หรือ `RUN_ID` มีอยู่แล้ว |
 
 writer ใช้ temporary file แล้ว `os.replace()` และสร้าง `.sha256` sidecar ทุก artifact

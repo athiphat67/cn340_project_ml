@@ -17,7 +17,7 @@ record ที่ขาด required field หรืออ้าง artifact hash 
 
 `.jsonl` ที่ว่างหมายถึง “ยังไม่มี record” และถูก commit เพื่อแยกจากกรณีไฟล์หาย
 
-## Planned flow
+## Flow
 
 ```text
 develop stage
@@ -35,5 +35,7 @@ deploy-predict
   +-- append blind prediction record ก่อน deadline
 ```
 
-ปัจจุบัน `pipeline/govern/manifest.py` ใช้งานแล้ว แต่ `govern/ledger.py` และ stages ที่เขียน ledger
-ยังไม่ implement ดูสถานะที่ [`../pipeline/govern/README.md`](../pipeline/govern/README.md)
+ปัจจุบัน validation ledger มี 22 records: 11 ACCESS + 11 OUTCOME สำหรับ baseline OOF จริง
+(`PASS` 10 runs, `INVALID` 1 infrastructure attempt ที่เก็บไว้ตาม append-only rule) และถูก commit
+ก่อนเริ่ม config ถัดไปทุกครั้ง · CLI `develop` แบบ end-to-end ยังรอ M9 ดู contract ที่
+[`../pipeline/govern/README.md`](../pipeline/govern/README.md)

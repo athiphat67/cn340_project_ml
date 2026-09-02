@@ -215,7 +215,7 @@ frame ที่ส่งข้ามโมดูล ประกาศเป็�
 | `SampleFrame` | `(symbol, trade_date)` | `feature_edge_ts, L, y, P, f0_*, f0c_*, f1_*, f2_*, f3_*`, flags (`session_schedule_v, session_flag (SHORT_SESSION / SHORT_SESSION_UNSCHEDULED), DATA_INCOMPLETE, XD_*, label_source, feature_history_tier, fallback_layer, tick_band`), `split_id` | `build/sample` -> runner, gates |
 | `FoldFrame` | `(symbol, fold_id, block_id)` | `train_start, train_end, embargo_end, valid_start, valid_end, n_train, n_valid` | `evaluate/folds` -> runner |
 | `PredictionFrame` | `(symbol, trade_date, config_id, model_variant)` | `y_hat, P_hat_raw, P_hat_snap, fallback_flag, block_id, run_id` | `runner` -> metrics, gates |
-| `ScoreFrame` | เท่ากับ `PredictionFrame` | + `y, P, L, P_hat_B0, fold_id, split_id, staleness_days, error, tick` | `runner` -> metrics, slices, inference |
+| `ScoreFrame` | เท่ากับ `PredictionFrame` | + `y, P, L, P_hat_B0, fold/block/split, signed error, paired B0 losses, staleness, tick และ pre-registered slice flags` | `runner` -> metrics, slices, inference |
 
 กฎ:
 
@@ -306,9 +306,9 @@ def derive_seed(symbol: str, config_id: str, model_variant: str,
 | T1 unit | `test_task3_v3_folds.py` | **[DONE M6]** generator 3 folds/24 fit blocks, OOF 510, policy derivation และ `V1–V8` | 6.3–6.8, `T10-G4` |
 | T2 metamorphic | `test_task3_v3_seal.py` | **[DONE M2]** FULL vs TRUNCATED ที่ seal boundary, perturb/ลบ row ใน `S2_SEALED`, perturb/ลบ bar หลัง cutoff, ledger ที่ถูกตัด, snapshot row-group audit | 3.9, 4.2, `T10-G0`, `T10-G2` |
 | T2 metamorphic | `test_task3_v3_invariance.py` | **[DONE M5]** perturbation ทั้งสามแบบของ `T10-G2`, การเทียบค่าที่ข้าม representation, verdict ของ gate เมื่อค่าขยับ, และ acceptance `build`+`audit` บน fixture | `T10-G2`, `T10-G3`, `T10-G6` |
-| T2 metamorphic | `test_task3_v3_fit_scope.py` | **[DONE M6]** perturb non-input rows นอก training บน 24 fit blocks -> transform ไม่เปลี่ยน; coefficient/prediction parity รอ M7 · `coverage: M6_SCOPE` | `T10-G3` |
-| T3 fixture gate | `test_task3_v3_baselines.py` | B0/B1/B2 กับ fixture ที่คำนวณมือได้ | 7.3 |
-| T3 fixture gate | `test_task3_v3_metrics.py` | metric panel, `R2_OS`, bootstrap ด้วย seed ตรึง | 8.3, 9.2 |
+| T2 metamorphic | `test_task3_v3_fit_scope.py` | **[DONE M6]** perturb non-input rows นอก training บน 24 fit blocks -> transform ไม่เปลี่ยน · `coverage: M6_SCOPE` | `T10-G3` |
+| T3 fixture gate | `test_task3_v3_baselines.py` | **[DONE M7]** B0/B1/B2, deterministic model artifact, append-only permit, 24-block fit scope, exact OOF keys, label perturbation, fallback และ row score · `coverage: M7_SCOPE` | 7.3, `T10-G3/G4/G5` |
+| T3 fixture gate | `test_task3_v3_metrics.py` | **[DONE M8]** worked metric panel 7 กลุ่ม, signed-error assertion, `R2_OS`, binary complements, empty buckets และ unavailable-ledger slices | 8.3, 8.4 |
 | T4 negative control | `test_task3_v3_controls.py` | **[DONE M5]** `NC1` canary ทั้งห้า (ต้องถูกจับด้วย check ที่ตรงกับ leak), `NC2` as-of perturbation, gate report/verdict/incident record, CLI exit code · `NC3/NC4` รอ M9 | 10.2, 10.3 |
 | T5 acceptance | `test_task3_v3_cli.py` | รัน `build` บน fixture เล็ก, no-overwrite, manifest ครบ field, rebuild hash ตรง · acceptance ของ `audit` อยู่ใน `_invariance.py` | 12.2, 12.3 |
 
@@ -420,9 +420,8 @@ tests/fixtures/task3_v3/universe.py
   (ข้อ 12.2) · `T10-G4`, `NC3`, `NC4` รายงาน `NOT_APPLICABLE` พร้อมชื่อ module ที่จะทำ
 - **gate ไม่ raise** — คืน `GateResult` ให้ stage เขียน `gate_report.json` ก่อน แล้วค่อยหยุด run
   (ข้อ 10.3 ต้องการหลักฐาน ไม่ใช่ traceback) · fail = exit 3 และ `verdict: INVALID`
-- `coverage` แยก `FULL`, `M5_SCOPE`, `M6_SCOPE` และ `deferred` ระบุส่วนที่ยังทำไม่ได้ —
-  gate **ห้าม** รายงาน `PASS` ให้สิ่งที่ยังไม่ได้ตรวจ (`G3/G4` ส่วน fitted model รอ M7 · `G5`
-  prediction parity รอ M7)
+- `coverage` แยก `FULL`, `M5_SCOPE`, `M6_SCOPE`, `M7_SCOPE` และ `deferred` ระบุส่วนที่ยังทำไม่ได้ —
+  M7 ตรวจ fitted baseline, exact OOF population และ common fallback แล้ว; candidate model รอ M9
 - `G2` build ซ้ำจาก input 3 แบบ: `SEALED_ROWS_APPENDED` และ `PERTURBED_POST_CUTOFF`
   เทียบ **ทุกคอลัมน์**, `DELETED_POST_CUTOFF` เทียบ model input และบังคับทิศทางเดียว
   ของ `DATA_INCOMPLETE`/`fallback_layer` · `bar_end`/`timestamp`/`session` ห้าม perturb
@@ -444,12 +443,12 @@ tests/test_task3_v3_folds.py  test_task3_v3_fit_scope.py
 
 - ผลิต **`fold_registry` artifact** — คนละตัวกับ `split_registry` ของ M1
 - DoD: OOF union = 510 rows/symbol · assertion `V1`-`V8` ผ่าน · `T10-G3` ผ่าน fit-block/transform
-  scope จริง (`M6_SCOPE`); ส่วน coefficient และ prediction parity รอ M7 ตาม gate report
+  scope จริง (`M6_SCOPE`); fitted baseline และ prediction ตรวจต่อใน M7 ด้วย `M7_SCOPE`
 - ผลรันจริง `2026-09-02`: registry `5fbf672d…d5c9a5` · parent
   `20260902T095823Z-build-38db1fa8` -> `20260902T100651Z-audit-f83b843d` ·
   `T10-G3/G4: PASS (M6_SCOPE)`, `metrics_opened: false`
 
-**M7 — Scoring engine** · L3 · ต้องมี M6
+**M7 — Scoring engine** · L3 · ต้องมี M6 · **[DONE]**
 
 ```
 pipeline/govern/ledger.py        # ทำก่อน baselines เสมอ
@@ -459,8 +458,13 @@ tests/test_task3_v3_baselines.py
 
 - นี่คือจุดแรกที่ **แตะ OOF** · ข้อ 11.3 บังคับให้มี ledger record ก่อนอ่าน metric ledger จึงต้องเสร็จก่อน
 - DoD: fixture gate ข้อ 7.3 ผ่าน · `T10-G4/G5` ผ่านทุก block · ledger append-only ใช้งานได้จริง
+- implementation: `C00–C04` ตรง baseline registry, refit แยก 24 blocks, prediction และ row score
+  510 แถว, model hash แบบ deterministic, permit ถูกตรวจจาก ledger จริง และ coverage `M7_SCOPE`
+- governed run จริงครบ `C00–C04` แยก ADVANC/KBANK, 510 rows/config และ commit ledger ก่อน config
+  ถัดไปทุกครั้ง · มี infrastructure attempt แรกของ ADVANC C00 เป็น `INVALID` เพราะชื่อ model file
+  รับ `FB1.1` ไม่ได้ แล้ว rerun tuple/code hash เดิมหนึ่งครั้งด้วยชื่อ `FB1_1` สำเร็จ; history ไม่ถูกลบ
 
-**M8 — Measurement** · L3 · ต้องมี M7
+**M8 — Measurement** · L3 · ต้องมี M7 · **[DONE: POINT ESTIMATES]**
 
 ```
 pipeline/evaluate/metrics.py  slices.py
@@ -468,6 +472,13 @@ tests/test_task3_v3_metrics.py
 ```
 
 - DoD: metric panel ข้อ 8.3 ครบ 7 กลุ่ม · slice ข้อ 8.4 ครบพร้อม complement · ไม่มีแถวถูกซ่อน
+- `error = P - P_hat_raw`, row loss จับคู่ B0, `RMSE_raw` รวมจาก 510 rows โดยตรง และ slice ว่าง/
+  external ledger ที่ไม่มีถูกเขียน `NA_EMPTY`/`NOT_AVAILABLE`; bootstrap/selection ยังเป็น M9
+
+| Symbol | C00 RW | C01 Drift A | C02 Drift B | C03 OLS A | C04 OLS B |
+|---|---:|---:|---:|---:|---:|
+| ADVANC RMSE / `R2_OS` | 1.2430 / 0.00% | 1.2441 / -0.17% | 1.2459 / -0.47% | 1.2193 / +3.78% | **1.2153 / +4.42%** |
+| KBANK RMSE / `R2_OS` | 0.5173 / 0.00% | 0.5173 / 0.00% | 0.5181 / -0.29% | 0.5075 / +3.78% | **0.5073 / +3.85%** |
 
 **M9 — Decision + stage `develop`** · L3+L5 · ต้องมี M8
 
@@ -539,9 +550,10 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 3 | PyWavelets ยังไม่ผ่าน dependency approval -> `F3`/`FS3`/`C11-C19` รันไม่ได้ (ข้อ 5.14) | blocking Phase 6 ครึ่งหลัง |
 | 4 | I6/I7 (peer/XD source ของ F2) ยังไม่ pin -> `F2`, `FS2`, `C09-C10` คง `BLOCKED` | KBANK เท่านั้น |
 | 5 | `requirements-lock-task3-v3.txt` — **สร้างแล้ว `2026-09-02`** จาก .venv ของโปรเจกต์ (CPython 3.11.15, macOS arm64) pin SHA-256 ครบ 25 distribution + sidecar · ตรวจด้วย `pip install --require-hashes` ผ่าน | ต้องสร้างใหม่ถ้าเปลี่ยน dependency หรือย้าย platform |
-| 6 | รูปแบบ serialization ของ model artifact (`joblib` vs `pickle` protocol 5) | รอเลือกตอน M7 |
+| 6 | รูปแบบ serialization ของ model artifact | ปิดแล้ว M7: `joblib` โดยตรึง pickle protocol 5, `compress=0` และ hash bytes ของ artifact |
 | 7 | `zero_volume_bars` (diagnostic ข้อ 4.3) **ไม่ถูกเก็บ** — `io/loaders.BAR_COLUMNS` ไม่ส่ง `volume` เข้า pipeline เป็น defence in depth ของ ban list ข้อ 5.13 · build report เขียน `NOT_AVAILABLE` ตรง ๆ | ยอมรับตามนี้ · จะเก็บได้ต้องผ่อนขอบ loader ซึ่งไม่คุ้มกับ diagnostic ตัวเดียว |
 | 8 | Arrow type ของ artifact มาจาก `schemas.ARROW_BY_FAMILY` แล้ว (ไม่ให้ pyarrow infer) · frame ที่ยังไม่มี schema ประกาศ (`features_<sym>.parquet`) ยังเขียนแบบ infer | ปิดเมื่อมีเหตุให้ประกาศ frame นั้น |
+| 9 | signed `error` ไม่ตรงกัน: protocol ข้อ 8 นิยาม `P - P_hat` (บวก = ทำนายต่ำ) แต่ `schemas.SCORE_FRAME` เดิมระบุ `P_hat - P` | ปิดแล้ว `2026-09-02` โดย owner อนุมัติให้แก้ schema/runner/test ตาม protocol ก่อน M8 |
 
 ---
 
@@ -554,3 +566,5 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 2026-09-02 | ข้อ 3.3 กฎที่ 7 (ยุบป้าย benefit sign สองวัน) — แก้ `build/sample.py` `corporate_actions()` · `XD_UNKNOWN` เหลือ 0 วัน · imputation สูงสุดเหลือ 2.0% · build report เพิ่ม `zero_variance_features` และ `n_collapsed_sign_echoes` · เพิ่ม `records/incident_ledger.jsonl` (การอ่าน I4 นอก bounded reader ระหว่างสืบสวน) |
 | 2026-09-02 | M4 implement แล้ว (`build/target.py`, `transforms.py`, `sample.py`, `govern/manifest.py`, `stages/build.py`, `cli.py`, `__main__.py`) · เพิ่ม **completeness policy registry** เป็น artifact ที่ 3 เพราะข้อ 4.5 สั่งให้ modal count/threshold ถูก *บันทึก* ไม่ใช่ hardcode และไม่มี registry เดิมรับค่านี้ · stage `build` ผ่านทั้ง 2 symbol (ADVANC 1,968 / KBANK 1,971 แถว ตรง `counts` ของ split registry) รันซ้ำ hash ตรงทุกไฟล์ |
 | 2026-09-02 | M6 implement แล้ว (`evaluate/folds.py`, `test_task3_v3_folds.py`, `test_task3_v3_fit_scope.py`) · registry derive 3 folds/24 fit blocks จาก eligible dates และ pin hash เดียวกับ split · แก้ Model A S0 fit population เป็น eligible 847/850 (label-covered ยังคง 907/910) · audit จริงผ่าน `T10-G3/G4` โดยไม่เปิด metric |
+| 2026-09-02 | M7 implementation ลงแล้ว (`govern/ledger.py`, `evaluate/baselines.py`, `evaluate/runner.py`, M7 leakage gates และ `test_task3_v3_baselines.py`) · baseline `C00–C04` refit ตาม 24 fit blocks, exact OOF 510, row score หลัง prediction, model artifact hash deterministic และ ledger permit fail closed |
+| 2026-09-02 | M8 point estimates ลงแล้ว (`evaluate/metrics.py`, `slices.py`, `test_task3_v3_metrics.py`) · owner อนุมัติแก้ signed error เป็น `P-P_hat` · governed baseline OOF run 10 configs ผ่าน G3/G4/G5 ครบ, artifact 29 ไฟล์/run ตรวจ sidecar ผ่าน, ledger commit แยกก่อน config ถัดไป · C04 RMSE ต่ำสุดทั้งสอง symbol · S2 ไม่ถูกเปิด |

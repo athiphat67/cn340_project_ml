@@ -1,6 +1,6 @@
 ---
 version: task3-v3
-last_updated: 2026-09-01
+last_updated: 2026-09-02
 purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก่อนเปิดไฟล์อื่นเสมอ
 ---
 
@@ -11,9 +11,9 @@ purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก
 
 ## สถานะ baseline และ metric
 
-baseline ของ Task 3 v3 ยัง **รอการเขียนโค้ดและการยืนยันผลการรันซ้ำ**
-ตัวเลข baseline หรือ metric ที่ยังไม่มี script, input, configuration และ artifact รองรับ
-ถือเป็น **ตัวเลขลอย ๆ และห้ามนำไปใช้รายงานหรือตัดสินโมเดล**
+baseline `C00–C04` ของ Task 3 v3 **เขียนและรัน governed OOF จริงแล้ว** บน ADVANC/KBANK
+ผล point estimate มี script, input, configuration, ledger และ artifact รองรับ แต่ยังไม่ใช่ผลตัดสิน
+champion จนกว่า M9 จะทำ bootstrap/inference และ selection ตาม protocol ครบ
 
 ## ไฟล์ไหนตอบอะไร
 
@@ -62,12 +62,17 @@ baseline ของ Task 3 v3 ยัง **รอการเขียนโค้
 
 ## สถานะ
 
+- **`2026-09-02` — M7–M8 ลงและรัน baseline จริงครบแล้ว**
+  เพิ่ม ledger, baseline `C00–C04`, 24-block runner, row losses, metric panel 7 กลุ่ม และ mandatory
+  slices · governed OOF run ครบ 10 configs × 510 แถว, `T10-G3/G4/G5: PASS` ทุก run, artifact
+  sidecar ตรวจผ่าน · C04 มี RMSE ต่ำสุดทั้ง ADVANC/KBANK · ledger มี 10 PASS และเก็บ 1 INVALID
+  infrastructure attempt แบบ append-only; `S2_SEALED` ไม่ถูกเปิด · รายละเอียดอยู่ใน `core_structure.md`
 - **`2026-09-02` — M6 ลงแล้ว: fold machinery และ registry ผ่านการรันจริง**
   `pipeline/evaluate/folds.py` สร้าง 3 folds / 24 fit blocks / OOF 510 วันต่อ symbol จาก eligible
   date-level population; `purge=0`, `embargo=22`, `fit_block_days=22`, assertions `V1–V8` ผ่าน ·
   split/fold registry ใช้ SHA-256 เดียวกัน `5fbf672d…d5c9a5` · `T10-G3/G4` ผ่านด้วย coverage
   `M6_SCOPE` บน parent `20260902T095823Z-build-38db1fa8` ->
-  `20260902T100651Z-audit-f83b843d`; `metrics_opened: false` · ขั้นถัดไป M7 scoring engine
+  `20260902T100651Z-audit-f83b843d`; `metrics_opened: false`
 - **`2026-09-02` — M5 ลงแล้ว: stage `audit` รันจริงและผ่าน**
   `pipeline/gates/{leakage,controls,report}.py` + `stages/audit.py` ·
   `T10-G0/G1/G2/G3/G5/G6` + `NC1/NC2` = `PASS` ทั้งสอง symbol,

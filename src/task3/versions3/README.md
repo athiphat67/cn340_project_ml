@@ -14,7 +14,10 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
 - `develop`, `confirm-predict`, `confirm-score` และ `deploy-predict` ยังไม่ implement
 - feature family `F2` และ `F3` ยังอยู่ในสถานะ blocked ตาม dependency ที่ยังไม่ได้รับอนุมัติ
 - M6 fold registry สร้างและ pin แล้ว: 3 folds, 24 fit blocks และ OOF 510 วันต่อ symbol
-- งานถัดไปคือ M7 scoring engine; ยังไม่มี model fit หรือ metric ถูกเปิด
+- M7–M8 ใช้งานได้ระดับ callable: baseline C00–C04, 24-block runner, row losses, metric panel,
+  mandatory slices และ append-only validation ledger
+- governed OOF run จริงครบ 10 configs × 510 แถว; C04 (OLS F0 แบบ B) มี RMSE ต่ำสุดทั้งสอง symbol
+- CLI `develop`, bootstrap/selection และ candidate models ยังรอ M9
 
 ## แผนที่โฟลเดอร์
 

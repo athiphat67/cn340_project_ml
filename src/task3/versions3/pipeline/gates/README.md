@@ -19,9 +19,9 @@ package นี้ตรวจว่า sample construction รักษา point
 | T10-G0 Contract | pin, manifest, sidecar, schema, population และ seal metadata | เทียบ parent artifact กับ config/registry ปัจจุบัน |
 | T10-G1 Cutoff | ไม่มี feature หรือ bar หลัง `c_t` | ตรวจ sample metadata และ per-feature edge frame |
 | T10-G2 Invariance | ข้อมูลที่มองไม่เห็นต้องไม่เปลี่ยนอดีต | rebuild หลัง append sealed, perturb post-cutoff และ delete post-cutoff |
-| T10-G3 Fit scope | preprocessing fit เฉพาะ training partition | synthetic fit block จน fold จริงมาถึง M6 |
-| T10-G4 Time split | fold/purge/embargo ถูกต้อง | `NOT_APPLICABLE` ขณะ fold registry ยังไม่ build |
-| T10-G5 Target/fallback | `y`, `P`, `L` และ fallback identity ถูกต้อง | ตรวจ sample ทุก symbol |
+| T10-G3 Fit scope | preprocessing/model fit เฉพาะ training partition | audit ตรวจ 24 transform scopes (`M6_SCOPE`); M7 ตรวจ fitted baseline/model hash (`M7_SCOPE`) |
+| T10-G4 Time split | fold/purge/embargo และ prediction population ถูกต้อง | audit ตรวจ registry; M7 ตรวจ 510 unique OOF keys และจำนวนต่อ block |
+| T10-G5 Target/fallback | `y`, `P`, `L` และ fallback identity ถูกต้อง | audit ตรวจ sample; M7 ตรวจ fallback ของ prediction ทุกแถว |
 | T10-G6 Reproducibility | input/config/code เดิมให้ bytes เดิม | rebuild ผ่าน writer แล้วเทียบ SHA-256 |
 | PS-G3 | feature-label identity/correlation ผิดปกติ | soft stop ไม่ใช่ blocking pass/fail ปกติ |
 
@@ -53,6 +53,10 @@ all GateResult
 
 รายงานถูกเขียนก่อน raise เมื่อ blocking gate fail เพื่อเก็บหลักฐานของ failure แต่
 `metrics_opened` ต้องเป็น `false` ตลอด stage นี้
+
+ฟังก์ชัน `gate_m7_fit_scope()`, `gate_m7_time_split()` และ
+`gate_m7_target_and_fallback()` เป็น callable ของ scoring runner และรายงาน coverage
+`M7_SCOPE`; stage `audit` ยังทำงานกับ parent build โดยไม่เปิด OOF/metric ตามเดิม
 
 ## Status semantics
 
