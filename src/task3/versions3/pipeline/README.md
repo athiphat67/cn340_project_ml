@@ -1,0 +1,315 @@
+# Task 3 v3 Pipeline
+
+package นี้เป็นแกน execution ของ `task3-v3` ตั้งแต่ตรวจ runtime, โหลด config และข้อมูลแบบ
+point-in-time, สร้าง sample, ตรวจ leakage ไปจนถึงเขียน artifact ที่มี SHA-256 sidecar
+
+กฎเชิงวิทยาศาสตร์อยู่ใน [`../docs/`](../docs/) ส่วน README นี้อธิบายว่า implementation
+ปัจจุบันเดินผ่านไฟล์ใด เรียก function ใด และส่งข้อมูลต่อกันอย่างไร
+
+## สถานะ stage
+
+| Stage | สถานะ | Entry implementation | ผลลัพธ์หลัก |
+|---|---|---|---|
+| `build` | ใช้งานได้ | [`stages/build.py`](stages/build.py) | sample, feature audit frame, build report, manifest |
+| `audit` | ใช้งานได้ | [`stages/audit.py`](stages/audit.py) | gate report และ manifest ที่ผูกกับ parent build |
+| `develop` | ยังไม่ implement | รอ M9 | prediction, row score, metric และ fitted artifact |
+| `confirm-predict` | ยังไม่ implement | รอ M10 | locked S2 prediction |
+| `confirm-score` | ยังไม่ implement | รอ M10 | S2 score และ confirmation report |
+| `deploy-predict` | ยังไม่ implement | รอ M10 | blind daily prediction |
+
+`cli.py` รู้จักชื่อ stage ทั้งหมดตาม protocol แต่จะปฏิเสธ stage ที่ยังไม่ implement ด้วย
+`ContractError`
+
+## Entry flow
+
+```text
+python -m src.task3.versions3.pipeline <stage> ...
+  |
+  +-- pipeline/__main__.py
+        |
+        +-- cli.main()
+              |
+              +-- runtime.enforce()       ตรวจ Python/runtime ก่อน import pandas/BLAS
+              +-- build_parser()          parse stage และ arguments
+              +-- _dispatch()
+                    |
+                    +-- build  -> stages.build.run()
+                    +-- audit  -> _dispatch_audit() -> stages.audit.run()
+                    +-- อื่น ๆ -> ContractError จนกว่า module จะถูก implement
+```
+
+เหตุผลที่ `runtime.enforce()` มาก่อน import module ของ stage คือ thread-count environment
+variables ต้องถูกตรึงก่อน backend เชิงตัวเลขถูกโหลด
+
+## หน้าที่ของไฟล์ระดับ package
+
+| ไฟล์ | หน้าที่ | ผู้เรียกหรือผู้ใช้หลัก |
+|---|---|---|
+| `__init__.py` | ประกาศ `TASK_ID` และ `PROTOCOL_VERSION` | config, seed และ module อื่นทั้ง package |
+| `__main__.py` | ทำให้ package รันด้วย `python -m` ได้ | Python module runner |
+| `cli.py` | parse argument, ตรวจ argument เฉพาะ stage, dispatch และแปลง error เป็น JSON/exit code | `__main__.py` |
+| `runtime.py` | ตรึง timezone, locale, dtype, `n_jobs`, Python version และสร้าง runtime fingerprint | CLI และ manifest |
+| `errors.py` | exception taxonomy แบบ fail closed พร้อม incident fields และ exit code | ทุก layer |
+| `config.py` | โหลดและ validate frozen YAML เป็น `FrozenConfig` immutable รวมถึงห้ามย้ายกฎวิทยาศาสตร์มาไว้ใน config | stage ทั้งสอง |
+| `contracts.py` | canonical JSON/YAML, SHA-256, pin parsing และ pin verification | config, registry, writer, manifest |
+| `paths.py` | หา repo/artifact root, สร้างและ parse `RUN_ID`, ตั้งชื่อ artifact, ป้องกัน overwrite | CLI, stages, writers |
+| `seeds.py` | derive deterministic seed จาก symbol/config/variant/block/stage | negative control และ stage ในอนาคต |
+| `seal.py` | กำหนด seal boundary และบังคับ read bound ผ่าน `resolve_bound()`/`SealedAccess` | loaders และ stage ที่เปิด seal ในอนาคต |
+| `schemas.py` | ประกาศ dtype/column contract ของ frame และ ban list | builders, writers, gates |
+
+package ย่อย:
+
+- [`io/`](io/) รับผิดชอบการอ่าน/เขียนและ registry adapter
+- [`build/`](build/) รับผิดชอบ pure sample construction
+- [`gates/`](gates/) รับผิดชอบ leakage gate และ negative control
+- [`govern/`](govern/) รับผิดชอบ manifest และ governance artifact
+- [`stages/`](stages/) เป็น orchestration layer ที่รู้จัก path และ `RUN_ID`
+
+## Flow ของ stage `build`
+
+### 1. CLI และ runtime
+
+1. `__main__.py` เรียก `cli.main()`
+2. `runtime.enforce()` ตรวจ Python 3.11 และตรึง runtime
+3. `cli._dispatch()` ตรวจว่า `build` ไม่มี `--parent-run-id`
+4. dispatch ไป `stages.build.run()`
+
+### 2. ตรวจ config, input และ registry
+
+```text
+stages/build.py
+  +-- config.load_frozen_config()
+  |     +-- contracts.load_yaml()
+  |     +-- validate protocol/runtime/pointers
+  |     +-- canonical config hash
+  |
+  +-- FrozenConfig.verify_pins()
+  |     +-- contracts.verify_pins()       ตรวจ I1-I5 และ registry ที่ pin แล้ว
+  |
+  +-- registry_handles()
+        +-- io.registries.load_split_registry()
+        +-- io.registries.load_feature_registry()
+        +-- io.registries.load_session_schedule()
+        +-- io.registries.load_completeness_policy()
+```
+
+ทุก pin ต้องตรงก่อนอ่าน row ของ dataset หาก hash หรือ contract ผิด pipeline จะหยุดทันที
+
+### 3. จอง run directory
+
+`govern.manifest.code_sha256()` hash source code แล้ว `paths.make_run_id()` สร้างชื่อรูปแบบ
+`<UTC>-build-<code_hash8>` จากนั้น `paths.create_run_dir()` สร้าง directory แบบ exclusive
+ถ้า directory มีอยู่แล้วจะหยุดด้วย `ArtifactExistsError`
+
+### 4. โหลดข้อมูลแบบ bounded
+
+`io.loaders` โหลดข้อมูลโดยบังคับ `max_trade_date` และ push date filter เข้า Parquet scan:
+
+| Input | Loader | ใช้ทำอะไร |
+|---|---|---|
+| I1/I2 | `load_bars()` | 10-minute bars ของแต่ละ symbol |
+| I3 | `load_labels()` | official daily close สำหรับ target |
+| I4 | `load_ca_ledger()` | corporate action และ XD state |
+| I5 | pin/calendar registry | ตรวจ calendar lineage และ split population |
+
+ค่าเริ่มต้นของ `build` คือ `SEAL_BOUNDARY = 2025-08-25` จึงไม่เปิด row-level data ของ S2
+
+### 5. สร้าง sample ต่อ symbol
+
+`stages.build.run()` เรียก `build.sample.build_sample()` แยก `ADVANC` และ `KBANK`
+
+```text
+build_sample()
+  |
+  +-- features.registry.compose_feature_set()
+  |     เลือก feature ตาม registry, symbol scope และ cap
+  |
+  +-- corporate_actions()
+  |     collapse sign echo และเตรียม XD/dividend state
+  |
+  +-- day_states()
+  |     +-- cutoff.day_cutoff()           หา c_t จาก session schedule
+  |     +-- cutoff.available_bars()       drop bar หลัง c_t แล้วตรวจ availability
+  |     +-- origin.forecast_origin()      หา tau*, L และ L_lag_bars
+  |
+  +-- daily_series()
+  |     เตรียม daily history ที่ใช้สร้าง feature โดยไม่รวมวันอนาคต
+  |
+  +-- eligible_days()
+  |     เลือกวันตาม split registry, exclusion และ max_trade_date
+  |
+  +-- loop ทีละ trade_date
+  |     +-- สร้าง FeatureContext จาก visible bars + history ก่อนวันนั้น
+  |     +-- features.registry.build_feature_values()
+  |     +-- completeness.completeness_verdict()
+  |     +-- assert feature_edge_ts <= c_t
+  |     +-- ประกอบ row และ raw feature audit row
+  |
+  +-- transforms.impute_constants()
+  |     เติม missing ด้วยค่าคงที่ที่ protocol อนุญาตและบันทึก mask
+  |
+  +-- target.join_label()                 join P และสร้าง y = P - L เป็นขั้นสุดท้าย
+  +-- schemas.SAMPLE_FRAME.validate()
+  +-- _build_report()                     ตรวจ row count เทียบ split registry
+```
+
+จุดสำคัญคือ label ถูก join หลัง feature construction เสร็จแล้ว และทุก feature มี
+`edge_ts` เพื่อพิสูจน์ว่าไม่ใช้ข้อมูลหลัง cutoff
+
+### 6. เขียน artifact และ manifest
+
+stage รอให้ทุก symbol build สำเร็จก่อนเริ่มเขียน จากนั้นใช้ `io.writers` เขียนแบบ atomic:
+
+```text
+artifacts/task3/v3/<BUILD_RUN_ID>/
+  +-- sample_ADVANC.parquet(.sha256)
+  +-- sample_KBANK.parquet(.sha256)
+  +-- features_ADVANC.parquet(.sha256)
+  +-- features_KBANK.parquet(.sha256)
+  +-- build_report.json(.sha256)
+  +-- run_manifest.json(.sha256)
+```
+
+- `sample_<symbol>` คือ model-ready frame พร้อม target และ metadata
+- `features_<symbol>` คือ raw feature value, per-feature `edge_ts` และ imputation mask สำหรับ audit
+- `build_report` เก็บ row count, fallback, imputation และ diagnostics
+- `run_manifest` pin config/input/registry/code/runtime/artifact hash และ resolved parameters
+
+## Flow ของ stage `audit`
+
+`audit` รับ `--parent-run-id` ของ build หนึ่ง run และ audit ทุก symbol ใน parent นั้นพร้อมกัน
+ห้ามลดเหลือ symbol เดียว และห้ามกำหนด `--max-trade-date` ใหม่
+
+### 1. โหลดและยืนยัน parent
+
+```text
+cli._dispatch_audit()
+  +-- ตรวจ --parent-run-id
+  +-- stages.audit.run()
+        +-- parse parent RUN_ID และบังคับ stage = build
+        +-- load config + verify pins + load registries
+        +-- _read_manifest()
+        +-- _read_parent()
+              +-- อ่าน sidecar ตาม manifest
+              +-- อ่าน sample/features ของทุก symbol
+```
+
+ค่า `feature_set` และ `max_trade_date` มาจาก parent manifest เพื่อให้ replay ใช้ parameter
+เดียวกับ build ต้นฉบับ
+
+### 2. Gate ที่ตรวจจาก parent artifact ได้ทันที
+
+| Gate/control | implementation | สิ่งที่ตรวจ |
+|---|---|---|
+| T10-G0 | `leakage.gate_contract()` | manifest, pin, sidecar, schema และ population contract |
+| T10-G1 | `leakage.gate_cutoff()` | cutoff, feature edge และ post-cutoff exclusion |
+| T10-G3 | `leakage.gate_fit_scope()` | preprocessing fit scope ด้วย synthetic block ก่อน M6 |
+| T10-G4 | `leakage.gate_time_split()` | รายงาน not applicable จน fold registry ถูกสร้าง |
+| T10-G5 | `leakage.gate_target_and_fallback()` | target identity และ fallback contract |
+| PS-G3 | `leakage.correlation_audit()` | soft stop หาก feature คล้าย label ผิดปกติ |
+| NC1 | `controls.nc1_forbidden_canary()` | forbidden column canary ต้องถูกปฏิเสธ |
+
+### 3. Rebuild, replay และ perturbation
+
+`audit` โหลด bounded source อีกครั้งและเรียก builder ตัวเดียวกับ `build`
+
+```text
+original input
+  +-- rebuild เหมือนเดิม ----------------> T10-G6 byte reproducibility
+  +-- append sealed rows -----------------+
+  +-- perturb post-cutoff bars -----------+--> T10-G2 invariance
+  +-- delete post-cutoff bars ------------+
+  +-- perturb future หลัง as-of -----------> NC2 future perturbation
+```
+
+`_replay()` เขียนไฟล์ลง temporary directory ด้วย writer ตัวเดียวกับ stage build แล้วเทียบ
+SHA-256 ของ bytes ไม่ได้เทียบเพียงค่าภายใน DataFrame ส่วน `_variant_builds()` สร้าง sample
+จาก input ที่เปลี่ยนเฉพาะข้อมูลซึ่งไม่ควรมีผลต่ออดีต
+
+NC3 และ NC4 รายงาน `NOT_APPLICABLE` จนกว่าจะมี champion และ dependency ของ F2/F3
+
+### 4. รายงานผล
+
+`gates.report.build_report()` รวมผล gate, กำหนด blocking verdict และยืนยัน
+`metrics_opened: false` จากนั้น stage เขียน
+
+```text
+artifacts/task3/v3/<AUDIT_RUN_ID>/
+  +-- gate_report.json(.sha256)
+  +-- run_manifest.json(.sha256)
+```
+
+manifest ของ audit มี `parent_run_id` และ hash ของ parent artifact ถ้า blocking gate ไม่ผ่าน
+รายงานหลักฐานจะถูกเขียนก่อน `assert_all_pass()` raise `GateFailure`
+
+## Data และ artifact flow รวม
+
+```text
+frozen config
+  +-- input pins -----> io/loaders --------+
+  +-- registry pins --> io/registries -----+--> build/sample --> build artifacts
+  +-- runtime policy -> runtime -----------+                         |
+                                                                  parent
+                                                                    |
+source input -- rebuild/perturb --> gates + controls <---------------+
+                                     |
+                                     +--> audit artifacts
+```
+
+I/O อยู่ที่ `io/` และ `stages/` ส่วน `build/` รับ object ที่เตรียมแล้วและไม่รู้จัก path หรือ
+`RUN_ID` ทำให้ gates สามารถเรียก builder ซ้ำด้วย input ที่ perturb ได้
+
+## Error และ immutability contract
+
+| Exit code | ความหมาย |
+|---:|---|
+| 0 | สำเร็จ |
+| 1 | unexpected error |
+| 2 | config/hash/schema/runtime contract ผิด |
+| 3 | blocking gate ไม่ผ่าน |
+| 4 | model config budget เกิน; ใช้ใน stage อนาคต |
+| 5 | ledger contract ผิด; ใช้ใน stage อนาคต |
+| 6 | artifact หรือ `RUN_ID` มีอยู่แล้ว |
+
+writer ใช้ temporary file แล้ว `os.replace()` และสร้าง `.sha256` sidecar ทุก artifact
+ไม่มี stage ใดได้รับอนุญาตให้ overwrite artifact เดิม
+
+## คำสั่งใช้งาน
+
+รันจาก repository root:
+
+```bash
+python -m src.task3.versions3.pipeline build \
+  --config src/task3/versions3/configs/frozen_task3_v3.yaml
+```
+
+จำกัด build เพื่อ debug เฉพาะ symbol ได้ แต่ audit ของ run นั้นจะตรวจ symbol ทั้งหมดที่ parent
+manifest ระบุ:
+
+```bash
+python -m src.task3.versions3.pipeline build \
+  --config src/task3/versions3/configs/frozen_task3_v3.yaml \
+  --symbol ADVANC
+```
+
+รัน audit:
+
+```bash
+python -m src.task3.versions3.pipeline audit \
+  --config src/task3/versions3/configs/frozen_task3_v3.yaml \
+  --parent-run-id <BUILD_RUN_ID>
+```
+
+ดู argument ทั้งหมดด้วย
+
+```bash
+python -m src.task3.versions3.pipeline --help
+```
+
+## อ่านต่อ
+
+- [`build/README.md`](build/README.md) อธิบาย sample construction และ feature flow
+- [`io/README.md`](io/README.md) อธิบาย input boundary, registry และ writer
+- [`gates/README.md`](gates/README.md) อธิบาย gate/control แต่ละตัว
+- [`stages/README.md`](stages/README.md) อธิบาย orchestration และ parent-child run
+- [`govern/README.md`](govern/README.md) อธิบาย manifest และ lineage
