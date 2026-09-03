@@ -1,0 +1,56 @@
+# Task 2 configuration - Up/Down classification (KBANK, ADVANC).
+# Pipeline variant v1: the original 18-feature pipeline (as run 2026-08-25,
+# commit 200c23f). Explicit feature list, no winsorize / rolling z-score,
+# fixed threshold 0.5, unweighted BCE loss. Train split is used for fitting,
+# validation for evaluation; the test split was removed on 2026-08-27 to
+# prevent test leakage.
+
+pipeline_version: "v1"
+
+data:
+  interval: "1d"
+  timezone: "Asia/Bangkok"
+  symbols: [KBANK, ADVANC]
+  split_dir: "master-prices-v1-splits"
+  manifest_path: "master-prices-v1-splits/split_manifest.json"
+  split_files:
+    train: "train.parquet"
+    valid: "valid.parquet"
+
+splits:
+  train_frac: 0.70
+  val_frac: 0.15
+
+features:
+  # v1 feature set (18 columns, original order) - selected by explicit names.
+  feature_names: [r1, r2, r3, r5, r10, r20, dist_sma20, dist_sma50, sma_spread_10_30, rsi14, rv5, rv20, vol_z20, vol_trend5, dow_sin, dow_cos, gap, gap_atr]
+  winsorize:
+    enabled: false
+  rolling_zscore:
+    enabled: false
+
+seed: 42
+
+paths:
+  reports_dir: "reports"
+  experiments_dir: "experiments"
+  artifacts_dir: "artifacts"
+  predictions_dir: "../../../data/predictions"
+
+evaluation:
+  threshold: 0.5
+
+training:
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 200
+  patience: 20
+
+models:
+  mlp:
+    dropout: 0.2
+  gru:
+    seq_len: 20
+    hidden_size: 64
+    num_layers: 1
