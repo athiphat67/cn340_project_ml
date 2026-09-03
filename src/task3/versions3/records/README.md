@@ -35,12 +35,15 @@ deploy-predict
   +-- append blind prediction record ก่อน deadline
 ```
 
-ปัจจุบัน validation ledger มี 38 records: 19 ACCESS + 19 OUTCOME · baseline OOF มี `PASS` 10 runs
-และ `INVALID` 1 infrastructure attempt ที่เก็บไว้ตาม append-only rule · candidate C05–C08
-ที่รันแล้วมี 3 `DEV_ELIGIBLE` และ 5 `INCONCLUSIVE` outcomes โดย records ของ 7 runs ใหม่
-ครอบคลุม sequence 25–38 · สถานะข้างต้นเป็น algorithmic outcome จาก validation ledger;
-ทั้ง 7 runs ถูก `QUARANTINED` จาก champion selection ตาม incident
-`GOV-11.3_LEDGER_COMMIT_CADENCE` · incident ledger มี 8 records รวม incident เดิม 1 และ incident ใหม่
-7 records ที่รอ owner final disposition · ดูตารางผลที่ [`../README.md#ผล-governed-development-c04c08`](../README.md#ผล-governed-development-c04c08)
-และดู contract ที่
-[`../pipeline/govern/README.md`](../pipeline/govern/README.md)
+ปัจจุบัน validation ledger มี **78 records: 39 ACCESS + 39 OUTCOME** ครอบคลุม registry ที่
+applicable ครบทั้งหมด — KBANK `C00–C19` (20 configs) และ ADVANC `C00–C08` + `C11–C19`
+(18 configs; `C09–C10` เป็น `NOT_APPLICABLE`) · baseline OOF มี `PASS` 10 runs และ `INVALID`
+1 infrastructure attempt ที่เก็บไว้ตาม append-only rule · candidate 28 outcomes แบ่งเป็น
+`DEV_ELIGIBLE` 14, `INCONCLUSIVE` 11 และ `NOT_SUPPORTED` 3 · ทุก run ที่ไม่ใช่ `INVALID`
+มี 510 OOF rows และ G3/G4/G5 `PASS` · incident ledger มี 9 records: incident เดิม 1,
+incident cadence 7 และ **final disposition 1 record** ที่ปิด `GOV-11.3_LEDGER_COMMIT_CADENCE`
+เป็น procedural deviation และคืนสิทธิ์ champion selection ให้ทั้ง 7 runs โดยไม่แก้ผลเดิม ·
+governed run ตั้งแต่ `C09` เป็นต้นไป commit ledger ที่ per-config boundary จริงตามข้อ 11.3 ·
+`freeze_record.yaml` **ยังไม่ถูกสร้าง** เพราะยังไม่มี `DEV_CHAMPION` · ดูตารางผลเต็มที่
+[`../README.md#ผล-governed-development-c00c19`](../README.md#ผล-governed-development-c00c19)
+และดู contract ที่ [`../pipeline/govern/README.md`](../pipeline/govern/README.md)

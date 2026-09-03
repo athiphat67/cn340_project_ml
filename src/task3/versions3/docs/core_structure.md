@@ -491,12 +491,14 @@ pipeline/stages/develop.py
 
 - DoD: **ประตูเข้า Phase 6** — bootstrap 10,000 ครั้ง block 22 reproducible ด้วย seed ตรึง ·
   `models.py` คืน resolved params ตรงตารางข้อ 11.1 ทุกตัว
-- **Implementation status `2026-09-03`:** code + fixture tests พร้อม; governed run
-  `C05 / ADVANC / A` (`20260902T164733Z-develop-8e6b70e7`) เป็น `INCONCLUSIVE` และไม่ได้รับผลกระทบ;
-  ADVANC C06–C08 กับ KBANK C05–C08 รันแล้ว 510 OOF rows/run และ G3/G4/G5 ผ่าน
-  แต่ถูก `QUARANTINED` จาก champion selection เพราะ ledger records 25–38 ไม่ได้ commit
-  ก่อน config ถัดไปตามข้อ 11.3 · `C09–C19` fail closed ตาม F2/F3 blockers ·
-  ยังไม่มี provisional champion และ NC3 placebo 20 ชุดจึงยังไม่เริ่ม
+- **Implementation status `2026-09-03` (registry ครบ):** `C00–C19` ที่ applicable รันครบ
+  ทั้งสอง symbol — KBANK 20 configs, ADVANC 18 configs (`C09–C10` = `NOT_APPLICABLE`) ·
+  ทุก run 510 OOF rows และ G3/G4/G5 `PASS` · `C09` เป็นต้นไป commit ledger ที่ per-config
+  boundary จริง · incident commit-cadence ปิดเป็น procedural deviation แล้ว จึงไม่มี run ใด
+  ถูก `QUARANTINED` อีก · `H*` ตรึงแล้ว: ADVANC `B`, KBANK `A` ·
+  point estimate ดีที่สุด ADVANC `C08/B` (RMSE 1.1839) และ KBANK `C15/A` (RMSE 0.4827) ·
+  **ยังไม่มี provisional champion** จึงยังไม่เริ่ม NC3 placebo 20 ชุด และ selection ข้อ 9
+  ยังไม่ถูกเรียก
 
 **M10 — Confirm & Deploy** · Phase 7-8 · **นอกขอบเขตเอกสารนี้** จองไฟล์ไว้เท่านั้น
 
@@ -516,6 +518,8 @@ pipeline/stages/confirm_predict.py  confirm_score.py  deploy_predict.py
 1. `C00` -> `C01-C02` -> `C03-C04` (baseline ก่อนเสมอ)
 2. `C05-C08`, `C11-C12` -> ตัดสิน `H*` ต่อ symbol -> ตรึงถาวร
 3. `C13-C19` ตามลำดับ registry · `C09-C10` เฉพาะ KBANK และเฉพาะเมื่อ I6/I7 ถูก pin
+   (ครบแล้ว `2026-09-03`; ลำดับที่รันจริงคือ `C09`, `C10`, `C11-C12` ทั้งสอง symbol,
+   ตรึง `H*`, แล้ว `C13`->`C19` โดยรัน ADVANC ก่อน KBANK ในทุก config)
 4. ทุก config: **append ledger ก่อนอ่าน metric** และ commit ledger ก่อนรัน config ถัดไป
 5. หยุดเมื่อ registry ครบ / budget เต็ม (KBANK 20, ADVANC 18) / integrity blocker
 
@@ -555,8 +559,8 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 |---|---|---|
 | 1 | ลบโฟลเดอร์ว่าง `src/task3/versions3/src/` — ขัดกับ module path ข้อ 12.2 | รอ owner ยืนยัน |
 | 2 | split/fold registry สร้างร่วมไฟล์และ pin hash เดียวกันแล้ว (M6) · 3 folds / 24 fit blocks / OOF 510 | ปิดแล้ว `2026-09-02` |
-| 3 | PyWavelets ยังไม่ผ่าน dependency approval -> `F3`/`FS3`/`C11-C19` รันไม่ได้ (ข้อ 5.14) | blocking Phase 6 ครึ่งหลัง |
-| 4 | I6/I7 (peer/XD source ของ F2) ยังไม่ pin -> `F2`, `FS2`, `C09-C10` คง `BLOCKED` | KBANK เท่านั้น |
+| 3 | PyWavelets dependency approval -> `F3`/`FS3`/`C11-C19` | ปิดแล้ว `2026-09-03`: `PyWavelets==1.9.0` เป็น Task 3-only dependency ใน `src/task3/requirements_task3.txt` + hash pin ใน v3 lock · `F3` implement เป็น causal `16/db2/J=2/symmetric` |
+| 4 | I6/I7 (peer source ของ F2) -> `F2`, `FS2`, `C09-C10` | ปิดแล้ว `2026-09-03`: BBL/KTB เข้า point-in-time snapshot และ pin ใน frozen config · peer bar ถูกตัดด้วย $c_t$ ของ symbol เป้าหมาย และอ่านผ่าน `BAR_COLUMNS` จึงยัง withhold volume |
 | 5 | `requirements-lock-task3-v3.txt` — **สร้างแล้ว `2026-09-02`** จาก .venv ของโปรเจกต์ (CPython 3.11.15, macOS arm64) pin SHA-256 ครบ 25 distribution + sidecar · ตรวจด้วย `pip install --require-hashes` ผ่าน | ต้องสร้างใหม่ถ้าเปลี่ยน dependency หรือย้าย platform |
 | 6 | รูปแบบ serialization ของ model artifact | ปิดแล้ว M7: `joblib` โดยตรึง pickle protocol 5, `compress=0` และ hash bytes ของ artifact |
 | 7 | `zero_volume_bars` (diagnostic ข้อ 4.3) **ไม่ถูกเก็บ** — `io/loaders.BAR_COLUMNS` ไม่ส่ง `volume` เข้า pipeline เป็น defence in depth ของ ban list ข้อ 5.13 · build report เขียน `NOT_AVAILABLE` ตรง ๆ | ยอมรับตามนี้ · จะเก็บได้ต้องผ่อนขอบ loader ซึ่งไม่คุ้มกับ diagnostic ตัวเดียว |
@@ -578,3 +582,4 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 2026-09-02 | M8 point estimates ลงแล้ว (`evaluate/metrics.py`, `slices.py`, `test_task3_v3_metrics.py`) · owner อนุมัติแก้ signed error เป็น `P-P_hat` · governed baseline OOF run 10 configs ผ่าน G3/G4/G5 ครบ, artifact 29 ไฟล์/run ตรวจ sidecar ผ่าน, ledger commit แยกก่อน config ถัดไป · C04 RMSE ต่ำสุดทั้งสอง symbol · S2 ไม่ถูกเปิด |
 | 2026-09-02 | M9 implementation + governed C05 run ลงแล้ว (`evaluate/models.py`, `inference.py`, `stages/develop.py`) · `C05 / ADVANC / A` ผ่าน G3/G4/G5, 510 OOF rows, model/transform อย่างละ 24 และ artifact 53 รายการตรวจ sidecar ผ่าน · `RMSE=1.2279`, `R²_OS=2.43%`, bootstrap 95% CI `[-0.58%, 5.95%]` จึง `INCONCLUSIVE` · ยังไม่ freeze champion และไม่เปิด S2 |
 | 2026-09-03 | รัน ADVANC C06–C08 และ KBANK C05–C08 ครบ 7 candidate runs; algorithmic decisions มี 3 `DEV_ELIGIBLE` และ 4 `INCONCLUSIVE` แต่ ledger records 25–38 ถูก commit รวมใน `cb959d7` หลังรันทั้งคิว ขัดกับข้อ 11.3 · append incident 7 records และ `QUARANTINED` ผลจาก champion selection รอ owner final disposition · ไม่ลบ ledger/artifact, ไม่ rerun และไม่เปิด S2 |
+| 2026-09-03 | ปลด blocker `F2`/`F3` แล้วรัน `C09–C19` จนครบ registry — pin `I6`/`I7` (BBL/KTB) เข้า point-in-time snapshot, `PyWavelets==1.9.0` เข้า `src/task3/requirements_task3.txt` + v3 lock, implement `F2` (peer ตัดด้วย $c_t$ ของ symbol เป้าหมาย) และ `F3` (causal `16/db2/J=2/symmetric`), `NC4` เลิก defer · build+audit `FS2`/`FS3` `PASS` · 20 governed develop runs ทุกตัว 510 OOF rows และ G3/G4/G5 `PASS` commit ledger ทุก config · `H*` ตรึง ADVANC `B` / KBANK `A` · budget เต็ม KBANK 20/20 และ ADVANC 18/18 · ยังไม่เลือก/freeze champion และไม่เปิด `S2_SEALED` |

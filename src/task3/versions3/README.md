@@ -14,41 +14,93 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
 - `develop` implement แล้ว: รัน candidate ทีละ `(symbol, config, variant)`, เขียน ledger ก่อน OOF,
   สร้าง prediction/score/model/transform และทำ bootstrap + development decision
 - `confirm-predict`, `confirm-score` และ `deploy-predict` ยังไม่ implement
-- feature family `F2` และ `F3` ยังอยู่ในสถานะ blocked ตาม dependency ที่ยังไม่ได้รับอนุมัติ
+- feature family `F2` และ `F3` **unblocked แล้ว** (`2026-09-03`): `I6`/`I7` = BBL/KTB pin เข้า
+  point-in-time snapshot และ `PyWavelets==1.9.0` pin ด้วย hash ใน Task 3 lock
 - M6 fold registry สร้างและ pin แล้ว: 3 folds, 24 fit blocks และ OOF 510 วันต่อ symbol
 - M7–M8 ใช้งานได้ระดับ callable: baseline C00–C04, 24-block runner, row losses, metric panel,
   mandatory slices และ append-only validation ledger
-- governed baseline C00–C04 รันจริงครบทั้งสอง symbol และ candidate C05–C08 ที่ runnable
-  รันครบตาม scope ของแต่ละ symbol แล้ว; ทุก run มี 510 OOF rows และ G3/G4/G5 ผ่าน
-- algorithmic development decision ของ ADVANC C07/C08 และ KBANK C07 คือ `DEV_ELIGIBLE`;
-  candidate อีก 5 runs เป็น `INCONCLUSIVE`
-- run ใหม่ 7 ตัวใน ledger sequence 25–38 ถูก commit รวมหลังรันครบ ซึ่งไม่ตรงกับ
-  cadence ข้อ 11.3; ผลจึงถูก `QUARANTINED` จาก champion selection รอ owner final disposition
-- `C09–C19` ยัง fail closed เพราะต้องใช้ F2/F3 ที่ blocked จึงยังไม่มี `DEV_CHAMPION`
+- **registry ที่ applicable รันครบแล้ว**: KBANK `C00–C19` = 20 configs และ ADVANC
+  `C00–C08` + `C11–C19` = 18 configs (`C09–C10` เป็น `NOT_APPLICABLE` สำหรับ ADVANC)
+  ทั้งสอง cap เต็มพอดีตามข้อ 11.2 · ทุก run มี **510 OOF rows** และ G3/G4/G5 ผ่านครบ
+- `H*` ตรึงแล้วก่อนรัน `C13–C19`: **ADVANC `H*=B`**, **KBANK `H*=A`** ตามกฎ pooled OOF
+  `RMSE_raw` ข้อ 11.1 ดูหลักฐานและส่วนต่างที่ protocol ข้อ 11.1
+- incident `GOV-11.3_LEDGER_COMMIT_CADENCE` ปิดแล้วเป็น procedural deviation; 7 runs ที่เคย
+  `QUARANTINED` กลับเข้า champion selection ได้โดยผลเดิมไม่ถูกแก้ และ governed run ทุกตัว
+  ตั้งแต่ `C09` เป็นต้นไป commit ledger ที่ per-config boundary จริง
+- **ยังไม่มี `DEV_CHAMPION`** — selection ข้อ 9, champion freeze ข้อ 11.4 และ `S2_SEALED`
+  ยังไม่ถูกแตะ รอ owner review ผลชุดนี้ก่อน
 - M9 bootstrap/eligibility/selection และ DM–HLN API implement แล้ว; DM–HLN กับ NC3 ใช้หลัง freeze
   provisional champion เท่านั้น
 
-### ผล governed development C04–C08
+### ผล governed development `C00–C19`
 
-ตารางนี้ใช้ validation dates ชุดเดียวกันจาก audited build lineage
-`20260902T100651Z-audit-f83b843d` และรายงาน point estimate ของ OOF 510 แถวต่อ run
+ทุกแถวมาจาก validation ledger โดยตรง · candidate ทั้งหมดใช้ validation dates ชุดเดียวกัน
+(OOF 510 แถวต่อ run) · `C00–C08` มาจาก audited build lineage `20260902T100651Z-audit-f83b843d`,
+`C09–C10` จาก `20260903T050227Z-audit-8015c346` (FS2) และ `C11–C19` จาก
+`20260903T050541Z-audit-8015c346` (FS3) · คอลัมน์ Governance บอกว่าแถวนั้นเคยอยู่ใน 7-run
+quarantine (`RESTORED`) หรือไม่เคยถูกกระทบ (`UNAFFECTED`) · baseline `C00–C04` ไม่มี bootstrap CI
+ตามข้อ 7
 
 | Symbol | Config | Model / feature / history | Algorithmic decision | Governance | R²_OS | RMSE | Bootstrap lower R²_OS | Run ID |
 |---|---|---|---|---|---:|---:|---:|---|
-| ADVANC | C04/B | OLS / F0 / Gold | `PASS` baseline | `UNAFFECTED` | 4.42% | 1.2153 | — | `20260902T150651Z-develop-55543e1b` |
+| ADVANC | C00 | B0 random walk / — / — | `PASS` | `UNAFFECTED` | 0.00% | 1.2430 | — | `20260902T150428Z-develop-55543e1b` |
+| ADVANC | C01/A | B1 drift / — / Silver+Gold | `PASS` | `UNAFFECTED` | -0.17% | 1.2441 | — | `20260902T150555Z-develop-55543e1b` |
+| ADVANC | C02/B | B1 drift / — / Gold | `PASS` | `UNAFFECTED` | -0.47% | 1.2459 | — | `20260902T150614Z-develop-55543e1b` |
+| ADVANC | C03/A | B2 OLS / F0 / Silver+Gold | `PASS` | `UNAFFECTED` | 3.78% | 1.2193 | — | `20260902T150631Z-develop-55543e1b` |
+| ADVANC | C04/B | B2 OLS / F0 / Gold | `PASS` | `UNAFFECTED` | 4.42% | 1.2153 | — | `20260902T150651Z-develop-55543e1b` |
 | ADVANC | C05/A | Ridge / FS0 / Silver+Gold | `INCONCLUSIVE` | `UNAFFECTED` | 2.43% | 1.2279 | -0.58% | `20260902T164733Z-develop-8e6b70e7` |
-| ADVANC | C06/B | Ridge / FS0 / Gold | `INCONCLUSIVE` | `QUARANTINED` | 2.95% | 1.2245 | -1.10% | `20260903T033833Z-develop-8e6b70e7` |
-| ADVANC | C07/A | Ridge / FS1 / Silver+Gold | `DEV_ELIGIBLE` | `QUARANTINED` | 7.68% | 1.1943 | 4.07% | `20260903T033843Z-develop-8e6b70e7` |
-| ADVANC | C08/B | Ridge / FS1 / Gold | `DEV_ELIGIBLE` | `QUARANTINED` | 9.28% | 1.1839 | 4.62% | `20260903T033851Z-develop-8e6b70e7` |
-| KBANK | C04/B | OLS / F0 / Gold | `PASS` baseline | `UNAFFECTED` | 3.85% | 0.5073 | — | `20260902T150819Z-develop-55543e1b` |
-| KBANK | C05/A | Ridge / FS0 / Silver+Gold | `INCONCLUSIVE` | `QUARANTINED` | 1.91% | 0.5124 | -1.97% | `20260903T033900Z-develop-8e6b70e7` |
-| KBANK | C06/B | Ridge / FS0 / Gold | `INCONCLUSIVE` | `QUARANTINED` | 1.31% | 0.5139 | -4.09% | `20260903T033909Z-develop-8e6b70e7` |
-| KBANK | C07/A | Ridge / FS1 / Silver+Gold | `DEV_ELIGIBLE` | `QUARANTINED` | 6.30% | 0.5008 | 0.61% | `20260903T033918Z-develop-8e6b70e7` |
-| KBANK | C08/B | Ridge / FS1 / Gold | `INCONCLUSIVE` | `QUARANTINED` | 4.72% | 0.5050 | -1.95% | `20260903T033926Z-develop-8e6b70e7` |
+| ADVANC | C06/B | Ridge / FS0 / Gold | `INCONCLUSIVE` | `RESTORED` | 2.95% | 1.2245 | -1.10% | `20260903T033833Z-develop-8e6b70e7` |
+| ADVANC | C07/A | Ridge / FS1 / Silver+Gold | `DEV_ELIGIBLE` | `RESTORED` | 7.68% | 1.1943 | 4.07% | `20260903T033843Z-develop-8e6b70e7` |
+| ADVANC | C08/B | Ridge / FS1 / Gold | `DEV_ELIGIBLE` | `RESTORED` | 9.28% | 1.1839 | 4.62% | `20260903T033851Z-develop-8e6b70e7` |
+| ADVANC | C11/A | Ridge / FS3 / Silver+Gold | `DEV_ELIGIBLE` | `UNAFFECTED` | 7.04% | 1.1985 | 3.19% | `20260903T051615Z-develop-8015c346` |
+| ADVANC | C12/B | Ridge / FS3 / Gold | `DEV_ELIGIBLE` | `UNAFFECTED` | 7.88% | 1.1931 | 2.78% | `20260903T051628Z-develop-8015c346` |
+| ADVANC | C13/B | PCA + Ridge / FS3 / `H*` | `DEV_ELIGIBLE` | `UNAFFECTED` | 8.23% | 1.1908 | 4.26% | `20260903T051914Z-develop-8015c346` |
+| ADVANC | C14/B | SVR RBF / FS3 / `H*` | `INCONCLUSIVE` | `UNAFFECTED` | 2.30% | 1.2287 | -1.54% | `20260903T051941Z-develop-8015c346` |
+| ADVANC | C15/B | Extra Trees `mf=1.0` / FS3 / `H*` | `DEV_ELIGIBLE` | `UNAFFECTED` | 8.79% | 1.1871 | 4.33% | `20260903T052010Z-develop-8015c346` |
+| ADVANC | C16/B | Extra Trees `mf=sqrt` / FS3 / `H*` | `DEV_ELIGIBLE` | `UNAFFECTED` | 8.33% | 1.1902 | 5.38% | `20260903T052200Z-develop-8015c346` |
+| ADVANC | C17/B | HGB `lr=0.03` / FS3 / `H*` | `INCONCLUSIVE` | `UNAFFECTED` | 3.79% | 1.2193 | -3.46% | `20260903T052245Z-develop-8015c346` |
+| ADVANC | C18/B | HGB `lr=0.05` / FS3 / `H*` | `NOT_SUPPORTED` | `UNAFFECTED` | -0.98% | 1.2491 | -10.17% | `20260903T052319Z-develop-8015c346` |
+| ADVANC | C19/B | MLP `(32,16)` / FS3 / `H*` | `NOT_SUPPORTED` | `UNAFFECTED` | -106.32% | 1.7854 | -163.95% | `20260903T052401Z-develop-8015c346` |
+| KBANK | C00 | B0 random walk / — / — | `PASS` | `UNAFFECTED` | 0.00% | 0.5173 | — | `20260902T150709Z-develop-55543e1b` |
+| KBANK | C01/A | B1 drift / — / Silver+Gold | `PASS` | `UNAFFECTED` | 0.00% | 0.5173 | — | `20260902T150727Z-develop-55543e1b` |
+| KBANK | C02/B | B1 drift / — / Gold | `PASS` | `UNAFFECTED` | -0.29% | 0.5181 | — | `20260902T150746Z-develop-55543e1b` |
+| KBANK | C03/A | B2 OLS / F0 / Silver+Gold | `PASS` | `UNAFFECTED` | 3.78% | 0.5075 | — | `20260902T150803Z-develop-55543e1b` |
+| KBANK | C04/B | B2 OLS / F0 / Gold | `PASS` | `UNAFFECTED` | 3.85% | 0.5073 | — | `20260902T150819Z-develop-55543e1b` |
+| KBANK | C05/A | Ridge / FS0 / Silver+Gold | `INCONCLUSIVE` | `RESTORED` | 1.91% | 0.5124 | -1.97% | `20260903T033900Z-develop-8e6b70e7` |
+| KBANK | C06/B | Ridge / FS0 / Gold | `INCONCLUSIVE` | `RESTORED` | 1.31% | 0.5139 | -4.09% | `20260903T033909Z-develop-8e6b70e7` |
+| KBANK | C07/A | Ridge / FS1 / Silver+Gold | `DEV_ELIGIBLE` | `RESTORED` | 6.30% | 0.5008 | 0.61% | `20260903T033918Z-develop-8e6b70e7` |
+| KBANK | C08/B | Ridge / FS1 / Gold | `INCONCLUSIVE` | `RESTORED` | 4.72% | 0.5050 | -1.95% | `20260903T033926Z-develop-8e6b70e7` |
+| KBANK | C09/A | Ridge / FS2 / Silver+Gold | `DEV_ELIGIBLE` | `UNAFFECTED` | 6.35% | 0.5007 | 0.35% | `20260903T051526Z-develop-8015c346` |
+| KBANK | C10/B | Ridge / FS2 / Gold | `INCONCLUSIVE` | `UNAFFECTED` | 4.82% | 0.5047 | -1.26% | `20260903T051555Z-develop-8015c346` |
+| KBANK | C11/A | Ridge / FS3 / Silver+Gold | `DEV_ELIGIBLE` | `UNAFFECTED` | 6.72% | 0.4997 | 0.69% | `20260903T051642Z-develop-8015c346` |
+| KBANK | C12/B | Ridge / FS3 / Gold | `INCONCLUSIVE` | `UNAFFECTED` | 4.12% | 0.5066 | -1.97% | `20260903T051656Z-develop-8015c346` |
+| KBANK | C13/A | PCA + Ridge / FS3 / `H*` | `DEV_ELIGIBLE` | `UNAFFECTED` | 8.52% | 0.4948 | 2.50% | `20260903T051927Z-develop-8015c346` |
+| KBANK | C14/A | SVR RBF / FS3 / `H*` | `INCONCLUSIVE` | `UNAFFECTED` | 1.58% | 0.5132 | -6.15% | `20260903T051955Z-develop-8015c346` |
+| KBANK | C15/A | Extra Trees `mf=1.0` / FS3 / `H*` | `DEV_ELIGIBLE` | `UNAFFECTED` | 12.94% | 0.4827 | 7.62% | `20260903T052046Z-develop-8015c346` |
+| KBANK | C16/A | Extra Trees `mf=sqrt` / FS3 / `H*` | `DEV_ELIGIBLE` | `UNAFFECTED` | 11.76% | 0.4860 | 8.50% | `20260903T052220Z-develop-8015c346` |
+| KBANK | C17/A | HGB `lr=0.03` / FS3 / `H*` | `DEV_ELIGIBLE` | `UNAFFECTED` | 8.80% | 0.4940 | 2.69% | `20260903T052301Z-develop-8015c346` |
+| KBANK | C18/A | HGB `lr=0.05` / FS3 / `H*` | `INCONCLUSIVE` | `UNAFFECTED` | 3.32% | 0.5087 | -4.77% | `20260903T052340Z-develop-8015c346` |
+| KBANK | C19/A | MLP `(32,16)` / FS3 / `H*` | `NOT_SUPPORTED` | `UNAFFECTED` | -284.30% | 1.0142 | -442.27% | `20260903T052512Z-develop-8015c346` |
 
-เฉพาะด้าน point estimate ADVANC C08 ดีที่สุด ส่วน KBANK มีเพียง C07 ที่ผ่าน algorithmic
-development decision แต่ทั้งสองผลยังอยู่ใน 7-run quarantine และไม่มีสิทธิ์เข้า champion
-selection จนกว่า owner จะปิด disposition · คำว่า `DEV_ELIGIBLE` ไม่ใช่การเลือก champion
+**อ่านผลอย่างไร** — `DEV_ELIGIBLE` แปลว่า 95% paired-bootstrap CI ของ $R^2_{OS}$ อยู่เหนือศูนย์
+ทั้งช่วง ไม่ใช่การเลือก champion · point estimate ที่ดีที่สุดของแต่ละ symbol คือ
+
+| Symbol | Config | RMSE | R²_OS | CI95 ล่าง | หมายเหตุ |
+|---|---|---:|---:|---:|---|
+| ADVANC | `C08/B` Ridge FS1 | 1.1839 | 9.28% | 4.62% | FS3 ไม่ชนะ FS1 บน symbol นี้ |
+| KBANK | `C15/A` Extra Trees FS3 | 0.4827 | 12.94% | 7.62% | ผล $R^2_{OS}$ สูงสุดใน ledger ทั้งหมด |
+
+สามข้อที่ต้องอ่านคู่กับตาราง:
+
+1. **FS2/FS3 ช่วย KBANK แต่ไม่ช่วย ADVANC** — KBANK ไต่จาก 0.5008 (`C07` FS1) ลงมา 0.4827
+   (`C15` FS3) ส่วน ADVANC ดีที่สุดที่ FS1 (`C08` 1.1839) และ FS3 ทุกตัวแพ้มัน ซึ่งสอดคล้องกับ
+   ที่ `F2` peer family เป็น KBANK-only โดยการออกแบบ
+2. **ANN `C19` แพ้ B0 อย่างชัดเจนทั้งสอง symbol** — 18/24 (ADVANC) และ 13/24 (KBANK) fit blocks
+   ชน `max_iter=500` โดยไม่ถึง `tol` ขณะที่ training loss ต่ำมาก คือ overfit fit block 22 วัน
+   ไม่ใช่ bug · ข้อ 11.2 ห้ามเลือก iteration จาก OOF จึงบันทึกผลตามที่รันและไม่ tune ใหม่
+3. **`C15` ของ KBANK ที่ $R^2_{OS}$ 12.94% ถูกตรวจ leakage ซ้ำแล้ว** ตามข้อ 10.3 — FS3 audit
+   ภายใต้ code hash เดียวกันได้ `PASS` ทั้ง `T10-G0/G1/G2/G6` และ `NC1/NC2/NC4` โดยไม่มี
+   blocking failure และ run นั้นผ่าน G3/G4/G5 ของตัวเอง จึงไม่มี gate ที่ถูก defer ไว้อธิบายค่านี้
 
 ## แผนที่โฟลเดอร์
 

@@ -230,7 +230,10 @@ SHA-256 ของ bytes ไม่ได้เทียบเพียงค่�
 จาก input ที่เปลี่ยนเฉพาะข้อมูลซึ่งไม่ควรมีผลต่ออดีต
 
 NC3 รายงาน `NOT_APPLICABLE` จนกว่าจะมี provisional champion; เมื่อมีผล shifted-target placebo
-ครบ 20 ชุด control จะหยุด selection หากชุดใดผ่าน eligibility ส่วน NC4 ยังรอ dependency ของ F2/F3
+ครบ 20 ชุด control จะหยุด selection หากชุดใดผ่าน eligibility · NC4 ไม่รอ dependency แล้ว
+(`2026-09-03`) และตรวจจริงสองอย่างที่เคย defer ไว้: wavelet FULL-vs-TRUNCATED equality ของ F3
+กับ unadjusted peer-XD diagnostic ของ F2 · ที่ stage `develop` NC4 ยังรายงาน `NOT_APPLICABLE`
+เพราะหลักฐานทั้งสองเป็นของ stage `audit` และถูกสืบทอดผ่าน `inherited_phase5`
 
 ## M6 fold machinery
 
@@ -279,7 +282,10 @@ known limitation ครบ
 
 `evaluate.models` มี registry `C05–C19` และ estimator factory ตาม protocol; candidate ทุกตัว refit
 ใหม่ใน 24 blocks และ learned standardizer/PCA ถูกผูกกับ exact training scope ของ block นั้น
-`C05–C08` ใช้ FS0/FS1 จึง runnable ตอนนี้ ส่วน `C09–C19` ถูกปฏิเสธก่อน OOF เพราะ F2/F3 ยัง blocked
+`models.BLOCKED_DEPENDENCIES` ว่างตั้งแต่ `2026-09-03` จึง runnable ทั้ง `C05–C19`; ก่อนหน้านั้น
+`C09–C19` ถูกปฏิเสธก่อนแตะ OOF เพราะ F2/F3 ยัง blocked · `C13–C19` ต้องส่ง `--model-variant`
+เป็น `H*` ที่ตรึงไว้ต่อ symbol (ADVANC `B`, KBANK `A`) เพราะ registry เก็บ `H*` ไว้เป็น
+placeholder ไม่ใช่ค่าคงที่
 
 stage รับ input เป็น passed `AUDIT_RUN_ID`, หนึ่ง symbol, config/variant, actor และ reason แล้วทำงานดังนี้:
 
@@ -375,11 +381,12 @@ python -m src.task3.versions3.pipeline develop \
 
 คำสั่งนี้ถูกรันจริงแล้วสำหรับ `C05 / ADVANC / A` เป็น run
 `20260902T164733Z-develop-8e6b70e7`; G3/G4/G5 ผ่าน แต่ bootstrap CI คร่อมศูนย์จึงมีสถานะ
-`INCONCLUSIVE` · ณ `2026-09-03` candidate C05–C08 ที่ runnable รันครบตาม symbol scope แล้ว:
-algorithmic decision ของ ADVANC C07/C08 และ KBANK C07 เป็น `DEV_ELIGIBLE` ส่วนอีก 5
-candidate runs เป็น `INCONCLUSIVE` แต่ run ใหม่ 7 ตัวถูก `QUARANTINED` เพราะไม่มี
-per-config ledger commit ตามข้อ 11.3 และยังไม่เลือก champion · ดูตารางผลหลักที่
-[`../README.md#ผล-governed-development-c04c08`](../README.md#ผล-governed-development-c04c08)
+`INCONCLUSIVE` · ณ `2026-09-03` registry ที่ applicable รันครบแล้ว: KBANK `C00–C19`
+20 configs และ ADVANC 18 configs · candidate 28 outcomes เป็น `DEV_ELIGIBLE` 14,
+`INCONCLUSIVE` 11 และ `NOT_SUPPORTED` 3 · ทุก run มี 510 OOF rows และ G3/G4/G5 `PASS`
+โดย `C09` เป็นต้นไป commit ledger ที่ per-config boundary จริง · ยังไม่เลือก champion ·
+ดูตารางผลหลักที่
+[`../README.md#ผล-governed-development-c00c19`](../README.md#ผล-governed-development-c00c19)
 
 ดู argument ทั้งหมดด้วย
 

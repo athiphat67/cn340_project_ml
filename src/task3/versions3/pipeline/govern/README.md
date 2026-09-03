@@ -44,12 +44,13 @@ append_outcome() <--------+   append ผล/หลักฐาน ห้าม�
 permit ผูก symbol, config/hash, model variant, feature set และ RUN_ID; หาก ledger หาย ถูกแก้ หรือ
 identity ไม่ตรง runner จะหยุดด้วย `LedgerError` ก่อนสร้าง OOF prediction
 
-สถานะถึง `2026-09-03`: ledger มี 38 records หรือ 19 ACCESS/OUTCOME pairs · baseline
-`C00–C04` ทั้ง ADVANC/KBANK มี 10 PASS runs, infrastructure attempt มี 1 INVALID run และ
-candidate C05–C08 ที่รันแล้วมี algorithmic outcomes เป็น 3 `DEV_ELIGIBLE` กับ 5
-`INCONCLUSIVE`; 7 runs ใหม่ใน sequence 25–38 ถูก `QUARANTINED` จาก champion selection
-เพราะไม่มี per-config ledger commit ตามข้อ 11.3 และรอ owner final disposition ·
-ดูรายละเอียดที่ [`../../README.md#ผล-governed-development-c04c08`](../../README.md#ผล-governed-development-c04c08)
+สถานะถึง `2026-09-03`: ledger มี 78 records หรือ 39 ACCESS/OUTCOME pairs · baseline
+`C00–C04` ทั้ง ADVANC/KBANK มี 10 PASS runs และ infrastructure attempt 1 INVALID run ·
+candidate 28 outcomes เป็น `DEV_ELIGIBLE` 14, `INCONCLUSIVE` 11 และ `NOT_SUPPORTED` 3
+ครอบคลุม registry ที่ applicable ครบ (KBANK 20 configs, ADVANC 18 configs) ·
+incident cadence ปิดเป็น procedural deviation แล้ว 7 runs เดิมจึงกลับเข้า champion selection
+ได้โดยผลไม่ถูกแก้ และ run ตั้งแต่ `C09` commit ledger ที่ per-config boundary จริง ·
+ดูรายละเอียดที่ [`../../README.md#ผล-governed-development-c00c19`](../../README.md#ผล-governed-development-c00c19)
 
 `run_manifest.json` เป็น artifact ภายใน gitignored run directory ไม่ใช่สิ่งเดียวกับ ledger ใน
 `records/` แต่ outcome ต้องอ้างถึง `RUN_ID` และ artifact hash ของ run เดียวกัน

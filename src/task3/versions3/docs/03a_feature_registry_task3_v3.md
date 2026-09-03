@@ -432,6 +432,26 @@ construction ของหัวข้อนี้ — มันเป็น lear
 ข้อ 3.1 เขียนกว้างเกินโดยไม่ตั้งใจ) · **จนกว่าจะปิด: `F2`, `FS2` เป็น `BLOCKED` และ `H-F2` ต้อง
 รายงานเป็น `NOT_TESTED` ห้ามรายงานเป็น `NOT_SUPPORTED`**
 
+> **`RESOLVED` (`2026-09-03`)** — owner จัดเป็น **clarification** ของข้อ 2.6 ตามที่ย่อหน้าข้างบน
+> เสนอไว้ · I6/I7 เข้า immutable input register แล้ว แต่ path ที่ pin ชี้ไป **point-in-time
+> snapshot** ไม่ใช่ `secondary_stock/` ต้นฉบับ ตาม row-group zoning เดียวกับ I1–I3 (ข้อ 3.9)
+> ดังนั้นข้อห้าม `secondary_stock/` ยังยืนตามเดิมโดยไม่ต้องแก้:
+>
+> | # | Input | Path ที่ pin จริง | SHA-256 |
+> |---:|---|---|---|
+> | I6 | 10m bars — `BBL` | `data/final_data/task3-v3-pit-snapshot/BBL_10M_20170130_20260828.parquet` | `cead18fc…37d59777` |
+> | I7 | 10m bars — `KTB` | `data/final_data/task3-v3-pit-snapshot/KTB_10M_20171018_20260828.parquet` | `2b9d2a87…e0d31cd81` |
+>
+> ขอบเขตที่อนุมัติคือ **ราคา/return ของ BBL และ KTB เท่านั้น ไม่ใช้ volume** — loader อ่านผ่าน
+> `BAR_COLUMNS` ชุดเดียวกับ I1/I2 จึงบังคับข้อนี้ด้วยโครงสร้าง ไม่ใช่ด้วยวินัย · peer bar ทุกวัน
+> ถูกตัดด้วย $c_t$ ของ **symbol เป้าหมาย** และวันที่ peer ไม่มีข้อมูลถูกเก็บเป็นแถว `NaN`
+> ชัดเจน เพื่อให้ตำแหน่ง lookback เดินตามปฏิทินของ symbol เป้าหมาย · `F2`, `FS2` และ
+> `H-F2` จึงเป็น `TESTED` แล้ว
+>
+> **PyWavelets ก็ปิดพร้อมกัน** — `PyWavelets==1.9.0` เป็น Task 3-only dependency ใน
+> `src/task3/requirements_task3.txt` + hash pin ใน `requirements-lock-task3-v3.txt` ทำให้
+> `F3`, `FS3` และ `H-F3` ออกจากสถานะ `BLOCKED` เช่นกัน
+
 **Closed decisions ของหัวข้อนี้:**
 
 1. **bar หลัง $c_d$ ของวันก่อนหน้าไม่เข้าอนุกรมใด** (ข้อ 5.3) — เสียข้อมูล ~3–4 bar/วัน แลกกับ

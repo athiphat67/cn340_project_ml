@@ -64,6 +64,19 @@ selection เพราะไม่มี per-config ledger commit ตามข�
 
 ## สถานะ
 
+- **`2026-09-03` — registry ที่ applicable รันครบ: `C09–C19` ปิดคิว ยังไม่เลือก champion**
+  unblock `F2`/`F3` โดย pin `I6`/`I7` (BBL/KTB) เข้า point-in-time snapshot และ
+  `PyWavelets==1.9.0` ใน Task 3 lock · build+audit `FS2` (KBANK) และ `FS3` (ADVANC+KBANK)
+  `verdict: PASS` ทั้งคู่ blocking failures = 0 · รัน `C09–C19` ครบ 20 governed runs
+  ทุกตัวได้ 510 OOF rows และ G3/G4/G5 `PASS` โดย commit ledger ทุก config boundary ·
+  `H*` ตรึงจากกฎข้อ 11.1: ADVANC `B` (1.1930654 < 1.1984884), KBANK `A`
+  (0.4996620 < 0.5065750) · point estimate ดีที่สุด ADVANC `C08/B` RMSE 1.1839 และ KBANK
+  `C15/A` RMSE 0.4827 (`R²_OS` 12.94%) · budget เต็มพอดี KBANK 20/20 และ ADVANC 18/18
+  จึงถึง stop rule ข้อ 11.2 · **ไม่เปิด `S2_SEALED` ไม่เลือกและไม่ freeze champion**
+- **`2026-09-03` — ปิด incident commit-cadence เป็น procedural deviation**
+  owner อนุมัติ final disposition: ledger append-before-metric ทำถูกทุก run สิ่งที่พลาดคือ
+  Git commit boundary อย่างเดียว · ยก `QUARANTINED` และคืนสิทธิ์ champion selection ให้ทั้ง
+  7 runs โดยไม่แก้ผลเดิมและไม่ rerun · incident ยังเปิดเผยถาวรใน `incident_ledger.jsonl`
 - **`2026-09-03` — quarantine 7 candidate runs จาก ledger commit-cadence incident**
   ADVANC C06–C08 และ KBANK C05–C08 รันครบ 510 OOF rows/run และ G3/G4/G5 ผ่าน;
   algorithmic decision มี 3 `DEV_ELIGIBLE` และ 4 `INCONCLUSIVE` แต่ ledger records 25–38
@@ -75,7 +88,8 @@ selection เพราะไม่มี per-config ledger commit ตามข�
   bootstrap 10,000/block 22, eligibility/selection, DM–HLN/Holm และ M9 gates · fixture tests ผ่าน;
   run `20260902T164733Z-develop-8e6b70e7` ผ่าน G3/G4/G5, ได้ 510 OOF rows,
   `R²_OS=2.43%` และ CI `[-0.58%, 5.95%]` จึง `INCONCLUSIVE` · `C06–C08` ยังไม่รัน,
-  `C09–C19` fail closed ตาม F2/F3 blockers · ไม่เปิด `S2_SEALED` และยังไม่ freeze champion
+  `C09–C19` fail closed ตาม F2/F3 blockers (ปลดแล้วเมื่อ `2026-09-03`) · ไม่เปิด `S2_SEALED`
+  และยังไม่ freeze champion
 - **`2026-09-02` — M7–M8 ลงและรัน baseline จริงครบแล้ว**
   เพิ่ม ledger, baseline `C00–C04`, 24-block runner, row losses, metric panel 7 กลุ่ม และ mandatory
   slices · governed OOF run ครบ 10 configs × 510 แถว, `T10-G3/G4/G5: PASS` ทุก run, artifact
