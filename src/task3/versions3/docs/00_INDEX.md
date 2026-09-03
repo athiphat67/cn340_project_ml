@@ -64,6 +64,14 @@ selection เพราะไม่มี per-config ledger commit ตามข�
 
 ## สถานะ
 
+- **`2026-09-03` — `NC3` ผ่านทั้งสอง symbol · negative control ครบข้อ 10.3**
+  เพิ่ม placebo runner (`runner.run_nc3_placebo` + `records/build_nc3_control.py`) และ
+  `run_role` ใน ledger · รัน 40 placebo (20 shift/symbol, 22k วัน, refit 24 blocks,
+  OOF 510 แถวชุดเดิม) ได้ `NOT_SUPPORTED` **ทั้ง 40 ตัว** ไม่มีตัวไหน `DEV_ELIGIBLE` และ
+  ไม่มีตัวไหน pooled `R²_OS` เป็นบวก · ADVANC champion +9.28% เทียบ placebo ดีที่สุด −0.91%,
+  KBANK +12.94% เทียบ −0.26% · **ปิดคำถามเรื่อง leakage ของ KBANK `C15` ได้** ·
+  incident `GOV-10.3_NC_BEFORE_FREEZE` บันทึกว่า freeze ถูกเขียนก่อน NC3 รัน แก้โดยรันทันที
+  ไม่เขียนทับ record · `S2_SEALED` คง `SEALED_NEVER_OPENED`
 - **`2026-09-03` — selection ข้อ 9.1 และ freeze champion ข้อ 11.4 เสร็จ · ประตู 6→7 ผ่าน**
   เพิ่ม `pipeline/govern/freeze.py` + `records/build_freeze_record.py` เป็น one-shot governed
   builder (ข้อ 12.2 ตรึง stage list จึงไม่เพิ่ม stage) · เลือกด้วยกฎล้วนไม่มี tie-break:

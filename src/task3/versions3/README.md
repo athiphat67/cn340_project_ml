@@ -32,6 +32,9 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
   ซึ่งเป็นประตูที่ปลดล็อก `confirm-predict` · **`S2_SEALED` ยังคง `SEALED_NEVER_OPENED`**
   และตั้งแต่นี้ห้ามเปลี่ยน champion/feature/hyperparameter/threshold/selection rule
   จากสิ่งที่เห็นภายหลัง (ข้อ 1.7, 3.9)
+- **`NC3_SHIFTED_TARGET` `PASS` ทั้งสอง symbol (`2026-09-03`)** — placebo 40 ตัว
+  (20 shift/symbol) `NOT_SUPPORTED` ทั้งหมด ไม่มีตัวไหนถึง `DEV_ELIGIBLE` และไม่มีตัวไหน
+  ได้ pooled $R^2_{OS}$ เป็นบวกเลย · `NC1`–`NC4` จึงผ่านครบตามข้อ 10.3
 - ประตู Phase 6 → 7 ผ่านครบทั้งสี่ข้อแล้ว · ขั้นถัดไปคือ M10 `confirm-predict` ตามลำดับข้อ 6.10
   ซึ่ง **ยังไม่ implement**
 - M9 bootstrap/eligibility/selection และ DM–HLN API implement แล้ว; DM–HLN กับ NC3 ใช้หลัง freeze
@@ -128,6 +131,35 @@ quarantine (`RESTORED`) หรือไม่เคยถูกกระทบ (
 ใหม่ใต้ code ปัจจุบัน ได้ `sample_ADVANC.parquet` sha256 `aa9e7558…f1f2f475`
 **ตรงกับที่ freeze record pin ไว้ทุกไบต์** ดังนั้น F2/F3 ไม่กระทบ `FS1` และหลักฐานของ champion
 reproduce ได้ใต้ code ปัจจุบัน
+
+### `NC3_SHIFTED_TARGET` — placebo ที่ตอบเรื่อง leakage (`2026-09-03`)
+
+ข้อ 10.2: เอา specification ของ champion มาทั้งดุ้น เปลี่ยนอย่างเดียวคือ **หมุน training target
+แบบ circular ภายในทุก fit block** ไป 22k วัน (k=1…20) แล้ว refit 24 blocks และให้คะแนนบน OOF
+510 แถวชุดเดิมด้วยเกณฑ์ 9.1 เดิม · feature, hyperparameter, fold, bootstrap เหมือนกันหมด
+
+| Symbol | Champion $R^2_{OS}$ | placebo ดีที่สุด | placebo แย่ที่สุด | median | `DEV_ELIGIBLE` |
+|---|---:|---:|---:|---:|---:|
+| ADVANC `C08/B` | **+9.282%** | −0.910% | −12.374% | −4.984% | **0 / 20** |
+| KBANK `C15/A` | **+12.944%** | −0.258% | −8.093% | −4.020% | **0 / 20** |
+
+**ไม่มี placebo ตัวไหนได้ pooled $R^2_{OS}$ เป็นบวกเลยแม้แต่ตัวเดียว** จาก 40 ตัว และ CI ของ
+ทุกตัวอยู่ใต้ศูนย์ · ระยะห่างระหว่าง champion กับ placebo ที่ดีที่สุดคือ ~10 และ ~13 จุด
+
+นี่คือคำตอบของคำถามที่ค้างมาตั้งแต่รัน KBANK `C15` — $R^2_{OS}$ 12.94% จาก Extra Trees 500 ต้น
+บน 45 features และ training ~600–1,080 แถว เป็นรูปร่างที่ *ควรสงสัย* ว่า pipeline รั่ว · ผลคือ
+ไม่รั่ว พอตัดความสัมพันธ์ระหว่าง feature กับ target ปุ๊บ คะแนนตกลงไปติดลบทันที ซึ่งเป็น
+พฤติกรรมที่โมเดลที่อ่านโครงสร้างจริงต้องเป็น
+
+placebo ทุกตัวเข้า validation ledger เป็น `ACCESS`/`OUTCOME` ของตัวเองพร้อม
+`run_role=negative_control` ซึ่งเป็นสิ่งเดียวที่กันไม่ให้มันเข้า champion selection —
+มันใช้ `config_id` เดียวกับ champion โดยตั้งใจ เพราะ**มันคือ specification เดียวกัน**
+
+> **Incident `GOV-10.3_NC_BEFORE_FREEZE`** — freeze record ถูกเขียนตอนที่ NC3 ยัง
+> `NOT_APPLICABLE` ซึ่งข้อ 10.3 ไม่อนุญาต · แก้โดยรัน NC3 ทันทีหลังจากนั้นแทนการเขียนทับ
+> record ที่ immutable เพราะ NC3 เปลี่ยนอันดับข้อ 9.1 ไม่ได้ ทำได้อย่างเดียวคือทำให้ champion
+> เป็น `INVALID` — และมันผ่าน · บันทึกไว้ถาวรใน `incident_ledger.jsonl` สถานะ
+> `PENDING_OWNER_FINAL_DISPOSITION`
 
 ## แผนที่โฟลเดอร์
 

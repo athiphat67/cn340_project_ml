@@ -500,7 +500,9 @@ pipeline/stages/develop.py
   **`DEV_CHAMPION` freeze แล้ว (`2026-09-03`)**: ADVANC `C08/B` (Ridge FS1, RMSE 1.1839287)
   และ KBANK `C15/A` (Extra Trees FS3, RMSE 0.4827046) · selection ข้อ 9.1 อยู่ใน
   `govern/freeze.py` เป็น one-shot builder ไม่ใช่ stage ใหม่ เพราะข้อ 12.2 ตรึง stage list ·
-  NC3 placebo และ DM–HLN ข้อ 9.3 เปิดทำได้แล้วเพราะมี champion แล้ว แต่ยังไม่รัน
+  **NC3 รันแล้วและ `PASS` ทั้งสอง symbol** — placebo 40 ตัว `NOT_SUPPORTED` ทั้งหมด
+  ไม่มีตัวไหนได้ pooled `R²_OS` เป็นบวก · `NC1`–`NC4` จึงครบตามข้อ 10.3 (ดู incident
+  `GOV-10.3_NC_BEFORE_FREEZE` เรื่องลำดับ) · DM–HLN ข้อ 9.3 ยังไม่รัน
 
 **M10 — Confirm & Deploy** · Phase 7-8 · **นอกขอบเขตเอกสารนี้** จองไฟล์ไว้เท่านั้น
 
@@ -586,3 +588,4 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 2026-09-03 | รัน ADVANC C06–C08 และ KBANK C05–C08 ครบ 7 candidate runs; algorithmic decisions มี 3 `DEV_ELIGIBLE` และ 4 `INCONCLUSIVE` แต่ ledger records 25–38 ถูก commit รวมใน `cb959d7` หลังรันทั้งคิว ขัดกับข้อ 11.3 · append incident 7 records และ `QUARANTINED` ผลจาก champion selection รอ owner final disposition · ไม่ลบ ledger/artifact, ไม่ rerun และไม่เปิด S2 |
 | 2026-09-03 | ปลด blocker `F2`/`F3` แล้วรัน `C09–C19` จนครบ registry — pin `I6`/`I7` (BBL/KTB) เข้า point-in-time snapshot, `PyWavelets==1.9.0` เข้า `src/task3/requirements_task3.txt` + v3 lock, implement `F2` (peer ตัดด้วย $c_t$ ของ symbol เป้าหมาย) และ `F3` (causal `16/db2/J=2/symmetric`), `NC4` เลิก defer · build+audit `FS2`/`FS3` `PASS` · 20 governed develop runs ทุกตัว 510 OOF rows และ G3/G4/G5 `PASS` commit ledger ทุก config · `H*` ตรึง ADVANC `B` / KBANK `A` · budget เต็ม KBANK 20/20 และ ADVANC 18/18 · ยังไม่เลือก/freeze champion และไม่เปิด `S2_SEALED` |
 | 2026-09-03 | selection ข้อ 9.1 + freeze ข้อ 11.4 — เพิ่ม `pipeline/govern/freeze.py` และ `records/build_freeze_record.py` เป็น one-shot governed builder (ข้อ 12.2 ตรึง stage list จึงไม่เพิ่ม stage) · เลือกโดยกฎล้วน ไม่มี tie-break: ADVANC `C08/B` RMSE 1.1839287 และ KBANK `C15/A` RMSE 0.4827046 margin ~0.0032 บาททั้งคู่ · เขียน `records/freeze_record.yaml` ครั้งเดียวห้ามทับ · ประตู 6→7 ผ่านครบ · `S2_SEALED` ยังคง `SEALED_NEVER_OPENED` |
+| 2026-09-03 | NC3 shifted-target control — เพิ่ม `runner.run_nc3_placebo` (circular shift เฉพาะ `y` โดย feature/row identity/ลำดับแถวไม่เปลี่ยน จึงยังผ่าน fit-scope hash) และแยก block loop เป็น `_fit_and_predict_blocks` ให้ candidate กับ placebo ใช้ร่วมกัน · เพิ่ม `run_role` ใน ledger (นอก identity digest จึงไม่กระทบ `identity_sha256` เดิม) และ `freeze.candidate_results` กรอง negative control ออกจาก selection · รัน 40 placebo ได้ `NOT_SUPPORTED` ทั้งหมด `NC3` `PASS` · บันทึก incident `GOV-10.3_NC_BEFORE_FREEZE` เรื่อง freeze ก่อน NC3 |
