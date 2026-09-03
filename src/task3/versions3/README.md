@@ -18,12 +18,35 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
 - M6 fold registry สร้างและ pin แล้ว: 3 folds, 24 fit blocks และ OOF 510 วันต่อ symbol
 - M7–M8 ใช้งานได้ระดับ callable: baseline C00–C04, 24-block runner, row losses, metric panel,
   mandatory slices และ append-only validation ledger
-- governed OOF run จริงครบ 10 configs × 510 แถว; C04 (OLS F0 แบบ B) มี RMSE ต่ำสุดทั้งสอง symbol
-- governed candidate `C05 / ADVANC / A` รันจริงแล้ว 510 OOF rows: `R²_OS=2.43%`, bootstrap
-  95% CI `[-0.58%, 5.95%]` จึงเป็น `INCONCLUSIVE`; `C06–C08` ยังไม่รัน และ `C09–C19`
-  ยัง fail closed เพราะต้องใช้ F2/F3 ที่ blocked จึงยังไม่มี `DEV_CHAMPION`
+- governed baseline C00–C04 รันจริงครบทั้งสอง symbol และ candidate C05–C08 ที่ runnable
+  รันครบตาม scope ของแต่ละ symbol แล้ว; ทุก run มี 510 OOF rows และ G3/G4/G5 ผ่าน
+- candidate ที่เป็น `DEV_ELIGIBLE` คือ ADVANC C07/C08 และ KBANK C07; candidate อีก 5 runs
+  เป็น `INCONCLUSIVE`
+- `C09–C19` ยัง fail closed เพราะต้องใช้ F2/F3 ที่ blocked จึงยังไม่มี `DEV_CHAMPION`
 - M9 bootstrap/eligibility/selection และ DM–HLN API implement แล้ว; DM–HLN กับ NC3 ใช้หลัง freeze
   provisional champion เท่านั้น
+
+### ผล governed development C04–C08
+
+ตารางนี้ใช้ validation dates ชุดเดียวกันจาก audited build lineage
+`20260902T100651Z-audit-f83b843d` และรายงาน point estimate ของ OOF 510 แถวต่อ run
+
+| Symbol | Config | Model / feature / history | Decision | R²_OS | RMSE | Bootstrap lower R²_OS | Run ID |
+|---|---|---|---|---:|---:|---:|---|
+| ADVANC | C04/B | OLS / F0 / Gold | `PASS` baseline | 4.42% | 1.2153 | — | `20260902T150651Z-develop-55543e1b` |
+| ADVANC | C05/A | Ridge / FS0 / Silver+Gold | `INCONCLUSIVE` | 2.43% | 1.2279 | -0.58% | `20260902T164733Z-develop-8e6b70e7` |
+| ADVANC | C06/B | Ridge / FS0 / Gold | `INCONCLUSIVE` | 2.95% | 1.2245 | -1.10% | `20260903T033833Z-develop-8e6b70e7` |
+| ADVANC | C07/A | Ridge / FS1 / Silver+Gold | `DEV_ELIGIBLE` | 7.68% | 1.1943 | 4.07% | `20260903T033843Z-develop-8e6b70e7` |
+| ADVANC | C08/B | Ridge / FS1 / Gold | `DEV_ELIGIBLE` | 9.28% | 1.1839 | 4.62% | `20260903T033851Z-develop-8e6b70e7` |
+| KBANK | C04/B | OLS / F0 / Gold | `PASS` baseline | 3.85% | 0.5073 | — | `20260902T150819Z-develop-55543e1b` |
+| KBANK | C05/A | Ridge / FS0 / Silver+Gold | `INCONCLUSIVE` | 1.91% | 0.5124 | -1.97% | `20260903T033900Z-develop-8e6b70e7` |
+| KBANK | C06/B | Ridge / FS0 / Gold | `INCONCLUSIVE` | 1.31% | 0.5139 | -4.09% | `20260903T033909Z-develop-8e6b70e7` |
+| KBANK | C07/A | Ridge / FS1 / Silver+Gold | `DEV_ELIGIBLE` | 6.30% | 0.5008 | 0.61% | `20260903T033918Z-develop-8e6b70e7` |
+| KBANK | C08/B | Ridge / FS1 / Gold | `INCONCLUSIVE` | 4.72% | 0.5050 | -1.95% | `20260903T033926Z-develop-8e6b70e7` |
+
+ในชุดที่รันได้ปัจจุบัน ADVANC C08 มี point estimate ดีที่สุด ส่วน KBANK มีเพียง C07
+ที่ผ่าน development decision คำว่า `DEV_ELIGIBLE` ยังไม่ใช่การเลือก champion;
+ต้องรอ candidate registry และขั้นตอน selection ตาม protocol
 
 ## แผนที่โฟลเดอร์
 

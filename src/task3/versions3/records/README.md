@@ -35,8 +35,9 @@ deploy-predict
   +-- append blind prediction record ก่อน deadline
 ```
 
-ปัจจุบัน validation ledger มี 24 records: 12 ACCESS + 12 OUTCOME · baseline OOF มี `PASS` 10 runs
-และ `INVALID` 1 infrastructure attempt ที่เก็บไว้ตาม append-only rule; candidate
-`C05 / ADVANC / A` มี 1 governed outcome เป็น `INCONCLUSIVE` (ACCESS 23 → OUTCOME 24)
-และยังไม่มี candidate อื่นถูกเปิด · ดู contract ที่
+ปัจจุบัน validation ledger มี 38 records: 19 ACCESS + 19 OUTCOME · baseline OOF มี `PASS` 10 runs
+และ `INVALID` 1 infrastructure attempt ที่เก็บไว้ตาม append-only rule · candidate C05–C08
+ที่รันแล้วมี 3 `DEV_ELIGIBLE` และ 5 `INCONCLUSIVE` outcomes โดย records ของ 7 runs ใหม่
+ครอบคลุม sequence 25–38 · ดูตารางผลที่ [`../README.md#ผล-governed-development-c04c08`](../README.md#ผล-governed-development-c04c08)
+และดู contract ที่
 [`../pipeline/govern/README.md`](../pipeline/govern/README.md)

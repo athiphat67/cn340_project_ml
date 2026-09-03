@@ -44,8 +44,10 @@ append_outcome() <--------+   append ผล/หลักฐาน ห้าม�
 permit ผูก symbol, config/hash, model variant, feature set และ RUN_ID; หาก ledger หาย ถูกแก้ หรือ
 identity ไม่ตรง runner จะหยุดด้วย `LedgerError` ก่อนสร้าง OOF prediction
 
-ผลรันจริง `2026-09-02`: ledger บันทึก baseline `C00–C04` ทั้ง ADVANC/KBANK ครบ 10 PASS runs และ
-เก็บ infrastructure attempt ที่ INVALID ไว้หนึ่ง run; ทุก config ถูก commit ก่อน config ถัดไป
+สถานะถึง `2026-09-03`: ledger มี 38 records หรือ 19 ACCESS/OUTCOME pairs · baseline
+`C00–C04` ทั้ง ADVANC/KBANK มี 10 PASS runs, infrastructure attempt มี 1 INVALID run และ
+candidate C05–C08 ที่รันแล้วมี 3 `DEV_ELIGIBLE` กับ 5 `INCONCLUSIVE` outcomes ·
+ดูรายละเอียดที่ [`../../README.md#ผล-governed-development-c04c08`](../../README.md#ผล-governed-development-c04c08)
 
 `run_manifest.json` เป็น artifact ภายใน gitignored run directory ไม่ใช่สิ่งเดียวกับ ledger ใน
 `records/` แต่ outcome ต้องอ้างถึง `RUN_ID` และ artifact hash ของ run เดียวกัน
