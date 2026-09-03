@@ -51,11 +51,16 @@ data/predictions/*
 !data/predictions/README.md
 data/final_data/**
 
-# Trained models and experiment artifacts
-models/
+# Trained models and experiment artifacts (root-anchored so source trees like
+# src/task2/models/*.py stay tracked; weights are still caught by *.pt etc.)
+/models/
 artifacts/
 outputs/
 mlruns/
+
+# Generated reports and experiment records
+reports/
+experiments/
 *.pkl
 *.joblib
 *.h5
@@ -68,3 +73,7 @@ mlruns/
 *.log
 *.tmp
 *.swp
+
+# v3 generated build output and predictions (produced by build_splits_30m and runs)
+src/task2/v3_arch/data-30m-splits/
+src/task2/v3_arch/predictions/
