@@ -101,7 +101,7 @@ def _label_frame(symbol: str) -> pd.DataFrame:
 
 
 class FixtureTestCase(unittest.TestCase):
-    """A tiny but complete I1-I5 universe pinned by a real config file."""
+    """A tiny but complete I1-I7 universe pinned by a real config file."""
 
     symbol = "KBANK"
 
@@ -118,6 +118,10 @@ class FixtureTestCase(unittest.TestCase):
         pq.write_table(
             pa.Table.from_pandas(_bar_frame("ADVANC"), preserve_index=False), self.advanc_path
         )
+        self.bbl_path = data / "bars_bbl.parquet"
+        self.ktb_path = data / "bars_ktb.parquet"
+        pq.write_table(pa.Table.from_pandas(_bar_frame("BBL"), preserve_index=False), self.bbl_path)
+        pq.write_table(pa.Table.from_pandas(_bar_frame("KTB"), preserve_index=False), self.ktb_path)
         self.labels_path = data / "labels.parquet"
         pq.write_table(
             pa.Table.from_pandas(_label_frame(self.symbol), preserve_index=False), self.labels_path
@@ -137,6 +141,8 @@ class FixtureTestCase(unittest.TestCase):
             "I3": contracts.sha256_file(self.labels_path),
             "I4": contracts.sha256_file(self.ledger_path),
             "I5": contracts.sha256_file(self.holidays_path),
+            "I6": contracts.sha256_file(self.bbl_path),
+            "I7": contracts.sha256_file(self.ktb_path),
         }
         digests.update(overrides)
         payload = {
@@ -160,6 +166,8 @@ class FixtureTestCase(unittest.TestCase):
                 "I3": {"path": "data/labels.parquet", "sha256": digests["I3"]},
                 "I4": {"path": "data/ca_ledger.json", "sha256": digests["I4"]},
                 "I5": {"path": "data/holidays.csv", "sha256": digests["I5"]},
+                "I6": {"path": "data/bars_bbl.parquet", "sha256": digests["I6"]},
+                "I7": {"path": "data/bars_ktb.parquet", "sha256": digests["I7"]},
             },
             "runtime": {"tz": "Asia/Bangkok", "n_jobs": 1, "dtype": "float64"},
             "seeds": {"base_seed": 3403},
@@ -259,7 +267,7 @@ class LoadersTest(FixtureTestCase):
 
     def test_verify_inputs_covers_every_pinned_file(self) -> None:
         verified = loaders.verify_inputs(self.config, root=self.root)
-        self.assertEqual(len(verified), 5)
+        self.assertEqual(len(verified), 7)
 
 
 class CalendarTest(unittest.TestCase):
@@ -538,7 +546,7 @@ class SplitRegistryBuilderTest(FixtureTestCase):
         self.assertIsNone(registry.split_for(date(2016, 1, 4)))
         self.assertTrue(registry.scoring_allowed("S1_GOLD_DEV"))
         self.assertFalse(registry.scoring_allowed("S0_SILVER_TRAIN"))
-        self.assertEqual(len(registry.verify_inputs(self.root)), 5)
+        self.assertEqual(len(registry.verify_inputs(self.root)), 7)
         with self.assertRaises(ContractError):
             registry.require_folds()
 
@@ -604,7 +612,7 @@ class CommittedArtifactsTest(unittest.TestCase):
             self.config.registries["fold"].sha256,
             self.config.registries["split"].sha256,
         )
-        self.assertEqual(len(self.config.verify_pins(root=REPO, require_pinned=True)), 10)
+        self.assertEqual(len(self.config.verify_pins(root=REPO, require_pinned=True)), 12)
         section = registries.load_split_registry(COMMITTED_REGISTRY).require_folds()
         self.assertEqual(len(section["folds"]), 3)
         self.assertEqual(len(section["fit_blocks"]), 24)
@@ -682,7 +690,7 @@ class CommittedArtifactsTest(unittest.TestCase):
             self.assertEqual(sealed["count_basis"], registries.COUNT_BASIS_DATE_LEVEL)
 
     def test_committed_registry_is_reproducible_from_the_pinned_inputs(self) -> None:
-        """Rebuilding from I1-I5 must land on the byte-identical document."""
+        """Rebuilding from I1-I7 must land on the byte-identical document."""
         missing = [
             str(pin.path)
             for pin in self.config.inputs.values()

@@ -1,4 +1,4 @@
-"""Readers for the immutable input register I1-I5 (protocol 3.1).
+"""Readers for the immutable input register I1-I7 (protocol 3.1).
 
 Every loader verifies the SHA-256 pin of the file *before* returning data: a
 mismatch stops the run, it never warns (protocol 3.10). Only the Parquet/JSON/CSV
@@ -43,6 +43,7 @@ from ..seal import ACCESS_SEALED, SealedAccess, resolve_bound
 
 #: Symbol of each 10m bar input (protocol 3.1 table).
 BAR_INPUT_BY_SYMBOL: dict[str, str] = {"ADVANC": "I1", "KBANK": "I2"}
+PEER_INPUT_BY_SYMBOL: dict[str, str] = {"BBL": "I6", "KTB": "I7"}
 LABEL_INPUT = "I3"
 CA_LEDGER_INPUT = "I4"
 HOLIDAY_INPUT = "I5"
@@ -124,6 +125,17 @@ def bar_input_name(symbol: str) -> str:
     return BAR_INPUT_BY_SYMBOL[symbol]
 
 
+def peer_input_name(symbol: str) -> str:
+    if symbol not in PEER_INPUT_BY_SYMBOL:
+        raise ContractError(
+            "symbol has no registered peer source",
+            first_bad_key=symbol,
+            expected=sorted(PEER_INPUT_BY_SYMBOL),
+            actual=symbol,
+        )
+    return PEER_INPUT_BY_SYMBOL[symbol]
+
+
 def _as_date(value: Any) -> date:
     """Normalize to ``datetime.date`` (``pd.Timestamp`` is a ``date`` subclass)."""
     if isinstance(value, date) and not isinstance(value, pd.Timestamp):
@@ -171,6 +183,40 @@ def load_bars(
     if frame.empty:
         raise ContractError(
             "no bars for symbol in the requested window",
+            first_bad_key=symbol,
+            expected="at least one bar",
+            actual=0,
+            context={"input": name, "path": str(handle.path)},
+        )
+    BAR_FRAME.validate(frame)
+    return frame
+
+
+def load_peer_bars(
+    config: FrozenConfig,
+    symbol: str,
+    *,
+    max_trade_date: date | None = None,
+    sealed: SealedAccess | None = None,
+    root: Path | None = None,
+    min_trade_date: date | None = None,
+    verify: bool = True,
+) -> pd.DataFrame:
+    """Load one F2 peer using the same bounded OHLC-only contract as I1/I2."""
+    upper, _ = resolve_bound(max_trade_date, sealed, reader="load_peer_bars")
+    lower = None if min_trade_date is None else _as_date(min_trade_date)
+    name = peer_input_name(symbol)
+    handle = _handle(config, name, root=root, verify=verify)
+    frame = pq.read_table(
+        handle.path,
+        columns=list(BAR_COLUMNS),
+        filters=_date_filters(upper=upper, lower=lower),
+    ).to_pandas()
+    frame = frame.loc[frame["symbol"] == symbol]
+    frame = frame.sort_values(["trade_date", "bar_end"]).reset_index(drop=True)
+    if frame.empty:
+        raise ContractError(
+            "no peer bars in the requested window",
             first_bad_key=symbol,
             expected="at least one bar",
             actual=0,

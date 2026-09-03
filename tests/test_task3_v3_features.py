@@ -1,9 +1,9 @@
 """T1 unit tests for Task 3 v3 module M3 — registered features.
 
 Coverage follows ``core_structure.md`` section 9 and protocol 03a sections
-5.2-5.14: one callable per registered feature, exact F0/F0C/F1 formulas,
+5.2-5.14: one callable per registered feature, exact F0/F0C/F1/F2/F3 formulas,
 per-feature information edges, destructive daily ``t`` exclusion, family caps,
-symbol scope and fail-closed F2/F3 stubs.
+symbol scope and causal peer/wavelet inputs.
 
 Run with ``python -m pytest tests/test_task3_v3_features.py``.
 """
@@ -16,6 +16,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+import pywt
 from pandas.testing import assert_frame_equal
 
 from src.task3.versions3.pipeline.build import cutoff
@@ -69,6 +70,15 @@ def _bars(day: date) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
+def _peer_bars(symbol: str, day: date, drift: float) -> pd.DataFrame:
+    bars = _bars(day).copy()
+    bars["symbol"] = symbol
+    scale = np.exp(drift * np.arange(len(bars), dtype="float64"))
+    for column in ("open", "high", "low", "close"):
+        bars[column] = bars[column].to_numpy(dtype="float64") * scale
+    return bars
+
+
 def _daily(day: date) -> pd.DataFrame:
     days = pd.bdate_range(end=pd.Timestamp(day) - pd.offsets.BDay(1), periods=70)
     prices = 80.0 * np.exp(0.005 * np.arange(70, dtype="float64"))
@@ -91,17 +101,34 @@ def _daily(day: date) -> pd.DataFrame:
 
 def _context() -> FeatureContext:
     day = date(2025, 1, 31)
+    daily = _daily(day)
+    peer_daily = {}
+    for symbol, base, drift in (("BBL", 120.0, 0.003), ("KTB", 20.0, 0.007)):
+        steps = np.arange(len(daily), dtype="float64")
+        values = base * np.exp(np.cumsum(drift + 0.001 * np.sin(steps / 3.0)))
+        peer_daily[symbol] = pd.DataFrame(
+            {
+                "trade_date": daily["trade_date"],
+                "L": values,
+                "feature_edge_ts": daily["feature_edge_ts"],
+            }
+        )
     return FeatureContext(
         symbol="KBANK",
         trade_date=day,
         c_t=_stamp(day, 15, 59),
         bars=_bars(day),
-        daily=_daily(day),
+        daily=daily,
         L_lag_bars=0,
         current_dividend=0.0,
         current_is_xd=False,
         current_xd_unknown=False,
         current_ca_edge_ts=_stamp(day, 9, 0),
+        peer_bars={
+            "BBL": _peer_bars("BBL", day, 0.001),
+            "KTB": _peer_bars("KTB", day, -0.001),
+        },
+        peer_daily=peer_daily,
     )
 
 
@@ -131,20 +158,22 @@ class RegistryTest(unittest.TestCase):
                 self.assertEqual(len(self.registry.ids(family)), count)
                 self.assertEqual(self.registry.cap(family), count)
 
-    def test_fs0_and_fs1_follow_registry_order(self) -> None:
+    def test_fs0_to_fs3_follow_registry_order(self) -> None:
         fs0 = compose_feature_set(self.registry, "KBANK", "FS0")
         fs1 = compose_feature_set(self.registry, "KBANK", "FS1")
+        fs2 = compose_feature_set(self.registry, "KBANK", "FS2")
+        fs3_kbank = compose_feature_set(self.registry, "KBANK", "FS3")
+        fs3_advanc = compose_feature_set(self.registry, "ADVANC", "FS3")
         self.assertEqual(fs0, self.registry.ids("F0") + self.registry.ids("F0C"))
         self.assertEqual(fs1, fs0 + self.registry.ids("F1"))
+        self.assertEqual(fs2, fs1 + self.registry.ids("F2"))
+        self.assertEqual(fs3_kbank, fs2 + self.registry.ids("F3"))
+        self.assertEqual(fs3_advanc, fs1 + self.registry.ids("F3"))
         self.assertEqual(len(fs0), 11)
         self.assertEqual(len(fs1), 32)
-
-    def test_blocked_feature_sets_stop_instead_of_degrading_silently(self) -> None:
-        for symbol, feature_set in (("KBANK", "FS2"), ("ADVANC", "FS3")):
-            with self.subTest(symbol=symbol, feature_set=feature_set):
-                with self.assertRaises(ContractError) as caught:
-                    compose_feature_set(self.registry, symbol, feature_set)
-                self.assertEqual(caught.exception.actual, "BLOCKED")
+        self.assertEqual(len(fs2), 40)
+        self.assertEqual(len(fs3_kbank), 45)
+        self.assertEqual(len(fs3_advanc), 37)
 
     def test_f2_is_kbank_only(self) -> None:
         self.assertEqual(self.registry.symbol_scope("F2"), "KBANK")
@@ -154,14 +183,89 @@ class RegistryTest(unittest.TestCase):
         self.assertEqual(caught.exception.expected, "KBANK")
         self.assertEqual(caught.exception.actual, "ADVANC")
 
-    def test_every_f2_and_f3_stub_fails_closed(self) -> None:
+    def test_every_f2_and_f3_callable_returns_a_scalar(self) -> None:
         context = _context()
         for feature_id in self.registry.ids("F2") + self.registry.ids("F3"):
             with self.subTest(feature=feature_id):
-                with self.assertRaises(ContractError) as caught:
-                    registered_functions()[feature_id](context)
-                self.assertEqual(caught.exception.first_bad_key, feature_id)
-                self.assertEqual(caught.exception.actual, "BLOCKED")
+                result = registered_functions()[feature_id](context)
+                self.assertIsInstance(result.value, float)
+                self.assertLessEqual(result.edge_ts, context.c_t)
+
+
+class F2FormulaTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.context = _context()
+
+    def test_peer_and_relative_formulas(self) -> None:
+        current = []
+        for peer in ("BBL", "KTB"):
+            bars = self.context.peer_bars[peer]
+            current.append(np.log(float(bars.iloc[-1]["close"]) / float(bars.iloc[0]["open"])))
+        peer_mean = float(np.mean(current))
+        own = np.log(
+            float(self.context.bars.iloc[-1]["close"])
+            / float(self.context.bars.iloc[0]["open"])
+        )
+        self.assertAlmostEqual(f2.f2_peer_ret_intraday(self.context).value, peer_mean, places=12)
+        self.assertAlmostEqual(f2.f2_rel_ret_intraday(self.context).value, own - peer_mean, places=12)
+        self.assertAlmostEqual(f2.f2_peer_disp(self.context).value, np.std(current, ddof=1), places=12)
+
+    def test_peer_momentum_beta_corr_and_residual(self) -> None:
+        for days, function in ((5, f2.f2_peer_dret_5d), (22, f2.f2_peer_dret_22d)):
+            expected = np.mean(
+                [
+                    np.log(
+                        float(self.context.peer_bars[peer].iloc[-1]["close"])
+                        / float(self.context.peer_daily[peer].iloc[-days]["L"])
+                    )
+                    for peer in ("BBL", "KTB")
+                ]
+            )
+            self.assertAlmostEqual(function(self.context).value, expected, places=12)
+
+        own = np.diff(np.log(self.context.daily["L"].to_numpy(dtype="float64")[-61:]))
+        peer = np.mean(
+            [
+                np.diff(np.log(self.context.peer_daily[name]["L"].to_numpy(dtype="float64")[-61:]))
+                for name in ("BBL", "KTB")
+            ],
+            axis=0,
+        )
+        beta = np.cov(own, peer, ddof=1)[0, 1] / np.var(peer, ddof=1)
+        corr = np.corrcoef(own, peer)[0, 1]
+        self.assertAlmostEqual(f2.f2_beta_60d(self.context).value, beta, places=12)
+        self.assertAlmostEqual(f2.f2_corr_60d(self.context).value, corr, places=12)
+        current_peer = f2.f2_peer_ret_intraday(self.context).value
+        own_current = np.log(
+            float(self.context.bars.iloc[-1]["close"])
+            / float(self.context.bars.iloc[0]["open"])
+        )
+        self.assertAlmostEqual(
+            f2.f2_resid_intraday(self.context).value,
+            own_current - beta * current_peer,
+            places=12,
+        )
+
+
+class F3FormulaTest(unittest.TestCase):
+    def test_wavelet_formulas(self) -> None:
+        context = _context()
+        close = context.bars["close"].to_numpy(dtype="float64")[-17:]
+        returns = np.diff(np.log(close))
+        c_a2, c_d2, c_d1 = pywt.wavedec(
+            returns, "db2", mode="symmetric", level=2
+        )
+        total = np.square(c_a2).sum() + np.square(c_d2).sum() + np.square(c_d1).sum()
+        expected = {
+            "f3_wav_a2_last": c_a2[-1],
+            "f3_wav_a2_slope": np.polyfit(np.arange(len(c_a2)), c_a2, 1)[0],
+            "f3_wav_re_d1": np.square(c_d1).sum() / total,
+            "f3_wav_re_d2": np.square(c_d2).sum() / total,
+            "f3_wav_d1_std": np.std(c_d1, ddof=1),
+        }
+        for feature_id, value in expected.items():
+            with self.subTest(feature=feature_id):
+                self.assertAlmostEqual(getattr(f3, feature_id)(context).value, value, places=12)
 
 
 class F0FormulaTest(unittest.TestCase):

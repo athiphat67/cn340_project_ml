@@ -1,4 +1,4 @@
-"""Build the point-in-time Parquet snapshot of I1-I3 (protocol 3.1, 3.9).
+"""Build the point-in-time Parquet snapshot of I1-I3/I6-I7 (protocol 3.1, 3.9).
 
 The pinned 10m contract and the daily label table are each written as **one row
 group**. A Parquet reader cannot decode a subset of a row group, so any read of
@@ -64,7 +64,7 @@ class SnapshotSource:
     sort_by: tuple[str, ...]
 
 
-#: I1-I3 are the row-level inputs. I4 is JSON and I5 is a published calendar, so
+#: I1-I3/I6-I7 are row-level inputs. I4 is JSON and I5 is a published calendar, so
 #: neither has row groups to split; ``loaders.load_ca_ledger`` bounds I4 itself.
 SOURCES: tuple[SnapshotSource, ...] = (
     SnapshotSource(
@@ -84,6 +84,24 @@ SOURCES: tuple[SnapshotSource, ...] = (
         source=Path("data/final_data/master-prices-v1-1/master_prices_v1_1.parquet"),
         target_name="master_prices_v1_1.parquet",
         sort_by=("symbol", "trade_date", "timestamp"),
+    ),
+    SnapshotSource(
+        input_id="I6",
+        source=Path(
+            "data/final_data/master-data-10m-v3/secondary_stock/"
+            "BBL_10M_20170130_20260828.parquet"
+        ),
+        target_name="BBL_10M_20170130_20260828.parquet",
+        sort_by=("symbol", "trade_date", "bar_end", "timestamp"),
+    ),
+    SnapshotSource(
+        input_id="I7",
+        source=Path(
+            "data/final_data/master-data-10m-v3/secondary_stock/"
+            "KTB_10M_20171018_20260828.parquet"
+        ),
+        target_name="KTB_10M_20171018_20260828.parquet",
+        sort_by=("symbol", "trade_date", "bar_end", "timestamp"),
     ),
 )
 
@@ -152,7 +170,7 @@ def build_snapshot(
     sources: Sequence[SnapshotSource] = SOURCES,
     created_at: str | None = None,
 ) -> dict[str, Any]:
-    """Copy I1-I3 into the zoned snapshot and return its manifest.
+    """Copy row-level inputs into the zoned snapshot and return its manifest.
 
     The source files are opened read-only and are byte-identical afterwards; the
     manifest records their digests so that a later run can prove it.

@@ -4,7 +4,7 @@ The stage is the boundary where files are read and written; everything between
 is the pure builder of protocol 4.1. Its order is fixed by the exit gate of
 core_structure section 4:
 
-1. verify the pins of I1-I5 and of every registry — a mismatch stops the run
+1. verify the pins of I1-I7 and of every registry — a mismatch stops the run
    before a single row is read (protocol 3.10);
 2. reserve the ``RUN_ID`` directory, which fails if it already exists
    (artifacts are immutable, protocol 12.3);
@@ -31,6 +31,7 @@ from .. import paths as pipeline_paths
 from .. import runtime as runtime_module
 from ..build.completeness import CompletenessPolicy
 from ..build.sample import DEFAULT_FEATURE_SET, SampleBuild, build_sample
+from ..build.sample import PEER_SYMBOLS
 from ..config import FrozenConfig, load_frozen_config
 from ..errors import ContractError
 from ..govern import manifest as manifest_module
@@ -136,6 +137,21 @@ def run(
         ledger = loaders.load_ca_ledger(
             config, max_event_date=max_trade_date, root=root, verify=False
         )
+        needs_peers = feature_set in {"FS2", "FS3"} and "KBANK" in wanted
+        peer_bars = (
+            {
+                peer: loaders.load_peer_bars(
+                    config,
+                    peer,
+                    max_trade_date=max_trade_date,
+                    root=root,
+                    verify=False,
+                )
+                for peer in PEER_SYMBOLS
+            }
+            if needs_peers
+            else {}
+        )
         builds: list[SampleBuild] = []
         for symbol in wanted:
             bars = loaders.load_bars(
@@ -153,6 +169,7 @@ def run(
                     feature_registry=handles["feature"],
                     max_trade_date=max_trade_date,
                     feature_set=feature_set,
+                    peer_bars=peer_bars if symbol == "KBANK" else None,
                 )
             )
 

@@ -27,10 +27,7 @@ TARGET = "arithmetic_closing_gap"
 STANDARDIZED_CONFIGS = frozenset(
     {"C05", "C06", "C07", "C08", "C09", "C10", "C11", "C12", "C13", "C14", "C19"}
 )
-BLOCKED_DEPENDENCIES: Mapping[str, str] = {
-    "F2": "peer inputs I6/I7 are not approved and pinned",
-    "F3": "PyWavelets is not approved and version-pinned",
-}
+BLOCKED_DEPENDENCIES: Mapping[str, str] = {}
 
 # config_id -> (algorithm, feature_set, fixed history variant or H*)
 CANDIDATE_REGISTRY: Mapping[str, tuple[str, str, str]] = {
@@ -228,13 +225,9 @@ def specification_sha256(
 
 def blockers(spec: Mapping[str, Any]) -> tuple[str, ...]:
     """Return unresolved dependency families for this candidate."""
-    feature_set = str(spec["feature_set"])
-    blocked: list[str] = []
-    if feature_set in {"FS2", "FS3"} and any(str(name).startswith("f2_") for name in spec["features"]):
-        blocked.append(f"F2: {BLOCKED_DEPENDENCIES['F2']}")
-    if feature_set == "FS3":
-        blocked.append(f"F3: {BLOCKED_DEPENDENCIES['F3']}")
-    return tuple(blocked)
+    return tuple(
+        f"{family}: {reason}" for family, reason in sorted(BLOCKED_DEPENDENCIES.items())
+    )
 
 
 def assert_runnable(spec: Mapping[str, Any]) -> None:

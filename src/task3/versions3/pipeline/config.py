@@ -41,7 +41,7 @@ REQUIRED_TOP_LEVEL: tuple[str, ...] = (
     "symbols",
 )
 REQUIRED_REGISTRIES: tuple[str, ...] = ("split", "fold", "feature", "session_schedule")
-REQUIRED_INPUTS: tuple[str, ...] = ("I1", "I2", "I3", "I4", "I5")
+REQUIRED_INPUTS: tuple[str, ...] = ("I1", "I2", "I3", "I4", "I5", "I6", "I7")
 
 #: Keys that would move a scientific rule into config. Their presence anywhere in
 #: the file is a contract violation (core_structure section 7).
@@ -132,7 +132,7 @@ class FrozenConfig:
     def verify_pins(
         self, root: Path | None = None, *, require_pinned: bool = False
     ) -> dict[str, str]:
-        """Verify I1-I5 and the registries; a mismatch stops the run (protocol 3.10).
+        """Verify I1-I7 and the registries; a mismatch stops the run (protocol 3.10).
 
         ``require_pinned=True`` additionally refuses to run while any registry is
         still unbuilt — the state every stage from ``build`` onward needs.

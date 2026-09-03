@@ -109,15 +109,11 @@ class CandidateRegistryTest(unittest.TestCase):
                 feature_registry=FEATURE_REGISTRY,
             )
 
-    def test_unapproved_f2_and_f3_candidates_fail_closed(self) -> None:
-        runnable = models.specification(
-            "C05", "A", symbol="KBANK", feature_registry=FEATURE_REGISTRY
-        )
-        models.assert_runnable(runnable)
-        for config_id, variant, family in (
-            ("C09", "A", "F2"),
-            ("C11", "A", "F3"),
-            ("C19", "B", "F3"),
+    def test_approved_f2_and_f3_candidates_are_runnable(self) -> None:
+        for config_id, variant in (
+            ("C09", "A"),
+            ("C11", "A"),
+            ("C19", "B"),
         ):
             with self.subTest(config_id=config_id):
                 spec = models.specification(
@@ -126,10 +122,8 @@ class CandidateRegistryTest(unittest.TestCase):
                     symbol="KBANK",
                     feature_registry=FEATURE_REGISTRY,
                 )
-                with self.assertRaises(ContractError) as caught:
-                    models.assert_runnable(spec)
-                blockers = caught.exception.context["blockers"]
-                self.assertTrue(any(family in blocker for blocker in blockers))
+                models.assert_runnable(spec)
+                self.assertEqual(models.blockers(spec), ())
 
 
 class CandidateFitTest(unittest.TestCase):

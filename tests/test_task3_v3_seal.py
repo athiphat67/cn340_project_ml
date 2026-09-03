@@ -124,7 +124,7 @@ def _policy() -> CompletenessPolicy:
 
 
 class SealUniverse(unittest.TestCase):
-    """A pinned I1-I5 universe whose bars run past the seal boundary."""
+    """A pinned I1-I7 universe whose bars run past the seal boundary."""
 
     def setUp(self) -> None:
         self._tmp = tempfile.TemporaryDirectory()
@@ -144,12 +144,16 @@ class SealUniverse(unittest.TestCase):
         self.labels_path = self.root / "data/labels.parquet"
         self.holidays_path = self.root / "data/holidays.csv"
         self.ledger_path = self.root / "data/ca_ledger.json"
+        self.bbl_path = self.root / "data/bars_bbl.parquet"
+        self.ktb_path = self.root / "data/bars_ktb.parquet"
 
         frame = _bar_frame() if bars is None else bars
         pq.write_table(pa.Table.from_pandas(frame, preserve_index=False), self.bars_path)
         pq.write_table(
             pa.Table.from_pandas(_bar_frame("ADVANC"), preserve_index=False), self.advanc_path
         )
+        pq.write_table(pa.Table.from_pandas(_bar_frame("BBL"), preserve_index=False), self.bbl_path)
+        pq.write_table(pa.Table.from_pandas(_bar_frame("KTB"), preserve_index=False), self.ktb_path)
         pq.write_table(
             pa.Table.from_pandas(
                 _label_frame() if labels is None else labels, preserve_index=False
@@ -200,6 +204,14 @@ class SealUniverse(unittest.TestCase):
                 "I5": {
                     "path": "data/holidays.csv",
                     "sha256": contracts.sha256_file(self.holidays_path),
+                },
+                "I6": {
+                    "path": "data/bars_bbl.parquet",
+                    "sha256": contracts.sha256_file(self.bbl_path),
+                },
+                "I7": {
+                    "path": "data/bars_ktb.parquet",
+                    "sha256": contracts.sha256_file(self.ktb_path),
                 },
             },
             "runtime": {"tz": "Asia/Bangkok", "n_jobs": 1, "dtype": "float64"},

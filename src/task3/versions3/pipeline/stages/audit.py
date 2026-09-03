@@ -39,7 +39,7 @@ import pandas as pd
 from .. import paths as pipeline_paths
 from .. import runtime as runtime_module
 from ..build.completeness import CompletenessPolicy
-from ..build.sample import DEFAULT_FEATURE_SET, SampleBuild, build_sample
+from ..build.sample import DEFAULT_FEATURE_SET, PEER_SYMBOLS, SampleBuild, build_sample
 from ..config import load_frozen_config
 from ..errors import ContractError, Task3Error
 from ..gates import controls, leakage, report as gate_report_module
@@ -53,8 +53,7 @@ from .build import registry_handles
 STAGE = "audit"
 PARENT_STAGE = "build"
 
-#: Families that keep the ``BLOCKED`` state ``NC4`` is waiting on (03a 5.14).
-BLOCKED_FAMILIES: tuple[str, ...] = ("F2", "F3")
+BLOCKED_FAMILIES: tuple[str, ...] = ()
 
 #: State of the champion ``NC3`` needs (protocol 11, freeze record).
 CHAMPION_STATE = "NO_DEV_CHAMPION — model selection begins at M7"
@@ -122,6 +121,7 @@ def _build_one(
     split_registry: Any,
     max_trade_date: date,
     feature_set: str,
+    peer_bars: Mapping[str, pd.DataFrame] | None = None,
 ) -> SampleBuild:
     return build_sample(
         symbol=symbol,
@@ -134,6 +134,7 @@ def _build_one(
         feature_registry=handles["feature"],
         max_trade_date=max_trade_date,
         feature_set=feature_set,
+        peer_bars=peer_bars,
     )
 
 
@@ -188,6 +189,7 @@ def _variant_builds(
     split_registry: Any,
     max_trade_date: date,
     feature_set: str,
+    peer_bars: Mapping[str, pd.DataFrame],
 ) -> dict[str, dict[str, Any]]:
     """Rebuild every ``T10-G2`` variant; a failed rebuild is reported, not raised."""
     schedule = handles["schedule"]
@@ -213,6 +215,11 @@ def _variant_builds(
                     split_registry=split_registry,
                     max_trade_date=max_trade_date,
                     feature_set=feature_set,
+                    peer_bars=(
+                        {peer: transform(frame) for peer, frame in peer_bars.items()}
+                        if symbol == "KBANK"
+                        else None
+                    ),
                 ).sample
             except Task3Error as error:
                 variants[name][symbol] = error.to_record()
@@ -363,6 +370,21 @@ def run(
             )
             for symbol in wanted
         }
+        needs_peers = feature_set in {"FS2", "FS3"} and "KBANK" in wanted
+        peer_bars = (
+            {
+                peer: loaders.load_peer_bars(
+                    config,
+                    peer,
+                    max_trade_date=max_trade_date,
+                    root=root,
+                    verify=False,
+                )
+                for peer in PEER_SYMBOLS
+            }
+            if needs_peers
+            else {}
+        )
         replay_builds = {
             symbol: _build_one(
                 symbol=symbol,
@@ -374,6 +396,7 @@ def run(
                 split_registry=split_registry,
                 max_trade_date=max_trade_date,
                 feature_set=feature_set,
+                peer_bars=peer_bars if symbol == "KBANK" else None,
             )
             for symbol in wanted
         }
@@ -387,8 +410,7 @@ def run(
         )
 
         rebuilt = {symbol: build.sample for symbol, build in replay_builds.items()}
-        results.append(
-            leakage.gate_invariance(
+        invariance_result = leakage.gate_invariance(
                 baseline=rebuilt,
                 variants=_variant_builds(
                     symbols=wanted,
@@ -400,10 +422,11 @@ def run(
                     split_registry=split_registry,
                     max_trade_date=max_trade_date,
                     feature_set=feature_set,
+                    peer_bars=peer_bars,
                 ),
                 n_days={symbol: int(len(frame)) for symbol, frame in rebuilt.items()},
             )
-        )
+        results.append(invariance_result)
 
         as_of = {
             symbol: controls.as_of_day(samples[symbol], n_days=window_days)
@@ -419,6 +442,16 @@ def run(
                 symbol=symbol,
             )
             try:
+                perturbed_peers = {}
+                if symbol == "KBANK":
+                    for peer, frame in peer_bars.items():
+                        perturbed_peers[peer], _ = controls.perturb_after(
+                            frame,
+                            labels,
+                            schedule=handles["schedule"],
+                            as_of=as_of[symbol],
+                            symbol=peer,
+                        )
                 nc2_builds[symbol] = _build_one(
                     symbol=symbol,
                     bars=perturbed_bars,
@@ -429,6 +462,7 @@ def run(
                     split_registry=split_registry,
                     max_trade_date=max_trade_date,
                     feature_set=feature_set,
+                    peer_bars=perturbed_peers if symbol == "KBANK" else None,
                 ).sample
             except Task3Error as error:
                 nc2_builds[symbol] = error.to_record()
@@ -438,7 +472,18 @@ def run(
             )
         )
         results.append(controls.nc3_shifted_target(champion_state=CHAMPION_STATE))
-        results.append(controls.nc4_domain_controls(blocked_families=BLOCKED_FAMILIES))
+        peer_xd_proxy = None
+        if feature_set in {"FS2", "FS3"} and "KBANK" in replay_builds:
+            peer_xd_proxy = replay_builds["KBANK"].report["diagnostics"]["peer_xd_proxy"]
+        results.append(
+            controls.nc4_domain_controls(
+                blocked_families=BLOCKED_FAMILIES,
+                wavelet_full_truncated_equal=(
+                    not invariance_result.failed if feature_set == "FS3" else None
+                ),
+                peer_xd_proxy=peer_xd_proxy,
+            )
+        )
 
         document = gate_report_module.build_report(
             stage=STAGE,

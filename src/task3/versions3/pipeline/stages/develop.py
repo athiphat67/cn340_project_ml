@@ -270,7 +270,7 @@ def run(
         leakage.gate_m9_time_split(sample=sample, fold_section=fold_section, runs=runs),
         leakage.gate_m9_target_and_fallback(sample=sample, runs=runs),
         controls.nc3_shifted_target(champion_state="PENDING_PROVISIONAL_DEV_CHAMPION"),
-        controls.nc4_domain_controls(blocked_families=("F2", "F3")),
+        controls.nc4_domain_controls(blocked_families=()),
     ]
     inherited = {
         gate_id: str(payload.get("status"))

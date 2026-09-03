@@ -44,6 +44,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any, Iterable, Mapping, Sequence
 
+import numpy as np
 import pandas as pd
 
 from ..errors import ContractError
@@ -58,6 +59,7 @@ from .cutoff import DayCutoff, available_bars, day_cutoff
 from .features.registry import (
     BAR_COLUMNS,
     DAILY_COLUMNS,
+    PEER_DAILY_COLUMNS,
     FeatureContext,
     build_feature_values,
     compose_feature_set,
@@ -67,6 +69,7 @@ from .origin import ForecastOrigin, forecast_origin
 #: Feature sets a build may produce. ``FS1`` is the widest set whose families
 #: are unblocked (03a 5.14); ``FS2``/``FS3`` stop in ``compose_feature_set``.
 DEFAULT_FEATURE_SET = "FS1"
+PEER_SYMBOLS: tuple[str, ...] = ("BBL", "KTB")
 
 #: Corporate-action event types of I4 (protocol 3.3).
 XD_EVENT = "XD"
@@ -327,6 +330,52 @@ def daily_series(
     return frame
 
 
+def peer_series(
+    peer_bars: Mapping[str, pd.DataFrame],
+    target_states: Mapping[date, DayState],
+) -> tuple[dict[str, pd.DataFrame], dict[str, dict[date, pd.DataFrame]]]:
+    """Align peer closes to target days using only the target row's cutoff.
+
+    A peer's own observed session close never participates.  Each peer day is
+    destructively cut at the target symbol's ``c_t`` and missing peer days stay
+    explicit as ``NaN`` rows so that lookback positions follow the target
+    calendar exactly.
+    """
+    series: dict[str, pd.DataFrame] = {}
+    visible_by_day: dict[str, dict[date, pd.DataFrame]] = {}
+    empty = pd.DataFrame(columns=list(BAR_COLUMNS))
+    for peer in sorted(peer_bars):
+        frame = peer_bars[peer]
+        grouped = {
+            day: group.copy()
+            for day, group in frame.groupby("trade_date", sort=True)
+        }
+        records: list[dict[str, Any]] = []
+        visible_by_day[peer] = {}
+        for trade_date in sorted(target_states):
+            state = target_states[trade_date]
+            raw = grouped.get(trade_date)
+            if raw is None:
+                visible = empty.copy()
+            else:
+                visible = available_bars(raw, state.cutoff.c_t).loc[:, list(BAR_COLUMNS)]
+            visible_by_day[peer][trade_date] = visible
+            if visible.empty:
+                level = float("nan")
+                edge = pd.Timestamp(trade_date).tz_localize(TIMEZONE)
+            else:
+                level = float(visible.iloc[-1]["close"])
+                edge = pd.Timestamp(visible.iloc[-1]["bar_end"])
+            records.append(
+                {"trade_date": trade_date, "L": level, "feature_edge_ts": edge}
+            )
+        daily = pd.DataFrame.from_records(records, columns=list(PEER_DAILY_COLUMNS))
+        daily["L"] = daily["L"].astype("float64")
+        daily["feature_edge_ts"] = pd.to_datetime(daily["feature_edge_ts"])
+        series[peer] = daily
+    return series, visible_by_day
+
+
 def eligible_days(
     symbol: str,
     trading_days: Sequence[date],
@@ -408,6 +457,7 @@ def build_sample(
     feature_registry: Any,
     max_trade_date: date,
     feature_set: str = DEFAULT_FEATURE_SET,
+    peer_bars: Mapping[str, pd.DataFrame] | None = None,
 ) -> SampleBuild:
     """Build the sample table of one symbol (protocol 4.1, construction 4.2)."""
     feature_ids = compose_feature_set(feature_registry, symbol, feature_set)
@@ -416,6 +466,16 @@ def build_sample(
 
     actions = corporate_actions(symbol, ca_events)
     states = day_states(bars, schedule)                       # steps 1-6
+    needs_peers = any(feature_id.startswith("f2_") for feature_id in feature_ids)
+    supplied_peers = dict(peer_bars or {})
+    if needs_peers and set(supplied_peers) != set(PEER_SYMBOLS):
+        raise ContractError(
+            "F2 needs both registered peer inputs",
+            first_bad_key="peer_bars",
+            expected=list(PEER_SYMBOLS),
+            actual=sorted(supplied_peers),
+        )
+    peer_daily, peer_visible = peer_series(supplied_peers, states)
     prices = _label_prices(labels, symbol)
     daily = daily_series(states, prices, actions, schedule)
     daily_position = {row.trade_date: index for index, row in enumerate(daily.itertuples())}
@@ -439,6 +499,13 @@ def build_sample(
         cutoff, origin = state.cutoff, state.origin
         position = daily_position[trade_date]
         history = daily.iloc[max(0, position - window) : position]
+        peer_history = {
+            peer: frame.iloc[max(0, position - window) : position]
+            for peer, frame in peer_daily.items()
+        }
+        current_peer_bars = {
+            peer: by_day[trade_date] for peer, by_day in peer_visible.items()
+        }
         action = actions.state(trade_date)
         day_edge = pd.Timestamp(trade_date).tz_localize(TIMEZONE)
 
@@ -453,6 +520,8 @@ def build_sample(
             current_is_xd=action["is_xd"],
             current_xd_unknown=action["XD_UNKNOWN"],
             current_ca_edge_ts=day_edge,
+            peer_bars=current_peer_bars,
+            peer_daily=peer_history,
         )
         values = build_feature_values(context, feature_registry, feature_set)
 
@@ -547,6 +616,7 @@ def build_sample(
         registry=split_registry,
         actions=actions,
         window=window,
+        peer_daily=peer_daily if needs_peers else {},
     )
     return SampleBuild(symbol=symbol, sample=frame, features=raw, report=report)
 
@@ -613,6 +683,33 @@ def _counts(values: Iterable[Any]) -> dict[str, int]:
     return dict(sorted(counter.items()))
 
 
+def _peer_xd_proxy(peer_daily: Mapping[str, pd.DataFrame]) -> dict[str, Any]:
+    """Count unadjusted peer returns above 3% as the registered XD proxy."""
+    peers: dict[str, Any] = {}
+    for peer, frame in sorted(peer_daily.items()):
+        levels = frame["L"].to_numpy(dtype="float64")
+        valid = (
+            np.isfinite(levels[1:])
+            & np.isfinite(levels[:-1])
+            & (levels[1:] > 0.0)
+            & (levels[:-1] > 0.0)
+        )
+        returns = np.full(max(0, len(levels) - 1), np.nan, dtype="float64")
+        returns[valid] = np.log(levels[1:][valid] / levels[:-1][valid])
+        outlier = np.isfinite(returns) & (np.abs(returns) > 0.03)
+        dates = frame["trade_date"].iloc[1:].reset_index(drop=True)
+        peers[peer] = {
+            "n_return_observations": int(valid.sum()),
+            "n_abs_return_gt_3pct": int(outlier.sum()),
+            "dates": [str(day) for day in dates.loc[outlier]],
+        }
+    return {
+        "status": "REPORTED_UNADJUSTED_KNOWN_LIMITATION",
+        "threshold_abs_log_return": 0.03,
+        "peers": peers,
+    }
+
+
 def _build_report(
     *,
     symbol: str,
@@ -624,6 +721,7 @@ def _build_report(
     registry: SplitRegistry,
     actions: CorporateActions,
     window: int,
+    peer_daily: Mapping[str, pd.DataFrame],
 ) -> dict[str, Any]:
     """Row counts, fallback and imputation rates for ``build_report.json``.
 
@@ -703,6 +801,11 @@ def _build_report(
                 "NOT_AVAILABLE — io/loaders.BAR_COLUMNS withholds volume from the "
                 "pipeline (03a 5.13); the protocol 4.3 diagnostic cannot be counted "
                 "without weakening that boundary"
-            )
+            ),
+            "peer_xd_proxy": (
+                _peer_xd_proxy(peer_daily)
+                if peer_daily
+                else {"status": "NOT_APPLICABLE", "peers": {}}
+            ),
         },
     }

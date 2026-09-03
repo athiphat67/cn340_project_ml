@@ -1,0 +1,4 @@
+-r ../../requirements.txt
+
+# Task 3 v3 wavelet features (F3); approved and version-pinned in the v3 lock.
+PyWavelets>=1.9,<2.0

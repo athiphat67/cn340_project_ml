@@ -13,7 +13,7 @@ builder checks all of them before handing a feature dictionary to M4.
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
 from typing import Any
 
@@ -47,6 +47,11 @@ DAILY_COLUMNS: tuple[str, ...] = (
     "xd_unknown",
     "feature_edge_ts",
 )
+PEER_DAILY_COLUMNS: tuple[str, ...] = (
+    "trade_date",
+    "L",
+    "feature_edge_ts",
+)
 
 
 @dataclass(frozen=True)
@@ -75,6 +80,8 @@ class FeatureContext:
     current_is_xd: bool
     current_xd_unknown: bool
     current_ca_edge_ts: pd.Timestamp
+    peer_bars: Mapping[str, pd.DataFrame] = field(default_factory=dict)
+    peer_daily: Mapping[str, pd.DataFrame] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         cutoff = pd.Timestamp(self.c_t)
@@ -98,10 +105,27 @@ class FeatureContext:
 
         bars = _validated_bars(self.bars, self.symbol, self.trade_date, cutoff)
         daily = _validated_daily(self.daily, self.trade_date, cutoff)
+        peer_bars = {
+            str(symbol): _validated_bars(frame, str(symbol), self.trade_date, cutoff)
+            for symbol, frame in sorted(self.peer_bars.items())
+        }
+        peer_daily = {
+            str(symbol): _validated_peer_daily(frame, self.trade_date, cutoff)
+            for symbol, frame in sorted(self.peer_daily.items())
+        }
+        if set(peer_bars) != set(peer_daily):
+            raise ContractError(
+                "current and historical peer inputs name different symbols",
+                first_bad_key="peer_bars",
+                expected=sorted(peer_daily),
+                actual=sorted(peer_bars),
+            )
         object.__setattr__(self, "c_t", cutoff)
         object.__setattr__(self, "current_ca_edge_ts", ca_edge)
         object.__setattr__(self, "bars", bars)
         object.__setattr__(self, "daily", daily)
+        object.__setattr__(self, "peer_bars", peer_bars)
+        object.__setattr__(self, "peer_daily", peer_daily)
         object.__setattr__(self, "current_dividend", float(self.current_dividend))
         object.__setattr__(self, "current_is_xd", bool(self.current_is_xd))
         object.__setattr__(self, "current_xd_unknown", bool(self.current_xd_unknown))
@@ -139,6 +163,8 @@ class FeatureContext:
             "current_is_xd": self.current_is_xd,
             "current_xd_unknown": self.current_xd_unknown,
             "current_ca_edge_ts": self.current_ca_edge_ts,
+            "peer_bars": self.peer_bars,
+            "peer_daily": self.peer_daily,
         }
 
 
@@ -242,6 +268,66 @@ def _validated_daily(
         )
     daily["feature_edge_ts"] = edges
     daily["xd_unknown"] = daily["xd_unknown"].astype("bool")
+    return daily
+
+
+def _validated_peer_daily(
+    frame: pd.DataFrame, trade_date: date, cutoff: pd.Timestamp
+) -> pd.DataFrame:
+    """Validate a peer series already aligned to the target symbol calendar."""
+    missing = [column for column in PEER_DAILY_COLUMNS if column not in frame.columns]
+    if missing:
+        raise ContractError(
+            "peer daily frame is missing required columns",
+            first_bad_key=missing[0],
+            expected=list(PEER_DAILY_COLUMNS),
+            actual=sorted(str(column) for column in frame.columns),
+        )
+    extra = [str(column) for column in frame.columns if column not in PEER_DAILY_COLUMNS]
+    if extra:
+        raise ContractError(
+            "peer daily frame carries undeclared columns",
+            first_bad_key=extra[0],
+            expected=list(PEER_DAILY_COLUMNS),
+            actual=extra,
+        )
+    daily = (
+        frame.loc[:, PEER_DAILY_COLUMNS]
+        .copy()
+        .sort_values("trade_date")
+        .reset_index(drop=True)
+    )
+    if daily["trade_date"].duplicated().any():
+        first = daily.loc[daily["trade_date"].duplicated(), "trade_date"].iloc[0]
+        raise ContractError(
+            "peer daily frame has duplicate dates",
+            first_bad_key=str(first),
+            expected="one row per target trading day",
+            actual="duplicate",
+        )
+    same_or_future = daily["trade_date"] >= trade_date
+    if bool(same_or_future.any()):
+        first = daily.loc[same_or_future, "trade_date"].iloc[0]
+        raise ContractError(
+            "peer daily frame was not destructively cut at t-1",
+            gate_id="T10-G1_CUTOFF",
+            first_bad_key=str(first),
+            expected=f"trade_date < {trade_date}",
+            actual=str(first),
+        )
+    edges = pd.to_datetime(daily["feature_edge_ts"])
+    after_cutoff = edges > cutoff
+    if bool(after_cutoff.any()):
+        first = daily.loc[after_cutoff].iloc[0]
+        raise ContractError(
+            "peer daily input edge is after the cutoff",
+            gate_id="T10-G1_CUTOFF",
+            first_bad_key=str(first["trade_date"]),
+            expected=f"feature_edge_ts <= {cutoff}",
+            actual=str(first["feature_edge_ts"]),
+        )
+    daily["feature_edge_ts"] = edges
+    daily["L"] = daily["L"].astype("float64")
     return daily
 
 
@@ -393,7 +479,7 @@ def validate_feature_registry(
 def compose_feature_set(
     registry: FeatureRegistry, symbol: str, feature_set: str
 ) -> tuple[str, ...]:
-    """Compose available FS0/FS1; stop on families still blocked by 03a 5.14."""
+    """Compose the registered FS0-FS3 sets in normative feature order."""
     validate_feature_registry(registry)
     if symbol not in {"ADVANC", "KBANK"}:
         raise ContractError(
@@ -405,8 +491,9 @@ def compose_feature_set(
     fs0 = registry.ids("F0") + registry.ids("F0C")
     if feature_set == "FS0":
         return fs0
+    fs1 = fs0 + registry.ids("F1")
     if feature_set == "FS1":
-        return fs0 + registry.ids("F1")
+        return fs1
     if feature_set == "FS2" and symbol != registry.symbol_scope("F2"):
         raise ContractError(
             "feature family is outside the symbol scope",
@@ -414,19 +501,11 @@ def compose_feature_set(
             expected=registry.symbol_scope("F2"),
             actual=symbol,
         )
-    if feature_set in {"FS2", "FS3"}:
-        reason = (
-            "F2 peer inputs I6/I7 are not pinned"
-            if feature_set == "FS2"
-            else "F3 PyWavelets dependency is not approved"
-        )
-        raise ContractError(
-            "feature set is blocked by an unresolved registered dependency",
-            first_bad_key=feature_set,
-            expected="dependency approved and pinned",
-            actual="BLOCKED",
-            context={"reason": reason, "symbol": symbol},
-        )
+    if feature_set == "FS2":
+        return fs1 + registry.ids("F2")
+    if feature_set == "FS3":
+        peer = registry.ids("F2") if symbol == registry.symbol_scope("F2") else ()
+        return fs1 + peer + registry.ids("F3")
     raise ContractError(
         "unknown feature set",
         first_bad_key=feature_set,

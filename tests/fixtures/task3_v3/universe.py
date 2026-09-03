@@ -1,4 +1,4 @@
-"""A synthetic I1-I5 universe the whole pipeline can be run against.
+"""A synthetic I1-I7 universe the whole pipeline can be run against.
 
 The fixture is generated, never copied from the real data: ``tests/fixtures``
 may not carry row-level ``S2_SEALED`` values (core_structure section 9), and a
@@ -47,6 +47,7 @@ FIRST_DAY = date(2021, 1, 4)
 N_DAYS = 300
 PRICE_TYPE = pa.decimal128(18, 4)
 BASES: Mapping[str, Decimal] = {"ADVANC": Decimal("180.00"), "KBANK": Decimal("130.00")}
+PEER_BASES: Mapping[str, Decimal] = {"BBL": Decimal("150.00"), "KTB": Decimal("20.00")}
 
 #: Bar endpoints of one full regime-A day.
 BAR_ENDS: tuple[time, ...] = tuple(
@@ -175,6 +176,8 @@ def _write_config(root: Path, digests: Mapping[str, str]) -> Path:
         f"  I3: {{path: inputs/labels.parquet, sha256: {digests['I3']}}}",
         f"  I4: {{path: inputs/ca_ledger.json, sha256: {digests['I4']}}}",
         f"  I5: {{path: inputs/holidays.csv, sha256: {digests['I5']}}}",
+        f"  I6: {{path: inputs/BBL.parquet, sha256: {digests['I6']}}}",
+        f"  I7: {{path: inputs/KTB.parquet, sha256: {digests['I7']}}}",
         "runtime: {tz: Asia/Bangkok, n_jobs: 1, dtype: float64}",
         "seeds:   {base_seed: 3403}",
         "symbols: [ADVANC, KBANK]",
@@ -214,6 +217,15 @@ def build_repo(root: Path, *, days: Sequence[date] | None = None) -> SyntheticRe
             ),
             root / f"inputs/{symbol}.parquet",
         )
+    for symbol, base in PEER_BASES.items():
+        pq.write_table(
+            pa.Table.from_pandas(
+                pd.DataFrame.from_records(bar_records(symbol, days, base)),
+                schema=BAR_SCHEMA,
+                preserve_index=False,
+            ),
+            root / f"inputs/{symbol}.parquet",
+        )
     pq.write_table(
         pa.Table.from_pandas(
             pd.DataFrame.from_records(label_records(days)),
@@ -245,6 +257,8 @@ def build_repo(root: Path, *, days: Sequence[date] | None = None) -> SyntheticRe
         "I3": sha256_file(root / "inputs/labels.parquet"),
         "I4": sha256_file(root / "inputs/ca_ledger.json"),
         "I5": sha256_file(root / "inputs/holidays.csv"),
+        "I6": sha256_file(root / "inputs/BBL.parquet"),
+        "I7": sha256_file(root / "inputs/KTB.parquet"),
         "feature": sha256_file(root / "registries/feature_registry.yaml"),
         "schedule": sha256_file(root / "registries/session_schedule_registry.json"),
         "split": "DEFINED_NOT_BUILT",

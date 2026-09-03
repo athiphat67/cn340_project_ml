@@ -480,8 +480,58 @@ def nc3_shifted_target(
     )
 
 
-def nc4_domain_controls(*, blocked_families: Sequence[str]) -> GateResult:
-    """Wavelet and peer controls stay blocked while F2/F3 are (03a 5.14)."""
+def nc4_domain_controls(
+    *,
+    blocked_families: Sequence[str],
+    wavelet_full_truncated_equal: bool | None = None,
+    peer_xd_proxy: Mapping[str, Any] | None = None,
+) -> GateResult:
+    """Check F3 invariance and require the F2 unadjusted-peer diagnostic."""
+    if not blocked_families and (
+        wavelet_full_truncated_equal is not None or peer_xd_proxy is not None
+    ):
+        checks: list[GateCheck] = []
+        if wavelet_full_truncated_equal is not None:
+            checks.append(
+                check(
+                    wavelet_full_truncated_equal,
+                    "wavelet_full_truncated_equality",
+                    expected=True,
+                    actual=wavelet_full_truncated_equal,
+                    first_bad_key="F3",
+                )
+            )
+        if peer_xd_proxy is not None:
+            peers = dict(peer_xd_proxy.get("peers") or {})
+            checks.extend(
+                (
+                    check(
+                        set(peers) == {"BBL", "KTB"},
+                        "registered_peers_reported",
+                        expected=["BBL", "KTB"],
+                        actual=sorted(peers),
+                        first_bad_key="F2",
+                    ),
+                    check(
+                        str(peer_xd_proxy.get("status"))
+                        == "REPORTED_UNADJUSTED_KNOWN_LIMITATION",
+                        "peer_ca_limitation_disclosed",
+                        expected="REPORTED_UNADJUSTED_KNOWN_LIMITATION",
+                        actual=peer_xd_proxy.get("status"),
+                        first_bad_key="F2",
+                    ),
+                )
+            )
+        return result(
+            CONTROL_DOMAIN,
+            checks,
+            coverage=COVERAGE_FULL,
+            evidence={
+                "blocked_families": [],
+                "run_role": RUN_ROLE,
+                "peer_xd_proxy": dict(peer_xd_proxy or {}),
+            },
+        )
     return GateResult(
         gate_id=CONTROL_DOMAIN,
         status=STATUS_NOT_APPLICABLE,

@@ -7,7 +7,7 @@
 # sha256 values are the real digests of the pinned files. A registry that
 # protocol 1.4 still lists as unbuilt carries its pin state instead of a digest.
 #
-# I1-I3 point at the point-in-time snapshot, not at the source files. The
+# I1-I3 and I6-I7 point at the point-in-time snapshot, not at the source files. The
 # snapshot holds the same rows and the same schema, rewritten so that no Parquet
 # row group crosses the seal boundary; a pre-seal read therefore prunes the
 # sealed row groups instead of decoding them (protocol 3.9). The source files are
@@ -19,8 +19,8 @@ protocol_version: task3-v3
 python: "3.11"
 
 registries:
-  split:            {path: src/task3/versions3/registries/split_registry.json, sha256: 5fbf672d70e4aca2f21347690b147e1ef98b78772142ce7444c92dc583d5c9a5}
-  fold:             {path: src/task3/versions3/registries/split_registry.json, sha256: 5fbf672d70e4aca2f21347690b147e1ef98b78772142ce7444c92dc583d5c9a5}   # same file, same hash (03b 6.12)
+  split:            {path: src/task3/versions3/registries/split_registry.json, sha256: 699159dfb76de9480d187d413b53db1e26782f4b342096b4155d14875da3bba3}
+  fold:             {path: src/task3/versions3/registries/split_registry.json, sha256: 699159dfb76de9480d187d413b53db1e26782f4b342096b4155d14875da3bba3}   # same file, same hash (03b 6.12)
   feature:          {path: src/task3/versions3/docs/feature_registry.yaml, sha256: a6bbbb1a00c47c852e4af31cc474f60045b1b4415643f98a53e9a910e14c7467}
   completeness:     {path: src/task3/versions3/registries/completeness_policy.json, sha256: 75cd6e7f6dc1d04f130769687582dc332ad13faa7564dde26fb40e560633c4e9}   # expected(t), 0.8 threshold, lag cap (protocol 4.4, 4.5)
   session_schedule: {path: src/task3/versions3/registries/session_schedule_registry.json, sha256: 04b9d9981bca1ebdf065acff37eaa0b0324203150f9032d5477775426bbdef08}   # point-in-time cutoff source (protocol 4.2)
@@ -31,6 +31,8 @@ inputs:
   I3: {path: data/final_data/task3-v3-pit-snapshot/master_prices_v1_1.parquet, sha256: 1a9ef508ccf734c86542a46e604c294164f5d766c3c040fdf1bbf8c6e6be735e}   # daily official label (zoned snapshot)
   I4: {path: data/processed/reconciliation/20260829T164000000000Z/corporate_action_ledger.json, sha256: 6e4e495b3b6367e34d663100387df5cd1e943a5804ef64fedb596728859d1687}   # corporate-action ledger — JSON, bounded by loaders.load_ca_ledger
   I5: {path: data/final_data/master-data-10m-v3/official_calendar/set_holidays_2022_2026.csv, sha256: 166cd7535650a51f85271a62f196a708465f24faf63a79eed6c2d74fc864bc02}   # official holiday calendar
+  I6: {path: data/final_data/task3-v3-pit-snapshot/BBL_10M_20170130_20260828.parquet, sha256: cead18fcb5b1dcebd95d7ba1003f93e17491abce1d06d19ed3b469c037d59777}   # 10m peer bars — BBL (zoned snapshot; price/return only)
+  I7: {path: data/final_data/task3-v3-pit-snapshot/KTB_10M_20171018_20260828.parquet, sha256: 2b9d2a8700b5f3fa9e6bd78274c047684aa045e56bf961193cd35e7e0d31cd81}   # 10m peer bars — KTB (zoned snapshot; price/return only)
 
 runtime: {tz: Asia/Bangkok, n_jobs: 1, dtype: float64}
 seeds:   {base_seed: 3403}
