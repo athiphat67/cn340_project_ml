@@ -10,6 +10,7 @@ package นี้สร้างหลักฐาน lineage ของแต่
 | `manifest.py` | ใช้งานได้ | hash source code, สร้างและ validate `run_manifest.json` |
 | `__init__.py` | ใช้งานได้ | export module `manifest` และ `ledger` |
 | `ledger.py` | ใช้งานได้ใน M7 | append `ACCESS`/`OUTCOME`, lock+fsync และออก permit ที่ตรวจกลับกับ ledger จริง |
+| `freeze.py` | ใช้งานได้ | selection ข้อ 9.1 บน score artifact ที่ปิดผนึกแล้ว และประกอบ freeze record ข้อ 11.4 · fail closed เมื่อ ladder ไม่ครบ, OOF ไม่ครบ 510 แถว, quarantine ไม่มี disposition, artifact digest ไม่ตรง หรือมี record อยู่แล้ว |
 
 ## Manifest flow
 

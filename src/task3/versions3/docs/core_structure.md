@@ -497,8 +497,10 @@ pipeline/stages/develop.py
   boundary จริง · incident commit-cadence ปิดเป็น procedural deviation แล้ว จึงไม่มี run ใด
   ถูก `QUARANTINED` อีก · `H*` ตรึงแล้ว: ADVANC `B`, KBANK `A` ·
   point estimate ดีที่สุด ADVANC `C08/B` (RMSE 1.1839) และ KBANK `C15/A` (RMSE 0.4827) ·
-  **ยังไม่มี provisional champion** จึงยังไม่เริ่ม NC3 placebo 20 ชุด และ selection ข้อ 9
-  ยังไม่ถูกเรียก
+  **`DEV_CHAMPION` freeze แล้ว (`2026-09-03`)**: ADVANC `C08/B` (Ridge FS1, RMSE 1.1839287)
+  และ KBANK `C15/A` (Extra Trees FS3, RMSE 0.4827046) · selection ข้อ 9.1 อยู่ใน
+  `govern/freeze.py` เป็น one-shot builder ไม่ใช่ stage ใหม่ เพราะข้อ 12.2 ตรึง stage list ·
+  NC3 placebo และ DM–HLN ข้อ 9.3 เปิดทำได้แล้วเพราะมี champion แล้ว แต่ยังไม่รัน
 
 **M10 — Confirm & Deploy** · Phase 7-8 · **นอกขอบเขตเอกสารนี้** จองไฟล์ไว้เท่านั้น
 
@@ -528,7 +530,7 @@ pipeline/stages/confirm_predict.py  confirm_score.py  deploy_predict.py
 | ประตู | เงื่อนไข |
 |---|---|
 | 5 -> 6 | `build`+`audit` ผ่านทั้ง 2 symbol · G0-G3 + NC1-NC2 `PASS` · manifest reproducible 2 ครั้ง hash ตรง · ยังไม่เคยอ่าน metric ใด |
-| 6 -> 7 | registry รันครบตาม budget · ledger ครบทุก config · G4/G5 ผ่านทุก block · `freeze_record.yaml` ลงนาม |
+| 6 -> 7 | registry รันครบตาม budget · ledger ครบทุก config · G4/G5 ผ่านทุก block · `freeze_record.yaml` ลงนาม · **ผ่านครบทั้ง 4 ข้อเมื่อ `2026-09-03`** |
 | 7 | เปิด `S2_SEALED` ครั้งเดียวผ่าน `confirm-predict` -> `confirm-score` เท่านั้น |
 
 ---
@@ -583,3 +585,4 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 2026-09-02 | M9 implementation + governed C05 run ลงแล้ว (`evaluate/models.py`, `inference.py`, `stages/develop.py`) · `C05 / ADVANC / A` ผ่าน G3/G4/G5, 510 OOF rows, model/transform อย่างละ 24 และ artifact 53 รายการตรวจ sidecar ผ่าน · `RMSE=1.2279`, `R²_OS=2.43%`, bootstrap 95% CI `[-0.58%, 5.95%]` จึง `INCONCLUSIVE` · ยังไม่ freeze champion และไม่เปิด S2 |
 | 2026-09-03 | รัน ADVANC C06–C08 และ KBANK C05–C08 ครบ 7 candidate runs; algorithmic decisions มี 3 `DEV_ELIGIBLE` และ 4 `INCONCLUSIVE` แต่ ledger records 25–38 ถูก commit รวมใน `cb959d7` หลังรันทั้งคิว ขัดกับข้อ 11.3 · append incident 7 records และ `QUARANTINED` ผลจาก champion selection รอ owner final disposition · ไม่ลบ ledger/artifact, ไม่ rerun และไม่เปิด S2 |
 | 2026-09-03 | ปลด blocker `F2`/`F3` แล้วรัน `C09–C19` จนครบ registry — pin `I6`/`I7` (BBL/KTB) เข้า point-in-time snapshot, `PyWavelets==1.9.0` เข้า `src/task3/requirements_task3.txt` + v3 lock, implement `F2` (peer ตัดด้วย $c_t$ ของ symbol เป้าหมาย) และ `F3` (causal `16/db2/J=2/symmetric`), `NC4` เลิก defer · build+audit `FS2`/`FS3` `PASS` · 20 governed develop runs ทุกตัว 510 OOF rows และ G3/G4/G5 `PASS` commit ledger ทุก config · `H*` ตรึง ADVANC `B` / KBANK `A` · budget เต็ม KBANK 20/20 และ ADVANC 18/18 · ยังไม่เลือก/freeze champion และไม่เปิด `S2_SEALED` |
+| 2026-09-03 | selection ข้อ 9.1 + freeze ข้อ 11.4 — เพิ่ม `pipeline/govern/freeze.py` และ `records/build_freeze_record.py` เป็น one-shot governed builder (ข้อ 12.2 ตรึง stage list จึงไม่เพิ่ม stage) · เลือกโดยกฎล้วน ไม่มี tie-break: ADVANC `C08/B` RMSE 1.1839287 และ KBANK `C15/A` RMSE 0.4827046 margin ~0.0032 บาททั้งคู่ · เขียน `records/freeze_record.yaml` ครั้งเดียวห้ามทับ · ประตู 6→7 ผ่านครบ · `S2_SEALED` ยังคง `SEALED_NEVER_OPENED` |

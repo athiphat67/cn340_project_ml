@@ -64,6 +64,14 @@ selection เพราะไม่มี per-config ledger commit ตามข�
 
 ## สถานะ
 
+- **`2026-09-03` — selection ข้อ 9.1 และ freeze champion ข้อ 11.4 เสร็จ · ประตู 6→7 ผ่าน**
+  เพิ่ม `pipeline/govern/freeze.py` + `records/build_freeze_record.py` เป็น one-shot governed
+  builder (ข้อ 12.2 ตรึง stage list จึงไม่เพิ่ม stage) · เลือกด้วยกฎล้วนไม่มี tie-break:
+  **ADVANC `C08/B`** Ridge `FS1` RMSE 1.1839287 (`R²_OS` 9.28%) และ **KBANK `C15/A`**
+  Extra Trees `FS3` RMSE 0.4827046 (`R²_OS` 12.94%) · eligible ฝั่งละ 7 · margin ~0.0032 บาท ·
+  เขียน `records/freeze_record.yaml` แบบ write-once ซึ่งปลดล็อก `confirm-predict` ·
+  ADVANC champion มาจาก lineage ก่อน F2/F3 แต่ build `FS1` ใหม่ใต้ code ปัจจุบันได้ sample hash
+  ตรงทุกไบต์ · **`S2_SEALED` คง `SEALED_NEVER_OPENED`** · M10 ยังไม่ implement
 - **`2026-09-03` — registry ที่ applicable รันครบ: `C09–C19` ปิดคิว ยังไม่เลือก champion**
   unblock `F2`/`F3` โดย pin `I6`/`I7` (BBL/KTB) เข้า point-in-time snapshot และ
   `PyWavelets==1.9.0` ใน Task 3 lock · build+audit `FS2` (KBANK) และ `FS3` (ADVANC+KBANK)

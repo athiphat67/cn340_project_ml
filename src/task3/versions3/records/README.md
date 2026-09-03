@@ -13,7 +13,7 @@ record ที่ขาด required field หรืออ้าง artifact hash 
 | `validation_ledger.jsonl` | M7 `govern/ledger.py`, หนึ่งบรรทัดต่อ config ก่อนอ่าน metric | append only; ห้ามแก้หรือลบบรรทัดเดิม |
 | `incident_ledger.jsonl` | stage หรือ investigation ที่พบ gate/boundary failure | append only; เก็บ gate id, RUN_ID, first bad key, expected/actual, hashes, root cause และ disposition |
 | `blind_prediction_ledger.jsonl` | M10 `deploy-predict`, หนึ่งบรรทัดต่อ trading day ก่อน 16:00 | append only; prediction ที่ lock แล้วห้ามแก้ |
-| `freeze_record.yaml` | owner ที่ Phase 6 ไป Phase 7 | ตั้งใจยังไม่มีไฟล์จนกว่า champion จะถูก freeze; placeholder เปล่าจะทำลาย gate |
+| `freeze_record.yaml` | `build_freeze_record.py` ภายใต้ owner approval | **สร้างแล้ว `2026-09-03`** · write-once ห้ามทับ; การมีอยู่ของมันปลดล็อก `confirm-predict` |
 
 `.jsonl` ที่ว่างหมายถึง “ยังไม่มี record” และถูก commit เพื่อแยกจากกรณีไฟล์หาย
 
@@ -44,6 +44,6 @@ applicable ครบทั้งหมด — KBANK `C00–C19` (20 configs) แ
 incident cadence 7 และ **final disposition 1 record** ที่ปิด `GOV-11.3_LEDGER_COMMIT_CADENCE`
 เป็น procedural deviation และคืนสิทธิ์ champion selection ให้ทั้ง 7 runs โดยไม่แก้ผลเดิม ·
 governed run ตั้งแต่ `C09` เป็นต้นไป commit ledger ที่ per-config boundary จริงตามข้อ 11.3 ·
-`freeze_record.yaml` **ยังไม่ถูกสร้าง** เพราะยังไม่มี `DEV_CHAMPION` · ดูตารางผลเต็มที่
+`freeze_record.yaml` **สร้างแล้ว** — ADVANC `C08/B` และ KBANK `C15/A` · pin specification, resolved parameters, training-history rule, fallback, registries, code commit, environment lock, seeds, OOF score artifact/hash, ledger head (78 records) และ owner approval · ประตู Phase 6 → 7 จึงผ่านครบ · ดูตารางผลเต็มที่
 [`../README.md#ผล-governed-development-c00c19`](../README.md#ผล-governed-development-c00c19)
 และดู contract ที่ [`../pipeline/govern/README.md`](../pipeline/govern/README.md)

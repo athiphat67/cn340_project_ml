@@ -27,8 +27,13 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
 - incident `GOV-11.3_LEDGER_COMMIT_CADENCE` ปิดแล้วเป็น procedural deviation; 7 runs ที่เคย
   `QUARANTINED` กลับเข้า champion selection ได้โดยผลเดิมไม่ถูกแก้ และ governed run ทุกตัว
   ตั้งแต่ `C09` เป็นต้นไป commit ledger ที่ per-config boundary จริง
-- **ยังไม่มี `DEV_CHAMPION`** — selection ข้อ 9, champion freeze ข้อ 11.4 และ `S2_SEALED`
-  ยังไม่ถูกแตะ รอ owner review ผลชุดนี้ก่อน
+- **`DEV_CHAMPION` freeze แล้ว (`2026-09-03`)** — ADVANC `C08/B` และ KBANK `C15/A`
+  ตามกฎข้อ 9.1 ล้วน ไม่มี tie-break · record อยู่ที่ `records/freeze_record.yaml`
+  ซึ่งเป็นประตูที่ปลดล็อก `confirm-predict` · **`S2_SEALED` ยังคง `SEALED_NEVER_OPENED`**
+  และตั้งแต่นี้ห้ามเปลี่ยน champion/feature/hyperparameter/threshold/selection rule
+  จากสิ่งที่เห็นภายหลัง (ข้อ 1.7, 3.9)
+- ประตู Phase 6 → 7 ผ่านครบทั้งสี่ข้อแล้ว · ขั้นถัดไปคือ M10 `confirm-predict` ตามลำดับข้อ 6.10
+  ซึ่ง **ยังไม่ implement**
 - M9 bootstrap/eligibility/selection และ DM–HLN API implement แล้ว; DM–HLN กับ NC3 ใช้หลัง freeze
   provisional champion เท่านั้น
 
@@ -101,6 +106,28 @@ quarantine (`RESTORED`) หรือไม่เคยถูกกระทบ (
 3. **`C15` ของ KBANK ที่ $R^2_{OS}$ 12.94% ถูกตรวจ leakage ซ้ำแล้ว** ตามข้อ 10.3 — FS3 audit
    ภายใต้ code hash เดียวกันได้ `PASS` ทั้ง `T10-G0/G1/G2/G6` และ `NC1/NC2/NC4` โดยไม่มี
    blocking failure และ run นั้นผ่าน G3/G4/G5 ของตัวเอง จึงไม่มี gate ที่ถูก defer ไว้อธิบายค่านี้
+
+### `DEV_CHAMPION` ที่ freeze แล้ว (`2026-09-03`)
+
+เลือกด้วยกฎข้อ 9.1 ตรง ๆ — `RMSE_raw` ต่ำสุดในกลุ่ม `DEV_ELIGIBLE` แยกต่อ symbol · eligible
+ฝั่งละ 7 ตัว · margin เหนือที่สองประมาณ 0.0032 บาททั้งคู่ ห่างจาก tie band $10^{-6}$ มาก
+จึงไม่มีการ tie-break
+
+| Symbol | Champion | Model | Features | RMSE_raw | R²_OS | ที่สอง | Development run |
+|---|---|---|---:|---:|---:|---|---|
+| ADVANC | `C08/B` | Ridge `alpha=10, svd` | `FS1` 32 | 1.1839287 | 9.28% | `C15/B` 1.1871311 | `20260903T033851Z-develop-8e6b70e7` |
+| KBANK | `C15/A` | Extra Trees 500 ต้น `mf=1.0, leaf=5` | `FS3` 45 | 0.4827046 | 12.94% | `C16/A` 0.4859684 | `20260903T052046Z-develop-8015c346` |
+
+สอง symbol ได้คนละ feature set และนั่นคือผลของกฎ ไม่ใช่ทางเลือก — `F2` เป็น KBANK-only
+โดยการออกแบบ `FS3` จึงไม่เคยชนะ `FS1` บน ADVANC
+
+**เรื่อง lineage ที่ต้องรู้:** champion ของ ADVANC ผลิตใต้ lineage ก่อน F2/F3 (code
+`8e6b70e7`, split registry `5fbf672d`, inputs I1–I5) ส่วน frozen config ปัจจุบัน pin code
+`8015c346`, split `699159df` และ I1–I7 · ส่วนต่างของ split registry คือ provenance ของ I6/I7
+ที่เพิ่มเข้ามาเท่านั้น fold/ขอบเขตเหมือนเดิมทุกไบต์ · ตรวจซ้ำแล้วด้วยการ build `FS1` ของ ADVANC
+ใหม่ใต้ code ปัจจุบัน ได้ `sample_ADVANC.parquet` sha256 `aa9e7558…f1f2f475`
+**ตรงกับที่ freeze record pin ไว้ทุกไบต์** ดังนั้น F2/F3 ไม่กระทบ `FS1` และหลักฐานของ champion
+reproduce ได้ใต้ code ปัจจุบัน
 
 ## แผนที่โฟลเดอร์
 
