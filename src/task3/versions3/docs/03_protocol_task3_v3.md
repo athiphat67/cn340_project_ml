@@ -292,6 +292,9 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-02 | `task3-v3` | ข้อ 7–8, 10.2–10.3, 11.3, 12.3 | M7–M8 implementation + protocol consistency correction | เพิ่ม append-only validation ledger, baseline `C00–C04`, 24-block OOF runner, fitted-model leakage gates, row losses, metric panel และ mandatory slices · แก้ implementation ของ signed error ให้ตรง protocol `P-P_hat` · governed runs 10 PASS (510 rows/run), เก็บ 1 INVALID infrastructure attempt แบบ append-only; C04 มี RMSE ต่ำสุดทั้งสอง symbol แต่ยังไม่เลือก champion ก่อน M9 | เปิดเฉพาะ `S0/S1` สำหรับ governed baseline development; `S2_SEALED` คง `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `OWNER_APPROVED` (`2026-09-02`); `CLAUDE_REVIEW_PENDING` | ledger commits `3f84667`…`3f66b75`; source/tests `88653b4`; docs คือ commit ที่มีแถวนี้ |
 | 2026-09-02 | `task3-v3` | ข้อ 9–11, 12.2–12.3 | M9 implementation + first governed candidate run | เพิ่ม candidate registry/factory `C05–C19`, 24-block candidate fit, fold-local paired stationary bootstrap 10,000/block 22, eligibility/selection, DM–HLN/Holm API และ M9 G3/G4/G5 · รัน `C05 / ADVANC / A` จริง 510 OOF rows: `RMSE=1.2279`, `R²_OS=2.43%`, 95% CI `[-0.58%, 5.95%]`; G3/G4/G5 ผ่านแต่ CI คร่อมศูนย์จึง `INCONCLUSIVE` และไม่ใช่ champion | เปิดเฉพาะ `S0/S1` สำหรับ governed C05 development; `S2_SEALED` คง `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `OWNER_APPROVED` (`2026-09-02`); `CLAUDE_REVIEW_PENDING` | source/tests `58823a8`; run `20260902T164733Z-develop-8e6b70e7`; ledger ACCESS 23 → OUTCOME 24; docs/ledger คือ commit ที่มีแถวนี้ |
 | 2026-09-03 | `task3-v3` | ข้อ 1.6, 10.3, 11.3 | Integrity incident — validation-ledger commit cadence | ADVANC C06–C08 และ KBANK C05–C08 รันครบ 7 tuples และ ledger append ถูกต้องก่อนเปิด metric แต่ records 25–38 ไม่ได้ commit ก่อน config ถัดไปตามข้อ 11.3 และถูก commit รวมใน `cb959d7` หลังรันทั้งคิว; เก็บ algorithmic outcomes/artifacts เดิมแบบ immutable, append incident หนึ่ง record ต่อ RUN_ID และ `QUARANTINED` ทั้ง 7 runs จาก champion selection; ไม่ลบ/แก้ validation ledger และไม่อนุมัติ rerun | เปิด S1 OOF metric ของ 7 tuples แล้ว; `S2_SEALED` คง `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `OWNER_APPROVED_INTERIM_QUARANTINE` (`2026-09-03`); final disposition และ `CLAUDE_REVIEW` ยัง pending | incident `GOV-11.3_LEDGER_COMMIT_CADENCE`; affected batch commit `cb959d7`; incident/docs คือ commit ที่มีแถวนี้ |
+| 2026-09-03 | `task3-v3` | ข้อ 1.6, 10.3, 11.3 | Incident final disposition — validation-ledger commit cadence | owner ปิด incident `GOV-11.3_LEDGER_COMMIT_CADENCE` เป็น **procedural deviation** ที่ไม่กระทบ row, prediction, metric, gate, hash หรือ sealed data · ACCESS ทั้ง 7 records ถูก append+fsync ก่อนงาน OOF จริงและ OUTCOME ผูกด้วย `identity_sha256` ครบ สิ่งที่พลาดคือ Git commit boundary อย่างเดียว · ยก `QUARANTINED` ออกและคืนสิทธิ์ทั้ง 7 outcomes เข้า champion selection โดยไม่แก้ผลเดิมและไม่อนุมัติ rerun · incident ยังเปิดเผยถาวร และ governed run ต่อจากนี้ต้อง commit ledger ทุก config | ไม่เปิดข้อมูลเพิ่ม; `S2_SEALED` คง `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `OWNER_APPROVED_FINAL_DISPOSITION` (`2026-09-03`) | disposition record ใน `records/incident_ledger.jsonl` commit `4efe37f`; docs คือ commit ที่มีแถวนี้ |
+| 2026-09-03 | `task3-v3` | ข้อ 5.14, 11.2, 12.1 + 03a ข้อ 5.9, 5.10 | Dependency approval + F2/F3 implementation (unblock `C09–C19`) | (1) pin `I6`/`I7` = BBL/KTB 10m bars เข้า point-in-time snapshot ด้วย row-group zoning เดียวกับ `I1–I3` และอ่านผ่าน `BAR_COLUMNS` จึงยัง withhold volume (2) `PyWavelets==1.9.0` เป็น Task 3-only dependency ใน `src/task3/requirements_task3.txt` ใหม่ + hash pin ใน v3 lock ไม่แตะ shared `requirements.txt` (3) implement `F2` โดยตัด peer bar ทุกวันด้วย $c_t$ ของ **symbol เป้าหมาย** และเก็บวันที่ peer ไม่มีข้อมูลเป็นแถว `NaN` ชัดเจน จึงไม่มี session close ของ peer เข้ามา (4) implement `F3` เป็น causal wavelet `16/db2/J=2/symmetric` ชุดเดียวไม่มี search (5) `NC4` เลิก defer แล้วตรวจจริงทั้ง wavelet FULL-vs-TRUNCATED และ peer-XD proxy diagnostic · build+audit `FS2` (KBANK) และ `FS3` (ADVANC+KBANK) verdict `PASS` ทั้งคู่ blocking failures = 0 | เปิดเฉพาะ `S0/S1` ผ่าน bounded reader; peer snapshot ไม่เปิด `S2_SEALED` ซึ่งคง `SEALED_NEVER_OPENED` | `OWNER_APPROVED` (`2026-09-03`); `CLAUDE_REVIEW_PENDING` | source/tests `35f2253`; builds `20260903T050154Z` / `20260903T050456Z`; audits `20260903T050227Z` / `20260903T050541Z`; docs คือ commit ที่มีแถวนี้ |
+| 2026-09-03 | `task3-v3` | ข้อ 11.1 | `H*` pin (mechanical, pre-registered rule) | ใช้กฎข้อ 11.1 ตรง ๆ บน pooled OOF `RMSE_raw` ของ `C11` เทียบ `C12` → `ADVANC` `H*=B` (1.1930654 < 1.1984884) และ `KBANK` `H*=A` (0.4996620 < 0.5065750) · ส่วนต่าง 0.0054 และ 0.0069 บาท มากกว่า tie band $10^{-6}$ จึงไม่เข้า tie-break · ตรึงถาวรก่อนรัน `C13–C19` ห้ามคำนวณใหม่ | ใช้ OOF metric ของ `C11`/`C12` ที่เปิดแล้วเท่านั้น; `S2_SEALED` คง `SEALED_NEVER_OPENED` | `PRE_REGISTERED_RULE_APPLIED`; `OWNER_REVIEW_PENDING` | ledger `access_seq` 44/46 (ADVANC) และ 48/50 (KBANK); docs คือ commit ที่มีแถวนี้ |
 
 ### 2. Objective, Economic Hypotheses & Null
 
@@ -1690,6 +1693,18 @@ $\le10^{-6}$ บาทเลือก B (official-only) · ต้องกำห
 ภายหลัง · stochastic estimator ทุกตัวใช้ `random_state=derived_seed` ข้อ 12 · `C13` เป็นข้อยกเว้น
 PCA เพียงตัวเดียวตามข้อ 4.8/H-M2; `C19` คือ ANN ที่ตอบ requirement รายวิชาโดยไม่เพิ่ม framework ใหม่
 
+**`H*` ที่ตรึงแล้ว (`2026-09-03`)** — คำนวณจากกฎข้างบนตรง ๆ บน pooled OOF `RMSE_raw` ของ `C11`
+เทียบ `C12` ที่อยู่ใน validation ledger แล้ว ไม่มีการเลือกด้วยดุลพินิจ:
+
+| Symbol | `C11` (A) `RMSE_raw` | `C12` (B) `RMSE_raw` | ส่วนต่าง | `H*` | ledger `access_seq` |
+|---|---|---|---|---|---|
+| `ADVANC` | 1.1984884 | **1.1930654** | 0.0054230 บาท | **`B`** | 44 เทียบ 46 |
+| `KBANK` | **0.4996620** | 0.5065750 | 0.0069130 บาท | **`A`** | 48 เทียบ 50 |
+
+ทั้งสองส่วนต่างมากกว่า tie band $10^{-6}$ บาทหลายพันเท่า จึงไม่เข้าเงื่อนไข tie-break · สอง symbol
+ได้คนละ variant และนั่นคือผลของกฎ ไม่ใช่ทางเลือก · ค่าเหล่านี้ **ตรึงถาวร** สำหรับ `C13–C19`
+ห้ามคำนวณใหม่หลังเห็น OOF ของ `C13–C19`
+
 Elastic Net/Lasso ไม่เพิ่มเพราะ feature ถูก pre-register และ Ridge เป็น linear-shrinkage comparator
 ที่เสถียรกว่าสำหรับ predictors สัมพันธ์กัน; Random Forest ซ้ำบทบาท Extra Trees/HGB; XGBoost,
 LightGBM และ CatBoost ต้องเพิ่ม dependency; LSTM/CNN มี daily sample ต่อ symbol น้อยเกิน scope ·
@@ -1717,6 +1732,11 @@ pre-registered negative controls ข้อ 10 ไม่มีสิทธิ์�
 `C09–C10` และ KBANK `C11–C19` ห้ามรันจน I6/I7 ถูก pin; `C11–C19` ของทั้งสอง symbol ห้ามรันจน
 PyWavelets dependency ได้รับอนุมัติ/pin ตามข้อ 5.14/12 · blocker ไม่อนุญาตให้สลับ feature set
 หรือ model หลังเห็น OOF
+
+**สถานะ blocker (`2026-09-03`): `RESOLVED`** — I6/I7 pin อยู่ใน frozen config และ
+`PyWavelets==1.9.0` pin ด้วย hash ใน `requirements-lock-task3-v3.txt` ตาม decision-log แถว
+`2026-09-03` · `models.BLOCKED_DEPENDENCIES` ว่างแล้วและ `C09–C19` รันได้ · feature set/model
+ของทุก config ยังเป็นค่าที่ pre-register ไว้ ไม่มีการสลับหลังเห็น OOF
 
 #### 11.3 Append-only validation ledger
 
