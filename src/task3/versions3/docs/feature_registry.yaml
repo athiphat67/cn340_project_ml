@@ -1,0 +1,299 @@
+# Task 3 v3 — machine-readable feature registry
+# GENERATED 2026-09-01 from 03a_feature_registry_task3_v3.md Section 5.5
+#
+# NORMATIVE AUTHORITY: สูตรและนิยามที่ผูกมัดอยู่ใน 03a Section 5.6–5.10 เท่านั้น
+# ไฟล์นี้คือ machine-readable index สำหรับ pipeline validation (cap, ban list, family membership)
+# ถ้าไฟล์นี้ขัดกับ Section 5.6–5.10 → ยึด Section 5.6–5.10 และแก้ไฟล์นี้ตาม
+
+registry_version: task3-v3
+total_features: 45
+
+families:
+  F0:
+    cap: 5
+    normative_section: "5.6"
+  F0C:
+    cap: 6
+    normative_section: "5.7"
+  F1:
+    cap: 21
+    normative_section: "5.8"
+  F2:
+    cap: 8
+    normative_section: "5.9"
+    symbol_scope: "KBANK"
+  F3:
+    cap: 5
+    normative_section: "5.10"
+
+features:
+  - id: f0_ret_prev_open
+    n: 1
+    family: F0
+    lookback: "ข้ามคืน"
+    self_target_derived: false
+    plain_th: "ราคาเปิดวันนี้ต่างจากราคาปิดเมื่อวานกี่ % (เติมปันผลกลับแล้ว)"
+  - id: f0_ret_open_L
+    n: 2
+    family: F0
+    lookback: "ทั้งวัน"
+    self_target_derived: false
+    plain_th: "ตั้งแต่เปิดตลาดถึงตอนนี้ ราคาขึ้นหรือลงกี่ %"
+  - id: f0_ret_30m
+    n: 3
+    family: F0
+    lookback: "3 แท่ง"
+    self_target_derived: false
+    plain_th: "30 นาทีล่าสุด ราคาขึ้นหรือลงกี่ %"
+  - id: f0_range_intraday
+    n: 4
+    family: F0
+    lookback: "ทั้งวัน"
+    self_target_derived: false
+    plain_th: "วันนี้ราคาแกว่งกว้างแค่ไหน (สูงสุด − ต่ำสุด)"
+  - id: f0_rv_intraday
+    n: 5
+    family: F0
+    lookback: "ทั้งวัน"
+    self_target_derived: false
+    plain_th: "ความผันผวนเฉลี่ยต่อแท่งของวันนี้"
+  - id: f0c_dow_sin
+    n: 6
+    family: F0C
+    lookback: "0"
+    self_target_derived: false
+    plain_th: "วันนี้เป็นวันอะไรในสัปดาห์ (เข้ารหัสเป็นวงกลม ไม่มีขอบเทียมระหว่างศุกร์–จันทร์)"
+  - id: f0c_dow_cos
+    n: 7
+    family: F0C
+    lookback: "0"
+    self_target_derived: false
+    plain_th: "คู่กับ `dow_sin` ให้ระบุวันได้ครบโดยไม่กระโดด"
+  - id: f0c_n_bars
+    n: 8
+    family: F0C
+    lookback: "0"
+    self_target_derived: false
+    plain_th: "ณ cutoff มีแท่งข้อมูลกี่แท่ง — ครบหรือขาด"
+  - id: f0c_L_lag_bars
+    n: 9
+    family: F0C
+    lookback: "≤ 6 แท่ง"
+    self_target_derived: false
+    plain_th: "ราคาฐานที่ใช้เก่ากว่าปกติกี่แท่ง (0 = ปกติ)"
+  - id: f0c_is_xd
+    n: 10
+    family: F0C
+    lookback: "0"
+    self_target_derived: false
+    plain_th: "วันนี้ขึ้นเครื่องหมาย XD หรือไม่"
+  - id: f0c_ca_window_open
+    n: 11
+    family: F0C
+    lookback: "61 วัน"
+    self_target_derived: false
+    plain_th: "ใน 61 วันหลังมีวัน XD ที่ไม่รู้เงินปันผลไหม — ถ้ามี feature รายวันถูก impute"
+  - id: f1_ret_1b
+    n: 12
+    family: F1
+    lookback: "1 แท่ง"
+    self_target_derived: false
+    plain_th: "10 นาทีล่าสุดขึ้นหรือลง — ช่วงสั้นแบบนี้มักเด้งกลับทางตรงข้าม"
+  - id: f1_ret_6b
+    n: 13
+    family: F1
+    lookback: "6 แท่ง"
+    self_target_derived: false
+    plain_th: "1 ชั่วโมงล่าสุดขึ้นหรือลงกี่ %"
+  - id: f1_ret_12b
+    n: 14
+    family: F1
+    lookback: "12 แท่ง"
+    self_target_derived: false
+    plain_th: "2 ชั่วโมงล่าสุดขึ้นหรือลงกี่ %"
+  - id: f1_slope_12b
+    n: 15
+    family: F1
+    lookback: "12 แท่ง"
+    self_target_derived: false
+    plain_th: "2 ชั่วโมงล่าสุด ราคาไต่ขึ้นหรือลงเร็วแค่ไหนต่อแท่ง"
+  - id: f1_trend_r2_12b
+    n: 16
+    family: F1
+    lookback: "12 แท่ง"
+    self_target_derived: false
+    plain_th: "เทรนด์นั้นเป็นเส้นตรงสวย ๆ หรือแค่ noise (0–1)"
+  - id: f1_loc_day
+    n: 17
+    family: F1
+    lookback: "ทั้งวัน"
+    self_target_derived: false
+    plain_th: "ตอนนี้ราคาอยู่ตรงไหนของช่วงวันนี้ (0 = ต่ำสุด, 1 = สูงสุด)"
+  - id: f1_z_12b
+    n: 18
+    family: F1
+    lookback: "12 แท่ง"
+    self_target_derived: false
+    plain_th: "ราคาตอนนี้ห่างจากค่าเฉลี่ย 2 ชั่วโมงกี่ SD"
+  - id: f1_rv_6b
+    n: 19
+    family: F1
+    lookback: "6 แท่ง"
+    self_target_derived: false
+    plain_th: "ความผันผวนของ 1 ชั่วโมงล่าสุด"
+  - id: f1_rv_ratio
+    n: 20
+    family: F1
+    lookback: "6 แท่ง / ทั้งวัน"
+    self_target_derived: false
+    plain_th: "ความผันผวนกำลังเร่งหรือคลายลง (ชั่วโมงล่าสุด ÷ ทั้งวัน)"
+  - id: f1_dret_5d
+    n: 21
+    family: F1
+    lookback: "5 วัน"
+    self_target_derived: false
+    plain_th: "1 สัปดาห์ที่ผ่านมา หุ้นขึ้นหรือลงกี่ %"
+  - id: f1_dret_22d
+    n: 22
+    family: F1
+    lookback: "22 วัน"
+    self_target_derived: false
+    plain_th: "1 เดือนที่ผ่านมา หุ้นขึ้นหรือลงกี่ %"
+  - id: f1_dret_60d
+    n: 23
+    family: F1
+    lookback: "60 วัน"
+    self_target_derived: false
+    plain_th: "1 ไตรมาสที่ผ่านมา หุ้นขึ้นหรือลงกี่ %"
+  - id: f1_dvol_5d
+    n: 24
+    family: F1
+    lookback: "5 วัน"
+    self_target_derived: false
+    plain_th: "ความผันผวนรายวันของสัปดาห์ล่าสุด"
+  - id: f1_dvol_22d
+    n: 25
+    family: F1
+    lookback: "22 วัน"
+    self_target_derived: false
+    plain_th: "ความผันผวนรายวันของเดือนล่าสุด"
+  - id: f1_dvol_ratio
+    n: 26
+    family: F1
+    lookback: "22 วัน"
+    self_target_derived: false
+    plain_th: "ตลาดกำลังตึงขึ้นหรือคลายลง (สัปดาห์ ÷ เดือน)"
+  - id: f1_dloc_22d
+    n: 27
+    family: F1
+    lookback: "22 วัน"
+    self_target_derived: false
+    plain_th: "ราคาอยู่ตรงไหนของช่วง 1 เดือน (0 = ต่ำสุด, 1 = สูงสุด)"
+  - id: f1_parkinson_5d
+    n: 28
+    family: F1
+    lookback: "5 วัน"
+    self_target_derived: false
+    plain_th: "ความผันผวน 5 วันที่วัดจากช่วงสูง–ต่ำ แม่นกว่าใช้ราคาปิดอย่างเดียว"
+  - id: f1_dhl_1d
+    n: 29
+    family: F1
+    lookback: "1 วัน"
+    self_target_derived: false
+    plain_th: "เมื่อวานราคาแกว่งกว้างแค่ไหน"
+  - id: f1_gap_lag1
+    n: 30
+    family: F1
+    lookback: "1 วัน"
+    self_target_derived: true
+    plain_th: "**เมื่อวาน** ราคาปิดจริงต่างจากราคาฐานกี่ % — คือคำตอบของเมื่อวาน"
+  - id: f1_gap_ma5
+    n: 31
+    family: F1
+    lookback: "5 วัน"
+    self_target_derived: true
+    plain_th: "5 วันหลัง gap เอนไปทางบวกหรือลบโดยเฉลี่ย"
+  - id: f1_gap_sd22
+    n: 32
+    family: F1
+    lookback: "22 วัน"
+    self_target_derived: true
+    plain_th: "gap เหวี่ยงกว้างแค่ไหนใน 1 เดือน — บอกสเกลของสิ่งที่ต้องทำนาย"
+  - id: f2_peer_ret_intraday
+    n: 33
+    family: F2
+    lookback: "ทั้งวัน"
+    self_target_derived: false
+    plain_th: "วันนี้ `BBL`+`KTB` ขึ้นลงเฉลี่ยกี่ %"
+  - id: f2_peer_dret_5d
+    n: 34
+    family: F2
+    lookback: "5 วัน"
+    self_target_derived: false
+    plain_th: "สัปดาห์นี้กลุ่มแบงก์ขึ้นลงกี่ %"
+  - id: f2_peer_dret_22d
+    n: 35
+    family: F2
+    lookback: "22 วัน"
+    self_target_derived: false
+    plain_th: "เดือนนี้กลุ่มแบงก์ขึ้นลงกี่ %"
+  - id: f2_rel_ret_intraday
+    n: 36
+    family: F2
+    lookback: "ทั้งวัน"
+    self_target_derived: false
+    plain_th: "วันนี้ `KBANK` ชนะหรือแพ้กลุ่มแบงก์กี่ %"
+  - id: f2_peer_disp
+    n: 37
+    family: F2
+    lookback: "ทั้งวัน"
+    self_target_derived: false
+    plain_th: "`BBL` กับ `KTB` ไปคนละทางแค่ไหน — กลุ่มเคลื่อนพร้อมกันหรือไม่"
+  - id: f2_beta_60d
+    n: 38
+    family: F2
+    lookback: "61 วัน"
+    self_target_derived: false
+    plain_th: "`KBANK` ขยับตามกลุ่มแบงก์แรงแค่ไหน"
+  - id: f2_corr_60d
+    n: 39
+    family: F2
+    lookback: "61 วัน"
+    self_target_derived: false
+    plain_th: "`KBANK` เดินตามกลุ่มแน่นแค่ไหน — บอกว่าเชื่อ `beta` ได้แค่ไหน"
+  - id: f2_resid_intraday
+    n: 40
+    family: F2
+    lookback: "ทั้งวัน + beta 61 วัน"
+    self_target_derived: false
+    plain_th: "วันนี้ `KBANK` ขยับ **ด้วยตัวเอง** เท่าไร หลังหักส่วนที่ขยับตามกลุ่ม"
+  - id: f3_wav_a2_last
+    n: 41
+    family: F3
+    lookback: "16 แท่ง"
+    self_target_derived: false
+    plain_th: "เทรนด์ที่กรอง noise ออกแล้ว ณ ปลายหน้าต่าง"
+  - id: f3_wav_a2_slope
+    n: 42
+    family: F3
+    lookback: "16 แท่ง"
+    self_target_derived: false
+    plain_th: "เทรนด์ที่กรองแล้วนั้นชี้ขึ้นหรือลง"
+  - id: f3_wav_re_d1
+    n: 43
+    family: F3
+    lookback: "16 แท่ง"
+    self_target_derived: false
+    plain_th: "การแกว่งกี่ % เป็นความถี่สูงสุด (noise ระยะ ~20 นาที)"
+  - id: f3_wav_re_d2
+    n: 44
+    family: F3
+    lookback: "16 แท่ง"
+    self_target_derived: false
+    plain_th: "การแกว่งกี่ % เป็นย่านกลาง (รอบ ~40–80 นาที)"
+  - id: f3_wav_d1_std
+    n: 45
+    family: F3
+    lookback: "16 แท่ง"
+    self_target_derived: false
+    plain_th: "path ของราคาหยาบแค่ไหนในย่านความถี่สูงสุด"

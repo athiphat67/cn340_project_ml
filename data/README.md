@@ -4,12 +4,14 @@
 
 ## เอกสารอ้างอิงส่วนกลาง
 
-- [`DATA_SOURCES.md`](DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
-- [`DATA_DISCOVERY.md`](DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
-- [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
-- [`REPRODUCIBILITY.md`](REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
-- [`MONITORING.md`](MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
-- [`KNOWLEDGE.md`](KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
+- [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
+- [`docs/DATA_DISCOVERY.md`](docs/DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
+- [`docs/SETSMART_SOURCE_EVALUATION.md`](docs/SETSMART_SOURCE_EVALUATION.md) — ผลประเมิน SETSMART และ Hybrid source plan ที่รอ approval
+- [`docs/MASTER_DATASET_V1_1_PLAN.md`](docs/MASTER_DATASET_V1_1_PLAN.md) — แผนสร้าง master dataset v1.1 แยกตาม 10 Data Phase
+- [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
+- [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
+- [`docs/MONITORING.md`](docs/MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
+- [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
 
 เอกสารเหล่านี้เป็น source of truth สำหรับงาน data discovery ส่วน README ของแต่ละ data stage เป็น source of truth สำหรับวิธีจัดเก็บข้อมูลใน stage นั้น
 
@@ -34,6 +36,27 @@ data/predictions/  prediction และ actual ที่บันทึกภา
 | `raw/` | เก็บข้อมูลจากแหล่งข้อมูลภายนอกตามต้นฉบับ | ไม่ได้ |
 | `processed/` | เก็บข้อมูลที่ผ่าน validation และ preprocessing | สร้าง version ใหม่เมื่อเปลี่ยนขั้นตอน |
 | `predictions/` | เก็บผล prediction ของแต่ละ model/run | ไม่ควรเขียนทับผลเดิม |
+| `docs/` | contract, source policy, reproducibility และ evidence guide | แก้ผ่าน review พร้อม code ที่เกี่ยวข้อง |
+
+```text
+data/
+├── docs/                 # กติกา, contract และคู่มือกลาง
+├── raw/                  # immutable provider responses
+│   ├── itick/<run-id>/
+│   ├── yahoo/<run-id>/
+│   └── probe/
+│       ├── itick-probe/<run-id>/
+│       └── source-comparison/<run-id>/
+├── processed/            # clean datasets และ local evidence
+│   ├── itick/            # canonical 30m files + feature-readiness flag
+│   ├── daily/            # normalized daily datasets
+│   ├── master/           # approved master datasets/splits
+│   └── reports/          # validation, reconciliation, release, monitoring
+└── predictions/
+```
+
+Timestamp folders มีเฉพาะ immutable raw run และ report evidence; canonical dataset ไม่ซ้อน
+interval/run-id ซ้ำใน path. ไฟล์ data ที่สร้างขึ้นถูก ignore โดย Git.
 
 ## Master dataset contract
 
@@ -55,7 +78,7 @@ interval, open, high, low, close, volume, is_complete, retrieved_at
 
 ถ้าใช้ข้อมูลภายนอก เช่น SET Index หรือหุ้นอีกตัวเป็น feature ต้องระบุ source และวิธีจับคู่ timestamp ให้ชัดเจน
 
-รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`DATA_DICTIONARY.md`](DATA_DICTIONARY.md)
+รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md)
 
 Phase 1 contract ได้รับอนุมัติเมื่อ `2026-08-25`: ใช้ raw price, interval `30m`/`1d`, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่เลือกใช้ Yahoo historical `1d` ย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC`; SET ใช้ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume` ส่วน `30m` ยัง deferred และยังไม่ผ่าน final-source gate
 
@@ -98,9 +121,42 @@ missing/schema drift เป็นศูนย์ และ freshness ผ่า�
 Phase 4/6 และ final-release approval ที่ยังไม่ปิด
 
 Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลังผู้ใช้อนุมัติ exclusion-based release:
-ส่งมอบ 4,721 แถวใน `data/final_data/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
+ส่งมอบ 4,721 แถวใน `data/processed/master/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
 zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
 ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `30m` ยัง deferred
+
+## 30m acceptance (v1.1)
+
+`master-prices-30m-v1-1` ปิด gate ที่เคย deferred ไปสองข้อ หลักฐานอยู่ใน
+`data/final_data/master-prices-30m-v1-1-acceptance/` แยกจาก release เพื่อไม่ให้ไบต์ของ
+release เปลี่ยน bundle จึง pin checksum ของชุดที่ตรวจไว้ ถ้า release ถูกแก้ acceptance
+จะใช้ไม่ได้ทันทีแทนที่จะสืบทอดสถานะเดิมเงียบ ๆ
+
+- **SET holiday gate** — ใช้ daily master v1.1 เป็นปฏิทิน SET ที่เชื่อถือได้ ทั้ง 609 symbol-day
+  ผ่าน ไม่มีวันหยุด ไม่มีเสาร์อาทิตย์ และ `trade_date` ตรงกับวันที่ของ bar label ทุกแถว
+- **Bar-label gate** — label อยู่บน grid `09:30–16:30` ทุกแถว, `bar_end` เท่ากับ label + 30 นาที,
+  `session` และ `is_set_trading_window` ตรงกับกฎใน `normalize_itick_30m` ทุกแถว
+- **Point-in-time gate** — replay cutoff 313 วัน ผ่านครบ 10 check
+
+Cutoff อ่านจาก `configs/default.yaml` โดยตรง: `prediction.scheduled_time` = `15:45` คือ cutoff
+ของ feature ส่วน `deadline_exclusive` = `16:00` เป็นเวลาที่ prediction ต้องส่งเสร็จ ไม่ใช่ cutoff
+กฎ availability คือ
+
+```text
+is_complete and trade_date <= prediction_date
+and (trade_date < prediction_date or bar_end <= cutoff)
+```
+
+bar ตัดสินทีละแท่งด้วย `bar_end` ไม่ใช่ทีละวันด้วย `trade_date` แบบ daily master ผลคือ
+label `15:30`, `16:00`, `16:30` ใช้เป็น feature ไม่ได้เลย: สองตัวแรกปิดหลัง cutoff และตัวสุดท้าย
+คือ pre-close auction ที่ก่อร่างค่าที่เรากำลังทำนาย เหลือ **6,178 แถวที่ใช้เป็น feature ได้**
+จาก 8,005 แถว หรือวันละ 9–11 แท่ง
+
+Target อ่านจาก daily master เสมอ ไม่ใช่จาก bar `16:30`
+
+**สิ่งที่ยังไม่ปิด** — source gate ของ 30m ยัง deferred เพราะการตรงกับ daily master ไม่ใช่การ
+ยืนยันอิสระ และ `volume`/`turnover_value` ยังไม่อนุมัติเป็น feature เพราะ scope ของ iTick volume
+ยังไม่ยืนยันกับ SET (ไม่ตรง 45 วัน coverage ratio `0.67`–`1.93` ซึ่งไม่ใช่ตัวคูณคงที่)
 
 ## V1 evaluation split
 
@@ -110,7 +166,7 @@ Derived split files สร้างจาก Final Master V1 โดยไม่�
 - `valid`: `2023-08-26` ถึง `2025-02-25` — KBANK 289; ADVANC 312
 - `test`: `2025-02-26` ถึง `2026-08-25` — KBANK 358; ADVANC 358
 
-ไฟล์และ evidence อยู่ใน `data/final_data/master-prices-v1-splits/` โดย split ใช้
+ไฟล์และ evidence อยู่ใน `data/processed/master/master-prices-v1-splits/` โดย split ใช้
 `trade_date` แบบ chronological, ใช้ boundary เดียวกันทั้งสอง symbol และกัน blind test
 ตั้งแต่ `2026-09-26` ไม่ให้ปะปนกับ test
 
@@ -133,6 +189,26 @@ Derived split files สร้างจาก Final Master V1 โดยไม่�
 - timezone
 - ขั้นตอน preprocessing และ version
 - ผู้รับผิดชอบหรือ commit ที่สร้างข้อมูล
+
+## Point-in-time snapshot ของ Task 3 v3
+
+`data/final_data/task3-v3-pit-snapshot/` เป็นสำเนาของ input I1–I3 ที่ Task 3 v3 pin ไว้
+(`ADVANC`/`KBANK` 10m bars และ daily label `master_prices_v1_1`) **แถวและ schema เหมือน
+ต้นฉบับทุกประการ** ต่างกันแค่การจัด Parquet row group
+
+เหตุผล: reader อ่าน row group บางส่วนไม่ได้ ถ้าไฟล์ทั้งไฟล์เป็น row group เดียว การอ่าน
+คอลัมน์ใดก็ตาม — แม้จะกรองวันที่แล้ว — จะ decode ค่าของช่วง `S2_SEALED` เข้าหน่วยความจำ
+ก่อนเสมอ snapshot นี้เขียนใหม่ให้ **ไม่มี row group ใดคร่อม `2025-08-25`** การอ่านแบบ
+pre-seal จึง prune row group ของช่วงที่ seal ทิ้งได้จริง (protocol v3 ข้อ 3.9)
+
+- **ต้นฉบับไม่ถูกแก้ไข** — `master-data-10m-v3/` และ `master-prices-v1-1/` ยังเป็น
+  immutable input ตามเดิม builder เปิดอ่านอย่างเดียวและบันทึก digest ก่อน/หลัง build
+- lineage, ตาราง row group, boundary และ digest อยู่ใน
+  `src/task3/versions3/registries/pit_snapshot_manifest.json` (commit ไว้)
+- สร้างซ้ำ: `python -m src.task3.versions3.pipeline.io.snapshot`
+- ตรวจซ้ำ: `snapshot.verify_snapshot(manifest)` — assert ว่าต้นฉบับไม่เปลี่ยน, snapshot
+  มีแถวและ schema เท่าเดิม และไม่มี row group คร่อม boundary
+- ไฟล์เองอยู่ใต้ `data/final_data/**` จึงถูก gitignore ตามนโยบายเดิม ไม่ commit
 
 ## Naming convention
 

@@ -6,8 +6,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from src.task3 import p03_targets as targets
-from src.task3.p00_config import load_task3_config
+from src.task3.versions1 import p03_targets as targets
+from src.task3.versions1.p00_config import load_task3_config
 
 
 def make_frame() -> pd.DataFrame:

@@ -9,10 +9,10 @@ import numpy as np
 import pandas as pd
 from sklearn.dummy import DummyRegressor
 
-from src.task3 import p05_features as features
-from src.task3 import p06_preprocess as preprocess
-from src.task3.p00_config import load_task3_config
-from src.task3.utils import file_sha256
+from src.task3.versions1 import p05_features as features
+from src.task3.versions1 import p06_preprocess as preprocess
+from src.task3.versions1.p00_config import load_task3_config
+from src.task3.versions1.utils import file_sha256
 from tests.test_task3_p05_features import FeatureTestCase
 
 

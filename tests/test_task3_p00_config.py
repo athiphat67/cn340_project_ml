@@ -10,8 +10,8 @@ from datetime import UTC, datetime
 from pathlib import Path
 from unittest import mock
 
-from src.task3 import p00_config as task3_config
-from src.task3.p00_config import (
+from src.task3.versions1 import p00_config as task3_config
+from src.task3.versions1.p00_config import (
     CONTRACT_FILENAME,
     DEFAULT_CONFIG_PATH,
     DEFAULT_SYMBOLS_PATH,
@@ -29,7 +29,7 @@ from src.task3.p00_config import (
     resolve_log_level,
     resolve_seed,
 )
-from src.task3.utils import build_run_manifest, file_sha256, json_bytes, write_new
+from src.task3.versions1.utils import build_run_manifest, file_sha256, json_bytes, write_new
 
 
 MISSING_ENV = Path("does-not-exist.env")

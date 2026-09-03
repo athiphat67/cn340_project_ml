@@ -44,6 +44,13 @@ python -m pip install -r src/task2/requirements_task2.txt
 python -m pip install -r src/task3/requirements_task3.txt
 ```
 
+สำหรับงาน `task3-v3` ที่ต้องการ environment เดิมทุก byte (reproducibility ข้อ 12.1) ให้ติดตั้งจาก lock
+ที่ pin SHA-256 ของทุก distribution แทน — ไฟล์นี้ผูกกับ CPython 3.11 บน macOS arm64:
+
+```bash
+python -m pip install --require-hashes -r requirements-lock-task3-v3.txt
+```
+
 เลือกติดตั้งเฉพาะ task ที่รับผิดชอบ ไม่จำเป็นต้องรันทั้งสามคำสั่ง จากนั้นตรวจสอบ environment ด้วยคำสั่ง:
 
 ```bash
@@ -179,7 +186,7 @@ cn340_project_ml/
 - Blind test: ตั้งแต่ `2026-09-26` เป็นต้นไป
 
 การ split ใช้ `trade_date` แบบ chronological และไม่ใส่คอลัมน์ `split` กลับเข้า master dataset
-ไฟล์แยกและ evidence อยู่ใน `data/final_data/master-prices-v1-splits/` เมื่อสร้างแล้ว
+ไฟล์แยกและ evidence อยู่ใน `data/processed/master/master-prices-v1-splits/` เมื่อสร้างแล้ว
 
 ### Metrics
 
@@ -211,6 +218,24 @@ Regression:
 - บันทึก cutoff time และ model version ทุกครั้งที่สร้าง prediction
 - สร้าง target ก่อน apply date split; โดยเฉพาะ Task 2 ต้องคงข้อมูลวันซื้อขายก่อนหน้าไว้สำหรับ label
 - fit scaler, encoder และ imputer ด้วย train เท่านั้น
+
+### บทเรียนจาก leak remediation ของ Task 3 v3 (`2026-09-02`)
+
+สามข้อนี้เป็นรูปแบบที่ตรวจไม่เจอด้วยการอ่านโค้ดทีละบรรทัด ให้ใช้เป็น checklist:
+
+1. **ขอบเขตเวลาต้องเป็น argument บังคับ ไม่ใช่ default** — loader ที่เขียนว่า
+   `max_date=None` แปลว่า "อ่านทั้งหมด" ทำให้การกันข้อมูลอนาคตขึ้นกับการที่ผู้เรียก
+   *จำได้* ทุกครั้ง · และต้องกรอง **ตอนอ่าน** (predicate pushdown) ไม่ใช่หลัง
+   `to_pandas()` — ไม่งั้นค่าที่ห้ามเห็นเข้ามาอยู่ในโปรเซสไปแล้ว
+2. **ค่าที่ derive จากข้อมูลของทั้งวัน ห้ามย้าย cutoff** — `session_close` ที่คำนวณจาก
+   `max(bar_end)` ทำให้ cutoff ของวันหนึ่งขึ้นกับแท่งที่จบหลัง cutoff นั้นเอง ค่าแบบนี้
+   ใช้ **ตัดทั้งแถวทิ้ง** ได้ (fail closed) แต่ใช้กำหนดว่าจะเห็นข้อมูลถึงไหนไม่ได้
+3. **gate ทุกตัวต้องรันหลังการตัดข้อมูล** — validation ที่รันบน frame เต็มทำให้ทั้งความ
+   สำเร็จของ run และข้อความ error ขึ้นกับแถวที่ run นั้นไม่มีสิทธิ์เห็น
+
+การทดสอบที่จับสิ่งเหล่านี้ได้คือ metamorphic test ไม่ใช่ unit test: ป้อน FULL กับ
+TRUNCATED แล้วผลต้องเท่ากันทุกบิต และ perturb ข้อมูลที่ห้ามเห็นแล้วผลต้องไม่ขยับ ·
+ตัวอย่างที่รันได้จริงอยู่ที่ [`tests/test_task3_v3_seal.py`](tests/test_task3_v3_seal.py)
 
 ## 6. Git และการทำงานร่วมกัน
 
@@ -282,7 +307,7 @@ freshness ถึง `2026-08-25` ผ่าน และ Phase 9 release ยั�
 version ใหม่ คำเตือนเดิมจาก Phase 4/6, corporate actions และ final approval ยังคงอยู่
 
 Final Master Dataset V1 ได้รับอนุมัติเมื่อ `2026-08-25` ด้วย exclusion-based policy และส่งมอบ
-ใน `data/final_data/master-prices-v1/` จำนวน 4,721 แถว (KBANK 2,349; ADVANC 2,372)
+ใน `data/processed/master/master-prices-v1/` จำนวน 4,721 แถว (KBANK 2,349; ADVANC 2,372)
 โดยตัด OHLC-invalid 4 แถวและ zero-volume 145 แถวออกแบบ traceable, ไม่ทำ imputation และ
 ตัด `adjusted_close` ออกจาก final schema เนื่องจาก corporate-action verification ยังไม่ครบ
 Release มีสถานะ `PASS`, ผ่าน leakage/reproducibility gates และมี `FINAL_REPORT_V1.md` พร้อม

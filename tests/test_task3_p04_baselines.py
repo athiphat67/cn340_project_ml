@@ -7,8 +7,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.task3 import p04_baselines as baselines
-from src.task3.p00_config import load_task3_config
+from src.task3.versions1 import p04_baselines as baselines
+from src.task3.versions1.p00_config import load_task3_config
 
 
 class BaselineFormulaTests(unittest.TestCase):

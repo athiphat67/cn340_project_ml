@@ -28,12 +28,14 @@ jobs:
         with:
           python-version-file: .python-version
           cache: pip
-          cache-dependency-path: requirements.txt
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt
+          python -m pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Verify Python and imports
         run: |
@@ -52,3 +54,13 @@ jobs:
 
       - name: Check Python syntax
         run: python -m compileall -q src
+
+      # `python -m` on purpose: it puts the repository root on sys.path, which is
+      # how `from src.task3...` resolves without an installed package. A bare
+      # `pytest` cannot import src and fails at collection.
+      #
+      # data/final_data is gitignored, so the checkout has no pinned I1-I5. The
+      # cases that need them skip themselves; everything that guards the seal and
+      # the cutoff is fixture-based and runs here in full.
+      - name: Run tests
+        run: python -m pytest tests -q
