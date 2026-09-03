@@ -46,7 +46,9 @@ identity ไม่ตรง runner จะหยุดด้วย `LedgerError` 
 
 สถานะถึง `2026-09-03`: ledger มี 38 records หรือ 19 ACCESS/OUTCOME pairs · baseline
 `C00–C04` ทั้ง ADVANC/KBANK มี 10 PASS runs, infrastructure attempt มี 1 INVALID run และ
-candidate C05–C08 ที่รันแล้วมี 3 `DEV_ELIGIBLE` กับ 5 `INCONCLUSIVE` outcomes ·
+candidate C05–C08 ที่รันแล้วมี algorithmic outcomes เป็น 3 `DEV_ELIGIBLE` กับ 5
+`INCONCLUSIVE`; 7 runs ใหม่ใน sequence 25–38 ถูก `QUARANTINED` จาก champion selection
+เพราะไม่มี per-config ledger commit ตามข้อ 11.3 และรอ owner final disposition ·
 ดูรายละเอียดที่ [`../../README.md#ผล-governed-development-c04c08`](../../README.md#ผล-governed-development-c04c08)
 
 `run_manifest.json` เป็น artifact ภายใน gitignored run directory ไม่ใช่สิ่งเดียวกับ ledger ใน

@@ -38,6 +38,9 @@ deploy-predict
 ปัจจุบัน validation ledger มี 38 records: 19 ACCESS + 19 OUTCOME · baseline OOF มี `PASS` 10 runs
 และ `INVALID` 1 infrastructure attempt ที่เก็บไว้ตาม append-only rule · candidate C05–C08
 ที่รันแล้วมี 3 `DEV_ELIGIBLE` และ 5 `INCONCLUSIVE` outcomes โดย records ของ 7 runs ใหม่
-ครอบคลุม sequence 25–38 · ดูตารางผลที่ [`../README.md#ผล-governed-development-c04c08`](../README.md#ผล-governed-development-c04c08)
+ครอบคลุม sequence 25–38 · สถานะข้างต้นเป็น algorithmic outcome จาก validation ledger;
+ทั้ง 7 runs ถูก `QUARANTINED` จาก champion selection ตาม incident
+`GOV-11.3_LEDGER_COMMIT_CADENCE` · incident ledger มี 8 records รวม incident เดิม 1 และ incident ใหม่
+7 records ที่รอ owner final disposition · ดูตารางผลที่ [`../README.md#ผล-governed-development-c04c08`](../README.md#ผล-governed-development-c04c08)
 และดู contract ที่
 [`../pipeline/govern/README.md`](../pipeline/govern/README.md)

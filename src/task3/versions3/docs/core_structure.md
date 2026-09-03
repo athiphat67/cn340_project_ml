@@ -491,11 +491,12 @@ pipeline/stages/develop.py
 
 - DoD: **ประตูเข้า Phase 6** — bootstrap 10,000 ครั้ง block 22 reproducible ด้วย seed ตรึง ·
   `models.py` คืน resolved params ตรงตารางข้อ 11.1 ทุกตัว
-- **Implementation status `2026-09-02`:** code + fixture tests พร้อม; governed run
-  `C05 / ADVANC / A` (`20260902T164733Z-develop-8e6b70e7`) ผ่าน G3/G4/G5 และสร้าง 510 OOF
-  rows + model/transform อย่างละ 24 · `R²_OS=2.43%`, bootstrap 95% CI
-  `[-0.58%, 5.95%]` จึง `INCONCLUSIVE` · `C06–C08` ยังไม่รัน, `C09–C19` fail closed
-  ตาม F2/F3 blockers · ยังไม่มี provisional champion และ NC3 placebo 20 ชุดจึงยังไม่เริ่ม
+- **Implementation status `2026-09-03`:** code + fixture tests พร้อม; governed run
+  `C05 / ADVANC / A` (`20260902T164733Z-develop-8e6b70e7`) เป็น `INCONCLUSIVE` และไม่ได้รับผลกระทบ;
+  ADVANC C06–C08 กับ KBANK C05–C08 รันแล้ว 510 OOF rows/run และ G3/G4/G5 ผ่าน
+  แต่ถูก `QUARANTINED` จาก champion selection เพราะ ledger records 25–38 ไม่ได้ commit
+  ก่อน config ถัดไปตามข้อ 11.3 · `C09–C19` fail closed ตาม F2/F3 blockers ·
+  ยังไม่มี provisional champion และ NC3 placebo 20 ชุดจึงยังไม่เริ่ม
 
 **M10 — Confirm & Deploy** · Phase 7-8 · **นอกขอบเขตเอกสารนี้** จองไฟล์ไว้เท่านั้น
 
@@ -576,3 +577,4 @@ class ArtifactExistsError(Task3Error): ...# พยายามเขียนท
 | 2026-09-02 | M7 implementation ลงแล้ว (`govern/ledger.py`, `evaluate/baselines.py`, `evaluate/runner.py`, M7 leakage gates และ `test_task3_v3_baselines.py`) · baseline `C00–C04` refit ตาม 24 fit blocks, exact OOF 510, row score หลัง prediction, model artifact hash deterministic และ ledger permit fail closed |
 | 2026-09-02 | M8 point estimates ลงแล้ว (`evaluate/metrics.py`, `slices.py`, `test_task3_v3_metrics.py`) · owner อนุมัติแก้ signed error เป็น `P-P_hat` · governed baseline OOF run 10 configs ผ่าน G3/G4/G5 ครบ, artifact 29 ไฟล์/run ตรวจ sidecar ผ่าน, ledger commit แยกก่อน config ถัดไป · C04 RMSE ต่ำสุดทั้งสอง symbol · S2 ไม่ถูกเปิด |
 | 2026-09-02 | M9 implementation + governed C05 run ลงแล้ว (`evaluate/models.py`, `inference.py`, `stages/develop.py`) · `C05 / ADVANC / A` ผ่าน G3/G4/G5, 510 OOF rows, model/transform อย่างละ 24 และ artifact 53 รายการตรวจ sidecar ผ่าน · `RMSE=1.2279`, `R²_OS=2.43%`, bootstrap 95% CI `[-0.58%, 5.95%]` จึง `INCONCLUSIVE` · ยังไม่ freeze champion และไม่เปิด S2 |
+| 2026-09-03 | รัน ADVANC C06–C08 และ KBANK C05–C08 ครบ 7 candidate runs; algorithmic decisions มี 3 `DEV_ELIGIBLE` และ 4 `INCONCLUSIVE` แต่ ledger records 25–38 ถูก commit รวมใน `cb959d7` หลังรันทั้งคิว ขัดกับข้อ 11.3 · append incident 7 records และ `QUARANTINED` ผลจาก champion selection รอ owner final disposition · ไม่ลบ ledger/artifact, ไม่ rerun และไม่เปิด S2 |

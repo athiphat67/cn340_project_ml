@@ -376,8 +376,9 @@ python -m src.task3.versions3.pipeline develop \
 คำสั่งนี้ถูกรันจริงแล้วสำหรับ `C05 / ADVANC / A` เป็น run
 `20260902T164733Z-develop-8e6b70e7`; G3/G4/G5 ผ่าน แต่ bootstrap CI คร่อมศูนย์จึงมีสถานะ
 `INCONCLUSIVE` · ณ `2026-09-03` candidate C05–C08 ที่ runnable รันครบตาม symbol scope แล้ว:
-ADVANC C07/C08 และ KBANK C07 เป็น `DEV_ELIGIBLE` ส่วนอีก 5 candidate runs เป็น
-`INCONCLUSIVE` และยังไม่เลือก champion · ดูตารางผลหลักที่
+algorithmic decision ของ ADVANC C07/C08 และ KBANK C07 เป็น `DEV_ELIGIBLE` ส่วนอีก 5
+candidate runs เป็น `INCONCLUSIVE` แต่ run ใหม่ 7 ตัวถูก `QUARANTINED` เพราะไม่มี
+per-config ledger commit ตามข้อ 11.3 และยังไม่เลือก champion · ดูตารางผลหลักที่
 [`../README.md#ผล-governed-development-c04c08`](../README.md#ผล-governed-development-c04c08)
 
 ดู argument ทั้งหมดด้วย

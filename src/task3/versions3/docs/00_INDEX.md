@@ -1,6 +1,6 @@
 ---
 version: task3-v3
-last_updated: 2026-09-02
+last_updated: 2026-09-03
 purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก่อนเปิดไฟล์อื่นเสมอ
 ---
 
@@ -13,7 +13,9 @@ purpose: entry point ของ task3-v3 — อ่านไฟล์นี้ก
 
 baseline `C00–C04` ของ Task 3 v3 **เขียนและรัน governed OOF จริงแล้ว** บน ADVANC/KBANK
 และ candidate `C05 / ADVANC / A` รันจริงแล้ว 510 OOF rows · ได้ `R²_OS=2.43%`, bootstrap
-95% CI `[-0.58%, 5.95%]` จึงเป็น `INCONCLUSIVE` ตาม protocol · ยังไม่มี `DEV_CHAMPION`
+95% CI `[-0.58%, 5.95%]` จึงเป็น `INCONCLUSIVE` ตาม protocol · run ใหม่ 7 ตัวใน
+validation-ledger sequence 25–38 มี algorithmic results แล้วแต่ถูก `QUARANTINED` จาก champion
+selection เพราะไม่มี per-config ledger commit ตามข้อ 11.3 · ยังไม่มี `DEV_CHAMPION`
 
 ## ไฟล์ไหนตอบอะไร
 
@@ -24,9 +26,9 @@ baseline `C00–C04` ของ Task 3 v3 **เขียนและรัน gov
 | [`03a_feature_registry_task3_v3.md`](03a_feature_registry_task3_v3.md) | ~57 KB | **หัวข้อ 5 — feature มีอะไรบ้าง** สูตร, lookback, กลไก, budget, ban list | ถามเรื่อง feature ตัวใดตัวหนึ่ง หรือ budget/drop order |
 | [`03b_walkforward_task3_v3.md`](03b_walkforward_task3_v3.md) | ~56 KB | **หัวข้อ 6 — แบ่งข้อมูลยังไง** fold table, purge/embargo, refit schedule, as-of assertion | ถามเรื่อง fold, leakage เชิงเวลา, การ refit |
 | [`feature_registry.yaml`](feature_registry.yaml) | ~9 KB | **index เครื่องอ่านได้** ของ feature ทั้ง 45 ตัว | pipeline validation, เช็ค cap/family เร็ว ๆ |
-| [`tmp/section2_economic_mechanism_research.md`](tmp/section2_economic_mechanism_research.md) | ~24 KB | หลักฐานเชิงเศรษฐศาสตร์ที่หนุนหัวข้อ 2 | ต้องอ้างอิงวรรณกรรม |
-| [`tmp/section9_12_methodology_research.md`](tmp/section9_12_methodology_research.md) | ~24 KB | primary-source research ที่หนุนข้อ 9–12; ไม่ใช่ normative protocol | ตรวจที่มาของ inference, leakage, model และ reproducibility |
-| [`tmp/alternative_feature_extraction_quant_kbank_advanc.md`](tmp/alternative_feature_extraction_quant_kbank_advanc.md) | ~64 KB | คลัง feature ทางเลือกที่ยังไม่ถูกเลือก | หา feature เพิ่ม / ตอบว่าทำไมไม่เอาตัวนั้น |
+| [`../research/section2_economic_mechanism_research.md`](../research/section2_economic_mechanism_research.md) | ~24 KB | หลักฐานเชิงเศรษฐศาสตร์ที่หนุนหัวข้อ 2 | ต้องอ้างอิงวรรณกรรม |
+| [`../research/section9_12_methodology_research.md`](../research/section9_12_methodology_research.md) | ~24 KB | primary-source research ที่หนุนข้อ 9–12; ไม่ใช่ normative protocol | ตรวจที่มาของ inference, leakage, model และ reproducibility |
+| [`../research/alternative_feature_extraction_quant_kbank_advanc.md`](../research/alternative_feature_extraction_quant_kbank_advanc.md) | ~64 KB | คลัง feature ทางเลือกที่ยังไม่ถูกเลือก | หา feature เพิ่ม / ตอบว่าทำไมไม่เอาตัวนั้น |
 
 `core_structure.md` = implementation — **ไม่ใช่** source of truth ของกฎ
 
@@ -62,6 +64,12 @@ baseline `C00–C04` ของ Task 3 v3 **เขียนและรัน gov
 
 ## สถานะ
 
+- **`2026-09-03` — quarantine 7 candidate runs จาก ledger commit-cadence incident**
+  ADVANC C06–C08 และ KBANK C05–C08 รันครบ 510 OOF rows/run และ G3/G4/G5 ผ่าน;
+  algorithmic decision มี 3 `DEV_ELIGIBLE` และ 4 `INCONCLUSIVE` แต่ ledger records 25–38
+  ถูก commit รวมใน `cb959d7` หลังรันทั้งคิว ขัดกับข้อ 11.3 · เก็บ artifact/ledger
+  เดิมแบบ immutable, append incident 7 records, ไม่เปิด `S2_SEALED`, ห้ามใช้ผลเลือก champion
+  จนกว่า owner final disposition จะปิด
 - **`2026-09-02` — M9 ลงและรัน governed candidate C05/ADVANC/A จริงแล้ว**
   เพิ่ม registry/fit ของ `C05–C19`, stage `develop`, 24-block candidate artifacts, paired stationary
   bootstrap 10,000/block 22, eligibility/selection, DM–HLN/Holm และ M9 gates · fixture tests ผ่าน;

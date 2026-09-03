@@ -111,12 +111,12 @@ infrastructure และรายละเอียด library — กำหน�
 
 | คำถาม | Source of truth |
 |---|---|
-| Repository workflow, approval, ML correctness และ Git safety | [`AGENTS.md`](../../../AGENTS.md) และ [`CONTRIBUTING.md`](../../../CONTRIBUTING.md) |
+| Repository workflow, approval, ML correctness และ Git safety | [`AGENTS.md`](../../../../AGENTS.md) และ [`CONTRIBUTING.md`](../../../../CONTRIBUTING.md) |
 | Project goal และข้อกำหนดรายวิชา | [Project README](../../../README.md) |
 | Task 3 version boundary | [Task 3 README](../README.md) |
 | ทำนายอะไร, cutoff, information set, target, rounding และ metric ที่อนุมัติ | [Task 3 v3 Prediction Specification](02_prediction_spec_task3_v3.md) |
-| 10m feature-input schema, provenance, readiness และ limitation | [`master-data-10m-v3` contract](../../../data/final_data/master-data-10m-v3/README.md) |
-| Daily official-label release, basis และ lineage | [`master-prices-v1-1` final report](../../../data/final_data/master-prices-v1-1/FINAL_REPORT_V1_1.md) |
+| 10m feature-input schema, provenance, readiness และ limitation | [`master-data-10m-v3` contract](../../../../data/final_data/master-data-10m-v3/README.md) |
+| Daily official-label release, basis และ lineage | [`master-prices-v1-1` final report](../../../../data/final_data/master-prices-v1-1/FINAL_REPORT_V1_1.md) |
 | Sample/split/feature/baseline/model/evaluation procedure | เอกสาร protocol ฉบับนี้ |
 | Code layout, interfaces, command และ artifact paths | `core_structure.md` ที่จะเขียนภายหลัง |
 
@@ -291,11 +291,12 @@ review และ Codex advice เป็น advisory inputs · final approval ต
 | 2026-09-02 | `task3-v3` | ข้อ 3.1, 3.6, 3.9, 4.2, 4.3, 4.5 + Prediction Spec ข้อ 3.1, 7.1 | **Leak remediation** (cross-team data/split change, owner-confirmed) | (1) $c_t$ อ่านจาก session-schedule registry + `trade_date` เท่านั้น เลิก derive จาก $\max(\operatorname{bar\_end})$ (2) เพิ่ม exclusion **E4** — ปิดเร็วโดยไม่มี schedule → ตัดวัน + fallback ชั้น 3 (3) I1–I3 ย้ายไป point-in-time snapshot ที่ row group ไม่คร่อม seal boundary ต้นฉบับไม่ถูกแก้ (4) ขอบเขตวันเป็น argument บังคับและถูก push เข้า Parquet scan; เปิด sealed window ต้องใช้ token ที่มีเหตุผล+ผู้อนุมัติ (5) I4 ตัดตาม `event_date` และ withhold บล็อกสรุปคร่อม window (6) EDA เลิกรับพารามิเตอร์ `seal` (7) session-taxonomy gate ย้ายไปหลัง destructive cutoff (8) เพิ่ม `tests/test_task3_v3_seal.py` (FULL/TRUNCATED + future-metadata perturbation) และเพิ่ม pytest เข้า CI | `S2_SEALED` คง `SEALED_NEVER_OPENED` — ยังไม่มี train/model selection จึงไม่มี artifact ที่ปนเปื้อน (บันทึกเหตุการณ์ในข้อ 3.9 และใน `seal.s2_visibility_basis` ของ split registry) · S1 eligible 1,123 → **1,121** ต่อ symbol; `n_label_covered` และ reconciliation ข้อ 3.5/3.8 ไม่เปลี่ยน | `OWNER_CONFIRMED_SCOPE`; `CLAUDE_REVIEW_PENDING` | `PENDING_FREEZE` |
 | 2026-09-02 | `task3-v3` | ข้อ 7–8, 10.2–10.3, 11.3, 12.3 | M7–M8 implementation + protocol consistency correction | เพิ่ม append-only validation ledger, baseline `C00–C04`, 24-block OOF runner, fitted-model leakage gates, row losses, metric panel และ mandatory slices · แก้ implementation ของ signed error ให้ตรง protocol `P-P_hat` · governed runs 10 PASS (510 rows/run), เก็บ 1 INVALID infrastructure attempt แบบ append-only; C04 มี RMSE ต่ำสุดทั้งสอง symbol แต่ยังไม่เลือก champion ก่อน M9 | เปิดเฉพาะ `S0/S1` สำหรับ governed baseline development; `S2_SEALED` คง `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `OWNER_APPROVED` (`2026-09-02`); `CLAUDE_REVIEW_PENDING` | ledger commits `3f84667`…`3f66b75`; source/tests `88653b4`; docs คือ commit ที่มีแถวนี้ |
 | 2026-09-02 | `task3-v3` | ข้อ 9–11, 12.2–12.3 | M9 implementation + first governed candidate run | เพิ่ม candidate registry/factory `C05–C19`, 24-block candidate fit, fold-local paired stationary bootstrap 10,000/block 22, eligibility/selection, DM–HLN/Holm API และ M9 G3/G4/G5 · รัน `C05 / ADVANC / A` จริง 510 OOF rows: `RMSE=1.2279`, `R²_OS=2.43%`, 95% CI `[-0.58%, 5.95%]`; G3/G4/G5 ผ่านแต่ CI คร่อมศูนย์จึง `INCONCLUSIVE` และไม่ใช่ champion | เปิดเฉพาะ `S0/S1` สำหรับ governed C05 development; `S2_SEALED` คง `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `OWNER_APPROVED` (`2026-09-02`); `CLAUDE_REVIEW_PENDING` | source/tests `58823a8`; run `20260902T164733Z-develop-8e6b70e7`; ledger ACCESS 23 → OUTCOME 24; docs/ledger คือ commit ที่มีแถวนี้ |
+| 2026-09-03 | `task3-v3` | ข้อ 1.6, 10.3, 11.3 | Integrity incident — validation-ledger commit cadence | ADVANC C06–C08 และ KBANK C05–C08 รันครบ 7 tuples และ ledger append ถูกต้องก่อนเปิด metric แต่ records 25–38 ไม่ได้ commit ก่อน config ถัดไปตามข้อ 11.3 และถูก commit รวมใน `cb959d7` หลังรันทั้งคิว; เก็บ algorithmic outcomes/artifacts เดิมแบบ immutable, append incident หนึ่ง record ต่อ RUN_ID และ `QUARANTINED` ทั้ง 7 runs จาก champion selection; ไม่ลบ/แก้ validation ledger และไม่อนุมัติ rerun | เปิด S1 OOF metric ของ 7 tuples แล้ว; `S2_SEALED` คง `SEALED_NEVER_OPENED`; blind `NOT_STARTED` | `OWNER_APPROVED_INTERIM_QUARANTINE` (`2026-09-03`); final disposition และ `CLAUDE_REVIEW` ยัง pending | incident `GOV-11.3_LEDGER_COMMIT_CADENCE`; affected batch commit `cb959d7`; incident/docs คือ commit ที่มีแถวนี้ |
 
 ### 2. Objective, Economic Hypotheses & Null
 
 งานวิจัยที่รองรับหัวข้อนี้อยู่ใน
-[Economic-Mechanism Research Note](tmp/section2_economic_mechanism_research.md) ซึ่งเป็นเหตุผลให้
+[Economic-Mechanism Research Note](../research/section2_economic_mechanism_research.md) ซึ่งเป็นเหตุผลให้
 **ตั้ง** สมมติฐาน ไม่ใช่หลักฐานว่ากลไกนั้นเกิดขึ้นแล้วใน `KBANK` หรือ `ADVANC`
 
 #### 2.1 Decision problem, unit of analysis and objective
@@ -1228,7 +1229,7 @@ cutoff เพี้ยนในวันที่ afternoon bar หายไป�
 > **สถานะ: `ยังไม่เสร็จ`** — normative draft พร้อม review · รอ owner + Claude Opus Max review
 
 หลักฐานและเหตุผลเบื้องหลังข้อ 9–12 อยู่ใน
-[Methodology Research Note](tmp/section9_12_methodology_research.md) ซึ่งเป็น research input
+[Methodology Research Note](../research/section9_12_methodology_research.md) ซึ่งเป็น research input
 ไม่ใช่กฎคู่ขนาน; เมื่อถ้อยคำต่างกันให้ protocol ฉบับนี้เป็น authority
 
 หัวข้อนี้เป็น authoritative definition ของ baseline ทั้งสามตัว · ทุกตัวทำนาย target เดียวกับข้อ 4.6:
