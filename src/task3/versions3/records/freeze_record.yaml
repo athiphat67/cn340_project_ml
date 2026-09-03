@@ -1,0 +1,634 @@
+actor: claude-agent (owner-approved)
+champions:
+  ADVANC:
+    development_evidence:
+      access_seq: 30
+      build_run_id: 20260902T095823Z-build-38db1fa8
+      evaluation_window: S1_GOLD_DEV_OOF
+      oof_rows: 510
+      parent_audit_run_id: 20260902T100651Z-audit-f83b843d
+      r2_os: 0.09281675126903532
+      rmse_raw: 1.183928654448202
+      run_id: 20260903T033851Z-develop-8e6b70e7
+      run_manifest_sha256: 54975bbd880832fb9afce554dd4062f16154c8f08bcf6704122925b11a1ba3d6
+      sample_sha256: aa9e7558c120b82a13b42f75f11ac4b0b1297fcf549ea9bfab050e87f1f2f475
+      score_artifact: metrics_ADVANC_C08_B.json
+      score_artifact_sha256: 6234b34908d2ae62f6f42b35ff7684622400b4a071c85deb05b8ca0eb0837fc4
+    fallback:
+      algorithm: B0_RW
+      applies_when: protocol 9.4 returns INCONCLUSIVE, NOT_SUPPORTED or INVALID on S2_SEALED
+      config_id: C00
+    hashes:
+      code: 8e6b70e71136c1c0170ebe6881755491b9e62f318c978c911a28f32729749343
+      environment: 9a2b92e757277805054e8fd3811f6c06f3d6e2b38a98582b60a8658a8a18a035
+      inputs:
+        I1: 2faf795670d979a9716cf962f86cf1a8ff9602bfe4142f6c21283fab0a7f27d9
+        I2: 06ad9a0a228c42fab2b42e2553ef20069ceded35f136fa58f416bbd82e7dbe15
+        I3: 1a9ef508ccf734c86542a46e604c294164f5d766c3c040fdf1bbf8c6e6be735e
+        I4: 6e4e495b3b6367e34d663100387df5cd1e943a5804ef64fedb596728859d1687
+        I5: 166cd7535650a51f85271a62f196a708465f24faf63a79eed6c2d74fc864bc02
+      registries:
+        completeness: 75cd6e7f6dc1d04f130769687582dc332ad13faa7564dde26fb40e560633c4e9
+        feature: a6bbbb1a00c47c852e4af31cc474f60045b1b4415643f98a53e9a910e14c7467
+        fold: 5fbf672d70e4aca2f21347690b147e1ef98b78772142ce7444c92dc583d5c9a5
+        session_schedule: 04b9d9981bca1ebdf065acff37eaa0b0324203150f9032d5477775426bbdef08
+        split: 5fbf672d70e4aca2f21347690b147e1ef98b78772142ce7444c92dc583d5c9a5
+    resolved_parameters:
+      alpha: 10.0
+      fit_intercept: true
+      solver: svd
+    seeds:
+      base_seed: 3403
+      bootstrap:
+        base_seed: 3403
+        derived_seed: 1421042020
+        seed_string: task3-v3|ADVANC|PAIRED_INFERENCE|OOF|OOF|bootstrap
+      derived:
+        FB1.1:
+          base_seed: 3403
+          derived_seed: 717355727
+          seed_string: task3-v3|ADVANC|C08|B|FB1.1|develop
+        FB1.2:
+          base_seed: 3403
+          derived_seed: 678037872
+          seed_string: task3-v3|ADVANC|C08|B|FB1.2|develop
+        FB1.3:
+          base_seed: 3403
+          derived_seed: 3079305376
+          seed_string: task3-v3|ADVANC|C08|B|FB1.3|develop
+        FB1.4:
+          base_seed: 3403
+          derived_seed: 3822406754
+          seed_string: task3-v3|ADVANC|C08|B|FB1.4|develop
+        FB1.5:
+          base_seed: 3403
+          derived_seed: 3140287647
+          seed_string: task3-v3|ADVANC|C08|B|FB1.5|develop
+        FB1.6:
+          base_seed: 3403
+          derived_seed: 4264971456
+          seed_string: task3-v3|ADVANC|C08|B|FB1.6|develop
+        FB1.7:
+          base_seed: 3403
+          derived_seed: 2303352084
+          seed_string: task3-v3|ADVANC|C08|B|FB1.7|develop
+        FB1.8:
+          base_seed: 3403
+          derived_seed: 3160458289
+          seed_string: task3-v3|ADVANC|C08|B|FB1.8|develop
+        FB2.1:
+          base_seed: 3403
+          derived_seed: 1716855793
+          seed_string: task3-v3|ADVANC|C08|B|FB2.1|develop
+        FB2.2:
+          base_seed: 3403
+          derived_seed: 2169970489
+          seed_string: task3-v3|ADVANC|C08|B|FB2.2|develop
+        FB2.3:
+          base_seed: 3403
+          derived_seed: 2070133574
+          seed_string: task3-v3|ADVANC|C08|B|FB2.3|develop
+        FB2.4:
+          base_seed: 3403
+          derived_seed: 1425549781
+          seed_string: task3-v3|ADVANC|C08|B|FB2.4|develop
+        FB2.5:
+          base_seed: 3403
+          derived_seed: 4162841221
+          seed_string: task3-v3|ADVANC|C08|B|FB2.5|develop
+        FB2.6:
+          base_seed: 3403
+          derived_seed: 918175127
+          seed_string: task3-v3|ADVANC|C08|B|FB2.6|develop
+        FB2.7:
+          base_seed: 3403
+          derived_seed: 1829122900
+          seed_string: task3-v3|ADVANC|C08|B|FB2.7|develop
+        FB2.8:
+          base_seed: 3403
+          derived_seed: 1344584133
+          seed_string: task3-v3|ADVANC|C08|B|FB2.8|develop
+        FB3.1:
+          base_seed: 3403
+          derived_seed: 1116244352
+          seed_string: task3-v3|ADVANC|C08|B|FB3.1|develop
+        FB3.2:
+          base_seed: 3403
+          derived_seed: 4006688407
+          seed_string: task3-v3|ADVANC|C08|B|FB3.2|develop
+        FB3.3:
+          base_seed: 3403
+          derived_seed: 1925681335
+          seed_string: task3-v3|ADVANC|C08|B|FB3.3|develop
+        FB3.4:
+          base_seed: 3403
+          derived_seed: 353517050
+          seed_string: task3-v3|ADVANC|C08|B|FB3.4|develop
+        FB3.5:
+          base_seed: 3403
+          derived_seed: 1508073566
+          seed_string: task3-v3|ADVANC|C08|B|FB3.5|develop
+        FB3.6:
+          base_seed: 3403
+          derived_seed: 1256658860
+          seed_string: task3-v3|ADVANC|C08|B|FB3.6|develop
+        FB3.7:
+          base_seed: 3403
+          derived_seed: 1658609559
+          seed_string: task3-v3|ADVANC|C08|B|FB3.7|develop
+        FB3.8:
+          base_seed: 3403
+          derived_seed: 3369375609
+          seed_string: task3-v3|ADVANC|C08|B|FB3.8|develop
+    selection:
+      margin_over_runner_up: 0.003202423435968438
+      n_eligible: 7
+      outcome: DEV_CHAMPION
+      rule: 'protocol 9.1: lowest RMSE_raw among DEV_ELIGIBLE candidates'
+      runner_up:
+        config_id: C15
+        model_variant: B
+        rmse_raw: 1.1871310778841704
+      tie_break_used: false
+    specification:
+      algorithm: Ridge
+      config_id: C08
+      feature_set: FS1
+      features:
+      - f0_ret_prev_open
+      - f0_ret_open_L
+      - f0_ret_30m
+      - f0_range_intraday
+      - f0_rv_intraday
+      - f0c_dow_sin
+      - f0c_dow_cos
+      - f0c_n_bars
+      - f0c_L_lag_bars
+      - f0c_is_xd
+      - f0c_ca_window_open
+      - f1_ret_1b
+      - f1_ret_6b
+      - f1_ret_12b
+      - f1_slope_12b
+      - f1_trend_r2_12b
+      - f1_loc_day
+      - f1_z_12b
+      - f1_rv_6b
+      - f1_rv_ratio
+      - f1_dret_5d
+      - f1_dret_22d
+      - f1_dret_60d
+      - f1_dvol_5d
+      - f1_dvol_22d
+      - f1_dvol_ratio
+      - f1_dloc_22d
+      - f1_parkinson_5d
+      - f1_dhl_1d
+      - f1_gap_lag1
+      - f1_gap_ma5
+      - f1_gap_sd22
+      model_variant: B
+      n_features: 32
+      standardize: true
+      symbol: ADVANC
+      target: arithmetic_closing_gap
+    training_history_rule:
+      meaning: A adds the eligible S0_SILVER_TRAIN history to S1_GOLD_DEV; B trains on the official-only
+        S1_GOLD_DEV rows
+      model_variant: B
+  KBANK:
+    development_evidence:
+      access_seq: 62
+      build_run_id: 20260903T050456Z-build-8015c346
+      evaluation_window: S1_GOLD_DEV_OOF
+      oof_rows: 510
+      parent_audit_run_id: 20260903T050541Z-audit-8015c346
+      r2_os: 0.12943663003662964
+      rmse_raw: 0.4827045944365935
+      run_id: 20260903T052046Z-develop-8015c346
+      run_manifest_sha256: d713ddafb594dc1e10d93654a8a3360506b649c7154af79a169bee1f6f88f55c
+      sample_sha256: 0141cde6ca7a413b6113f1e31bc722227e6649fde2a331f8c3d6f8261d9432f4
+      score_artifact: metrics_KBANK_C15_A.json
+      score_artifact_sha256: 25a0cb3a12e207900a9ccde01c34c91253de1aee1f8dba79b97a34f36a0cf556
+    fallback:
+      algorithm: B0_RW
+      applies_when: protocol 9.4 returns INCONCLUSIVE, NOT_SUPPORTED or INVALID on S2_SEALED
+      config_id: C00
+    hashes:
+      code: 8015c346b888322660bccfbb615e9fcce896f3fcebe7f2c87f49301ada19dbfe
+      environment: 2aafe080b054809e9c990b5a90ceba9fd8b2fa871c6a55e96f653ddfec1e33e3
+      inputs:
+        I1: 2faf795670d979a9716cf962f86cf1a8ff9602bfe4142f6c21283fab0a7f27d9
+        I2: 06ad9a0a228c42fab2b42e2553ef20069ceded35f136fa58f416bbd82e7dbe15
+        I3: 1a9ef508ccf734c86542a46e604c294164f5d766c3c040fdf1bbf8c6e6be735e
+        I4: 6e4e495b3b6367e34d663100387df5cd1e943a5804ef64fedb596728859d1687
+        I5: 166cd7535650a51f85271a62f196a708465f24faf63a79eed6c2d74fc864bc02
+        I6: cead18fcb5b1dcebd95d7ba1003f93e17491abce1d06d19ed3b469c037d59777
+        I7: 2b9d2a8700b5f3fa9e6bd78274c047684aa045e56bf961193cd35e7e0d31cd81
+      registries:
+        completeness: 75cd6e7f6dc1d04f130769687582dc332ad13faa7564dde26fb40e560633c4e9
+        feature: a6bbbb1a00c47c852e4af31cc474f60045b1b4415643f98a53e9a910e14c7467
+        fold: 699159dfb76de9480d187d413b53db1e26782f4b342096b4155d14875da3bba3
+        session_schedule: 04b9d9981bca1ebdf065acff37eaa0b0324203150f9032d5477775426bbdef08
+        split: 699159dfb76de9480d187d413b53db1e26782f4b342096b4155d14875da3bba3
+    resolved_parameters:
+      bootstrap: false
+      max_features: 1.0
+      min_samples_leaf: 5
+      n_estimators: 500
+      n_jobs: 1
+    seeds:
+      base_seed: 3403
+      bootstrap:
+        base_seed: 3403
+        derived_seed: 3691380976
+        seed_string: task3-v3|KBANK|PAIRED_INFERENCE|OOF|OOF|bootstrap
+      derived:
+        FB1.1:
+          base_seed: 3403
+          derived_seed: 2036770493
+          seed_string: task3-v3|KBANK|C15|A|FB1.1|develop
+        FB1.2:
+          base_seed: 3403
+          derived_seed: 2799426755
+          seed_string: task3-v3|KBANK|C15|A|FB1.2|develop
+        FB1.3:
+          base_seed: 3403
+          derived_seed: 3570846698
+          seed_string: task3-v3|KBANK|C15|A|FB1.3|develop
+        FB1.4:
+          base_seed: 3403
+          derived_seed: 2166360458
+          seed_string: task3-v3|KBANK|C15|A|FB1.4|develop
+        FB1.5:
+          base_seed: 3403
+          derived_seed: 2270772756
+          seed_string: task3-v3|KBANK|C15|A|FB1.5|develop
+        FB1.6:
+          base_seed: 3403
+          derived_seed: 3759754587
+          seed_string: task3-v3|KBANK|C15|A|FB1.6|develop
+        FB1.7:
+          base_seed: 3403
+          derived_seed: 616815573
+          seed_string: task3-v3|KBANK|C15|A|FB1.7|develop
+        FB1.8:
+          base_seed: 3403
+          derived_seed: 4062141273
+          seed_string: task3-v3|KBANK|C15|A|FB1.8|develop
+        FB2.1:
+          base_seed: 3403
+          derived_seed: 758518669
+          seed_string: task3-v3|KBANK|C15|A|FB2.1|develop
+        FB2.2:
+          base_seed: 3403
+          derived_seed: 216656446
+          seed_string: task3-v3|KBANK|C15|A|FB2.2|develop
+        FB2.3:
+          base_seed: 3403
+          derived_seed: 3815499684
+          seed_string: task3-v3|KBANK|C15|A|FB2.3|develop
+        FB2.4:
+          base_seed: 3403
+          derived_seed: 3453005271
+          seed_string: task3-v3|KBANK|C15|A|FB2.4|develop
+        FB2.5:
+          base_seed: 3403
+          derived_seed: 2425734790
+          seed_string: task3-v3|KBANK|C15|A|FB2.5|develop
+        FB2.6:
+          base_seed: 3403
+          derived_seed: 3687165814
+          seed_string: task3-v3|KBANK|C15|A|FB2.6|develop
+        FB2.7:
+          base_seed: 3403
+          derived_seed: 2002105980
+          seed_string: task3-v3|KBANK|C15|A|FB2.7|develop
+        FB2.8:
+          base_seed: 3403
+          derived_seed: 1873306341
+          seed_string: task3-v3|KBANK|C15|A|FB2.8|develop
+        FB3.1:
+          base_seed: 3403
+          derived_seed: 1326160633
+          seed_string: task3-v3|KBANK|C15|A|FB3.1|develop
+        FB3.2:
+          base_seed: 3403
+          derived_seed: 2966134554
+          seed_string: task3-v3|KBANK|C15|A|FB3.2|develop
+        FB3.3:
+          base_seed: 3403
+          derived_seed: 2939647717
+          seed_string: task3-v3|KBANK|C15|A|FB3.3|develop
+        FB3.4:
+          base_seed: 3403
+          derived_seed: 265424717
+          seed_string: task3-v3|KBANK|C15|A|FB3.4|develop
+        FB3.5:
+          base_seed: 3403
+          derived_seed: 1756288720
+          seed_string: task3-v3|KBANK|C15|A|FB3.5|develop
+        FB3.6:
+          base_seed: 3403
+          derived_seed: 1704387170
+          seed_string: task3-v3|KBANK|C15|A|FB3.6|develop
+        FB3.7:
+          base_seed: 3403
+          derived_seed: 2484495010
+          seed_string: task3-v3|KBANK|C15|A|FB3.7|develop
+        FB3.8:
+          base_seed: 3403
+          derived_seed: 804151517
+          seed_string: task3-v3|KBANK|C15|A|FB3.8|develop
+    selection:
+      margin_over_runner_up: 0.0032638141226942197
+      n_eligible: 7
+      outcome: DEV_CHAMPION
+      rule: 'protocol 9.1: lowest RMSE_raw among DEV_ELIGIBLE candidates'
+      runner_up:
+        config_id: C16
+        model_variant: A
+        rmse_raw: 0.48596840855928775
+      tie_break_used: false
+    specification:
+      algorithm: ExtraTreesRegressor
+      config_id: C15
+      feature_set: FS3
+      features:
+      - f0_ret_prev_open
+      - f0_ret_open_L
+      - f0_ret_30m
+      - f0_range_intraday
+      - f0_rv_intraday
+      - f0c_dow_sin
+      - f0c_dow_cos
+      - f0c_n_bars
+      - f0c_L_lag_bars
+      - f0c_is_xd
+      - f0c_ca_window_open
+      - f1_ret_1b
+      - f1_ret_6b
+      - f1_ret_12b
+      - f1_slope_12b
+      - f1_trend_r2_12b
+      - f1_loc_day
+      - f1_z_12b
+      - f1_rv_6b
+      - f1_rv_ratio
+      - f1_dret_5d
+      - f1_dret_22d
+      - f1_dret_60d
+      - f1_dvol_5d
+      - f1_dvol_22d
+      - f1_dvol_ratio
+      - f1_dloc_22d
+      - f1_parkinson_5d
+      - f1_dhl_1d
+      - f1_gap_lag1
+      - f1_gap_ma5
+      - f1_gap_sd22
+      - f2_peer_ret_intraday
+      - f2_peer_dret_5d
+      - f2_peer_dret_22d
+      - f2_rel_ret_intraday
+      - f2_peer_disp
+      - f2_beta_60d
+      - f2_corr_60d
+      - f2_resid_intraday
+      - f3_wav_a2_last
+      - f3_wav_a2_slope
+      - f3_wav_re_d1
+      - f3_wav_re_d2
+      - f3_wav_d1_std
+      model_variant: A
+      n_features: 45
+      standardize: false
+      symbol: KBANK
+      target: arithmetic_closing_gap
+    training_history_rule:
+      meaning: A adds the eligible S0_SILVER_TRAIN history to S1_GOLD_DEV; B trains on the official-only
+        S1_GOLD_DEV rows
+      model_variant: A
+created_at: '2026-09-03T07:06:17.183162Z'
+governance:
+  code_commit: 9823aa9d52b657a8a9ad1680e36b5d2e70b742c1
+  config_sha256: 710e8a9129800680d534988e0a167e723faf7c9a781844ca1bbd1acbe349f050
+  environment_lock:
+    path: requirements-lock-task3-v3.txt
+    sha256: 4b465edab175e008bc5ae4814081d54508ef2fb75e20e27b162c8fb6d66fb0a3
+  incident_ledger:
+    n_records: 9
+    path: src/task3/versions3/records/incident_ledger.jsonl
+    quarantine:
+      disposed_runs:
+      - 20260903T033833Z-develop-8e6b70e7
+      - 20260903T033843Z-develop-8e6b70e7
+      - 20260903T033851Z-develop-8e6b70e7
+      - 20260903T033900Z-develop-8e6b70e7
+      - 20260903T033909Z-develop-8e6b70e7
+      - 20260903T033918Z-develop-8e6b70e7
+      - 20260903T033926Z-develop-8e6b70e7
+      quarantined_runs:
+      - 20260903T033833Z-develop-8e6b70e7
+      - 20260903T033843Z-develop-8e6b70e7
+      - 20260903T033851Z-develop-8e6b70e7
+      - 20260903T033900Z-develop-8e6b70e7
+      - 20260903T033909Z-develop-8e6b70e7
+      - 20260903T033918Z-develop-8e6b70e7
+      - 20260903T033926Z-develop-8e6b70e7
+      status: ALL_DISPOSED
+    sha256: d5bdb19e60f2377b324f0aa6ff956fb3fab766ba968b6d2d743224522a7ea180
+  ledger_head:
+    last_access_seq: 78
+    n_records: 78
+    path: src/task3/versions3/records/validation_ledger.jsonl
+    sha256: 92a13bf8835ac5e613d6b2804f27dea7dcbe566c5432a31ffd729012916ff92c
+immutability: 'protocol 1.7/3.9: once this record exists the champion, features, hyperparameters, thresholds
+  and selection rule may not change in response to anything observed later'
+owner_approval: OWNER_APPROVED 2026-09-03 — owner reviewed the complete C00-C19 ladder and approved protocol
+  9.1 selection plus the 11.4 champion freeze
+protocol_version: task3-v3
+record_version: task3-v3-freeze-1
+seal:
+  next_step: 'confirm-predict (protocol 6.10): fit R2, write and hash all 242 predictions, and only then
+    open the S2_SEALED labels'
+  s2_visibility_at_freeze: SEALED_NEVER_OPENED
+selection_log:
+  ADVANC:
+    n_candidates: 13
+    n_eligible: 7
+    outcome: DEV_CHAMPION
+    ranking:
+    - config_id: C08
+      model_variant: B
+      r2_os: 0.09281675126903532
+      rmse_raw: 1.183928654448202
+      run_id: 20260903T033851Z-develop-8e6b70e7
+      status: DEV_ELIGIBLE
+    - config_id: C15
+      model_variant: B
+      r2_os: 0.08790241116751218
+      rmse_raw: 1.1871310778841704
+      run_id: 20260903T052010Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C16
+      model_variant: B
+      r2_os: 0.08325634517766545
+      rmse_raw: 1.1901507566394314
+      run_id: 20260903T052200Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C13
+      model_variant: B
+      r2_os: 0.0823163705583756
+      rmse_raw: 1.1907607553453332
+      run_id: 20260903T051914Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C12
+      model_variant: B
+      r2_os: 0.07876065989847802
+      rmse_raw: 1.1930654206870697
+      run_id: 20260903T051628Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C07
+      model_variant: A
+      r2_os: 0.0768244923857857
+      rmse_raw: 1.1943184946515182
+      run_id: 20260903T033843Z-develop-8e6b70e7
+      status: DEV_ELIGIBLE
+    - config_id: C11
+      model_variant: A
+      r2_os: 0.07036675126903602
+      rmse_raw: 1.1984884270629903
+      run_id: 20260903T051615Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C17
+      model_variant: B
+      r2_os: 0.037871700507614015
+      rmse_raw: 1.2192549155199695
+      run_id: 20260903T052245Z-develop-8015c346
+      status: INCONCLUSIVE
+    - config_id: C06
+      model_variant: B
+      r2_os: 0.029504949238576383
+      rmse_raw: 1.2245448133898584
+      run_id: 20260903T033833Z-develop-8e6b70e7
+      status: INCONCLUSIVE
+    - config_id: C05
+      model_variant: A
+      r2_os: 0.024253680203046413
+      rmse_raw: 1.2278532996617286
+      run_id: 20260902T164733Z-develop-8e6b70e7
+      status: INCONCLUSIVE
+    - config_id: C14
+      model_variant: B
+      r2_os: 0.0229571065989852
+      rmse_raw: 1.2286688157609962
+      run_id: 20260903T051941Z-develop-8015c346
+      status: INCONCLUSIVE
+    - config_id: C18
+      model_variant: B
+      r2_os: -0.009819543147208343
+      rmse_raw: 1.2491077599944818
+      run_id: 20260903T052319Z-develop-8015c346
+      status: NOT_SUPPORTED
+    - config_id: C19
+      model_variant: B
+      r2_os: -1.0631667512690348
+      rmse_raw: 1.7854396942940367
+      run_id: 20260903T052401Z-develop-8015c346
+      status: NOT_SUPPORTED
+  KBANK:
+    n_candidates: 15
+    n_eligible: 7
+    outcome: DEV_CHAMPION
+    ranking:
+    - config_id: C15
+      model_variant: A
+      r2_os: 0.12943663003662964
+      rmse_raw: 0.4827045944365935
+      run_id: 20260903T052046Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C16
+      model_variant: A
+      r2_os: 0.11762417582417672
+      rmse_raw: 0.48596840855928775
+      run_id: 20260903T052220Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C17
+      model_variant: A
+      r2_os: 0.08804835164835167
+      rmse_raw: 0.4940457230566703
+      run_id: 20260903T052301Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C13
+      model_variant: A
+      r2_os: 0.08522344322344533
+      rmse_raw: 0.4948103221457291
+      run_id: 20260903T051927Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C11
+      model_variant: A
+      r2_os: 0.06719633699633598
+      rmse_raw: 0.4996620426475733
+      run_id: 20260903T051642Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C09
+      model_variant: A
+      r2_os: 0.06347252747252796
+      rmse_raw: 0.5006583900519511
+      run_id: 20260903T051526Z-develop-8015c346
+      status: DEV_ELIGIBLE
+    - config_id: C07
+      model_variant: A
+      r2_os: 0.06299560439560403
+      rmse_raw: 0.5007858530232612
+      run_id: 20260903T033918Z-develop-8e6b70e7
+      status: DEV_ELIGIBLE
+    - config_id: C10
+      model_variant: B
+      r2_os: 0.048164835164832054
+      rmse_raw: 0.5047334765526673
+      run_id: 20260903T051555Z-develop-8015c346
+      status: INCONCLUSIVE
+    - config_id: C08
+      model_variant: B
+      r2_os: 0.0471999999999998
+      rmse_raw: 0.5049892252781825
+      run_id: 20260903T033926Z-develop-8e6b70e7
+      status: INCONCLUSIVE
+    - config_id: C12
+      model_variant: B
+      r2_os: 0.041206593406591274
+      rmse_raw: 0.5065750046085162
+      run_id: 20260903T051656Z-develop-8015c346
+      status: INCONCLUSIVE
+    - config_id: C18
+      model_variant: A
+      r2_os: 0.03321611721611528
+      rmse_raw: 0.5086814944000799
+      run_id: 20260903T052340Z-develop-8015c346
+      status: INCONCLUSIVE
+    - config_id: C05
+      model_variant: A
+      r2_os: 0.01912527472527703
+      rmse_raw: 0.5123750923826382
+      run_id: 20260903T033900Z-develop-8e6b70e7
+      status: INCONCLUSIVE
+    - config_id: C14
+      model_variant: A
+      r2_os: 0.015808791208792305
+      rmse_raw: 0.5132405696678127
+      run_id: 20260903T051955Z-develop-8015c346
+      status: INCONCLUSIVE
+    - config_id: C06
+      model_variant: B
+      r2_os: 0.013149450549449604
+      rmse_raw: 0.5139335045108694
+      run_id: 20260903T033909Z-develop-8e6b70e7
+      status: INCONCLUSIVE
+    - config_id: C19
+      model_variant: A
+      r2_os: -2.842957509157511
+      rmse_raw: 1.0141776345935678
+      run_id: 20260903T052512Z-develop-8015c346
+      status: NOT_SUPPORTED

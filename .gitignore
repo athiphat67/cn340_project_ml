@@ -14,6 +14,10 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 build/
+!src/task3/versions3/pipeline/build/
+!src/task3/versions3/pipeline/build/*.py
+!src/task3/versions3/pipeline/build/features/
+!src/task3/versions3/pipeline/build/features/*.py
 dist/
 
 # Test, lint, type-check, and coverage caches
@@ -35,8 +39,14 @@ htmlcov/
 # Downloaded and generated datasets
 data/raw/*
 !data/raw/README.md
+!data/raw/itick/
+data/raw/itick/*
+!data/raw/itick/README.md
 data/processed/*
 !data/processed/README.md
+!data/processed/itick/
+data/processed/itick/*
+!data/processed/itick/README.md
 data/predictions/*
 !data/predictions/README.md
 data/final_data/**

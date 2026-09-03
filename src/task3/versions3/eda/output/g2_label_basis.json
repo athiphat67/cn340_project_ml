@@ -1,0 +1,134 @@
+{
+  "E2.3_adjusted_price_parity": {
+    "status": "WITHHELD_UNTIL_SEAL_OPENS",
+    "reason": "computed over a window that includes S2_SEALED",
+    "reopen_at": "confirm-predict, after the champion is frozen"
+  },
+  "E2.4_xd_unknown": {
+    "ADVANC": {
+      "n_is_xd_dates_total": 28,
+      "n_XD_UNKNOWN_total": 10,
+      "n_XD_UNKNOWN_in_S0_S1": 10,
+      "XD_UNKNOWN_dates_in_S0_S1": [
+        "2021-02-22",
+        "2021-08-17",
+        "2022-02-21",
+        "2022-08-22",
+        "2023-02-23",
+        "2023-08-21",
+        "2024-02-20",
+        "2024-08-20",
+        "2025-02-21",
+        "2025-08-20"
+      ]
+    },
+    "KBANK": {
+      "n_is_xd_dates_total": 28,
+      "n_XD_UNKNOWN_total": 10,
+      "n_XD_UNKNOWN_in_S0_S1": 10,
+      "XD_UNKNOWN_dates_in_S0_S1": [
+        "2021-04-21",
+        "2021-09-09",
+        "2022-04-19",
+        "2022-09-08",
+        "2023-04-18",
+        "2023-09-14",
+        "2024-04-23",
+        "2024-09-12",
+        "2025-04-18",
+        "2025-05-16"
+      ]
+    }
+  },
+  "E2.5_ca_window_open": {
+    "ADVANC": {
+      "prevalence_pct": 27.21,
+      "n_days_in_window": 553,
+      "n_total_days": 2032,
+      "window_definition": "causal, t-60..t in trading-day index (61 days), per registry formula"
+    },
+    "KBANK": {
+      "prevalence_pct": 27.81,
+      "n_days_in_window": 566,
+      "n_total_days": 2035,
+      "window_definition": "causal, t-60..t in trading-day index (61 days), per registry formula"
+    }
+  },
+  "E2.6_xd_event_counts": {
+    "visibility": {
+      "max_event_date": "2025-08-25",
+      "n_events_visible": 76,
+      "n_events_withheld": 12,
+      "withheld_blocks": [
+        "adjusted_price_parity"
+      ]
+    },
+    "XD_OFFICIAL_benefit_sign_count_visible": 40,
+    "XD_UNVERIFIED_yahoo_count_visible": 36,
+    "total_visible": 76,
+    "protocol_claim_whole_ledger_pre_fix": "48 + 40 = 88 events",
+    "yahoo_events_overlapping_official_era_diagnostic": 20
+  },
+  "E2.1_closing_label_vs_official": {
+    "ADVANC": {
+      "n_joined": 2014,
+      "setsmart_eod": {
+        "n": 1107,
+        "pct_match": 100.0,
+        "mismatch_sample": []
+      },
+      "yahoo_chart": {
+        "n": 907,
+        "pct_match": 100.0,
+        "mismatch_sample": []
+      }
+    },
+    "KBANK": {
+      "n_joined": 2023,
+      "setsmart_eod": {
+        "n": 1113,
+        "pct_match": 100.0,
+        "mismatch_sample": []
+      },
+      "yahoo_chart": {
+        "n": 910,
+        "pct_match": 99.89,
+        "mismatch_sample": [
+          {
+            "trade_date": "2017-09-18",
+            "closing_label_close": 216.0,
+            "official_close": 214.0
+          }
+        ]
+      }
+    }
+  },
+  "E2.2_label_source_boundary": {
+    "ADVANC": {
+      "sources_before_boundary": [
+        "yahoo_chart"
+      ],
+      "sources_on_and_after_boundary": [
+        "setsmart_eod"
+      ],
+      "boundary_date": "2021-01-04",
+      "row_at_boundary_source": [
+        "setsmart_eod"
+      ],
+      "clean_switch": true
+    },
+    "KBANK": {
+      "sources_before_boundary": [
+        "yahoo_chart"
+      ],
+      "sources_on_and_after_boundary": [
+        "setsmart_eod"
+      ],
+      "boundary_date": "2021-01-04",
+      "row_at_boundary_source": [
+        "setsmart_eod"
+      ],
+      "clean_switch": true
+    }
+  }
+}

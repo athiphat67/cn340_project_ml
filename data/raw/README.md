@@ -11,6 +11,9 @@
 
 โดยทั่วไปข้อมูลดิบไม่ควรถูก commit เข้า Git หากไฟล์มีขนาดใหญ่ ให้ใช้วิธีเก็บไฟล์ที่ทีมตกลงร่วมกัน
 
+Probe artifacts อยู่ใน `data/raw/probe/` และแบ่งตามแหล่งที่มา เช่น
+`data/raw/probe/itick-probe/<run-id>/` หรือ `data/raw/probe/source-comparison/<run-id>/`.
+
 ## Yahoo daily ingestion
 
 Phase 3 ใช้ configuration จาก `configs/default.yaml` และ `configs/symbols.yaml` แล้วรันจาก
@@ -24,16 +27,15 @@ python -m src.data_ingestion.fetch_yahoo_daily
 ปฏิเสธการเขียนทับ run เดิม:
 
 ```text
-data/raw/yahoo_chart/1d/
-├── KBANK/{run_id}/
+data/raw/yahoo/{run_id}/
+├── KBANK/
 │   ├── response.json
 │   └── manifest.json
-├── ADVANC/{run_id}/
+├── ADVANC/
 │   ├── response.json
 │   └── manifest.json
-└── _runs/{run_id}/
-    ├── manifest.json
-    └── retrieval_log.jsonl
+├── manifest.json
+└── retrieval_log.jsonl
 ```
 
 `response.json` เป็น response bytes จาก provider โดยไม่แปลงค่า ส่วน manifest บันทึก URL และ
@@ -47,10 +49,10 @@ Phase 4 รับ run manifest จาก Phase 3 แล้วสร้าง val
 
 ```bash
 python -m src.data_ingestion.validate_yahoo_daily \
-  --run-manifest data/raw/yahoo_chart/1d/_runs/{run_id}/manifest.json
+  --run-manifest data/raw/yahoo/{run_id}/manifest.json
 ```
 
-Output อยู่ที่ `data/raw/validation/{validation_id}/` และประกอบด้วย
+Output อยู่ที่ `data/processed/reports/validation-{validation_id}/` และประกอบด้วย
 `validation_report.json`, `summary_statistics.json`, `coverage_matrix.json`,
 `anomaly_ledger.jsonl` และ `quarantine.jsonl` ทุก validation run เป็น immutable เช่นเดียวกับ
 raw ingestion และแถวใน quarantine ห้ามเข้าสู่ normalization

@@ -1,0 +1,158 @@
+{
+  "ADVANC": {
+    "E1.1_changepoint": {
+      "symbol": "ADVANC",
+      "candidate_changepoints": [
+        {
+          "date": "2024-03-07",
+          "median_jump": 3.0
+        },
+        {
+          "date": "2024-04-22",
+          "median_jump": 3.0
+        }
+      ],
+      "protocol_claim": "2024-03-25 single break"
+    },
+    "E1.2_modal_bars": {
+      "A": {
+        "n_days": 1691,
+        "modal_bars_before_cutoff": 25,
+        "protocol_threshold_80pct": 20,
+        "n_days_fail_threshold": 2,
+        "fail_days": [
+          "2021-04-01",
+          "2022-04-18"
+        ]
+      },
+      "B": {
+        "n_days": 341,
+        "modal_bars_before_cutoff": 28,
+        "protocol_threshold_80pct": 23,
+        "n_days_fail_threshold": 1,
+        "fail_days": [
+          "2025-03-28"
+        ]
+      }
+    },
+    "E1.3_short_session": {
+      "A": {
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
+          "2021-03-31"
+        ],
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
+      },
+      "B": {
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
+          "2025-03-28"
+        ],
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
+      }
+    },
+    "E1.4_lag_bars": {
+      "n_days": 2032,
+      "pct_lag_gt0": 0.15,
+      "pct_lag_gt6_cap": 0.05,
+      "days_gt6": [
+        "2025-03-28"
+      ]
+    },
+    "E1.5_missing_heatmap": {
+      "overall_mean_missing_rate": 0.0031,
+      "worst_slots": {
+        "14:30": 0.0442,
+        "10:00": 0.012,
+        "10:10": 0.0023,
+        "15:50": 0.0021,
+        "14:50": 0.0021
+      }
+    },
+    "E1.6_dry_run": {
+      "days_checked": 2032,
+      "bar_end_gt_ct_leak_count": 0,
+      "status": "PASS"
+    }
+  },
+  "KBANK": {
+    "E1.1_changepoint": {
+      "symbol": "KBANK",
+      "candidate_changepoints": [
+        {
+          "date": "2024-03-06",
+          "median_jump": 3.0
+        },
+        {
+          "date": "2024-04-19",
+          "median_jump": 3.0
+        }
+      ],
+      "protocol_claim": "2024-03-25 single break"
+    },
+    "E1.2_modal_bars": {
+      "A": {
+        "n_days": 1694,
+        "modal_bars_before_cutoff": 25,
+        "protocol_threshold_80pct": 20,
+        "n_days_fail_threshold": 2,
+        "fail_days": [
+          "2021-04-01",
+          "2022-04-18"
+        ]
+      },
+      "B": {
+        "n_days": 341,
+        "modal_bars_before_cutoff": 28,
+        "protocol_threshold_80pct": 23,
+        "n_days_fail_threshold": 1,
+        "fail_days": [
+          "2025-03-28"
+        ]
+      }
+    },
+    "E1.3_short_session": {
+      "A": {
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
+          "2021-03-31"
+        ],
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
+      },
+      "B": {
+        "modal_observed_session_close": "16:30",
+        "unscheduled_early_close_days": [
+          "2025-03-28"
+        ],
+        "n_unscheduled_early_close": 1,
+        "action": "E4 — excluded from the eligible population, fallback layer 3"
+      }
+    },
+    "E1.4_lag_bars": {
+      "n_days": 2035,
+      "pct_lag_gt0": 0.15,
+      "pct_lag_gt6_cap": 0.05,
+      "days_gt6": [
+        "2025-03-28"
+      ]
+    },
+    "E1.5_missing_heatmap": {
+      "overall_mean_missing_rate": 0.0031,
+      "worst_slots": {
+        "14:30": 0.0414,
+        "10:00": 0.0128,
+        "15:50": 0.0021,
+        "15:40": 0.0021,
+        "10:20": 0.0018
+      }
+    },
+    "E1.6_dry_run": {
+      "days_checked": 2035,
+      "bar_end_gt_ct_leak_count": 0,
+      "status": "PASS"
+    }
+  }
+}
