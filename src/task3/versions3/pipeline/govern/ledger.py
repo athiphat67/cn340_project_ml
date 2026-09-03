@@ -29,6 +29,15 @@ REQUIRED_HASHES: tuple[str, ...] = (
     "environment",
 )
 
+#: Why a run touched OOF. Protocol 10.2 requires negative controls to be
+#: labelled so they can never be counted as candidates or selected. The role
+#: is deliberately *outside* the identity digest: identity answers what was
+#: run, not why, and keeping it out leaves every existing record's
+#: ``identity_sha256`` reproducible.
+RUN_ROLE_CANDIDATE = "candidate"
+RUN_ROLE_NEGATIVE_CONTROL = "negative_control"
+RUN_ROLES: tuple[str, ...] = (RUN_ROLE_CANDIDATE, RUN_ROLE_NEGATIVE_CONTROL)
+
 
 @dataclass(frozen=True)
 class ValidationPermit:
@@ -43,6 +52,7 @@ class ValidationPermit:
     feature_set: str
     run_id: str
     identity_sha256: str
+    run_role: str = RUN_ROLE_CANDIDATE
 
 
 def _timestamps() -> dict[str, str]:
@@ -134,8 +144,16 @@ def append_access(
     hashes: Mapping[str, str],
     seed_set: Mapping[str, Any],
     run_id: str,
+    run_role: str = RUN_ROLE_CANDIDATE,
 ) -> ValidationPermit:
     """Append the record that must exist before M7 may touch OOF rows."""
+    if str(run_role) not in RUN_ROLES:
+        raise LedgerError(
+            "validation access record has an unregistered run role",
+            first_bad_key="run_role",
+            expected=list(RUN_ROLES),
+            actual=str(run_role),
+        )
     missing = [name for name in REQUIRED_HASHES if name not in hashes]
     if missing:
         raise LedgerError(
@@ -166,6 +184,7 @@ def append_access(
             "timestamps": _timestamps(),
             "actor": str(actor),
             "reason": str(reason),
+            "run_role": str(run_role),
             **identity,
             "identity_sha256": identity_sha256,
             "status": "STARTED",
@@ -183,6 +202,7 @@ def append_access(
         feature_set=str(feature_set),
         run_id=str(run_id),
         identity_sha256=identity_sha256,
+        run_role=str(run_role),
     )
 
 
@@ -217,6 +237,7 @@ def append_outcome(
         {
             "record_type": "OUTCOME",
             "timestamps": _timestamps(),
+            "run_role": permit.run_role,
             "corrects_access_seq": permit.access_seq,
             "identity_sha256": permit.identity_sha256,
             "symbol": permit.symbol,

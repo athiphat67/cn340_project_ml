@@ -4,8 +4,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Any, Mapping
+from typing import Any, Mapping, Sequence
 
+import numpy as np
 import pandas as pd
 
 from ..build import target
@@ -259,6 +260,95 @@ def run_oof_predictions(
     return BaselineRun(predictions=predictions, fits=tuple(fits))
 
 
+def _shift_training_target(training: pd.DataFrame, positions: int) -> pd.DataFrame:
+    """Circular-shift the training target inside one fit block (protocol 10.2).
+
+    Features, row identity and row order are untouched, so the fit scope hash
+    still matches and only the *pairing* between features and target is
+    destroyed. A circular shift is used rather than a shuffle on purpose: it
+    keeps the target's own distribution and serial dependence intact, which
+    makes the placebo a harder null than a reshuffle would.
+    """
+    if positions == 0:
+        return training
+    shifted = training.copy()
+    values = training["y"].to_numpy(dtype="float64")
+    shifted["y"] = np.roll(values, positions % len(values) if len(values) else 0)
+    return shifted
+
+
+def _fit_and_predict_blocks(
+    frame: pd.DataFrame,
+    blocks: Sequence[Mapping[str, Any]],
+    *,
+    specification: Mapping[str, Any],
+    symbol: str,
+    config_id: str,
+    variant: str,
+    run_id: str,
+    seed_stage: str,
+    target_shift: int = 0,
+) -> tuple[
+    list[dict[str, Any]], list[Mapping[str, Any]], dict[str, bytes], dict[str, bytes]
+]:
+    """Refit and predict across every fit block.
+
+    ``target_shift`` is 0 for a real candidate and ``22 * k`` for an NC3
+    placebo; both paths share this loop so the control can never drift away
+    from the run it is supposed to be controlling.
+    """
+    evaluations = [folds.prediction_partition(frame, block) for block in blocks]
+    layer3_dates = {
+        row.trade_date
+        for evaluation in evaluations
+        for row in evaluation.loc[
+            evaluation["fallback_layer"].astype("int64").eq(3)
+        ].itertuples(index=False)
+    }
+    prior = _previous_close(frame, layer3_dates)
+    output: list[dict[str, Any]] = []
+    fits: list[Mapping[str, Any]] = []
+    model_artifacts: dict[str, bytes] = {}
+    transform_artifacts: dict[str, bytes] = {}
+    for block, evaluation in zip(blocks, evaluations):
+        block_id = str(block["block_id"])
+        training = folds.training_partition(frame, block, model_variant=variant)
+        scope = folds.fit_scope(frame, block, model_variant=variant)
+        random_state = derive_seed(symbol, config_id, variant, block_id, seed_stage)
+        model = models.fit_candidate(
+            _shift_training_target(training, target_shift),
+            specification=specification,
+            scope=scope,
+            random_state=random_state,
+        )
+        gaps = models.predict_gap(model, evaluation)
+        output.extend(
+            _prediction_rows(
+                evaluation,
+                gaps,
+                block=block,
+                config_id=config_id,
+                model_variant=variant,
+                run_id=run_id,
+                previous_close=prior,
+            )
+        )
+        model_bytes = models.serialize_fitted(model)
+        transform_bytes = models.serialize_transforms(model)
+        model_artifacts[block_id] = model_bytes
+        transform_artifacts[block_id] = transform_bytes
+        fits.append(
+            {
+                **model.as_dict(),
+                "asof_ts": str(block["asof_ts"]),
+                "model_sha256": sha256_bytes(model_bytes),
+                "transform_sha256": sha256_bytes(transform_bytes),
+                "params_sha256": sha256_canonical(model.params),
+            }
+        )
+    return output, fits, model_artifacts, transform_artifacts
+
+
 def run_candidate_oof_predictions(
     frame: pd.DataFrame,
     fold_section: Mapping[str, Any],
@@ -317,55 +407,16 @@ def run_candidate_oof_predictions(
             actual=len(blocks),
         )
 
-    evaluations = [folds.prediction_partition(frame, block) for block in blocks]
-    layer3_dates = {
-        row.trade_date
-        for evaluation in evaluations
-        for row in evaluation.loc[
-            evaluation["fallback_layer"].astype("int64").eq(3)
-        ].itertuples(index=False)
-    }
-    prior = _previous_close(frame, layer3_dates)
-    output: list[dict[str, Any]] = []
-    fits: list[Mapping[str, Any]] = []
-    model_artifacts: dict[str, bytes] = {}
-    transform_artifacts: dict[str, bytes] = {}
-    for block, evaluation in zip(blocks, evaluations):
-        block_id = str(block["block_id"])
-        training = folds.training_partition(frame, block, model_variant=variant)
-        scope = folds.fit_scope(frame, block, model_variant=variant)
-        random_state = derive_seed(symbol, config_id, variant, block_id, "develop")
-        model = models.fit_candidate(
-            training,
-            specification=specification,
-            scope=scope,
-            random_state=random_state,
-        )
-        gaps = models.predict_gap(model, evaluation)
-        output.extend(
-            _prediction_rows(
-                evaluation,
-                gaps,
-                block=block,
-                config_id=config_id,
-                model_variant=variant,
-                run_id=run_id,
-                previous_close=prior,
-            )
-        )
-        model_bytes = models.serialize_fitted(model)
-        transform_bytes = models.serialize_transforms(model)
-        model_artifacts[block_id] = model_bytes
-        transform_artifacts[block_id] = transform_bytes
-        fits.append(
-            {
-                **model.as_dict(),
-                "asof_ts": str(block["asof_ts"]),
-                "model_sha256": sha256_bytes(model_bytes),
-                "transform_sha256": sha256_bytes(transform_bytes),
-                "params_sha256": sha256_canonical(model.params),
-            }
-        )
+    output, fits, model_artifacts, transform_artifacts = _fit_and_predict_blocks(
+        frame,
+        blocks,
+        specification=specification,
+        symbol=symbol,
+        config_id=config_id,
+        variant=variant,
+        run_id=run_id,
+        seed_stage="develop",
+    )
 
     predictions = pd.DataFrame.from_records(output)
     for column in (
@@ -387,6 +438,111 @@ def run_candidate_oof_predictions(
         raise ContractError(
             "candidate OOF prediction population is incomplete",
             gate_id="T10-G4_TIME_SPLIT",
+            first_bad_key=symbol,
+            expected=510,
+            actual=len(predictions),
+        )
+    return CandidateRun(
+        predictions=predictions,
+        fits=tuple(fits),
+        model_artifacts=model_artifacts,
+        transform_artifacts=transform_artifacts,
+    )
+
+
+#: One fit block is 22 trading days, so a whole-block shift keeps monthly
+#: structure aligned while breaking the day-to-day feature/target pairing.
+NC3_SHIFT_UNIT = 22
+NC3_SHIFTS: tuple[int, ...] = tuple(range(1, 21))
+
+
+def run_nc3_placebo(
+    frame: pd.DataFrame,
+    fold_section: Mapping[str, Any],
+    *,
+    feature_registry: Any,
+    config_id: str,
+    model_variant: str,
+    shift_k: int,
+    run_id: str,
+    permit: ValidationPermit,
+) -> CandidateRun:
+    """Refit the frozen champion against a circular-shifted target (NC3).
+
+    Everything except the training target is the champion's own run: same
+    features, same hyperparameters, same 24 fit blocks, same OOF rows. If a
+    placebo still clears the protocol 9.1 gate, the measured skill was never
+    skill, and the champion is not defensible.
+    """
+    symbol = _one_symbol(frame)
+    config_id = str(config_id).upper()
+    variant = str(model_variant).upper()
+    if int(shift_k) not in NC3_SHIFTS:
+        raise ContractError(
+            "NC3 runs only the registered shift set",
+            gate_id="NC3_SHIFTED_TARGET",
+            first_bad_key="shift_k",
+            expected=list(NC3_SHIFTS),
+            actual=shift_k,
+        )
+    if permit.run_role != "negative_control":
+        raise LedgerError(
+            "an NC3 placebo must be ledgered as a negative control",
+            first_bad_key="run_role",
+            expected="negative_control",
+            actual=permit.run_role,
+        )
+    specification = models.specification(
+        config_id, variant, symbol=symbol, feature_registry=feature_registry
+    )
+    models.assert_runnable(specification)
+    assert_permit(
+        permit,
+        symbol=symbol,
+        config_id=permit.config_id,
+        model_variant=variant,
+        run_id=run_id,
+    )
+    blocks = tuple(fold_section.get("fit_blocks") or ())
+    if len(blocks) != 24:
+        raise ContractError(
+            "NC3 requires the registered 24 fit blocks",
+            gate_id="T10-G4_TIME_SPLIT",
+            first_bad_key="fit_blocks",
+            expected=24,
+            actual=len(blocks),
+        )
+    output, fits, model_artifacts, transform_artifacts = _fit_and_predict_blocks(
+        frame,
+        blocks,
+        specification=specification,
+        symbol=symbol,
+        config_id=config_id,
+        variant=variant,
+        run_id=run_id,
+        seed_stage=f"nc3_shift_{int(shift_k):02d}",
+        target_shift=NC3_SHIFT_UNIT * int(shift_k),
+    )
+    predictions = pd.DataFrame.from_records(output)
+    for column in (
+        "symbol",
+        "config_id",
+        "model_variant",
+        "fallback_flag",
+        "block_id",
+        "run_id",
+    ):
+        predictions[column] = predictions[column].astype("string")
+    for column in ("y_hat", "P_hat_raw", "P_hat_snap"):
+        predictions[column] = predictions[column].astype("float64")
+    predictions = predictions.sort_values(
+        ["symbol", "trade_date"], kind="mergesort"
+    ).reset_index(drop=True)
+    PREDICTION_FRAME.validate(predictions)
+    if len(predictions) != 510:
+        raise ContractError(
+            "NC3 placebo OOF population is incomplete",
+            gate_id="NC3_SHIFTED_TARGET",
             first_bad_key=symbol,
             expected=510,
             actual=len(predictions),

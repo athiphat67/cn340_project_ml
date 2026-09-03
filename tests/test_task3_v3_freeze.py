@@ -7,8 +7,12 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.task3.versions3.pipeline.errors import ContractError
-from src.task3.versions3.pipeline.govern import freeze
+import pandas as pd
+
+from src.task3.versions3.pipeline.errors import ContractError, LedgerError
+from src.task3.versions3.pipeline.evaluate import runner
+from src.task3.versions3.pipeline.gates import controls
+from src.task3.versions3.pipeline.govern import freeze, ledger
 from src.task3.versions3.pipeline.io import writers
 
 
@@ -267,6 +271,209 @@ class CommittedLedgerSelectionTests(unittest.TestCase):
                 self.assertEqual(
                     decision["rmse_raw"], min(row["rmse_raw"] for row in eligible)
                 )
+
+
+class RunRoleTests(unittest.TestCase):
+    """Protocol 10.2 labels negative controls so they can never be selected."""
+
+    def _access(self, path: Path, **overrides):
+        payload = {
+            "actor": "test",
+            "reason": "test",
+            "symbol": "KBANK",
+            "config_id": "C15",
+            "config_sha256": "a" * 64,
+            "model_variant": "A",
+            "feature_set": "FS3",
+            "hashes": {name: "b" * 64 for name in ledger.REQUIRED_HASHES},
+            "seed_set": {"base_seed": 3403},
+            "run_id": "20260903T000000Z-develop-abcdef12",
+        }
+        payload.update(overrides)
+        return ledger.append_access(path, **payload)
+
+    def test_unregistered_role_is_refused(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / "ledger.jsonl"
+            with self.assertRaises(LedgerError) as caught:
+                self._access(path, run_role="whatever")
+            self.assertEqual(caught.exception.first_bad_key, "run_role")
+
+    def test_role_reaches_both_records_and_defaults_to_candidate(self) -> None:
+        with tempfile.TemporaryDirectory() as name:
+            path = Path(name) / "ledger.jsonl"
+            permit = self._access(path, run_role=ledger.RUN_ROLE_NEGATIVE_CONTROL)
+            self.assertEqual(permit.run_role, "negative_control")
+            ledger.append_outcome(
+                path,
+                permit=permit,
+                status="NOT_SUPPORTED",
+                artifact_hashes={},
+                row_counts={"row_scores": 510},
+                gate_results={},
+                metrics={"r2_os": -0.05},
+            )
+            records = freeze.load_jsonl(path)
+            self.assertEqual([r["run_role"] for r in records], ["negative_control"] * 2)
+
+            default_permit = self._access(
+                path, run_id="20260903T000001Z-develop-abcdef12"
+            )
+            self.assertEqual(default_permit.run_role, "candidate")
+
+    def test_role_stays_out_of_the_identity_digest(self) -> None:
+        """Existing records predate run_role; their identity must still verify."""
+        with tempfile.TemporaryDirectory() as name:
+            first = self._access(Path(name) / "a.jsonl")
+            second = self._access(
+                Path(name) / "b.jsonl", run_role=ledger.RUN_ROLE_NEGATIVE_CONTROL
+            )
+            self.assertEqual(first.identity_sha256, second.identity_sha256)
+
+    def test_negative_controls_are_dropped_from_selection(self) -> None:
+        base = {
+            "record_type": "OUTCOME",
+            "symbol": "KBANK",
+            "config_id": "C15",
+            "model_variant": "A",
+            "status": "DEV_ELIGIBLE",
+            "metrics": {"rmse_raw": 0.48, "r2_os": 0.13},
+        }
+        records = [
+            {**base, "access_seq": 1, "run_id": "champion"},
+            {
+                **base,
+                "access_seq": 2,
+                "run_id": "placebo",
+                "run_role": "negative_control",
+                "metrics": {"rmse_raw": 0.01, "r2_os": 0.99},
+            },
+        ]
+        collected = freeze.candidate_results(records)
+        self.assertEqual([row["run_id"] for row in collected["KBANK"]], ["champion"])
+
+    def test_the_committed_ledger_has_no_unlabelled_control(self) -> None:
+        records = freeze.load_jsonl(
+            ROOT / "src/task3/versions3/records/validation_ledger.jsonl"
+        )
+        roles = {str(r.get("run_role", "candidate")) for r in records}
+        self.assertTrue(roles <= set(ledger.RUN_ROLES), roles)
+
+
+class ShiftedTargetTests(unittest.TestCase):
+    def frame(self) -> pd.DataFrame:
+        return pd.DataFrame(
+            {
+                "symbol": ["KBANK"] * 6,
+                "trade_date": list(range(6)),
+                "y": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                "x": [10.0, 20.0, 30.0, 40.0, 50.0, 60.0],
+            }
+        )
+
+    def test_shift_rotates_the_target_and_leaves_everything_else(self) -> None:
+        original = self.frame()
+        shifted = runner._shift_training_target(original, 2)
+        self.assertEqual(list(shifted["y"]), [5.0, 6.0, 1.0, 2.0, 3.0, 4.0])
+        self.assertEqual(list(shifted["x"]), list(original["x"]))
+        self.assertEqual(list(shifted["trade_date"]), list(original["trade_date"]))
+        # the target's own values survive; only the pairing is broken
+        self.assertEqual(sorted(shifted["y"]), sorted(original["y"]))
+        self.assertEqual(list(original["y"]), [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+
+    def test_zero_shift_is_the_identity(self) -> None:
+        original = self.frame()
+        self.assertIs(runner._shift_training_target(original, 0), original)
+
+    def test_shift_wraps_around_a_short_block(self) -> None:
+        original = self.frame()
+        self.assertEqual(
+            list(runner._shift_training_target(original, 8)["y"]),
+            list(runner._shift_training_target(original, 2)["y"]),
+        )
+
+    def test_registered_shift_set_is_22k_for_k_1_to_20(self) -> None:
+        self.assertEqual(runner.NC3_SHIFT_UNIT, 22)
+        self.assertEqual(runner.NC3_SHIFTS, tuple(range(1, 21)))
+
+
+class PlaceboGuardTests(unittest.TestCase):
+    def permit(self, role: str) -> ledger.ValidationPermit:
+        return ledger.ValidationPermit(
+            ledger_path=Path("/tmp/x.jsonl"),
+            access_seq=1,
+            symbol="KBANK",
+            config_id="C15",
+            config_sha256="a" * 64,
+            model_variant="A",
+            feature_set="FS3",
+            run_id="20260903T000000Z-develop-abcdef12",
+            identity_sha256="c" * 64,
+            run_role=role,
+        )
+
+    def frame(self) -> pd.DataFrame:
+        return pd.DataFrame({"symbol": ["KBANK"], "trade_date": [0], "y": [1.0]})
+
+    def test_unregistered_shift_is_refused(self) -> None:
+        with self.assertRaises(ContractError) as caught:
+            runner.run_nc3_placebo(
+                self.frame(),
+                {},
+                feature_registry=None,
+                config_id="C15",
+                model_variant="A",
+                shift_k=21,
+                run_id="20260903T000000Z-develop-abcdef12",
+                permit=self.permit("negative_control"),
+            )
+        self.assertEqual(caught.exception.first_bad_key, "shift_k")
+
+    def test_a_candidate_permit_may_not_run_a_placebo(self) -> None:
+        with self.assertRaises(LedgerError) as caught:
+            runner.run_nc3_placebo(
+                self.frame(),
+                {},
+                feature_registry=None,
+                config_id="C15",
+                model_variant="A",
+                shift_k=1,
+                run_id="20260903T000000Z-develop-abcdef12",
+                permit=self.permit("candidate"),
+            )
+        self.assertEqual(caught.exception.first_bad_key, "run_role")
+
+
+class Nc3GateTests(unittest.TestCase):
+    def decisions(self, **overrides) -> list[dict]:
+        rows = [
+            {"shift_k": k, "status": "NOT_SUPPORTED"} for k in range(1, 21)
+        ]
+        for index, value in overrides.items():
+            rows[int(index[1:]) - 1]["status"] = value
+        return rows
+
+    def test_twenty_failing_placebos_pass_the_control(self) -> None:
+        gate = controls.nc3_shifted_target(
+            champion_state="DEV_CHAMPION_FROZEN", placebo_decisions=self.decisions()
+        )
+        self.assertEqual(gate.status, "PASS")
+        self.assertEqual(gate.evidence["alert_status"], "PASS")
+
+    def test_one_eligible_placebo_raises_the_alert(self) -> None:
+        gate = controls.nc3_shifted_target(
+            champion_state="DEV_CHAMPION_FROZEN",
+            placebo_decisions=self.decisions(k7="DEV_ELIGIBLE"),
+        )
+        self.assertNotEqual(gate.status, "PASS")
+        self.assertEqual(gate.evidence["alert_status"], "NEGATIVE_CONTROL_ALERT")
+
+    def test_a_partial_run_cannot_pass(self) -> None:
+        gate = controls.nc3_shifted_target(
+            champion_state="DEV_CHAMPION_FROZEN",
+            placebo_decisions=self.decisions()[:5],
+        )
+        self.assertNotEqual(gate.status, "PASS")
 
 
 if __name__ == "__main__":  # pragma: no cover - CLI

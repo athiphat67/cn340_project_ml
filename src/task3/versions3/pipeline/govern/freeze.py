@@ -28,6 +28,7 @@ from ..errors import ContractError
 from ..evaluate import inference
 from ..evaluate import models as candidate_module
 from ..io import writers
+from . import ledger
 from . import manifest as manifest_module
 
 #: Baselines are comparators, never champions (protocol 9.1). Only the
@@ -139,6 +140,11 @@ def candidate_results(
         if config_id not in SELECTABLE_CONFIGS:
             continue
         if str(record.get("status")) == "INVALID":
+            continue
+        # Negative controls share the champion's config_id on purpose -- they
+        # are the same specification with a broken target -- so the run role,
+        # not the config, is what keeps them out of selection (protocol 10.2).
+        if str(record.get("run_role", ledger.RUN_ROLE_CANDIDATE)) != ledger.RUN_ROLE_CANDIDATE:
             continue
         metrics = dict(record.get("metrics") or {})
         by_symbol[str(record.get("symbol"))].append(
