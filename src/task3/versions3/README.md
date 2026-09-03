@@ -19,8 +19,9 @@ symbol และป้องกันข้อมูลช่วง sealed ไ�
 - M7–M8 ใช้งานได้ระดับ callable: baseline C00–C04, 24-block runner, row losses, metric panel,
   mandatory slices และ append-only validation ledger
 - governed OOF run จริงครบ 10 configs × 510 แถว; C04 (OLS F0 แบบ B) มี RMSE ต่ำสุดทั้งสอง symbol
-- candidate `C05–C08` พร้อมรัน แต่ **ยังไม่ได้รันกับข้อมูลจริง**; `C09–C19` ยัง fail closed เพราะ
-  ต้องใช้ F2/F3 ที่ blocked จึงยังไม่มี `DEV_CHAMPION`
+- governed candidate `C05 / ADVANC / A` รันจริงแล้ว 510 OOF rows: `R²_OS=2.43%`, bootstrap
+  95% CI `[-0.58%, 5.95%]` จึงเป็น `INCONCLUSIVE`; `C06–C08` ยังไม่รัน และ `C09–C19`
+  ยัง fail closed เพราะต้องใช้ F2/F3 ที่ blocked จึงยังไม่มี `DEV_CHAMPION`
 - M9 bootstrap/eligibility/selection และ DM–HLN API implement แล้ว; DM–HLN กับ NC3 ใช้หลัง freeze
   provisional champion เท่านั้น
 
@@ -91,7 +92,8 @@ python -m src.task3.versions3.pipeline develop \
   --actor <NAME> --reason "pre-registered C05 development run"
 ```
 
-สถานะ repository ตอนนี้ยังไม่ได้เรียกคำสั่งนี้กับข้อมูลจริง
+ตัวอย่างข้างต้นถูกรันจริงแล้วเป็น `20260902T164733Z-develop-8e6b70e7`; ผล `INCONCLUSIVE`
+ถูกบันทึกใน validation ledger โดยยังไม่เปิด `S2_SEALED`
 
 ห้ามชี้ `--max-trade-date` ข้าม seal boundary ในงานพัฒนา และห้ามแก้ artifact ภายใต้
 `RUN_ID` เดิม เพราะ pipeline ออกแบบให้ fail closed และ artifact เป็น immutable

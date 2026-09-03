@@ -373,7 +373,9 @@ python -m src.task3.versions3.pipeline develop \
   --reason "pre-registered C05 development run"
 ```
 
-implementation พร้อมแล้ว แต่ยังไม่ได้รัน candidate กับข้อมูลจริงใน repository นี้
+คำสั่งนี้ถูกรันจริงแล้วสำหรับ `C05 / ADVANC / A` เป็น run
+`20260902T164733Z-develop-8e6b70e7`; G3/G4/G5 ผ่าน แต่ bootstrap CI คร่อมศูนย์จึงมีสถานะ
+`INCONCLUSIVE` และยังไม่เลือก champion
 
 ดู argument ทั้งหมดด้วย
 

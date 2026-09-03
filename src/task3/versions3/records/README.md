@@ -35,8 +35,8 @@ deploy-predict
   +-- append blind prediction record ก่อน deadline
 ```
 
-ปัจจุบัน validation ledger มี 22 records: 11 ACCESS + 11 OUTCOME สำหรับ baseline OOF จริง
-(`PASS` 10 runs, `INVALID` 1 infrastructure attempt ที่เก็บไว้ตาม append-only rule) และถูก commit
-ก่อนเริ่ม config ถัดไปทุกครั้ง · CLI `develop` implement แล้วแต่ยังไม่ได้รัน candidate จริง จึงยังไม่มี
-record `C05+` เพิ่มใน ledger ดู contract ที่
+ปัจจุบัน validation ledger มี 24 records: 12 ACCESS + 12 OUTCOME · baseline OOF มี `PASS` 10 runs
+และ `INVALID` 1 infrastructure attempt ที่เก็บไว้ตาม append-only rule; candidate
+`C05 / ADVANC / A` มี 1 governed outcome เป็น `INCONCLUSIVE` (ACCESS 23 → OUTCOME 24)
+และยังไม่มี candidate อื่นถูกเปิด · ดู contract ที่
 [`../pipeline/govern/README.md`](../pipeline/govern/README.md)
