@@ -33,7 +33,7 @@ Revision: `v4-protocol-draft-04` · วันที่: 2026-09-05 · ผู้�
 | S03 | โครงเอกสาร | APPROVED | Protocol 10 หัวข้อ พร้อมตารางสถานะ; แยกวิธีเขียนโค้ดไป implementation guide | §1 |
 | S04 | Cutoff วันปกติ | APPROVED | เจ้าของเลือก 15:59:00 Asia/Bangkok; availability ของแท่งยังต้องปิด | §2.3 |
 | S05 | รูปแบบ deploy ที่ validation ต้องจำลอง | APPROVED | ใช้โมเดลคงที่ต่อหุ้นตลอด 26 ก.ย.–25 ต.ค. 2026 ไม่ refit ระหว่าง window; ยังไม่อนุมัติให้ deploy ใน v4 | §4.2 |
-| S06 | Fit-as-of และ gap | APPROVED | fit ชิดสุด: label ถึงวันทำการสุดท้ายก่อน window/block ลบ label lag `L`; ไม่มี embargo แยก; `L` และ block length ยังต้องปิดใน M1 | §4.2 |
+| S06 | Fit-as-of และ gap | APPROVED | fit ชิดสุด: label ถึงวันทำการสุดท้ายก่อน window/block ลบ label lag `label_lag`; ไม่มี embargo แยก; `label_lag` และ block length ยังต้องปิดใน M1 | §4.2 |
 | D01 | Prediction contract | PENDING | Cutoff เลือกแล้วตาม S04; รายละเอียด availability/session/output และ challenger ยังต้องปิด | §2 |
 | D02 | Data acceptance | PENDING | Source contract, checks, thresholds, missing/partial-bar policy และข้อยกเว้น | §3 |
 | D03 | ขอบเขตอ่านและ folds | PENDING | มีร่าง zones เดิมและ expanding validation ให้ review; วันเริ่มอ่านและ fit schedule ยังต้องปิด | §4 |
@@ -267,19 +267,23 @@ Feature inputs เปลี่ยนตามข้อมูลที่พร�
 
 **S06 — Fit-as-of และ gap (APPROVED):** fit ให้ชิดที่สุด ไม่เผื่อ operational lead time
 Deployment fit ใช้ label ถึง **วันทำการสุดท้ายก่อนวันแรกของ deployment window** ลบ label
-availability lag `L` (ของ SETSMART; วัดค่าใน M1) เดียวกันนี้ใช้กับทุก fit block ใน dev
-validation: training pool ของ block ที่เริ่มวัน `s` = labels ถึงวันทำการสุดท้ายก่อน `s` ลบ `L`
+availability lag `label_lag` (ของ SETSMART; วัดค่าใน M1) เดียวกันนี้ใช้กับทุก fit block ใน dev
+validation: training pool ของ block ที่เริ่มวัน `s` = labels ถึงวันทำการสุดท้ายก่อน `s` ลบ `label_lag`
 ไม่มีพารามิเตอร์ embargo แยกต่างหาก เพราะ target เป็น horizon วันเดียวและ label ไม่ทับกันระหว่างแถว
-purge ที่ต้องมีคือ `L` เท่านั้น (เกิน `L` ถือว่า gap/purge = 0)
+purge ที่ต้องมีคือ `label_lag` เท่านั้น (เกิน `label_lag` ถือว่า gap/purge = 0)
 
 ค่า embargo **22 วัน** ของ v3 **ไม่ใช้ต่อใน v4** เพราะเป็นการนับ freeze duration ซ้ำเป็น gap
 (รวมแล้วจะกลาย staleness ~44 วันซึ่งไม่ตรงกับ deploy ที่ต้องจำลอง) 22 วันของ v3 คงเหลือไว้เป็น
 ค่าอ้างอิงประวัติเท่านั้น ไม่ใช่ candidate สำหรับพารามิเตอร์ใดใน v4
 
-**ยังต้องปิดก่อน M2:** ค่า `L` (วัด lag จริงของ SETSMART ใน M1), calendar วันหยุดไทยของ
-deployment window, block lengths (ข้อเสนอ 22 วันทำการยืมจาก v3 ยาวเกิน 26 ก.ย.–25 ต.ค. 2026
-ซึ่งเหลือ ~18 วันทำการหลังหักวันหยุด — ต้อง pin ใหม่ตาม calendar จริง ไม่ใช้ 22 อัตโนมัติ),
-training end/as-of ต่อ block, minimum coverage, warm-up และ inner split sizes
+**ยังต้องปิดก่อน M2:**
+
+- ค่า `label_lag` — วัด lag จริงของ SETSMART ใน M1; เป็นรายการเดียวกับ label availability
+  rule ใน §2.2 จึงต้องปิดพร้อม D01 ไม่ใช่ตัดสินแยก
+- Calendar วันหยุดไทยของ deployment window และ block lengths — ข้อเสนอ 22 วันทำการยืมจาก v3
+  ยาวเกิน 26 ก.ย.–25 ต.ค. 2026 ซึ่งเหลือ ~18 วันทำการหลังหักวันหยุด ต้อง pin ตาม calendar จริง
+- Training end/as-of ต่อ block, minimum coverage, warm-up และ inner split sizes
+
 ไม่มีการเปิด S2 เพื่อหาค่าที่เหมาะสม
 
 ### 4.3 Inner tuning และ preprocessing scope
@@ -317,7 +321,7 @@ S1 เป็นช่วง development ที่เคยใช้เลือ�
 ยืนยัน/แก้ (1) boundaries ใน §4.1, (2) เริ่ม S1-only หรือเพิ่ม S0
 และ (3) fold/block schedule
 การไม่ refit ภายใน deployment window ยืนยันแล้วตาม S05 และวันที่ training label สุดท้าย
-สำหรับแผน deploy ยืนยันแล้วตาม S06 (fit ชิดสุด ลบ `L`); เหลือเพียงการวัด `L` และ pin
+สำหรับแผน deploy ยืนยันแล้วตาม S06 (fit ชิดสุด ลบ `label_lag`); เหลือเพียงการวัด `label_lag` และ pin
 block length ตาม calendar จริงใน M1
 จากนั้น pin inner splits/availability/coverage และ read checks ก่อนอนุญาตงานที่พึ่งรายละเอียดเหล่านี้
 การอนุมัติ zone boundary อย่างเดียวไม่อนุมัติ EDA ทุกชนิดหรือปิด gate M0 ทั้งหมด
