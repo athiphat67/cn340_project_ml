@@ -2,7 +2,7 @@
 
 สถานะ: **DRAFT — §2 และ §4 มีข้อเสนอให้ review; ยังใช้สั่ง audit หรือทดลองไม่ได้**
 
-Revision: `v4-protocol-draft-06` · วันที่: 2026-09-05 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-07` · วันที่: 2026-09-05 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -34,7 +34,8 @@ Revision: `v4-protocol-draft-06` · วันที่: 2026-09-05 · ผู้�
 | S04 | Cutoff วันปกติ | APPROVED | เจ้าของเลือก 15:59:00 Asia/Bangkok; availability ของแท่งยังต้องปิด | §2.3 |
 | S05 | รูปแบบ deploy ที่ validation ต้องจำลอง | APPROVED | ใช้โมเดลคงที่ต่อหุ้นตลอด 26 ก.ย.–25 ต.ค. 2026 ไม่ refit ระหว่าง window; ยังไม่อนุมัติให้ deploy ใน v4 | §4.2 |
 | S06 | Fit-as-of และ gap | APPROVED | fit ชิดสุด: label ถึงวันทำการสุดท้ายก่อน window/block ลบ label lag `label_lag`; ไม่มี embargo แยก; `label_lag` และ block length ยังต้องปิดใน M1 | §4.2 |
-| S07 | ขอบเขต training history | APPROVED | ทดลองทั้งสอง arm: `S1-only` และ `S0+S1` บน folds/labels ชุดเดียวกัน; S0 ใช้ Silver label จึง gate ด้วยหลักฐาน M1 | §4.1 |
+| S07 | ขอบเขต training history | APPROVED | ทดลองสาม arm: `A1_S1`, `A2_S0S1` และ `A3_S1_SILVER` บน folds/peer set ชุดเดียวกัน; A3 แยกผลของ label source | §4.1 |
+| S08 | Peer set | APPROVED | ตรึง 4 symbols (ADVANC, BBL, KBANK, KTB) เท่ากันทุก arm; S0 เริ่ม `2017-10-18` เพื่อให้ครบทั้งสี่ | §4.1, §7 |
 | D01 | Prediction contract | PENDING | Cutoff เลือกแล้วตาม S04; รายละเอียด availability/session/output และ challenger ยังต้องปิด | §2 |
 | D02 | Data acceptance | PENDING | Source contract, checks, thresholds, missing/partial-bar policy และข้อยกเว้น | §3 |
 | D03 | ขอบเขตอ่านและ folds | PENDING | มีร่าง zones เดิมและ expanding validation ให้ review; วันเริ่มอ่านและ fit schedule ยังต้องปิด | §4 |
@@ -50,7 +51,8 @@ Revision: `v4-protocol-draft-06` · วันที่: 2026-09-05 · ผู้�
 หลักฐาน S04: เจ้าของเสนอ cutoff 15:59 โดยใช้แท่ง 1min 15:58–15:59
 หลักฐาน S05: เจ้าของยืนยันใช้ตัวเดียวตลอดช่วง deploy 26 กันยายน–25 ตุลาคม 2026
 หลักฐาน S06: เจ้าของเลือก fit ชิดสุด ไม่เผื่อ ops และให้ staleness มาจากการ freeze อย่างเดียว
-หลักฐาน S07: เจ้าของสั่งให้ลองทั้ง S1 และ S0+S1 แทนการเลือก S1-only ล่วงหน้า
+หลักฐาน S07: เจ้าของสั่งให้ลองทั้ง S1 และ S0+S1 และอนุมัติ arm ที่สามเพื่อวัดผลของ label source
+หลักฐาน S08: เจ้าของเลือกตรึง peer set ให้เท่ากันทุก arm แทนการปล่อยให้ต่างตามช่วงเวลา
 กติกาบังคับเดิมของ repository ยังใช้ตาม [AGENTS.md](../../../AGENTS.md)
 แม้รายละเอียดของ v4 ในตารางจะยัง `PENDING`
 
@@ -254,7 +256,7 @@ scoring หรือสร้าง test fixture จากช่วงนั้�
 
 | Zone | วันที่เสนอ | สิทธิ์หลังอนุมัติขอบเขตงาน | สิ่งที่ยังต้องปิด |
 |---|---|---|---|
-| `S0_SILVER_TRAIN` | KBANK `2017-04-07`, ADVANC `2017-04-12` → `2020-12-30` | Training history ของ arm `S0+S1` และ quality checks; ไม่ score เป็น validation | ยืนยัน intraday coverage/calendar ของช่วงนี้ใน M1 |
+| `S0_SILVER_TRAIN` | `2017-10-18` → `2020-12-30` | Training history ของ arm `A2_S0S1` และ quality checks; ไม่ score เป็น validation | ยืนยัน intraday coverage/calendar ของช่วงนี้ใน M1 |
 | `S1_GOLD_DEV` | `2021-01-04` → `2025-08-25` | Training + chronological development validation; audit ตาม D02, EDA ตาม D05 | Fold/fit registry และ EDA permissions |
 | `S2_SEALED` | `2025-08-26` → `2026-08-25` | ไม่มีสิทธิ์อ่านหรือประมวลผลใน v4 | ยืนยัน mapping กับ final test ที่เจ้าของสงวนไว้; ห้ามย้ายช่วงเพื่อเปิดอ่าน |
 | `POST_DEV_EXCLUDED` | ตั้งแต่ `2026-08-26` | ไม่นำเข้า v4 รอบนี้ | ไม่มีงานที่ต้องเปิดช่วงนี้ |
@@ -262,19 +264,23 @@ scoring หรือสร้าง test fixture จากช่วงนั้�
 ทุกวันที่ไม่อยู่ใน allowlist ที่อนุมัติให้ปฏิเสธ รวมช่วงระหว่าง zones และ source/symbol ที่ยังไม่ pin
 วันเริ่มต้นจากชื่อไฟล์หรือ README เป็นเพียง inventory ไม่ใช่หลักฐานคุณภาพ
 
-**S07 — ขอบเขต training history (APPROVED):** ไม่เลือก S1-only ล่วงหน้า ให้ทดลองสอง arm
-บน folds, cutoff, วันประเมิน และ label ที่ใช้ score ชุดเดียวกัน ต่างกันเฉพาะ training pool:
+**S07 — ขอบเขต training history (APPROVED):** ไม่เลือก S1-only ล่วงหน้า ให้ทดลองสาม arm
+บน folds, cutoff, วันประเมิน, peer set และ label ที่ใช้ score ชุดเดียวกัน
+ต่างกันเฉพาะ training pool และ training label:
 
-| Arm | Training pool | Label ใน training pool |
-|---|---|---|
-| `A1_S1` | S1 เท่านั้น | Gold ทั้งหมด |
-| `A2_S0S1` | S0 + S1 | Silver ใน S0, Gold ใน S1 |
+| Arm | Training pool | Label ใน training pool | ตอบคำถามอะไร |
+|---|---|---|---|
+| `A1_S1` | S1 เท่านั้น | Gold ทั้งหมด | เส้นฐาน |
+| `A2_S0S1` | S0 + S1 | Silver ใน S0, Gold ใน S1 | history ที่ยาวขึ้นช่วยไหม |
+| `A3_S1_SILVER` | S1 เท่านั้น | Silver ทั้งหมด | label ที่คลาดหนึ่ง tick ทำให้แย่ลงเท่าไร |
 
-Validation ทั้งสอง arm ใช้ Gold เท่านั้นตาม §2.2 — S0 เข้าได้เฉพาะ training pool ไม่เข้า scoring
+Validation ของทุก arm ใช้ Gold เท่านั้นตาม §2.2 — Silver และ S0 เข้าได้เฉพาะ training pool
+ไม่เข้า scoring ดังนั้นสามค่าที่ได้จึงเทียบกันบนไม้บรรทัดเดียวกัน
 
-วันเริ่ม S0 ถูกบีบด้วย **intraday origin ไม่ใช่ label**: Yahoo มีถึง `2016-08-25` แต่ target
-`y = P - L` ต้องมีแท่ง intraday เป็น origin ซึ่ง MT5 เริ่ม `2017-04-07` (KBANK) และ
-`2017-04-12` (ADVANC) จึง pin S0 ตามวันหลัง
+วันเริ่ม S0 ถูกบีบด้วย **intraday coverage ไม่ใช่ label**: Yahoo มีถึง `2016-08-25` แต่ target
+`y = P - L` ต้องมีแท่ง intraday เป็น origin และ S08 ต้องการให้ peer ครบสี่ตัวตลอดช่วง
+ตัวที่มาช้าที่สุดในสี่คือ KTB (`2017-10-18`) จึง pin S0 ตามวันนั้น เสียประวัติราวครึ่งปี
+แลกกับการที่ feature set เท่ากันจริงทั้งสาม arm
 
 **A2 ถูก confound สามทางโดยธรรมชาติ** ให้รายงานพร้อมกันเสมอ ไม่สรุปว่า "history ยาวขึ้นดี/ไม่ดี":
 
@@ -282,9 +288,17 @@ Validation ทั้งสอง arm ใช้ Gold เท่านั้นต�
 2. Calendar quality — ก่อน seam `2021-01-01` เป็น `provider_inferred` ยืนยันกับแหล่งทางการไม่ได้
 3. Regime distance — ช่วง 2017–2020 รวมภาวะตลาดที่ต่างจากช่วง validation
 
-**PENDING — arm ที่สาม:** ถ้าต้องการแยกข้อ 1 ออกจากข้อ 2–3 ต้องเพิ่ม `A3_S1_SILVER`
-(S1 เท่านั้น แต่ training label ใช้ Silver) เจ้าของยังไม่ตัดสิน; หากไม่เพิ่ม ให้บันทึกใน
-รายงานว่าเมื่อ A2 แพ้ ระบุสาเหตุระหว่างสามข้อนี้ไม่ได้
+`A3_S1_SILVER` วัดข้อ 1 ได้โดยตรงเพราะต่างจาก A1 เฉพาะ label source เมื่อรู้ขนาดของข้อ 1
+แล้ว ส่วนที่เหลือของ `A2 - A1` จึงตีความเป็นผลรวมของข้อ 2–3 ได้ ไม่ต้องเดา
+
+**S08 — Peer set (APPROVED):** ตรึง peer set เป็นสี่ symbol (`ADVANC`, `BBL`, `KBANK`,
+`KTB`) เท่ากันทุก arm ตาม §7 การทดลองเพิ่มเป็นเจ็ดตัวเป็นสมมติฐานแยกที่รันบน S1 เท่านั้น
+ไม่นำมาปนกับการเทียบ history
+
+**Silver บน S1 สำหรับ A3:** master ใช้ Gold ตั้งแต่ seam จึงต้อง materialize Silver ของ S1
+จาก raw response ที่ lineage อ้างไว้ ซึ่งอยู่ใต้ `data/raw/` และถูก gitignore
+ต้อง pin `raw_sha256` จาก `master_prices_v1_1.lineage.json` ใน config ของ A3
+และตรวจ hash ก่อนรัน ไม่ดึงใหม่จาก network ระหว่างการทดลอง
 
 **Gate ของ A2:** M1 ต้องยืนยันก่อนว่าช่วง S0 มี intraday coverage, session schedule และ
 calendar ที่ใช้ cutoff 15:59 ได้จริง ถ้าไม่ผ่านให้บันทึกเหตุผลแล้วรัน A1 อย่างเดียว
@@ -438,9 +452,10 @@ metrics, acceptance rule, trial budget, approval revision, run references แล
 Peer daily fields จาก `data_setsmart_reference/` เริ่ม `2021-09-06` จึงไม่ครอบคลุม S0 เลย
 ถ้า feature family ใดต้องใช้ daily peer fields family นั้นใช้ใน arm `A2_S0S1` ไม่ได้
 
-**ผลต่อ S07:** ในช่วง S0 มี peer ใช้ได้เพียง 4 ตัว ขณะที่ S1 มีครบ 7 จึงเป็น confound
-ข้อที่สี่เพิ่มจากสามข้อใน §4.1 ต้องเลือกก่อนรัน: ตรึง peer set ให้เท่ากันทั้งสอง arm
-หรือปล่อยให้ต่างแล้วรายงานกำกับ — ไม่ปล่อยให้ต่างโดยไม่บันทึก
+**S08 — Peer set (APPROVED):** ตรึงเป็น `ADVANC`, `BBL`, `KBANK`, `KTB` เท่ากันทุก arm
+เพื่อไม่ให้ arm ต่างกันสองเรื่องพร้อมกัน ผลคือ S0 เริ่ม `2017-10-18` ตาม KTB (§4.1)
+`TTB`, `SCB`, `TRUE` ไม่อยู่ใน feature set ของการเทียบ history; การเพิ่มสามตัวนี้เป็น
+สมมติฐานแยกที่รันบน S1 เท่านั้น และต้องลงทะเบียนก่อนรันตาม §6
 
 **Registry fields ที่เสนอ:** Feature ID/family, rationale, formula, source columns,
 lookback, หน่วยเวลา (bars/minutes/trading days), latest allowed input, peer alignment,
