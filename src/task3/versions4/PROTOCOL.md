@@ -2,7 +2,7 @@
 
 สถานะ: **DRAFT — §2 และ §4 มีข้อเสนอให้ review; ยังใช้สั่ง audit หรือทดลองไม่ได้**
 
-Revision: `v4-protocol-draft-04` · วันที่: 2026-09-05 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-05` · วันที่: 2026-09-05 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -34,6 +34,7 @@ Revision: `v4-protocol-draft-04` · วันที่: 2026-09-05 · ผู้�
 | S04 | Cutoff วันปกติ | APPROVED | เจ้าของเลือก 15:59:00 Asia/Bangkok; availability ของแท่งยังต้องปิด | §2.3 |
 | S05 | รูปแบบ deploy ที่ validation ต้องจำลอง | APPROVED | ใช้โมเดลคงที่ต่อหุ้นตลอด 26 ก.ย.–25 ต.ค. 2026 ไม่ refit ระหว่าง window; ยังไม่อนุมัติให้ deploy ใน v4 | §4.2 |
 | S06 | Fit-as-of และ gap | APPROVED | fit ชิดสุด: label ถึงวันทำการสุดท้ายก่อน window/block ลบ label lag `label_lag`; ไม่มี embargo แยก; `label_lag` และ block length ยังต้องปิดใน M1 | §4.2 |
+| S07 | ขอบเขต training history | APPROVED | ทดลองทั้งสอง arm: `S1-only` และ `S0+S1` บน folds/labels ชุดเดียวกัน; S0 ใช้ Silver label จึง gate ด้วยหลักฐาน M1 | §4.1 |
 | D01 | Prediction contract | PENDING | Cutoff เลือกแล้วตาม S04; รายละเอียด availability/session/output และ challenger ยังต้องปิด | §2 |
 | D02 | Data acceptance | PENDING | Source contract, checks, thresholds, missing/partial-bar policy และข้อยกเว้น | §3 |
 | D03 | ขอบเขตอ่านและ folds | PENDING | มีร่าง zones เดิมและ expanding validation ให้ review; วันเริ่มอ่านและ fit schedule ยังต้องปิด | §4 |
@@ -49,6 +50,7 @@ Revision: `v4-protocol-draft-04` · วันที่: 2026-09-05 · ผู้�
 หลักฐาน S04: เจ้าของเสนอ cutoff 15:59 โดยใช้แท่ง 1min 15:58–15:59
 หลักฐาน S05: เจ้าของยืนยันใช้ตัวเดียวตลอดช่วง deploy 26 กันยายน–25 ตุลาคม 2026
 หลักฐาน S06: เจ้าของเลือก fit ชิดสุด ไม่เผื่อ ops และให้ staleness มาจากการ freeze อย่างเดียว
+หลักฐาน S07: เจ้าของสั่งให้ลองทั้ง S1 และ S0+S1 แทนการเลือก S1-only ล่วงหน้า
 กติกาบังคับเดิมของ repository ยังใช้ตาม [AGENTS.md](../../../AGENTS.md)
 แม้รายละเอียดของ v4 ในตารางจะยัง `PENDING`
 
@@ -110,8 +112,27 @@ Closing-label bar ของ MT5 ไม่ใช่ official daily label โด�
 Target construction ใช้ label ภายหลังได้ แต่ feature construction/prediction ไม่มีสิทธิ์เห็น label วันนั้น
 การ fit ต้องตรวจเวลาที่ training label พร้อมใช้จริงด้วย ไม่ใช่ตรวจเฉพาะวันที่ของ feature
 
-**ยังต้อง pin:** Gold/Silver source versions, date coverage ที่อนุญาต, timezone/calendar,
-label availability rule และการจัดการ revision ของ label โดยไม่เปิด final test
+**Source ที่ pin แล้วจาก inventory (ยืนยันซ้ำใน M1 ก่อนใช้):**
+
+| รายการ | ค่าที่ pin | หลักฐาน |
+|---|---|---|
+| Daily label master | `data/final_data/master-prices-v1-1/master_prices_v1_1.parquet` | `manifest.canonical_price_basis = raw_unadjusted` ตรงกับข้อกำหนด raw basis |
+| Gold rows | `source = setsmart_eod` — ครอบคลุม `2021-01-01` เป็นต้นไป | `lineage.raw_files` → `eod_N_2021-01-01_2026-08-29.json` |
+| Silver rows | `source = yahoo_chart` — ก่อน seam `2021-01-01` | `coverage.rows_by_source`; `calendar_source.before_seam = provider_inferred` |
+
+**ห้ามใช้เป็น Gold:** `data/final_data/master_dataset_1min_&_5min/data_setsmart_reference/`
+เป็น SETSMART คนละ export — README ระบุ `price_basis = adjusted` และครอบคลุมเพียง `2021-09-06`
+เป็นต้นไป การหยิบไฟล์ชุดนี้มาเป็น label จะเปลี่ยน target เป็น adjusted basis เงียบ ๆ
+ใช้ได้เฉพาะเป็น cross-check ของ M1 โดยระบุ basis กำกับเสมอ
+
+**Silver disagreement ที่วัดแล้วบน overlap (2021+ ที่มีทั้งสอง source):** KBANK ต่างกัน
+91/1,362 แถว, ADVANC 72/1,364 แถว และความต่างรวมถึง field `close`
+(ตัวอย่าง KBANK `2023-06-20`: setsmart `129.50` เทียบ yahoo `130.00` = 0.50 บาท
+ซึ่งเท่ากับหนึ่ง tick ในช่วงราคา 100–200 บาท) Silver label จึงไม่ใช่ label เดียวกันที่เก่ากว่า
+แต่เป็น label ที่มี error ระดับหนึ่ง tick ในตัวแปรที่โมเดลต้องทำนายเป็น tick
+
+**ยังต้อง pin:** timezone/calendar, label availability rule (`label_lag` ตาม S06),
+การจัดการ revision ของ label และการยืนยัน basis/overlap ข้างต้นด้วย M1 โดยไม่เปิด final test
 
 ### 2.3 Cutoff และ information set ที่เสนอ
 
@@ -223,15 +244,41 @@ scoring หรือสร้าง test fixture จากช่วงนั้�
 
 | Zone | วันที่เสนอ | สิทธิ์หลังอนุมัติขอบเขตงาน | สิ่งที่ยังต้องปิด |
 |---|---|---|---|
-| `S0_SILVER_TRAIN` | วันเริ่มที่ pin ต่อ source/symbol → `2020-12-30` | Optional training/history และ quality checks; ไม่ score เป็น validation | วันเริ่มอ่านที่แน่นอน, source quality, เปิดใช้ S0 หรือไม่ |
+| `S0_SILVER_TRAIN` | KBANK `2017-04-07`, ADVANC `2017-04-12` → `2020-12-30` | Training history ของ arm `S0+S1` และ quality checks; ไม่ score เป็น validation | ยืนยัน intraday coverage/calendar ของช่วงนี้ใน M1 |
 | `S1_GOLD_DEV` | `2021-01-04` → `2025-08-25` | Training + chronological development validation; audit ตาม D02, EDA ตาม D05 | Fold/fit registry และ EDA permissions |
 | `S2_SEALED` | `2025-08-26` → `2026-08-25` | ไม่มีสิทธิ์อ่านหรือประมวลผลใน v4 | ยืนยัน mapping กับ final test ที่เจ้าของสงวนไว้; ห้ามย้ายช่วงเพื่อเปิดอ่าน |
 | `POST_DEV_EXCLUDED` | ตั้งแต่ `2026-08-26` | ไม่นำเข้า v4 รอบนี้ | ไม่มีงานที่ต้องเปิดช่วงนี้ |
 
 ทุกวันที่ไม่อยู่ใน allowlist ที่อนุมัติให้ปฏิเสธ รวมช่วงระหว่าง zones และ source/symbol ที่ยังไม่ pin
-ข้อเสนอเริ่มด้วย **S1-only** สำหรับ baseline ลด dependency ของ Silver history;
-S0 เป็นการทดลองเพิ่ม training history ภายหลัง ไม่ใช่เงื่อนไขให้ M2 เริ่มได้
 วันเริ่มต้นจากชื่อไฟล์หรือ README เป็นเพียง inventory ไม่ใช่หลักฐานคุณภาพ
+
+**S07 — ขอบเขต training history (APPROVED):** ไม่เลือก S1-only ล่วงหน้า ให้ทดลองสอง arm
+บน folds, cutoff, วันประเมิน และ label ที่ใช้ score ชุดเดียวกัน ต่างกันเฉพาะ training pool:
+
+| Arm | Training pool | Label ใน training pool |
+|---|---|---|
+| `A1_S1` | S1 เท่านั้น | Gold ทั้งหมด |
+| `A2_S0S1` | S0 + S1 | Silver ใน S0, Gold ใน S1 |
+
+Validation ทั้งสอง arm ใช้ Gold เท่านั้นตาม §2.2 — S0 เข้าได้เฉพาะ training pool ไม่เข้า scoring
+
+วันเริ่ม S0 ถูกบีบด้วย **intraday origin ไม่ใช่ label**: Yahoo มีถึง `2016-08-25` แต่ target
+`y = P - L` ต้องมีแท่ง intraday เป็น origin ซึ่ง MT5 เริ่ม `2017-04-07` (KBANK) และ
+`2017-04-12` (ADVANC) จึง pin S0 ตามวันหลัง
+
+**A2 ถูก confound สามทางโดยธรรมชาติ** ให้รายงานพร้อมกันเสมอ ไม่สรุปว่า "history ยาวขึ้นดี/ไม่ดี":
+
+1. Label source — Silver ต่างจาก Gold ระดับหนึ่ง tick ตามหลักฐานใน §2.2
+2. Calendar quality — ก่อน seam `2021-01-01` เป็น `provider_inferred` ยืนยันกับแหล่งทางการไม่ได้
+3. Regime distance — ช่วง 2017–2020 รวมภาวะตลาดที่ต่างจากช่วง validation
+
+**PENDING — arm ที่สาม:** ถ้าต้องการแยกข้อ 1 ออกจากข้อ 2–3 ต้องเพิ่ม `A3_S1_SILVER`
+(S1 เท่านั้น แต่ training label ใช้ Silver) เจ้าของยังไม่ตัดสิน; หากไม่เพิ่ม ให้บันทึกใน
+รายงานว่าเมื่อ A2 แพ้ ระบุสาเหตุระหว่างสามข้อนี้ไม่ได้
+
+**Gate ของ A2:** M1 ต้องยืนยันก่อนว่าช่วง S0 มี intraday coverage, session schedule และ
+calendar ที่ใช้ cutoff 15:59 ได้จริง ถ้าไม่ผ่านให้บันทึกเหตุผลแล้วรัน A1 อย่างเดียว
+ไม่ชดเชยด้วยการขยับ boundary หรือเปิด S2
 
 การเปลี่ยน resolution ไม่ทำให้ test เดิมกลายเป็นข้อมูล development การทำ manifest/log/report
 ต้องไม่เปิดเผยสถิติจาก S2 หรือ POST_DEV_EXCLUDED แม้เป็น aggregate หรือใช้เป็น fixture
@@ -318,8 +365,9 @@ S1 เป็นช่วง development ที่เคยใช้เลือ�
 
 ### 4.6 จุดที่ให้เจ้าของปรับ scope ก่อนอนุมัติ D03
 
-ยืนยัน/แก้ (1) boundaries ใน §4.1, (2) เริ่ม S1-only หรือเพิ่ม S0
-และ (3) fold/block schedule
+ยืนยัน/แก้ (1) boundaries ใน §4.1 และ (2) fold/block schedule
+ขอบเขต training history ปิดแล้วตาม S07 (ทดลองทั้ง `A1_S1` และ `A2_S0S1`)
+เหลือให้ตัดสินว่าจะเพิ่ม arm ที่สาม `A3_S1_SILVER` เพื่อแยก label-source effect หรือไม่
 การไม่ refit ภายใน deployment window ยืนยันแล้วตาม S05 และวันที่ training label สุดท้าย
 สำหรับแผน deploy ยืนยันแล้วตาม S06 (fit ชิดสุด ลบ `label_lag`); เหลือเพียงการวัด `label_lag` และ pin
 block length ตาม calendar จริงใน M1
