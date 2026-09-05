@@ -2,7 +2,7 @@
 
 สถานะ: **DRAFT — §2 และ §4 มีข้อเสนอให้ review; ยังใช้สั่ง audit หรือทดลองไม่ได้**
 
-Revision: `v4-protocol-draft-05` · วันที่: 2026-09-05 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-06` · วันที่: 2026-09-05 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -120,10 +120,20 @@ Target construction ใช้ label ภายหลังได้ แต่ fea
 | Gold rows | `source = setsmart_eod` — ครอบคลุม `2021-01-01` เป็นต้นไป | `lineage.raw_files` → `eod_N_2021-01-01_2026-08-29.json` |
 | Silver rows | `source = yahoo_chart` — ก่อน seam `2021-01-01` | `coverage.rows_by_source`; `calendar_source.before_seam = provider_inferred` |
 
-**ห้ามใช้เป็น Gold:** `data/final_data/master_dataset_1min_&_5min/data_setsmart_reference/`
-เป็น SETSMART คนละ export — README ระบุ `price_basis = adjusted` และครอบคลุมเพียง `2021-09-06`
-เป็นต้นไป การหยิบไฟล์ชุดนี้มาเป็น label จะเปลี่ยน target เป็น adjusted basis เงียบ ๆ
-ใช้ได้เฉพาะเป็น cross-check ของ M1 โดยระบุ basis กำกับเสมอ
+**ขอบเขต label = KBANK และ ADVANC เท่านั้น** ตาม MILESTONES หุ้นอื่นเข้ามาเป็น peer feature
+ไม่ใช่สิ่งที่ต้องทำนาย `master-prices-v1-1` จึงครอบคลุม label ที่ v4 ต้องใช้ครบแล้ว
+แม้จะมีเพียงสอง symbol การเพิ่มหุ้นที่ต้องทำนายเป็นการเปลี่ยน scope ที่ต้องอนุมัติแยก
+
+**`data_setsmart_reference/` เป็น peer daily source ไม่ใช่ label source:** เป็น SETSMART
+export คนละชุดจากต้นทางเดียวกัน — README ระบุ `price_basis = adjusted` และเริ่ม `2021-09-06`
+ใช้เป็น label ไม่ได้เพราะจะทำให้ target เป็น adjusted ขณะที่ origin จาก MT5 เป็น raw
+ใช้เป็น input ของ peer feature ได้ภายใต้เงื่อนไข:
+
+- ระบุ `price_basis` กำกับทุก column ที่ดึงไปใช้
+- ห้ามผสม basis ในสูตรเดียว เช่น ห้ามลบราคา adjusted ด้วยราคา raw
+- Feature ที่คำนวณภายใน series เดียว (return, volatility, cross-sectional rank) ใช้ได้
+- M1 ต้องยืนยันว่า adjusted เท่ากับ raw ในช่วงที่ใช้ หรือบันทึกวันที่ไม่เท่าไว้เป็นข้อจำกัด
+  SCB (2022) และ TRUE (2023) มี corporate action ในช่วงข้อมูล จึงตรวจสองตัวนี้ก่อน
 
 **Silver disagreement ที่วัดแล้วบน overlap (2021+ ที่มีทั้งสอง source):** KBANK ต่างกัน
 91/1,362 แถว, ADVANC 72/1,364 แถว และความต่างรวมถึง field `close`
@@ -411,6 +421,26 @@ metrics, acceptance rule, trial budget, approval revision, run references แล
 
 **ต้องตัดสิน (D06):** Feature ขั้นต้นของ M2 และรายละเอียดเฉพาะ features ที่อนุมัติใช้จริง
 ให้เก็บแนวคิดที่ยังไม่เลือกไว้ใน backlog ไม่ต้องเขียนสูตรครบทุกแนวคิดก่อน data audit
+
+**Peer symbols ที่ใช้เป็น feature ได้:** ทำนายเฉพาะ KBANK/ADVANC ตาม §2.2 ส่วนอีกห้าตัว
+เข้ามาเป็น input เท่านั้น Intraday coverage ต่างกันมากต่อ symbol จึงห้ามสมมติว่าทุกตัวมีข้อมูลตลอด zone
+
+| Symbol | Intraday เริ่ม | ครอบคลุม S0 (`2017-04`–`2020-12`) |
+|---|---|---|
+| BBL | `2017-01-30` | ครบ |
+| KBANK | `2017-04-07` | ครบ |
+| ADVANC | `2017-04-12` | ครบ |
+| KTB | `2017-10-18` | ขาดครึ่งปีแรก |
+| TTB | `2021-05-12` | ไม่มี |
+| SCB | `2022-04-27` | ไม่มี |
+| TRUE | `2023-03-03` | ไม่มี |
+
+Peer daily fields จาก `data_setsmart_reference/` เริ่ม `2021-09-06` จึงไม่ครอบคลุม S0 เลย
+ถ้า feature family ใดต้องใช้ daily peer fields family นั้นใช้ใน arm `A2_S0S1` ไม่ได้
+
+**ผลต่อ S07:** ในช่วง S0 มี peer ใช้ได้เพียง 4 ตัว ขณะที่ S1 มีครบ 7 จึงเป็น confound
+ข้อที่สี่เพิ่มจากสามข้อใน §4.1 ต้องเลือกก่อนรัน: ตรึง peer set ให้เท่ากันทั้งสอง arm
+หรือปล่อยให้ต่างแล้วรายงานกำกับ — ไม่ปล่อยให้ต่างโดยไม่บันทึก
 
 **Registry fields ที่เสนอ:** Feature ID/family, rationale, formula, source columns,
 lookback, หน่วยเวลา (bars/minutes/trading days), latest allowed input, peer alignment,
