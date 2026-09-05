@@ -84,7 +84,9 @@ Do not read, quote, summarise, or grep the following, and do not reach them thro
 - `src/task3/versions2/PHASE_LOG_30M.md`, `src/task3/versions2/signal_screen_ledger.jsonl`, `src/task3/versions2/research_hypotheses.jsonl`
 - `src/task3/versions3/records/*.jsonl`
 - `src/task3/versions3/eda/EDA_REPORT.md`, `src/task3/versions3/eda/output/*.json`
-- `~/task3_embargo/**` (v1-v3 run artifacts, moved out of the working tree)
+- `~/task3_embargo/**` — all v1-v3 run outputs, moved out of the working tree:
+  `v1_processed/` (was `data/processed/task3/`), `v2_processed/` (was `data/processed/task3_30m/`),
+  and `v3/` (was `artifacts/task3/v3/`)
 
 Readable throughout, because they carry method rather than outcome:
 

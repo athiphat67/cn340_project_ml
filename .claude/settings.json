@@ -11,6 +11,8 @@
       "Read(./src/task3/versions3/records/*.jsonl)",
       "Read(./src/task3/versions3/eda/EDA_REPORT.md)",
       "Read(./src/task3/versions3/eda/output/*.json)",
+      "Read(./data/processed/task3/**)",
+      "Read(./data/processed/task3_30m/**)",
       "Read(~/task3_embargo/**)"
     ]
   }
