@@ -6,7 +6,7 @@
 
 ## เริ่มอ่านตรงนี้
 
-- ขั้นปัจจุบัน: **M0 — ร่างกติกาและขอบเขตข้อมูล** ยังไม่ผ่าน gate
+- ขั้นปัจจุบัน: **M1 — Data quality** · M0 ปิดแล้วตาม S25 (2026-09-06)
 - งานปัจจุบัน: **sign-off ข้อเสนอห้าข้อใน [PROTOCOL.md](PROTOCOL.md) §1.2 เพื่อปิด M0** — ทั้งห้าเป็นการตัดสินล้วน ไม่ต้องรอข้อมูล
   ที่เหลือ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวาง M0
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
@@ -71,8 +71,8 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 
 | ขั้น | ผลส่งมอบ | สถานะ | หลักฐาน / การอนุมัติ |
 |---|---|---|---|
-| M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | AWAITING_DECISION | D01–D09 POLICY_APPROVED ตาม S21; เหลือ sign-off ห้าข้อเสนอใน protocol §1.2 · Q01 ยัง BLOCKED แต่เป็นงาน M1 ไม่ใช่ gate M0 |
-| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | NOT_STARTED | — |
+| M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | **DONE** | S25 (2026-09-06) ปิดห้าข้อเสนอ; เกณฑ์ครบตาม protocol §1.2 · `v4-protocol-draft-20` |
+| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | IN_PROGRESS | IMPLEMENTATION.md ครบ · รอ review ขอบเขตสคริปต์ snapshot · Q01 ยัง BLOCKED |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | NOT_STARTED | — |

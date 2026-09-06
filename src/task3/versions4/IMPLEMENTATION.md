@@ -1,21 +1,21 @@
 # Task 3 v4 — M1 implementation plan
 
 สถานะ: **DRAFT — สำหรับ review ก่อนอนุมัติเขียนโค้ด/รัน audit**
-วันที่: 2026-09-06 · อ้างอิง [`PROTOCOL.md`](PROTOCOL.md) `v4-protocol-draft-19`, S17–S20 และ Q01–Q10
+วันที่: 2026-09-06 · อ้างอิง [`PROTOCOL.md`](PROTOCOL.md) `v4-protocol-draft-20`, S17–S20, S25 และ Q01–Q10
 
 เอกสารนี้แปลง §3 ของ protocol เป็น interface, schema และ test ที่เขียนโค้ดได้ทันที
 ทุกข้อกำหนดอ้าง rule ID กลับไปที่ protocol ไม่สร้างกติกาใหม่ที่นี่
 **ขอบเขต = M1 เท่านั้น** (snapshot preparation + training audit ของ S1) ไม่รวม M2 pipeline
 สถานะ milestone อยู่ใน [MILESTONES.md](MILESTONES.md) · สูตร feature อยู่ใน [FEATURES.md](FEATURES.md)
 
-## 0. สิ่งที่เอกสารนี้ขึ้นกับข้อเสนอที่ยังไม่ sign-off
+## 0. สถานะ decision ที่เอกสารนี้ขึ้นกับ
 
-ข้อเสนอห้าข้อรอ sign-off ใน protocol §1.2 แต่ **มีเพียงข้อเดียวที่แตะ M1**:
+ข้อเสนอห้าข้อ **อนุมัติแล้วตาม S25 (2026-09-06)** · ข้อที่แตะ M1 มีข้อเดียว:
 
 | ข้อเสนอ | แตะ M1 ไหม |
 |---|---|
-| 1 — Q10 CA ledger เดินทาง (ก) | **ใช่** — §4.4 และ §7 ของเอกสารนี้เขียนตามทางนี้ ถ้าเปลี่ยนเป็นทาง (ข) ให้ลบ Q10 module/output/tests ทิ้ง ส่วนที่เหลือไม่กระทบ |
-| 2 — warm-up ข้าม zone | ไม่ · เป็นเรื่อง fit block ของ M2 |
+| 1 — Q10 CA ledger ทาง (ก) | **ใช่** — §2.3 และ §6 เขียนตามทางนี้ · S25 เพิ่มขั้นที่ 4 (ตรวจ CA ที่ไม่ใช่เงินสด) |
+| 2 — warm-up ไม่ข้ามโซน | ไม่ · เป็นเรื่อง fit block ของ M2 · M1 ต้องรายงาน first usable training date ต่อ arm |
 | 3 — rounding mode | ไม่ · M1 ไม่ทำ prediction |
 | 4 — common fallback | ไม่ · M1 ไม่ score |
 | 5 — `N_min` เทียบ `W` | ไม่ · M1 ไม่ fit |
@@ -263,6 +263,10 @@ output_root: artifacts/task3/v4/m1
    แล้วใช้ Yahoo อย่างเดียว — ไม่ใช่เหตุให้ทิ้ง Q10*
 3. วันที่ไม่มี event ใน ledger **ไม่ใช่** หลักฐานว่าไม่มีปันผล — สรุปได้เฉพาะช่วงที่ ledger ครอบคลุม
    และผ่านขั้น 1–2 เท่านั้น นอกช่วงนั้นเป็น `XD_UNKNOWN`
+4. **CA ที่ไม่ใช่เงินสด (S25):** ทั้งสอง source มีชุด raw และ adjusted จากรอบดึงเดียวกัน —
+   S1 ใช้ `eod_Y / eod_N`, S0 ใช้ `adjclose / close` · ปันผลเงินสดทำให้อัตราส่วนขยับเล็กน้อย
+   split/stock dividend ทำให้กระโดดเป็นเศษส่วนชัด · วันที่ขยับเกินกว่า `δ` อธิบายได้ → `CA_UNKNOWN`
+   snapshot ต้องเก็บทั้งสองชุดให้ `CA` purpose อ่านได้ · ไม่ต้องเพิ่ม input ใหม่
 
 ## 7. Output schemas
 
@@ -281,7 +285,7 @@ code commit + dirty flag, hashes ของ source ที่ใช้จริง
 | `origins.parquet` | `symbol` str NN · `trade_date` date32 NN · `origin_bar_end` ts[ns,Asia/Bangkok] NULL · `origin_age_sec` int32 NULL · `origin_age_tm` int32 NULL *(null จนกว่า Q03 ผ่าน)* · `origin_available` bool NN · `reason_code` str NULL |
 | `label_availability.parquet` | `source_ref` str NN · `symbol` str NN · `trade_date` date32 NN · `label_present` bool NN · `availability_evidence` str NULL · `lag_status` str NN `{KNOWN,UNKNOWN}` · `lag_days` int32 NULL |
 | `common_dates.parquet` | `symbol` str NN · `trade_date` date32 NN · `a1_eligible` bool NN · `a3_eligible` bool NN · `common` bool NN · `exclusion_reason` str NULL · `peer_coverage_ok` bool NULL |
-| `ca_ledger.parquet` | `symbol` str NN · `ex_date` date32 NULL · `raw_epoch` int64 NN · `amount_thb` float64 NN · `source_ref` str NN · `source_field` str NN · `delta_from_prior` float64 NULL · `cross_check` str NN `{MATCH,MISMATCH,NO_CROSSCHECK}` · `status` str NN `{CONFIRMED,XD_UNKNOWN}` |
+| `ca_ledger.parquet` | `symbol` str NN · `ex_date` date32 NULL · `raw_epoch` int64 NN · `amount_thb` float64 NN · `source_ref` str NN · `source_field` str NN · `delta_from_prior` float64 NULL · `adj_ratio` float64 NULL · `noncash_suspect` bool NN · `cross_check` str NN `{MATCH,MISMATCH,NO_CROSSCHECK}` · `status` str NN `{CONFIRMED,XD_UNKNOWN}` |
 
 `report.md` — scope, สถานะ Q01–Q10, blockers, coverage, ข้อเสนอ threshold/disposition และข้อจำกัด
 
@@ -315,6 +319,7 @@ ID ใช้ prefix `M1-` เพื่อไม่ชนกับ `T-NN` ขอ�
 | M1-17 | Q10: epoch แปลง timezone ผิดวัน แล้วไม่เป็น `XD_UNKNOWN` | §3.5 Q10 |
 | M1-18 | Q10: `MISMATCH` แล้วยัง `CONFIRMED` | §3.5 Q10 |
 | M1-19 | Q10: วันที่ไม่มี event ถูกสรุปว่า "ไม่มีปันผล" | [FEATURES.md](FEATURES.md) §3.5 |
+| M1-28 | Q10: `adj_ratio` กระโดดแบบ split แล้วไม่ตั้ง `noncash_suspect` / ไม่เป็น `XD_UNKNOWN` | S25 |
 | M1-20 | Q03 `BLOCKED` แล้ว Q06/Q07/Q10 รายงาน `PASS` | S18 ข้อ 7 |
 | M1-21 | Partial failure ถูกเขียนเป็น `PASS` แทน `NOT_RUN`/`BLOCKED` | §3.5 |
 | M1-22 | Snapshot ไม่มี `READY.json` หรือมี `FAILED.json` แล้ว reader ยังอ่าน | S20 ข้อ 9 |
@@ -339,7 +344,7 @@ python3.11 -m src.task3.versions4.pipeline.audit run --config src/task3/versions
 
 ## 10. ลำดับอนุมัติถัดไป
 
-1. Sign-off ข้อเสนอ 1 (Q10) ใน protocol §1.2 — ข้ออื่นไม่ขวาง M1
+1. ~~Sign-off ข้อเสนอ 1 (Q10)~~ — ปิดแล้วตาม S25
 2. Review ขอบเขตไฟล์/config/tests ของ **snapshot** (§2) → อนุมัติเขียนสคริปต์
 3. ผู้ดูแลข้อมูลรัน snapshot → ส่ง `READY`/`FAILED` evidence กลับ → ปิด Q01
 4. Review ขอบเขตไฟล์/config/tests ของ **audit** (§3–§8) → อนุมัติเขียนโค้ด

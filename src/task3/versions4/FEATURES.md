@@ -325,7 +325,7 @@ $g_d=\ln(P_d/L_d)$ คือ target ของวัน $d$ ในรูป relat
 **บังคับ:** ต้องมี gate ที่ assert ว่า $g_t$ และ $P_t$ ไม่ปรากฏใน feature matrix ของทุก fold — ไม่ใช่ soft check
 และการเปลี่ยน target ของวัน $t$ ต้องไม่เปลี่ยนค่า feature ของวัน $t$ (T-15)
 
-## 7. F2 — Bank peer และ relative state · cap 8 · **KBANK เท่านั้น**
+## 7. F2 — Bank peer และ relative state · cap 7 · **KBANK เท่านั้น**
 
 $\Pi=\{$`BBL`,`KTB`$\}$ น้ำหนักเท่ากันตรึง ห้ามเปลี่ยนหลังเห็นผล · การสร้างต้องผ่านข้อ 3.7 ทุกข้อ
 $\bar\rho^{\Pi}_d=\frac12\sum_{j\in\Pi}\rho^{(j)}_d$ · index set $I=[t-60,t-1]$ ที่ผ่าน availability ทั้งสองฝั่ง
@@ -336,7 +336,6 @@ $\bar\rho^{\Pi}_d=\frac12\sum_{j\in\Pi}\rho^{(j)}_d$ · index set $I=[t-60,t-1]$
 | `f2_peer_dret_5d` | $\frac12\sum_j\ln\!\big(L^{(j)}_t/L^{(j)}_{t-5}\big)$ | 5 วัน | $L^{(j)}_{t-5}$ | เช่นเดียวกัน | Z1 |
 | `f2_peer_dret_22d` | $\frac12\sum_j\ln\!\big(L^{(j)}_t/L^{(j)}_{t-22}\big)$ | 22 วัน | $L^{(j)}_{t-22}$ | เช่นเดียวกัน | Z1 |
 | `f2_rel_ret_intraday` | $\ln(L_t/O_t)-$ `f2_peer_ret_intraday` | เปิดตลาด → $\theta$ | $\theta$ | ตัวใดตัวหนึ่งขาด | อนุพันธ์ |
-| `f2_peer_disp` | $\mathrm{sd}_{\text{ddof=1}}\big\{\ln(L^{(j)}_t/O^{(j)}_t)\big\}_{j\in\Pi}$ | เปิดตลาด → $\theta$ | $\theta$ | peer ใดขาด | NIST-SD |
 | `f2_beta_60d` | $\hat\beta=\dfrac{\sum_{d\in I}(x_d-\bar x)(y_d-\bar y)}{\sum_{d\in I}(x_d-\bar x)^2}$, $x=\bar\rho^{\Pi}$, $y=\rho^{L}$ | 61 วัน | $L_{t-1}$ | $\sum(x_d-\bar x)^2=0$ → `UNDEFINED_ZERO_VARIANCE` | NIST-LS / P1 |
 | `f2_corr_60d` | $\hat\rho=\dfrac{\sum_{d\in I}(x_d-\bar x)(y_d-\bar y)}{\sqrt{\sum_{d\in I}(x_d-\bar x)^2\sum_{d\in I}(y_d-\bar y)^2}}$ | 61 วัน | $L_{t-1}$ | ฝั่งใดฝั่งหนึ่งแปรปรวนศูนย์ → `UNDEFINED_ZERO_VARIANCE` | SP-PEARSON / P2 |
 | `f2_hedged_intraday` | $\ln(L_t/O_t)-\hat\beta\cdot$ `f2_peer_ret_intraday` | ทั้งวัน + $\hat\beta$ 61 วัน | $\theta$ | ตัวประกอบใดขาด | อนุพันธ์ |
@@ -350,8 +349,10 @@ $\bar\rho^{\Pi}_d=\frac12\sum_{j\in\Pi}\rho^{(j)}_d$ · index set $I=[t-60,t-1]$
 - `f2_beta_60d`/`f2_corr_60d` เป็น **rolling causal feature**: คำนวณใหม่ทุกแถวจาก $d\le t-1$ ที่อนุญาต
   **ไม่ใช่ fitted state ระดับ block** จึงห้าม fit ครั้งเดียวทั้ง training แล้วเรียกว่า rolling-60d
   และห้ามใช้ `rolling().apply()` บนตารางที่ยังมีแถววัน $t$ (integrity incident)
-- `f2_peer_disp` เมื่อ $\lvert\Pi\rvert=2$ มีค่าเท่ากับ $\lvert a-b\rvert/\sqrt2$ เสมอ — เป็นการแปลงเชิงเดียว
-  ของผลต่างสองค่า ไม่ใช่การวัดการกระจายของกลุ่มที่มีสมาชิกมาก (T-08)
+- **`f2_peer_disp` ถอดออกจากชุดอ้างอิงตาม S25**: เมื่อ $\lvert\Pi\rvert=2$ มีค่าเท่ากับ
+  $\lvert a-b\rvert/\sqrt2$ เสมอ (พิสูจน์ในข้อ 11.6) จึงเป็นการแปลงเชิงเดียวของผลต่างสองค่า
+  collinear กับ `f2_rel_ret_intraday` และไม่ใช่การวัดการกระจายของกลุ่ม → ย้ายไป backlog ข้อ 13
+  ใส่กลับได้เมื่อ peer เป็นสามตัวขึ้นไป (รอบ 3, N3-K) ซึ่งตอนนั้นจึงเป็น dispersion จริง
 - Peer ไม่ถูกปรับ XD (ข้อ 3.5) — known limitation ที่ต้องรายงาน
 
 ## 8. F3 — Causal wavelet decomposition · cap 5
@@ -417,7 +418,7 @@ $RE_A=1-RE_1-RE_2$ เป็น linear combination ของสองตัว�
 | $R^2$ / relative energy | `f1_trend_r2_120m`, `f3_wav_re_d1`, `f3_wav_re_d2` | `0.0` | ไม่มีโครงสร้างที่อธิบายได้ |
 | beta | `f2_beta_60d` | `1.0` | สมมติเคลื่อนตามกลุ่มเต็ม conservative กว่า 0 |
 | correlation | `f2_corr_60d` | `0.0` | ไม่มีความสัมพันธ์ |
-| volatility level | `f0_rms_intraday`, `f1_rms_60m`, `f1_dvol_*`, `f1_gap_sd22`, `f1_parkinson_5d`, `f1_dhl_1d`, `f2_peer_disp`, `f3_wav_d1_std` | `0.0` | ค่าที่นิยามได้ ไม่ใช่ค่าที่แต่งขึ้น |
+| volatility level | `f0_rms_intraday`, `f1_rms_60m`, `f1_dvol_*`, `f1_gap_sd22`, `f1_parkinson_5d`, `f1_dhl_1d`, `f3_wav_d1_std` | `0.0` | ค่าที่นิยามได้ ไม่ใช่ค่าที่แต่งขึ้น |
 | count / flag / coverage | `f0c_*` | ไม่มี missing โดยโครงสร้าง | — |
 
 - `f0_range_intraday` อยู่ในกลุ่ม volatility level (`0.0`)
@@ -436,9 +437,9 @@ $[t-60,t-1]$ จึงต้องมี $L_{t-61}$ · ใช้ค่าเด�
 |---|---|---:|---:|---|
 | `FS0` | F0 + F0C | 11 | 11 | fixed control |
 | `FS1` | FS0 + F1 | 32 | 32 | treatment `H-F1` · control ของ `H-F2`/`H-F3` |
-| `FS2` | FS1 + F2 | — | 40 | treatment `H-F2` (KBANK เท่านั้น ตาม FR-10) |
+| `FS2` | FS1 + F2 | — | 39 | treatment `H-F2` (KBANK เท่านั้น ตาม FR-10) |
 | `FS3` | FS1 + F3 | 37 | 37 | treatment `H-F3` โดยไม่มี peer |
-| `FS4` | FS2 + F3 | — | 45 | treatment `H-F3` เมื่อมี peer (KBANK เท่านั้น) |
+| `FS4` | FS2 + F3 | — | 44 | treatment `H-F3` เมื่อมี peer (KBANK เท่านั้น) |
 
 `FS3` เดิมกำกวมเพราะเขียนรวม `FS1+F3` กับ `FS2+F3` ไว้แถวเดียว ทำให้ชุด 37 features ของ KBANK
 ไม่มีตัวเลข `|F_s|` ทั้งที่ [PROTOCOL.md](PROTOCOL.md) §8.3 อนุมัติไว้เป็นชุด D ตาม S23
@@ -522,7 +523,8 @@ $x=(-1,0,1)$, $y=(-1,1,3)$:
 | **beta-hedged move** $y-\hat\beta x$ ที่ $x=1$ | `1.0` |
 
 สองบรรทัดสุดท้ายต่างกัน `1.0` ทั้งที่ fit สมบูรณ์ — นี่คือเหตุผลของ FR-07
-Dispersion ของสอง peer: $\ln$ return $(0.004,-0.002)$ → `f2_peer_disp` $=$ `0.004242640687119285` $=\lvert a-b\rvert/\sqrt2$
+Dispersion ของสอง peer: $\ln$ return $(0.004,-0.002)$ → `0.004242640687119285` $=\lvert a-b\rvert/\sqrt2$
+ตัวเลขนี้คือ **หลักฐานที่ใช้ถอด** `f2_peer_disp` ตาม S25 (ข้อ 7, 13) ไม่ใช่ test ที่ implementation ต้องผ่าน
 
 ### 11.7 F3 — db2 filter identities และ fixture
 
@@ -559,7 +561,9 @@ Fixture `x = [3,7,1,1,-2,5,4,6]` ซ้ำสองรอบ (16 ค่า) → 
 
 ## 12. Test registry — สิ่งที่ implementation ต้องผ่านก่อนใช้ feature
 
-Tolerance ที่ตรึงก่อนเห็นคะแนน: synthetic float64 ใช้ `rtol=1e-12, atol=1e-12` ·
+Tolerance ที่ตรึงก่อนเห็นคะแนน (S25): synthetic float64 ใช้ `rtol=1e-12, atol=1e-15` ·
+`atol` เดิม `1e-12` หลวมเกินไปสำหรับปริมาณที่ **ควรเป็นศูนย์** (เช่น $d_1$ ของ input เชิงเส้น ~`1e-17`)
+จะปล่อย filter ที่พังผ่านได้ · ส่วนค่าขนาดใหญ่ `rtol` คุมอยู่แล้ว · vanishing-moment คง `1e-16` ·
 mask, timestamp, count, reason code และ ID เทียบแบบ **exact** · ห้ามผ่อน tolerance ภายหลังเพื่อให้ผ่าน (§10.2)
 
 | ID | Group (§10.2) | สิ่งที่ต้องพิสูจน์ | Expected |
@@ -571,7 +575,6 @@ mask, timestamp, count, reason code และ ID เทียบแบบ **exac
 | **T-05** | Formula | location ที่ low/high; $H=\Lambda$ ต้องเดินเส้นทาง `UNDEFINED_ZERO_DENOM` ก่อน impute `0.5` | ข้อ 11.4 |
 | **T-06** | Formula | z-score `ddof=1`; การใช้ default `ddof=0` ต้องถูกจับได้ | ข้อ 11.4 |
 | **T-07** | Formula | db2 filter identities, vanishing moments, ความยาว/ลำดับ, fixture, scale invariance ของ ratio, $T\ne\sum x^2$ | ข้อ 11.7 |
-| **T-08** | Formula | `f2_peer_disp` $=\lvert a-b\rvert/\sqrt2$ เมื่อมีสอง peer | ข้อ 11.6 |
 | **T-09** | Time | ตาราง $\mathrm{at}(k)$ ทั้งแถว รวม $k=89,120$ ที่คร่อมพัก | ข้อ 3.1 |
 | **T-10** | Time | endpoint ที่ไม่มีแท่ง → `MISSING_ENDPOINT` **ไม่ใช่** แท่งใกล้เคียง | reason code |
 | **T-11** | Time | ทุกสมาชิกของ $G^{(10)}_t$ มี endpoint สอง จุดอยู่ใน segment เดียวกัน | ไม่มี return คร่อมพัก |
@@ -594,6 +597,7 @@ Negative control: ใส่ forbidden input (แท่งหลัง cutoff, $P
 
 | แนวคิด | เหตุผลที่ยังไม่รวม |
 |---|---|
+| `f2_peer_disp` (sd ของ peer intraday return) | สองสมาชิกทำให้เท่ากับ $\lvert a-b\rvert/\sqrt2$ เสมอ (ข้อ 11.6) ถอดตาม S25 · ใส่กลับเมื่อ peer $\ge 3$ ในรอบ 3 |
 | `f1_ret_1m` (reversal 1 นาที) | จุดที่ข้อมูล 1min น่าจะเพิ่มข้อมูลเหนือ v3 มากที่สุด แต่เป็น feature ใหม่ ไม่ใช่การพอร์ต |
 | RMS ที่ sampling 1 tm หรือ 5 tm | เปลี่ยน sampling = เปลี่ยนปริมาณที่วัด และเสี่ยง bid-ask bounce [ABDL1] |
 | $RVol=\sqrt{\sum r^2}$ เป็น feature แยก | คนละหน่วยกับ RMS ต้องเป็น specification ใหม่ |

@@ -1,8 +1,8 @@
 # Task 3 v4 — Development Protocol
 
-สถานะ: **DRAFT — D01–D09 อนุมัติระดับแนวทางตาม S21; เหลือ 5 ข้อเสนอรอ sign-off เพื่อปิด M0** (ดู §1.2)
+สถานะ: **M0 CLOSED — ข้อเสนอห้าข้อ sign-off แล้วตาม S25 (2026-09-06); เกณฑ์ M0 ครบตาม §1.2**
 
-Revision: `v4-protocol-draft-19` · วันที่: 2026-09-06 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-20` · วันที่: 2026-09-06 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -53,14 +53,15 @@ Revision: `v4-protocol-draft-19` · วันที่: 2026-09-06 · ผู้�
 | S22 | งบการทดลอง | APPROVED | เจ้าของให้งบเต็มที่ ไม่มีเพดาน specs รวมที่ตรึงล่วงหน้าเพื่อประหยัด compute; วางทะเบียน/จำนวน fits/seeds และ stopping rule ต่อชุดตาม §8.2 | §8.2 |
 | S23 | ตารางทดลองห้ารอบและ reference matrix | APPROVED | รอบแรก A–E ตามหุ้น × Ridge/ExtraTrees × สาม arms รวม 48 configs; ExtraTrees ensemble ห้า seeds; ลำดับรอบ 2–5 ตาม §8.1/§8.3 | §8 |
 | S24 | Leakage contract ทุกหัวข้อและ split permissions | APPROVED | ยืนยันแนวทางทั้งหมดและกำหนดขอบเขตข้อมูลแยกตาม zone/stage/fit block; ใช้ gates D01–D09 ตาม §4.7/§10.1 ก่อนใช้ผล | §4.7, §10.1 |
-| D01 | Prediction contract | POLICY_APPROVED | Closing gap/raw close ตาม v3 บน 1min; ยังต้อง pin rounding mode, label availability และ edge-case/fallback contract | §2 |
+| S25 | ห้าข้อเสนอปิด M0 | APPROVED | Q10 ทาง (ก), warm-up ไม่ข้ามโซน, rounding half-even, no-origin-no-score, `N_min` จาก block คับสุด พร้อมการแก้เชิงเทคนิค B1/B5/B6/C1/C4 | §1.2 |
+| D01 | Prediction contract | APPROVED | Closing gap/raw close บน 1min; rounding half-even และ no-origin-no-score ปิดตาม S25; `label_lag` วัดใน M1 | §2 |
 | D02 | Data acceptance | POLICY_APPROVED | คงหลัก quality ของ v3; ตรวจ thresholds/semantics ใหม่สำหรับ 1min ตาม S10–S20; หลักฐานยังไม่ผ่าน | §3 |
-| D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | ยืนยัน zones/folds, expanding training, freeze ภายใน block และสาม history arms; fit registry/calendar/lag ยังต้อง pin | §4 |
+| D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | zones/folds, expanding training, freeze ภายใน block, สาม arms และกฎ warm-up ปิดตาม S25; fit registry/calendar/lag รอ M1 | §4 |
 | D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation ซึ่ง FEATURES.md §9 ปิดค่าแล้ว; เหลือลำดับ transform และ serialization | §5 |
 | D05 | EDA และ change control | POLICY_APPROVED | Mechanism → hypothesis → comparator → registered criteria/budget → evidence; ทะเบียนจริงก่อนรัน | §6 |
 | D06 | Feature specifications | POLICY_APPROVED | Reference ablation matrix อนุมัติตาม S23; FEATURES.md ปิดสูตร/lookbacks/missingness/F3 แล้ว; Q10 pin CA source แล้ว เหลือค่าที่รอ M1 | §7 |
 | D07 | Baseline/model/search | POLICY_APPROVED | ตารางห้ารอบ/48 reference configs และ ExtraTrees ห้า seeds ตาม S23; exact params/seed values/search และ stopping rule ต่อชุดยังต้อง pin | §8 |
-| D08 | เกณฑ์ตัดสินผล | POLICY_APPROVED | RMSE primary, MAE/tails/relative skill และ paired block bootstrap; eligibility/tie-break/tolerance/fallback population ยังต้องปิด | §9 |
+| D08 | เกณฑ์ตัดสินผล | POLICY_APPROVED | RMSE primary, MAE/tails/skill; fallback population และ bootstrap block length ปิดตาม S25; eligibility/tie-break/tolerance ยังต้องปิดก่อนเห็นผล | §9 |
 | D09 | Integrity และ freeze | POLICY_APPROVED | สูตรมีแหล่งอ้างอิงและ independent fixtures พร้อม leakage/fit-scope/peer tests; tolerances และ suite mapping ก่อนรัน | §10 |
 
 หลักฐาน S01–S02: คำสั่งเจ้าของให้จบที่ validation/report และการอนุมัติขอบเขต milestones
@@ -98,6 +99,12 @@ S21 เปลี่ยนลำดับงานปัจจุบันกล�
 สาม history arms, ExtraTrees ห้า seeds/ensemble และลำดับ shortlist-based rounds ตาม §8
 จำนวน 48 configurations เป็นขนาดรอบอ้างอิง ไม่ใช่เพดานทั้ง v4; ยังไม่ใช่การอนุมัติให้รัน
 หรือการอนุมัติ MAE ≤ B0 เป็น hard gate
+
+หลักฐาน S25: เจ้าของระบุ “ok commit เลย” เมื่อ 2026-09-06 หลัง review คำแนะนำรายข้อ
+อนุมัติข้อเสนอทั้งห้าใน §1.2 โดย warm-up ใช้กฎที่แก้แล้วตาม §4.2 ไม่ใช่ข้อเสนอเดิมที่ถอนไป
+พร้อมการแก้เชิงเทคนิค: ถอด `f2_peer_disp`, tolerance `atol`, zero-variance behavior,
+`label_lag` แบบ max และ bootstrap block length · บันทึกใน `v4-protocol-draft-20`
+เป็นการอนุมัติ **นโยบายและค่า** ไม่ใช่การอนุมัติให้รัน M1 ซึ่งยังต้องขอขอบเขตแยก
 
 หลักฐาน S24: เจ้าของระบุ “โอเคหมดแล้ว อยากให้ระวังเรื่อง leak ทุกหัวข้อเลย แยก data split
 อย่างชัดเจน” ยืนยันแนวทางและให้บันทึก split/leakage contract ครอบคลุมทุก D01–D09
@@ -141,7 +148,7 @@ S21 เปลี่ยนลำดับงานปัจจุบันกล�
 และต้อง invalidate หรือ re-run การแก้เกณฑ์ย้อนหลังเพื่อ rescue trial เดิมเป็นข้อห้าม
 ไม่ใช่เรื่องของการบันทึกให้ครบ
 
-### 1.2 สิ่งที่เหลือเพื่อปิด M0
+### 1.2 สถานะ M0 — ปิดแล้ว (S25, 2026-09-06)
 
 เกณฑ์จบ M0 ตาม [MILESTONES.md](MILESTONES.md) คือเจ้าของอนุมัติ **protocol revision /
 read scope / check registry / training calibration bounds** และ pending ทุกข้อมี
@@ -151,25 +158,33 @@ read scope / check registry / training calibration bounds** และ pending �
 |---|---|
 | Training calibration bounds | ✅ S17 (§3.1) |
 | Audit stage กัน final test | ✅ audit bounds อยู่ใน S0/S1; §4.7 + L-D02/L-D09 คุม |
-| Check registry | ⏳ Q01–Q09 อนุมัติแล้ว (S17); Q10 pin source แล้ว รอ sign-off |
-| Read scope | ⏳ §4.1/§4.7 อนุมัติแล้ว; รอ sign-off กติกา warm-up (§4.2) |
-| Pending มี gate ชัด | ⏳ รอ sign-off ข้อเสนอด้านล่าง |
-| Protocol revision | ⏳ รอ sign-off `v4-protocol-draft-19` |
+| Check registry | ✅ Q01–Q09 (S17) + Q10 ทาง (ก) พร้อมขั้นที่ 4 (S25, §3.5) |
+| Read scope | ✅ §4.1/§4.7 + กฎ warm-up ไม่ข้ามโซน (S25, §4.2) |
+| Pending มี gate ชัด | ✅ ทุกข้อที่เหลือมีเจ้าภาพเป็น M1 หรือ M2 (ตารางล่าง) |
+| Protocol revision | ✅ `v4-protocol-draft-20` |
 
-**ห้าข้อเสนอที่รอ sign-off — ไม่มีข้อใดต้องรอข้อมูล ทั้งหมดเป็นการตัดสินล้วน:**
+**ห้าข้อที่ปิดด้วย S25:**
 
-| # | เรื่อง | ข้อเสนอ | หัวข้อ |
+| # | เรื่อง | ข้อสรุป | หัวข้อ |
 |---|---|---|---|
-| 1 | Q10 CA ledger | เดินทาง (ก): Yahoo `events.dividends` เป็น ledger หลัก + SETSMART `prior` เป็น cross-check | §3.5 |
-| 2 | Warm-up ข้าม zone | อนุญาต ≤ `W` วัน เป็น feature input เท่านั้น ภายใต้เงื่อนไขสี่ข้อ | §4.2 |
+| 1 | Q10 CA ledger | ทาง (ก): Yahoo `events.dividends` เป็น ledger หลัก + SETSMART `prior` เป็น cross-check + ขั้นที่ 4 ตรวจ CA ที่ไม่ใช่เงินสดจาก adjusted/unadjusted ratio | §3.5 |
+| 2 | Warm-up | **ไม่ข้ามโซน** — แถวที่ warm-up ไม่พอให้ตัดออก ไม่ impute (ข้อเสนอเดิมถอนแล้ว) | §4.2 |
 | 3 | Rounding mode | round-half-even ที่ 2 ตำแหน่ง | §2.4 |
 | 4 | Common fallback | "no origin, no score" ตัดจาก union ของทุก spec พร้อมกัน | §9 |
 | 5 | `N_min` เทียบ `W` | ตัดสิน feature membership จาก block ที่คับที่สุด แล้ว freeze ทั้ง config | §8.3 |
 
-**ไม่อยู่ในเกณฑ์ M0 — เป็น exit gate ของ M1/M2 ตามที่เอกสารนี้ระบุไว้เอง:**
-`label_lag`, staleness threshold, `min_coverage`, session schedule/timezone verification,
-block length ตาม calendar 2026 จริง, exact parameters/seed values,
-selection/tie-break rules และการ unblock Q01 (งาน snapshot ตาม S20)
+**การแก้เชิงเทคนิคที่ปิดพร้อมกัน:** ถอด `f2_peer_disp` ออกจากชุดอ้างอิง (FEATURES.md §13) ·
+tolerance `atol` เป็น `1e-15` (FEATURES.md §12) · zero-variance = คงคอลัมน์ (§5) ·
+`label_lag` ของ A1/A3 ใช้ `max` ของสอง source (§3.3) · bootstrap block = fit-block length (§9)
+
+**ที่เหลือทั้งหมดมีเจ้าภาพชัดแล้ว — ไม่ใช่ gate ของ M0:**
+
+| ค้างที่ | รายการ |
+|---|---|
+| M1 | `label_lag` (ทั้งสอง source), staleness threshold, `min_coverage`, session schedule/timezone, calendar 2026 + block length, first usable training date ต่อ arm |
+| M2 | exact parameters/seed values, inner split sizes, all-missing behavior, transform order |
+| ก่อนเห็นผล M4 | eligibility/tie-break/tolerance, CI rule ของ bootstrap |
+| งาน M1 (ไม่ใช่ gate) | unblock Q01 ผ่าน snapshot ตาม S20 |
 
 <a id="p2"></a>
 
@@ -285,11 +300,10 @@ export คนละชุดจากต้นทางเดียวกัน 
   การนับ/score/fallback ของแถวเหล่านี้ต้องปิดใน D08 ก่อนรายงานคะแนน
 - เก็บ `prediction_raw` และ `prediction_2dp` ตาม S21; primary scoring ใช้สองตำแหน่งตาม §9
   ไม่ snap ลง tick grid โดยอัตโนมัติ
-  **ข้อเสนอ (รอ sign-off) — rounding mode = round-half-even ที่ 2 ตำแหน่ง**
+  **S25 — rounding mode = round-half-even ที่ 2 ตำแหน่ง (APPROVED)**
   ตรงกับ IEEE-754 และเป็นพฤติกรรมของ `numpy.round`/`round()` ของ Python จึงไม่ต้องเขียน
   โค้ดพิเศษที่อาจ diverge จาก replay · ใช้กฎเดียวกันกับ candidate และ baseline ทุกตัว
-  ทางเลือกอื่นคือ half-up ซึ่งใกล้ความคาดหวังของคน แต่ต้อง implement เองและ tick ของ
-  KBANK/ADVANC เป็น 0.25–0.50 บาท การปัดที่ 2 ตำแหน่งจึงแทบไม่เปลี่ยนอันดับไม่ว่าเลือกทางใด
+  ห้าม implement half-up เองหรือพึ่ง default ของไลบรารีอื่นโดยไม่ประกาศ
 - คง failed/missing prediction records เพื่อรายงาน coverage; ไม่ลบวันที่โมเดลแพ้เพื่อทำให้คะแนนดีขึ้น
 
 ### 2.5 Tick-lattice: challenger ที่เสนอ ไม่เปลี่ยนสิ่งที่ต้องทำนาย
@@ -324,8 +338,8 @@ Tail bins ที่รวมหลายราคามิได้เก็บ�
 ยืนยัน daily raw close + closing gap, Gold/Silver ตาม arm และ cutoff 15:59 บน 1min
 เก็บทั้ง prediction เต็ม precision และสองตำแหน่งทศนิยม; ไม่ snap tick เป็นผลหลัก
 Tick-lattice ใน §2.5 เป็น backlog ไม่อยู่ในรอบอ้างอิง และไม่มีงบให้รันโดยอัตโนมัติ
-ก่อนรันยังต้อง pin rounding mode, label revision/availability และ common fallback/edge cases
-ตาม §3/§9 การอนุมัติแนวทางไม่รับรอง arrival จริงหรือเปลี่ยน cutoff ส่วนกลางของ task อื่น
+Rounding mode และ common fallback ปิดแล้วตาม S25 (§2.4, §9); เหลือ label revision/availability
+ที่ต้องวัดใน M1 ตาม §3 การอนุมัติแนวทางไม่รับรอง arrival จริงหรือเปลี่ยน cutoff ส่วนกลางของ task อื่น
 
 <a id="p3"></a>
 
@@ -407,6 +421,11 @@ Training ใช้ source ตาม arm S07 และ validation ใช้ Gold 
 เมื่อ label ขาดให้บันทึก unavailable โดยไม่แทน Gold/Silver ข้ามกันอัตโนมัติ
 หาก source ขัดกันให้บันทึก evidence และใช้ source ที่ spec กำหนด ไม่เฉลี่ยหรือเลือกค่าที่ทำให้คะแนนดีขึ้น
 
+**S25 — `label_lag` ของ A1/A3 ใช้ `max(lag_gold, lag_silver)`:** วัด lag ของแต่ละ source
+แยกกันใน M1 แล้วใช้ค่ามากกว่าเป็น fit-as-of ของทั้งสอง arm เพื่อให้เห็นข้อมูลที่เวลาเดียวกันจริง
+ถ้าใช้ lag ของตัวเอง arm ที่ label มาเร็วกว่าจะได้เปรียบ และความต่างที่วัดได้จะปนความสดของ label
+ไม่ใช่ผลของ label source · รายงานค่า lag ทั้งสองแยกเสมอ
+
 การเทียบ A1/A3 ต้อง pin training dates ชุดเดียวกันต่อ fit block โดยอิง availability/quality
 ของทั้งสอง source ก่อนเห็นคะแนน พร้อมรายงานวันที่หลุดและสาเหตุ มิฉะนั้นจะเปลี่ยนทั้งแหล่ง label
 และจำนวนตัวอย่าง; validation dates/Gold labels ของทุก arm ต้องเป็นชุดเดียวกันตาม §4/§9
@@ -457,7 +476,7 @@ Q01 ต้องผ่านก่อนอ่านแถวจริง โด
 `BLOCKER` ห้ามรับรอง scope ที่ได้รับผลกระทบ; `QUARANTINE` คือแยกรายการในผล derived พร้อม lineage
 ไม่แก้ input; `REPORT` ไม่ใช่การอนุมัติยกเว้นหรือคัดวันทิ้ง ผลที่ยังตรวจไม่ได้ต้องระบุเหตุผล ไม่รายงาน PASS
 
-**Q10 — CA source ที่ pin (พบจาก metadata inspection 2026-09-06; ยังไม่อ่านแถว):**
+**Q10 — CA source ที่ pin · ทาง (ก) APPROVED ตาม S25** (พบจาก metadata inspection 2026-09-06; ยังไม่อ่านแถว):
 [FEATURES.md](FEATURES.md) §3.5 บังคับ fail-closed สำหรับ corporate action และ features สามตัว
 ใน `FS0` ต้องใช้ ledger นี้ — `f0_ret_prev_open` (ต้องมี `δ_t`), `f0c_is_xd`, `f0c_ca_window_open`
 ตรวจ schema ของ raw sources แล้วพบว่ามีข้อมูลพอสำหรับ **cash dividend** ครบทั้ง S0 และ S1
@@ -478,6 +497,11 @@ SETSMART มีทั้งชุด `eod_N` (unadjusted) และ `eod_Y` (adj
 2. `date` ของ Yahoo เป็น epoch UTC และยังไม่ยืนยันว่าเป็น **ex-date** ตามปฏิทินไทย
    ต้องแปลง timezone แล้วเทียบกับ Q03 ก่อนทำ `f0c_is_xd`; แปลงผิดหนึ่งวันทำให้ XD flag เลื่อน
 3. ช่วงทับ (`2021+`) ที่สองแหล่งไม่ตรงกันเป็น `XD_UNKNOWN` ไม่เลือกแหล่งที่ทำให้ผลดีขึ้น
+4. **ตรวจ corporate action ที่ไม่ใช่เงินสด (S25):** ทั้งสอง source มีทั้งชุด raw และ adjusted
+   จากรอบดึงเดียวกัน — S1 ใช้ `eod_Y / eod_N` ของ SETSMART, S0 ใช้ `adjclose / close` ของ Yahoo
+   ปันผลเงินสดทำให้อัตราส่วนขยับเล็กน้อย แต่ split/stock dividend ทำให้กระโดดเป็นเศษส่วนชัด
+   วันที่อัตราส่วนขยับเกินกว่า `δ` อธิบายได้ → `CA_UNKNOWN` ไม่ปล่อยผ่าน
+   ตรวจได้จากข้อมูลที่ pin แล้วทั้งหมด ไม่ต้องหา source ใหม่
 
 **ขอบเขตที่ยังปิดไม่ได้และต้องรายงานเป็นข้อจำกัด:** ทั้งสอง source ให้เฉพาะ **cash dividend**
 ตรงกับ scope ของ FEATURES.md §3.5 พอดี แต่ **ไม่ครอบคลุม split/rights/stock dividend/merger**
@@ -680,20 +704,30 @@ purge ที่ต้องมีคือ `label_lag` เท่านั้น 
 - Calendar วันหยุดไทยของ deployment window และ block lengths — ข้อเสนอ 22 วันทำการยืมจาก v3
   ยาวเกิน 26 ก.ย.–25 ต.ค. 2026 ซึ่งเหลือ ~18 วันทำการหลังหักวันหยุด ต้อง pin ตาม calendar จริง
 - Training end/as-of ต่อ block, minimum coverage และ inner split sizes
-- **สิทธิ์อ่าน warm-up ข้าม zone** — [FEATURES.md](FEATURES.md) §10 ตรึง `W = 61` วันทำการ
-  ขณะที่ A1/A3 เริ่มที่ `2021-01-04` และ §4.7 สั่งปฏิเสธวันที่นอก allowlist
-  ต้องตัดสินว่าการอ่านแท่งก่อน `2021-01-04` เพื่อเป็น **input ของ warm-up เท่านั้น**
-  (ไม่ใช่ training row และไม่มี label เข้ามา) นับเป็นการอ่าน S0 หรือไม่
-  ถ้าห้าม → A1/A3 เสีย 61 วันแรกของ S1 ขณะที่ A2 ได้ warm-up ฟรีจาก S0
-  ทำให้ `A2 − A1` มี **confound ที่สี่** นอกเหนือจากสามข้อใน §4.1 ต้องบันทึกไม่ว่าจะตัดสินทางใด
-  **ข้อเสนอ (รอ sign-off) — อนุญาต warm-up read ภายใต้เงื่อนไขสี่ข้อ:**
-  (1) อ่านได้ไม่เกิน `W` วันทำการก่อนวันเริ่ม zone ของ arm นั้น
-  (2) เข้าได้เฉพาะทาง **feature input** — ห้ามมี label ของวันเหล่านั้นเข้าสู่ target/fit/score
-  (3) แถว warm-up ไม่เป็น training row และไม่เป็น validation row ของ arm ใดทั้งสิ้น
-  (4) log แยกเป็น `warmup_read` ต่อ arm/block เพื่อให้ L-D03 ตรวจได้ว่าไม่มี label หลุด
-  เหตุผล: ข้อห้ามที่แท้จริงใน §4.7 คือการเห็น **label** ก่อนเวลา ไม่ใช่การเห็นแท่งราคาในอดีต
-  ซึ่งอยู่ก่อน cutoff ของแถวนั้นอยู่แล้ว · การอนุญาตทำให้ A1/A3 มีวันประเมินเท่า A2 จริง
-  และตัด confound ที่สี่ทิ้ง · **S2 ไม่เข้าข่ายนี้** ไม่มี warm-up ใดข้ามเข้า S2 ได้
+**S25 — Warm-up ไม่ข้ามโซน (APPROVED):** ข้อเสนอเดิมที่ให้เปิดสิทธิ์อ่านแท่งข้ามโซน **ถอนแล้ว**
+เพราะมองข้ามว่า daily features กินไปถึง label ไม่ใช่แค่แท่งราคา: `ρ_d = ln((P_d+δ_d)/P_{d-1})`
+ทำให้ `f1_dret_*`, `f1_dvol_*`, `f1_dloc_22d` และ `f1_gap_*` ต้องมี `P_d` ย้อนหลัง
+A1 ใช้ Gold ซึ่งเริ่ม `2021-01-01` จึงไม่มี label ให้ warm-up ไม่ว่าจะเปิดสิทธิ์อ่านแท่งหรือไม่
+และการเอา Silver มาเติมจะทำลายนิยามของ arm ทันที
+
+**กฎเดียวที่ใช้:** แถว feature จะถูกสร้างก็ต่อเมื่อ **input ทุกตัวหาได้จาก source ที่ arm นั้น
+มีสิทธิ์** — ไม่มีการอ่านข้ามโซนในทุกกรณี แถวที่ warm-up ไม่พอให้ **ตัดออก** ไม่ impute
+
+- A1/A3: training ที่ใช้ได้จริงเริ่ม ~61 วันทำการหลัง `2021-01-04` (≈ `2021-04-05`; pin ตาม calendar จริงใน M1)
+- A2: เริ่ม ~61 วันทำการหลัง `2017-10-18`
+- ไม่ต้องเพิ่ม read permission ใหม่ ไม่เพิ่มพื้นที่ leak และไม่มีแถวที่ถูก impute เป็น 0 ปลอม
+- "A1 มีวันน้อยกว่า 61 วัน" เป็น **คุณสมบัติของ arm ที่รายงานตรง ๆ** ไม่ใช่ confound ที่ซ่อนอยู่
+- ต้องรายงาน first usable training date ต่อ arm ต่อหุ้น เสมอ
+
+ต้นทุนคือ 61 จาก ~615 วันของ S1 calibration (~10%) ซึ่งถูกกว่าการมี feature ปลอม 61 แถว
+
+**ยังต้องปิดก่อน M2:**
+
+- ค่า `label_lag` — วัด lag จริงของทั้ง Gold และ Silver ใน M1 แล้วใช้ `max` ตาม S25 (§3.3)
+  เป็นรายการเดียวกับ label availability rule ใน §2.2 จึงต้องปิดพร้อม D01
+- Calendar วันหยุดไทยของ deployment window และ block lengths — ข้อเสนอ 22 วันทำการยืมจาก v3
+  ยาวเกิน 26 ก.ย.–25 ต.ค. 2026 ซึ่งเหลือ ~18 วันทำการหลังหักวันหยุด ต้อง pin ตาม calendar จริง
+- Training end/as-of ต่อ block, minimum coverage และ inner split sizes
 
 ไม่มีการเปิด S2 เพื่อหาค่าที่เหมาะสม
 
@@ -817,8 +851,15 @@ Manifest/cache/artifact ต้องผูก source/config/code revision, scope
 ใน pipeline M2; scaler/imputer/selector ต้อง fit เฉพาะ training partition ตามกฎ repository
 กฎนี้ครอบคลุม training ของ inner fold ด้วย ไม่ใช่ fit ครั้งเดียวก่อนแบ่ง folds
 
-**ยังต้อง pin ก่อนรัน:** ลำดับ transform, zero-variance/all-missing behavior และ parameter
-serialization ที่ทดสอบได้ตามแนวทางข้างต้น — constants ต่อ feature ไม่อยู่ในรายการนี้แล้ว (FEATURES.md §9)
+**S25 — zero-variance behavior (APPROVED):** feature ที่ variance เป็นศูนย์ใน split ใด
+**คงคอลัมน์ไว้ ห้าม auto-drop** เช่น `f0c_ca_window_open` ที่อาจเป็น 0 ทั้ง split
+เหตุผล: การถอดอัตโนมัติทำให้ `|F_s|` ไม่เท่ากันระหว่าง arm (A2 อาจมี `XD_UNKNOWN` ใน S0 แต่ A1 ไม่มี)
+ซึ่งทำให้ feature set เทียบกันไม่ได้ — แพงกว่าคอลัมน์คงที่หนึ่งคอลัมน์มาก
+`StandardScaler` ที่ variance เป็นศูนย์ให้ `scale_ = 1` แล้วคืน 0 (ไม่หารด้วยศูนย์) และ tree
+ไม่เลือก split บนคอลัมน์คงที่ · ต้องรายงานเป็น zero-variance ใน build report ทุกครั้ง
+
+**ยังต้อง pin ก่อนรัน:** ลำดับ transform, all-missing behavior และ parameter serialization
+ที่ทดสอบได้ตามแนวทางข้างต้น — constants ต่อ feature ไม่อยู่ในรายการนี้แล้ว (FEATURES.md §9)
 
 **ผลส่งมอบก่อน M2:** Preprocessing specification ของ baseline/candidate ขั้นต้น
 การเปรียบเทียบ scaler หลายแบบภายหลังต้องลงทะเบียนใน §6/§8
@@ -1023,9 +1064,9 @@ Final test และ embargo ยังใช้ตามเดิม; การ�
 |---|---|---|---:|---:|
 | A | F0 + F0C | `FS0` | 11 | 11 |
 | B | FS0 + F1 | `FS1` | 32 | 32 |
-| C | FS1 + F2 | `FS2` | — | 40 |
+| C | FS1 + F2 | `FS2` | — | 39 |
 | D | FS1 + F3 | `FS3` | 37 | 37 |
-| E | FS2 + F3 | `FS4` | — | 45 |
+| E | FS2 + F3 | `FS4` | — | 44 |
 
 เดิม FEATURES.md §10 รวม `FS1+F3` กับ `FS2+F3` ไว้ในแถว `FS3` แถวเดียว ทำให้ชุด D ของ KBANK
 (37 features) ไม่มีตัวเลข `|F_s|` ซึ่งไม่ใช่เรื่องชื่อ เพราะ `N_min ≥ 12|F_s|` ใช้ค่านี้เป็นตัวคูณ
@@ -1060,16 +1101,16 @@ Ridge เป็น deterministic reference หนึ่ง fit ต่อ config/
 ตัวเลขนี้นับ F3 reference representation เดียว ส่วน F3 native 1min เป็น challenger แยกในรอบ 2
 
 **ต้องตัดสินก่อนรัน — `N_min ≥ 12|F_s|` ชนกับ `W = 61` ที่ fit block แรก:**
-KBANK-E ต้องการ `12 × 45 = 540` training rows ขณะที่ S1 prefix `2021-01-04`–`2023-07-14`
+KBANK-E ต้องการ `12 × 44 = 528` training rows ขณะที่ S1 prefix `2021-01-04`–`2023-07-14`
 มีราว 615 วันทำการ หัก warm-up 61 วันเหลือ ~554 (ตัวเลขต้องคำนวณจาก calendar จริงใน M1)
-margin ~14 วันซึ่ง exclusions จาก Q06 กินหมดได้ง่าย เมื่อ trip แล้ว drop order ของ
+margin ~26 วันหลังถอด `f2_peer_disp` ตาม S25 ซึ่ง exclusions จาก Q06 ยังกินหมดได้ เมื่อ trip แล้ว drop order ของ
 [FEATURES.md](FEATURES.md) §10 จะตัด `f2_beta_60d`/`f2_corr_60d`/`f2_hedged_intraday`/`f1_dret_60d`
 ทำให้ **block แรกรัน feature set คนละชุดกับ block หลัง** และ `C − B` ปนเปื้อนทันที
 ขัดกับกฎด้านบนที่ต้องคุม training/warm-up population
 เลือกกฎล่วงหน้าหนึ่งข้อ ห้ามตัดสินตอนเห็นตัวเลข: (ก) apply drop order เท่ากันทุก block
 ของ config นั้น หรือ (ข) บันทึก block ที่ไม่ผ่านเป็น `NOT_TESTED` แล้วรายงาน coverage ที่หายไป
 
-**ข้อเสนอ (รอ sign-off) — (ก) โดยตัดสินจาก block ที่คับที่สุด แล้ว freeze ทั้ง config:**
+**S25 — (ก) ตัดสินจาก block ที่คับที่สุด แล้ว freeze ทั้ง config (APPROVED):**
 คำนวณ `N_train` ของทุก block ก่อนรัน เอา block ที่เล็กที่สุดมาตัดสิน feature membership
 ครั้งเดียว แล้วใช้ชุดนั้นทุก block ของ config นั้น · เหตุผล: feature set ต้องคงที่ตลอด config
 มิฉะนั้น `C − B` เทียบคนละของ · ทางเลือก (ข) รักษาชุดเต็มไว้ได้ แต่ทำให้แต่ละ config
@@ -1125,8 +1166,11 @@ incremental value เทียบ B0/comparator, folds/seeds/leave-one-fold-out,
 - รวม OOF errors รายวันต่อหุ้นแล้วคำนวณ metrics ไม่เฉลี่ย fold RMSE ตรง ๆ;
   รายงานแยก fold, leave-one-fold-out, coverage และ fallback rates
 - Uncertainty: paired block bootstrap ของ loss difference ที่รักษาการจับคู่วันและ temporal dependence;
-  block length, replicates/seed และ CI rule ต้อง pre-register ผลเป็น development evidence
-  ที่ผ่าน model selection ไม่ใช่ untouched-test confirmation
+  **S25 — block length = ความยาว fit block** (ตาม calendar จริงใน M1, ~18–22 วันทำการ)
+  เพราะโมเดล freeze ทั้ง block ทำให้ error สัมพันธ์กันภายใน block อยู่แล้ว จึงตรงกับ dependence
+  ที่ design สร้างขึ้นเอง และไม่ต้อง tune · replicates `10000` · seed ตรึงและลงทะเบียนก่อนรัน
+  CI rule ยังต้อง pre-register · ผลเป็น development evidence ที่ผ่าน model selection
+  ไม่ใช่ untouched-test confirmation
 
 จัดอันดับด้วย RMSE รายหุ้นเป็นหลักและแสดง MAE/tail tradeoffs; MAE non-inferiority tolerance,
 eligibility thresholds, common population, tie-break และกรณีไม่มี candidate ผ่านยังต้อง pin ก่อนเห็นผล
@@ -1143,7 +1187,7 @@ Absolute-error/median objective เป็น challenger แยกตาม §6/�
 **"Common fallback" ถูกอ้างใน §2.4, §8 และ §9 แต่ยังไม่มีนิยามที่ใด** — เคสจริงคือแถว
 `NO_VALID_ORIGIN` ซึ่ง B0 ก็ทำนายไม่ได้เพราะ `P̂^{B0} = L` ต้องมี origin
 
-**ข้อเสนอ (รอ sign-off) — "no origin, no score" ไม่มี fallback ราคา:**
+**S25 — common fallback = "no origin, no score" ไม่มี fallback ราคา (APPROVED):**
 
 1. แถว `NO_VALID_ORIGIN` **ไม่มีใครทำนาย** ทั้ง candidate และ baseline ทุกตัว
    ไม่แทนด้วย previous close หรือค่าอื่น เพราะจะเปลี่ยน B0 ให้เป็นคนละ baseline เฉพาะวันนั้น
@@ -1236,7 +1280,7 @@ Replay ใช้ environment ที่ pin; numerical tolerances และ deter
 
 | ช่วงเขียน | เนื้อหาที่ต้องปิดก่อนเริ่มงานที่เกี่ยวข้อง |
 |---|---|
-| รอบถัดไป | Sign-off ข้อเสนอห้าข้อใน §1.2 → ปิด M0 → เขียน IMPLEMENTATION.md ของ M1 |
+| รอบถัดไป | M0 ปิดแล้ว (S25) · IMPLEMENTATION.md ของ M1 พร้อม review → อนุมัติเขียนสคริปต์ snapshot |
 | ก่อนปิด M0 / เริ่ม M1 | Read boundaries, audit method/check registry, training calibration bounds และลำดับ S11 อนุมัติ; ค่าที่รอหลักฐานเป็น exit gates ของ M1 |
 | ก่อนรัน M2 | Preprocessing, folds, feature/baseline spec, metrics และ integrity checks ที่อนุมัติแล้ว |
 | ก่อน EDA / M4 | EDA permissions และ hypothesis/candidate registry ตามกติกา M0 |
