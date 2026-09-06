@@ -24,7 +24,7 @@
 | `min_coverage` ต่อหน้าต่าง | Q06 coverage/gap report | ใช้ค่าเดียวกันทุก feature เมื่ออนุมัติ; ห้ามตั้งเองจากผล validation |
 | Staleness threshold ของ origin | S11 / Q07 | `f0c_origin_age` ยังคำนวณได้ แต่กติกาคัดวันยังไม่มี |
 | Session schedule ที่ยืนยันแล้ว | Q03 | trading-minute clock (FR-01) ยังรันไม่ได้ — ห้ามอนุมานจากแท่งสุดท้าย |
-| `pywt` version + cross-check W5 | ยังไม่ติดตั้ง | F3 oracle ในข้อ 11 ยัง `UNVERIFIED_ORACLE` |
+| ~~`pywt` version + cross-check W5~~ | **ปิดแล้ว 2026-09-06** | cross-check ผ่านกับ `pywt 1.8.0` ใน `.venv/lib/python3.11` · ดูข้อ 11.7 |
 | Label vintage/`label_lag` ต่อ arm | S06/S07 | `f1_gap_*` ยังระบุวันที่ใช้ได้ไม่ครบ |
 | **Corporate-action ledger** (XD date + `δ_d`) | PROTOCOL §3.5 Q10 | Source pin แล้ว (Yahoo `events.dividends` + SETSMART `prior`) · เหลือยืนยัน ex-date/timezone และเทียบสองแหล่งใน M1 · ครอบคลุมเฉพาะ **cash dividend** ไม่รวม split/rights/stock dividend · ห้ามใส่ `0` แทน — ไม่มี ledger = `XD_UNKNOWN` |
 
@@ -546,10 +546,16 @@ Fixture `x = [3,7,1,1,-2,5,4,6]` ซ้ำสองรอบ (16 ค่า) → 
 | $T$ เทียบ $\sum x^2$ | `471.55320323027524` vs `282.0` — **ไม่เท่ากัน** ตามที่ระบุใน FR-09 |
 | ratio เมื่อคูณ input ด้วย 3 | `re_d1` ไม่เปลี่ยน (`0.12705013554028544`) |
 
-> **สถานะ `UNVERIFIED_ORACLE`:** ตัวเลขชุดนี้มาจาก direct convolution ตาม convention ข้างต้น
-> ยังไม่ได้ cross-check กับ `pywt` (W5) เพราะยังไม่ติดตั้ง · ต้อง cross-check และ pin version
-> **ก่อน** ใช้เป็น test oracle ของ F3 ตาม research note · filter identities และ vanishing-moment
-> check ข้างบนเป็นหลักฐานอิสระว่า convention ถูกต้อง แต่ยังไม่ยืนยัน phase/order ของ API
+> **สถานะ `VERIFIED_ORACLE` (2026-09-06):** cross-check กับ `pywt` ผ่านแล้ว
+> ตัวเลขทุกค่ามาจาก direct convolution ตาม convention ข้างต้น (oracle อิสระ) แล้วเทียบกับ
+> `pywt.wavedec(x,'db2',mode='symmetric',level=2)` — ตรงกันทั้งหกค่าภายใน `1e-12`
+> (มากสุด `T`: `3.4e-13` สัมบูรณ์ = `7e-16` เชิงสัมพัทธ์) และ `dec_lo`/`dec_hi` ตรงกับสูตรปิดข้างบน
+> ภายใน `1e-15` · ความยาว `|d1|=9`, `|d2|=|a2|=6` ตรงตาม [W2]
+>
+> **Version ที่ต้อง pin คือ `1.8.0`** ซึ่งเป็นค่าที่ `pywt.__version__` คืนจริงใน
+> `.venv/lib/python3.11` · directory `pywavelets-1.9.0.dist-info` ในสภาพแวดล้อมเดียวกัน
+> **ไม่ตรงกับ runtime** — ห้าม pin จากชื่อ dist-info ต้อง pin จาก `pywt.__version__`
+> การยืนยันนี้ใช้ได้กับ version นี้เท่านั้น เปลี่ยน version ต้องรัน cross-check ใหม่
 
 ## 12. Test registry — สิ่งที่ implementation ต้องผ่านก่อนใช้ feature
 

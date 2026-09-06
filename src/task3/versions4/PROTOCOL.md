@@ -168,7 +168,7 @@ read scope / check registry / training calibration bounds** และ pending �
 
 **ไม่อยู่ในเกณฑ์ M0 — เป็น exit gate ของ M1/M2 ตามที่เอกสารนี้ระบุไว้เอง:**
 `label_lag`, staleness threshold, `min_coverage`, session schedule/timezone verification,
-block length ตาม calendar 2026 จริง, `pywt` + W5, exact parameters/seed values,
+block length ตาม calendar 2026 จริง, exact parameters/seed values,
 selection/tie-break rules และการ unblock Q01 (งาน snapshot ตาม S20)
 
 <a id="p2"></a>
@@ -915,7 +915,8 @@ matrix ระดับ family รอบแรกยืนยันแล้ว�
 
 **ยังเปิดอยู่ใน FEATURES.md §0 — เป็น exit gate ของ M1 ไม่ใช่ของการอนุมัติสูตร:**
 `min_coverage` ต่อหน้าต่าง (Q06), staleness threshold ของ origin (S11/Q07), session schedule
-ที่ยืนยันแล้ว (Q03), `pywt` version + cross-check W5 และ label vintage/`label_lag` ต่อ arm (S06/S07)
+ที่ยืนยันแล้ว (Q03) และ label vintage/`label_lag` ต่อ arm (S06/S07)
+`pywt` cross-check W5 **ปิดแล้ว** 2026-09-06 — pin `1.8.0` ตาม FEATURES.md §11.7
 รายละเอียด hypotheses/subfamilies และ registry รอบหลังต้องลงทะเบียนก่อนใช้จริง
 ให้เก็บแนวคิดที่ยังไม่เลือกไว้ใน backlog ไม่ต้องเขียนสูตรครบทุกแนวคิดก่อน data audit
 

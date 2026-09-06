@@ -292,36 +292,37 @@ code commit + dirty flag, hashes ของ source ที่ใช้จริง
 
 `tests/test_task3_v4_snapshot.py`, `tests/test_task3_v4_audit_boundary.py`,
 `tests/test_task3_v4_audit_checks.py` — **fixtures สังเคราะห์ล้วน** ไม่แตะ input จริง
+ID ใช้ prefix `M1-` เพื่อไม่ชนกับ `T-NN` ของ [FEATURES.md](FEATURES.md) §12 ซึ่งเป็นคนละชุด
 
 | ID | สิ่งที่ต้องพัง | อ้าง |
 |---|---|---|
-| T-01 | เรียก data-read API ก่อน Q01 ผ่าน (read spy) | §3.5 Q01 |
-| T-02 | `plan_read` ยอมรับ unit ที่ bounds พิสูจน์จาก metadata ไม่ได้ | S18 ข้อ 5 |
-| T-03 | `open_unit` เปิด unit ที่ไม่อยู่ใน plan | §4.4 |
-| T-04 | `purpose=ORIGIN` เห็น partition `AFTER_15_59` | S20 ข้อ 5 |
-| T-05 | วันก่อน start / หลัง end / symbol / source นอก allowlist หลุดออกมา | §4.1 |
-| T-06 | แท่ง `bar_end == 15:59` ถูกปฏิเสธ *(ต้องเป็น candidate)* | §2.3 |
-| T-07 | แท่ง `bar_end > 15:59` ถูกใช้เป็น origin | §2.3 |
-| T-08 | ไม่มี origin ที่ใช้ได้ แล้วไม่เกิด `NO_VALID_ORIGIN` | §2.4 |
-| T-09 | Q07 คัดวันด้วย threshold ที่ยังไม่อนุมัติ | S11 |
-| T-10 | Perturb ข้อมูลนอก scope แล้วผลบน scope เปลี่ยน | §10.1 L-D02 |
-| T-11 | Missing bar ทำให้เกิดแท่งปลอม / forward-fill | S12 |
-| T-12 | Timezone/session ยืนยันไม่ได้ แล้วยัง infer schedule | S14 |
-| T-13 | Duplicate ตรงกัน/ขัดกัน ไม่ถูกแยกตาม S13 | S13 |
-| T-14 | ราคา ≤ 0 / nonfinite / ผิด OHLC invariant / volume ติดลบ หลุด Q05 | §3.5 Q05 |
-| T-15 | Label ขาดแล้วเกิด auto-substitution Gold↔Silver | S15 |
-| T-16 | A1/A3 common dates ไม่ตรงกัน โดยไม่มี exclusion reason | S15 |
-| T-17 | Q10: epoch แปลง timezone ผิดวัน แล้วไม่เป็น `XD_UNKNOWN` | §3.5 Q10 |
-| T-18 | Q10: `MISMATCH` แล้วยัง `CONFIRMED` | §3.5 Q10 |
-| T-19 | Q10: วันที่ไม่มี event ถูกสรุปว่า "ไม่มีปันผล" | [FEATURES.md](FEATURES.md) §3.5 |
-| T-20 | Q03 `BLOCKED` แล้ว Q06/Q07/Q10 รายงาน `PASS` | S18 ข้อ 7 |
-| T-21 | Partial failure ถูกเขียนเป็น `PASS` แทน `NOT_RUN`/`BLOCKED` | §3.5 |
-| T-22 | Snapshot ไม่มี `READY.json` หรือมี `FAILED.json` แล้ว reader ยังอ่าน | S20 ข้อ 9 |
-| T-23 | Snapshot ID ซ้ำ / resume / overwrite สำเร็จ | S20 ข้อ 9 |
-| T-24 | Checksum mismatch หรือ Silver path↔hash ผูกจากลำดับ list | S20 ข้อ 3, 7 |
-| T-25 | Build แก้ค่า field ใด ๆ (field mutation) | S20 ข้อ 8 |
-| T-26 | Run ID ซ้ำแล้ว overwrite output เดิม | S19 ข้อ 6 |
-| T-27 | Output/error message มีแถวนอก scope | §4.1 |
+| M1-01 | เรียก data-read API ก่อน Q01 ผ่าน (read spy) | §3.5 Q01 |
+| M1-02 | `plan_read` ยอมรับ unit ที่ bounds พิสูจน์จาก metadata ไม่ได้ | S18 ข้อ 5 |
+| M1-03 | `open_unit` เปิด unit ที่ไม่อยู่ใน plan | §4.4 |
+| M1-04 | `purpose=ORIGIN` เห็น partition `AFTER_15_59` | S20 ข้อ 5 |
+| M1-05 | วันก่อน start / หลัง end / symbol / source นอก allowlist หลุดออกมา | §4.1 |
+| M1-06 | แท่ง `bar_end == 15:59` ถูกปฏิเสธ *(ต้องเป็น candidate)* | §2.3 |
+| M1-07 | แท่ง `bar_end > 15:59` ถูกใช้เป็น origin | §2.3 |
+| M1-08 | ไม่มี origin ที่ใช้ได้ แล้วไม่เกิด `NO_VALID_ORIGIN` | §2.4 |
+| M1-09 | Q07 คัดวันด้วย threshold ที่ยังไม่อนุมัติ | S11 |
+| M1-10 | Perturb ข้อมูลนอก scope แล้วผลบน scope เปลี่ยน | §10.1 L-D02 |
+| M1-11 | Missing bar ทำให้เกิดแท่งปลอม / forward-fill | S12 |
+| M1-12 | Timezone/session ยืนยันไม่ได้ แล้วยัง infer schedule | S14 |
+| M1-13 | Duplicate ตรงกัน/ขัดกัน ไม่ถูกแยกตาม S13 | S13 |
+| M1-14 | ราคา ≤ 0 / nonfinite / ผิด OHLC invariant / volume ติดลบ หลุด Q05 | §3.5 Q05 |
+| M1-15 | Label ขาดแล้วเกิด auto-substitution Gold↔Silver | S15 |
+| M1-16 | A1/A3 common dates ไม่ตรงกัน โดยไม่มี exclusion reason | S15 |
+| M1-17 | Q10: epoch แปลง timezone ผิดวัน แล้วไม่เป็น `XD_UNKNOWN` | §3.5 Q10 |
+| M1-18 | Q10: `MISMATCH` แล้วยัง `CONFIRMED` | §3.5 Q10 |
+| M1-19 | Q10: วันที่ไม่มี event ถูกสรุปว่า "ไม่มีปันผล" | [FEATURES.md](FEATURES.md) §3.5 |
+| M1-20 | Q03 `BLOCKED` แล้ว Q06/Q07/Q10 รายงาน `PASS` | S18 ข้อ 7 |
+| M1-21 | Partial failure ถูกเขียนเป็น `PASS` แทน `NOT_RUN`/`BLOCKED` | §3.5 |
+| M1-22 | Snapshot ไม่มี `READY.json` หรือมี `FAILED.json` แล้ว reader ยังอ่าน | S20 ข้อ 9 |
+| M1-23 | Snapshot ID ซ้ำ / resume / overwrite สำเร็จ | S20 ข้อ 9 |
+| M1-24 | Checksum mismatch หรือ Silver path↔hash ผูกจากลำดับ list | S20 ข้อ 3, 7 |
+| M1-25 | Build แก้ค่า field ใด ๆ (field mutation) | S20 ข้อ 8 |
+| M1-26 | Run ID ซ้ำแล้ว overwrite output เดิม | S19 ข้อ 6 |
+| M1-27 | Output/error message มีแถวนอก scope | §4.1 |
 
 ## 9. คำสั่ง
 

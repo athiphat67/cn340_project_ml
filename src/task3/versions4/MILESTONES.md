@@ -10,7 +10,7 @@
 - งานปัจจุบัน: **sign-off ข้อเสนอห้าข้อใน [PROTOCOL.md](PROTOCOL.md) §1.2 เพื่อปิด M0** — ทั้งห้าเป็นการตัดสินล้วน ไม่ต้องรอข้อมูล
   ที่เหลือ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวาง M0
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
-  ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03), `pywt` version + cross-check W5
+  ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03) · W5/`pywt` ปิดแล้ว 2026-09-06 (pin `1.8.0`)
 - Q10 corporate-action ledger: ตรวจ schema ของ raw sources เมื่อ 2026-09-06 พบ cash dividend ครบทั้ง S0/S1
   (Yahoo `events.dividends` + SETSMART `prior`/`dividendYield`) จึงไม่ต้องถอด feature ออกจาก `FS0` — รายละเอียดใน protocol §3.5
 - D01–D09 อนุมัติระดับแนวทางตาม S21 (`v4-protocol-draft-14`); รายละเอียดก่อนรันยังต้องปิด ไม่ถือว่า M0/M1 ผ่าน
