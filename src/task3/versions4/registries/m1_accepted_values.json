@@ -1,7 +1,22 @@
 {
   "registry_id": "m1_accepted_values",
   "protocol_revision": "v4-protocol-draft-22",
-  "decision": "S26, S27",
+  "decision": "S26, S27, S28",
+  "m1_acceptance": {
+    "status": "S1_READY / S0_BLOCKED",
+    "decision": "S28",
+    "accepted_by": "Big (owner)",
+    "accepted_on": "2026-09-07",
+    "evidence_run": "20260906T175319Z-dc3fb7",
+    "snapshot": "s1_calib_004",
+    "governed_by": "v4-protocol-draft-22",
+    "not_covered": [
+      "S0 stays blocked, so the A2_S0S1 arm and any history comparison need their own snapshot and approval.",
+      "No permission extends to S2; the final test stays closed for all of v4 (S02).",
+      "The Q10 non-cash detector has no positive control: S1 contains no split or par change.",
+      "label_lag is an assumption under S10, not a measurement."
+    ]
+  },
   "approved_by": "Big (owner)",
   "approved_on": "2026-09-07",
   "scope": "S1_CALIBRATION",

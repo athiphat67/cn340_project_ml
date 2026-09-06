@@ -6,11 +6,12 @@
 
 ## เริ่มอ่านตรงนี้
 
-- ขั้นปัจจุบัน: **M1 — Data quality** · M0 ปิดแล้วตาม S25 (2026-09-06)
-- งานปัจจุบัน: **audit ผ่านครบ Q01–Q10 แล้ว — เหลือเจ้าของรับรอง M1 ตาม S16 อย่างเดียว**
-  ค่าที่รับแล้ว: staleness `120` s, `min_coverage` `208` แท่ง (S26), `label_lag` `1` วันทำการ (S27)
-  disposition: `2021-04-01` เป็น `UNUSABLE` ทั้งสี่ symbols · 13 symbol-days เป็น `NO_PREDICTION`
-  รับรองแล้วให้เปิด M2 โดยปิด D04/D06/D07/D08 ก่อนเริ่มเขียนโค้ด
+- ขั้นปัจจุบัน: **M2 — Pipeline และ baseline** · M0 ปิดตาม S25, M1 ปิดตาม S28 (2026-09-07)
+  ขอบเขตที่รับรองคือ **`S1_READY / S0_BLOCKED`** — arm `A2_S0S1` ยังทำไม่ได้จนกว่าจะมี snapshot ของ S0
+- งานปัจจุบัน: **ปิด D06 → D04 → D07 → D08 ก่อนเขียนโค้ด M2**
+  D06 อนุมัติได้แล้ว เพราะสามค่าที่ FEATURES.md รออยู่ปิดครบตาม S26/S27
+  ค่าที่ M2 ต้องอ่านจาก [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json):
+  staleness `120` s · `min_coverage` `208` แท่ง · `label_lag` `1` วันทำการ · unusable/no-prediction dates
   ค่าที่รอ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวางการอนุมัติขอบเขตนี้
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
   ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03) · W5/`pywt` ปิดแล้ว 2026-09-06 (pin `1.8.0`)
@@ -82,7 +83,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | ขั้น | ผลส่งมอบ | สถานะ | หลักฐาน / การอนุมัติ |
 |---|---|---|---|
 | M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | **DONE** | S25 (2026-09-06) ปิดห้าข้อเสนอ; เกณฑ์ครบตาม protocol §1.2 · `v4-protocol-draft-20` |
-| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | AWAITING_DECISION | Snapshot `s1_calib_004` = `READY` · **audit ผ่านครบ Q01–Q10** · ค่าและ disposition ปิดครบตาม S26/S27 · รอเจ้าของรับรองตาม S16 |
+| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | **DONE** | S28 (2026-09-07) รับรอง **`S1_READY / S0_BLOCKED`** · Q01–Q10 PASS บน `s1_calib_004` · run `20260906T175319Z-dc3fb7` · `v4-protocol-draft-23` |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | NOT_STARTED | — |
@@ -148,6 +149,9 @@ Input: ใช้ `1m/` ของ [Master dataset 1min/5min](../../../data/final_
 **เกณฑ์จบ:** ใช้ acceptance S16 ใน protocol §3.4 พร้อม threshold/evidence ที่จำเป็นก่อน M2
 เจ้าของรับรอง scope ที่พร้อม; หากรับรองเฉพาะ S1 ให้คง S0/history-comparison gate เป็น blocked
 และไม่ประกาศว่าพร้อมครบทุก arm
+
+**ปิดแล้วตาม S28 (2026-09-07):** รับรอง `S1_READY / S0_BLOCKED` — รายละเอียดเกณฑ์ต่อข้อและ
+สิ่งที่การรับรองนี้ **ไม่** ครอบ อยู่ใน protocol §3.11
 
 **หลักฐาน:** Quality report, usable/unusable date registry, coverage, รายการช่วง/ไฟล์ที่อนุญาต,
 training calibration/threshold decision, lineage ของข้อมูลที่ใช้ และ decision record

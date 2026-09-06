@@ -2,7 +2,7 @@
 
 สถานะ: **M0 CLOSED — ข้อเสนอห้าข้อ sign-off แล้วตาม S25 (2026-09-06); เกณฑ์ M0 ครบตาม §1.2**
 
-Revision: `v4-protocol-draft-22` · วันที่: 2026-09-07 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-23` · วันที่: 2026-09-07 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -57,6 +57,7 @@ Revision: `v4-protocol-draft-22` · วันที่: 2026-09-07 · ผู้�
 | D01 | Prediction contract | APPROVED | Closing gap/raw close บน 1min; rounding half-even และ no-origin-no-score ปิดตาม S25; `label_lag` วัดใน M1 | §2 |
 | S26 | Session schedule, calendar/close corroboration และค่าที่รับจาก M1 รอบแรก | APPROVED | ตาราง session ของ SET, อนุญาต Q03 ใช้ SETSMART เป็น calendar evidence และเทียบ close ของแท่งสุดท้าย, ตัด `2021-04-01`, รับ staleness 120 s และ `min_coverage` 208 แท่ง; `label_lag` ยัง PENDING | §3.9 |
 | S27 | Disposition ของ `CLOSE_MISMATCH` และ `label_lag` | APPROVED | 13 symbol-days เป็น `NO_PREDICTION` (ไม่มี origin/target แต่แท่งยังอยู่ในประวัติ); `label_lag = 1` วันทำการ เป็นสมมติฐานตาม S10 ไม่ใช่ค่าที่วัดได้ | §3.10 |
+| S28 | รับรอง M1 | APPROVED | รับรอง **`S1_READY / S0_BLOCKED`** ตาม S16; A2/history-comparison gate ยัง blocked และไม่ขยายสิทธิ์ไป S2 | §3.11 |
 | D02 | Data acceptance | POLICY_APPROVED | คงหลัก quality ของ v3; ตรวจ thresholds/semantics ใหม่สำหรับ 1min ตาม S10–S20; S26 ปิด session schedule และค่า threshold รอบแรกแล้ว | §3, §3.9 |
 | D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | zones/folds, expanding training, freeze ภายใน block, สาม arms และกฎ warm-up ปิดตาม S25; fit registry/calendar/lag รอ M1 | §4 |
 | D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation ซึ่ง FEATURES.md §9 ปิดค่าแล้ว; เหลือลำดับ transform และ serialization | §5 |
@@ -667,6 +668,34 @@ independent close เกิน tolerance เจ้าของตัดสิน
 
 หลักฐาน S27: เจ้าของระบุ "ตามที่แนะนำทั้ง 2 ข้อ บันทึกเป็น S27 เลย" เมื่อ 2026-09-07
 ค่าทั้งสองบันทึกใน [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json)
+
+### 3.11 การรับรอง M1 — S28
+
+เจ้าของรับรอง M1 เมื่อ 2026-09-07 ในขอบเขต **`S1_READY / S0_BLOCKED`** ตาม §3.4
+
+หลักฐานที่ใช้รับรอง — run `20260906T175319Z-dc3fb7` บน snapshot `s1_calib_004`
+(กติกาที่ใช้รัน: `v4-protocol-draft-22`; S28 เป็นบันทึกการรับรอง ไม่เปลี่ยนกฎที่ audit พึ่ง
+config/manifest จึงยัง pin draft-22 ตามที่ผลิตหลักฐานนั้นจริง):
+
+| เกณฑ์ S16 | สถานะ |
+|---|---|
+| Checks ของ scope ที่อนุมัติรันครบ | Q01–Q10 PASS ครบ |
+| ปัญหาทุกข้อมี disposition | `2021-04-01` = `UNUSABLE`; 13 symbol-days = `NO_PREDICTION`; 16 วัน `OUTAGE_SUSPECTED` และ 117 วันต่ำกว่า `min_coverage` รายงานไว้ให้ M2 กรอง |
+| usable/unusable registry, coverage, lineage | `m1_accepted_values.json` + `coverage`/`origins`/`issues` ledgers + Q02 PASS |
+| ไม่มี blocker ขวาง M2 scope ที่รับรอง | ไม่มี finding ที่ยังเปิด |
+| timezone/session verification | ปิดตาม S26 (schedule + calendar + close corroboration 1,213/1,226) |
+| staleness / minimum coverage / `label_lag` | `120` s · `208` แท่ง · `1` วันทำการ (สมมติฐานตาม S10) |
+| Corporate-action ledger ตาม Q10 | 10 events `CONFIRMED`; `prior` cross-check ไม่พร้อมใช้ จึงใช้ Yahoo อย่างเดียวตาม §6 ขั้น 2 |
+
+**สิ่งที่การรับรองนี้ไม่ครอบ:**
+
+- **S0 ยัง blocked** — arm `A2_S0S1` และการเทียบ history ยังทำไม่ได้จนกว่าจะมี snapshot ของ S0
+  พร้อม manifest ที่อนุมัติแยก · ห้ามประกาศว่าข้อมูลพร้อมครบทุก arm
+- ไม่ขยายสิทธิ์ใด ๆ ไปยัง S2 · final test ยังปิดตลอด v4 ตาม S02
+- ตัวจับ non-cash ของ Q10 ยังไม่มี positive control เพราะ S1 ไม่มี split/par change เลย
+- `label_lag` เป็นสมมติฐาน ไม่ใช่การวัด — รายงาน M5 ต้องระบุตรง ๆ
+
+หลักฐาน S28: เจ้าของระบุ "รับรอง M1 เลย" เมื่อ 2026-09-07
 
 <a id="p4"></a>
 
