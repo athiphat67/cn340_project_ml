@@ -113,7 +113,7 @@ class FetchYahooDailyTests(unittest.TestCase):
             self.assertTrue((run_dir / "manifest.json").is_file())
             self.assertTrue((run_dir / "retrieval_log.jsonl").is_file())
             for symbol in ("KBANK", "ADVANC"):
-                symbol_dir = output_root / "test-run" / symbol
+                symbol_dir = output_root / "1d" / symbol / "test-run"
                 raw = (symbol_dir / "response.json").read_bytes()
                 symbol_manifest = json.loads((symbol_dir / "manifest.json").read_text())
                 self.assertEqual(symbol_manifest["raw_sha256"], hashlib.sha256(raw).hexdigest())

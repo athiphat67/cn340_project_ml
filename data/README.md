@@ -6,6 +6,8 @@
 
 - [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
 - [`docs/DATA_DISCOVERY.md`](docs/DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
+- [`docs/SETSMART_SOURCE_EVALUATION.md`](docs/SETSMART_SOURCE_EVALUATION.md) — ผลประเมิน SETSMART และ Hybrid source plan ที่รอ approval
+- [`docs/MASTER_DATASET_V1_1_PLAN.md`](docs/MASTER_DATASET_V1_1_PLAN.md) — แผนสร้าง master dataset v1.1 แยกตาม 10 Data Phase
 - [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
 - [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
 - [`docs/MONITORING.md`](docs/MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
@@ -119,6 +121,39 @@ Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลั�
 zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
 ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `10m` ได้รับอนุมัติเป็น intraday scope ถัดไป แต่ยังไม่รวมใน V1
 
+## 30m acceptance (v1.1)
+
+`master-prices-30m-v1-1` ปิด gate ที่เคย deferred ไปสองข้อ หลักฐานอยู่ใน
+`data/final_data/master-prices-30m-v1-1-acceptance/` แยกจาก release เพื่อไม่ให้ไบต์ของ
+release เปลี่ยน bundle จึง pin checksum ของชุดที่ตรวจไว้ ถ้า release ถูกแก้ acceptance
+จะใช้ไม่ได้ทันทีแทนที่จะสืบทอดสถานะเดิมเงียบ ๆ
+
+- **SET holiday gate** — ใช้ daily master v1.1 เป็นปฏิทิน SET ที่เชื่อถือได้ ทั้ง 609 symbol-day
+  ผ่าน ไม่มีวันหยุด ไม่มีเสาร์อาทิตย์ และ `trade_date` ตรงกับวันที่ของ bar label ทุกแถว
+- **Bar-label gate** — label อยู่บน grid `09:30–16:30` ทุกแถว, `bar_end` เท่ากับ label + 30 นาที,
+  `session` และ `is_set_trading_window` ตรงกับกฎใน `normalize_itick_30m` ทุกแถว
+- **Point-in-time gate** — replay cutoff 313 วัน ผ่านครบ 10 check
+
+Cutoff อ่านจาก `configs/default.yaml` โดยตรง: `prediction.scheduled_time` = `15:45` คือ cutoff
+ของ feature ส่วน `deadline_exclusive` = `16:00` เป็นเวลาที่ prediction ต้องส่งเสร็จ ไม่ใช่ cutoff
+กฎ availability คือ
+
+```text
+is_complete and trade_date <= prediction_date
+and (trade_date < prediction_date or bar_end <= cutoff)
+```
+
+bar ตัดสินทีละแท่งด้วย `bar_end` ไม่ใช่ทีละวันด้วย `trade_date` แบบ daily master ผลคือ
+label `15:30`, `16:00`, `16:30` ใช้เป็น feature ไม่ได้เลย: สองตัวแรกปิดหลัง cutoff และตัวสุดท้าย
+คือ pre-close auction ที่ก่อร่างค่าที่เรากำลังทำนาย เหลือ **6,178 แถวที่ใช้เป็น feature ได้**
+จาก 8,005 แถว หรือวันละ 9–11 แท่ง
+
+Target อ่านจาก daily master เสมอ ไม่ใช่จาก bar `16:30`
+
+**สิ่งที่ยังไม่ปิด** — source gate ของ 30m ยัง deferred เพราะการตรงกับ daily master ไม่ใช่การ
+ยืนยันอิสระ และ `volume`/`turnover_value` ยังไม่อนุมัติเป็น feature เพราะ scope ของ iTick volume
+ยังไม่ยืนยันกับ SET (ไม่ตรง 45 วัน coverage ratio `0.67`–`1.93` ซึ่งไม่ใช่ตัวคูณคงที่)
+
 ## V1 evaluation split
 
 Derived split files สร้างจาก Final Master V1 โดยไม่แก้ master parquet เดิม:
@@ -150,6 +185,26 @@ Derived split files สร้างจาก Final Master V1 โดยไม่�
 - timezone
 - ขั้นตอน preprocessing และ version
 - ผู้รับผิดชอบหรือ commit ที่สร้างข้อมูล
+
+## Point-in-time snapshot ของ Task 3 v3
+
+`data/final_data/task3-v3-pit-snapshot/` เป็นสำเนาของ input I1–I3 ที่ Task 3 v3 pin ไว้
+(`ADVANC`/`KBANK` 10m bars และ daily label `master_prices_v1_1`) **แถวและ schema เหมือน
+ต้นฉบับทุกประการ** ต่างกันแค่การจัด Parquet row group
+
+เหตุผล: reader อ่าน row group บางส่วนไม่ได้ ถ้าไฟล์ทั้งไฟล์เป็น row group เดียว การอ่าน
+คอลัมน์ใดก็ตาม — แม้จะกรองวันที่แล้ว — จะ decode ค่าของช่วง `S2_SEALED` เข้าหน่วยความจำ
+ก่อนเสมอ snapshot นี้เขียนใหม่ให้ **ไม่มี row group ใดคร่อม `2025-08-25`** การอ่านแบบ
+pre-seal จึง prune row group ของช่วงที่ seal ทิ้งได้จริง (protocol v3 ข้อ 3.9)
+
+- **ต้นฉบับไม่ถูกแก้ไข** — `master-data-10m-v3/` และ `master-prices-v1-1/` ยังเป็น
+  immutable input ตามเดิม builder เปิดอ่านอย่างเดียวและบันทึก digest ก่อน/หลัง build
+- lineage, ตาราง row group, boundary และ digest อยู่ใน
+  `src/task3/versions3/registries/pit_snapshot_manifest.json` (commit ไว้)
+- สร้างซ้ำ: `python -m src.task3.versions3.pipeline.io.snapshot`
+- ตรวจซ้ำ: `snapshot.verify_snapshot(manifest)` — assert ว่าต้นฉบับไม่เปลี่ยน, snapshot
+  มีแถวและ schema เท่าเดิม และไม่มี row group คร่อม boundary
+- ไฟล์เองอยู่ใต้ `data/final_data/**` จึงถูก gitignore ตามนโยบายเดิม ไม่ commit
 
 ## Naming convention
 

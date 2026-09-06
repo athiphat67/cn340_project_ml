@@ -1,0 +1,40 @@
+{
+  "status": "PASS",
+  "checks": {
+    "source_quality": true,
+    "chronological_windows": true,
+    "no_overlap": true,
+    "row_accounting_balanced": true,
+    "both_symbols_in_each_split": true,
+    "schema_matches_master": true,
+    "no_reserved_rows_in_outputs": true
+  },
+  "source_rows": 4721,
+  "rows_by_split": {
+    "train": {
+      "KBANK": 1702,
+      "ADVANC": 1702
+    },
+    "valid": {
+      "KBANK": 289,
+      "ADVANC": 312
+    }
+  },
+  "rows_total_included": 4019,
+  "reserved_rows": 0,
+  "note": "2026-08-27: test split excluded from the bake-off (prevent test leakage); rows_total_included = train + valid.",
+  "source_quality": {
+    "status": "PASS",
+    "checks": {
+      "final_manifest_pass": true,
+      "required_columns": true,
+      "allowed_symbols": true,
+      "daily_interval_only": true,
+      "primary_key_unique": true,
+      "no_forbidden_columns": true
+    },
+    "missing_columns": [],
+    "forbidden_columns": [],
+    "rows": 4721
+  }
+}

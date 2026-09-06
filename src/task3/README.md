@@ -1,23 +1,22 @@
-# Task 3 — Price Regression
+# Task 3 — Versioned Price Regression
 
-งานนี้ใช้ทำนาย official raw closing price ของหุ้นในวันเดียวกับ prediction
+Task 3 ทำนายราคาปิด raw ของ `KBANK` และ `ADVANC` โดยแยก protocol ตาม dataset version:
 
-## ขอบเขต
+- [`versions1/README.md`](versions1/README.md) — daily `1d` experiment เดิม
+- [`versions2/MODEL_DEVELOPMENT_GUIDE_30M.md`](versions2/MODEL_DEVELOPMENT_GUIDE_30M.md) —
+  30-minute experiment `task3-30m-v2` (protocol · source of truth)
+- [`versions2/PHASE_LOG_30M.md`](versions2/PHASE_LOG_30M.md) — ผลของแต่ละ phase ใน V2
+  (RUN_ID และ checksum ของ artifact ที่ถูก `.gitignore`)
+- [`versions3/README.md`](versions3/README.md) — point-in-time `task3-v3`, governed walk-forward,
+  baseline และ candidate pipeline ปัจจุบัน
 
-- รองรับ KBANK และ ADVANC
-- เป็นปัญหา regression
-- target คือ raw/unadjusted closing price หน่วยบาท
-- สร้าง prediction เวลา `15:45` และต้องเสร็จก่อน `16:00` ตาม `Asia/Bangkok`
-- ใช้ได้เฉพาะ feature และ bar ที่พร้อมจริง ณ `prediction_at`
+## Version boundary
 
-## โมเดลที่ทดลองได้
+V2 ใช้ 30-minute bars ที่พร้อมใช้ก่อน cutoff `15:45` และใช้ official daily close เป็น target
+แยกจาก V1 อย่างเด็ดขาด ห้ามนำ model, split, baseline, MASE scale หรือผลลัพธ์ข้าม version มาใช้
 
-- Baseline เช่น Linear Regression
-- Tree-based model เช่น Random Forest หรือ Gradient Boosting
-- ANN สำหรับ regression
+ที่เวลา `15:45` V2 มีข้อมูลของวันเดียวกันบางส่วนแล้ว โดยต้องตัดสิน availability ด้วย
+`bar_end` ไม่ใช่เพียง `trade_date` แท่งที่ปิดหลัง cutoff ห้ามใช้เป็น feature
 
-## การประเมินผล
-
-ใช้ MAE เป็น metric หลัก และรายงาน RMSE, MAPE หรือ R² เป็น metric ประกอบตามความเหมาะสม
-
-ควรแสดงกราฟราคาจริงเทียบกับราคาที่โมเดลทำนาย และบันทึก prediction พร้อม model version ใน `data/predictions/`
+รายละเอียด scope, target, split, leakage gates, trial budget และ sealed test อยู่ใน guide ของ V2
+ซึ่งเป็น source of truth ของ experiment นี้

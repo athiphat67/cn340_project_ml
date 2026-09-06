@@ -23,7 +23,6 @@ from .build_master_dataset import (
     load_json,
     load_jsonl,
 )
-from .data_paths import PROCESSED_MASTER
 from .artifact_io import write_new
 
 
@@ -271,8 +270,8 @@ def finalize_master_dataset(
         "install": "python -m pip install -r requirements.txt",
         "draft_build_command": (
             "python -m src.data_ingestion.build_master_dataset "
-            "--normalized-dir data/processed/daily/20260825T125500000000Z "
-            "--reconciliation-dir data/processed/reports/reconciliation-20260825T130000000000Z "
+            "--normalized-dir data/processed/yahoo_chart/1d/20260825T125500000000Z "
+            "--reconciliation-dir data/processed/reconciliation/20260825T130000000000Z "
             "--dataset-version <new-immutable-draft-version>"
         ),
         "finalize_command": (
@@ -390,7 +389,7 @@ def main() -> int:
     parser.add_argument("--acceptance-dir", type=Path, required=True)
     parser.add_argument("--release-evidence-dir", type=Path, required=True)
     parser.add_argument("--config", action="append", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=PROCESSED_MASTER)
+    parser.add_argument("--output-root", type=Path, default=Path("data/final_data"))
     parser.add_argument("--dataset-version", default="master-prices-v1")
     parser.add_argument("--approved-by", required=True)
     parser.add_argument("--approved-at", required=True)

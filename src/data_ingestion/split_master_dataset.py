@@ -15,12 +15,12 @@ import pyarrow.parquet as parquet
 import yaml
 
 from .build_master_dataset import SYMBOLS, json_bytes, load_json
-from .data_paths import PROCESSED_MASTER
 from .artifact_io import write_new
 
 
 SPLITS = ("train", "valid", "test")
-FINAL_FILENAME = "master_prices_v1.parquet"
+DEFAULT_MASTER_PREFIX = "master_prices_v1"
+FINAL_FILENAME = f"{DEFAULT_MASTER_PREFIX}.parquet"
 FORBIDDEN_FIELDS = ("adjusted_close", "target", "feature", "split")
 
 
@@ -151,10 +151,11 @@ def split_master_dataset(
     output_root: Path,
     dataset_version: str,
     code_version: str,
+    master_prefix: str = DEFAULT_MASTER_PREFIX,
 ) -> tuple[Path, dict[str, Any]]:
     """Create immutable train/valid/test artifacts from an approved final master."""
-    master_path = master_dir / FINAL_FILENAME
-    manifest_path = master_dir / "master_prices_v1.manifest.json"
+    master_path = master_dir / f"{master_prefix}.parquet"
+    manifest_path = master_dir / f"{master_prefix}.manifest.json"
     manifest = load_json(manifest_path)
     if manifest.get("output_sha256") != file_sha256(master_path):
         raise ValueError("Final Master V1 checksum does not match its manifest")
@@ -300,8 +301,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--master-dir", type=Path, required=True)
     parser.add_argument("--config", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=PROCESSED_MASTER)
+    parser.add_argument("--output-root", type=Path, default=Path("data/final_data"))
     parser.add_argument("--dataset-version", default="master-prices-v1-splits")
+    parser.add_argument(
+        "--master-prefix",
+        default=DEFAULT_MASTER_PREFIX,
+        help="Filename stem of the final master parquet and manifest to split.",
+    )
     parser.add_argument("--code-version", required=True)
     args = parser.parse_args()
     output_dir, manifest = split_master_dataset(
@@ -310,6 +316,7 @@ def main() -> int:
         output_root=args.output_root,
         dataset_version=args.dataset_version,
         code_version=args.code_version,
+        master_prefix=args.master_prefix,
     )
     print(output_dir)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))

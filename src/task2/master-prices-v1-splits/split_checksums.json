@@ -1,0 +1,13 @@
+{
+  "scope": "Input/config and non-cyclic split parquet outputs; manifest/quality/report/checksum self-hashes are excluded.",
+  "inputs": {
+    "data/final_data/master-prices-v1/master_prices_v1.parquet": "f1e3f2e6d2e759ae275771bf044fc86f4d235a1b2e8e9d402288e20e3190d223",
+    "data/final_data/master-prices-v1/master_prices_v1.manifest.json": "ae512bf9d03997f486ab2462ba5a10080f2f5bc0fffb92c31bd61224eaf382d0",
+    "configs/default.yaml": "3572f6d43fb10716e9d7ead88069919f6a41a9d0241552c358019d92b40cbadf"
+  },
+  "outputs": {
+    "train.parquet": "39b4f02fef25ef642dd3f282a0180881421fe336639ed3018cae27630d3d4620",
+    "valid.parquet": "6ef485358ea1821314ebe48a5f439af1ef27102e380c5655e9330924f584f33d"
+  },
+  "note": "2026-08-27: test.parquet removed from outputs - test split excluded from the bake-off to prevent test leakage."
+}

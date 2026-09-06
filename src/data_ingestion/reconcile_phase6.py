@@ -12,7 +12,6 @@ from zoneinfo import ZoneInfo
 
 import pyarrow.parquet as parquet
 
-from .data_paths import PROCESSED_REPORTS
 from .artifact_io import write_new
 
 
@@ -64,26 +63,35 @@ def normalized_rows(normalized_dir: Path, symbol: str) -> list[dict[str, Any]]:
     ]
 
 
-def zero_volume_ledger(normalized_dir: Path) -> list[dict[str, Any]]:
+def classify_zero_volume(trade_date: str, calendar: set[str] | None) -> tuple[str, str]:
+    """Classify a zero-volume row against the best calendar evidence available."""
+    if calendar is not None and trade_date in calendar:
+        # SETSMART only returns a row for a real session, so zero volume on such a
+        # date is an observed no-trade fact rather than a provider defect.
+        return "official_set_trading_day_without_matched_volume", "RESOLVED"
+    if trade_date in SET_HOLIDAY_DATES:
+        return "official_set_holiday_candidate", "RESOLVED"
+    return "provider_zero_volume_with_observed_price", "UNRESOLVED"
+
+
+def zero_volume_ledger(
+    normalized_dir: Path, calendar: set[str] | None = None
+) -> list[dict[str, Any]]:
     ledger = []
     for symbol in SYMBOLS:
         for row in normalized_rows(normalized_dir, symbol):
             if row["volume"] != 0:
                 continue
             trade_date = row["trade_date"].isoformat()
-            is_holiday = trade_date in SET_HOLIDAY_DATES
+            classification, status = classify_zero_volume(trade_date, calendar)
             ledger.append(
                 {
                     "symbol": symbol,
                     "trade_date": trade_date,
                     "rule": "ZERO_VOLUME",
-                    "classification": (
-                        "official_set_holiday_candidate"
-                        if is_holiday
-                        else "provider_zero_volume_with_observed_price"
-                    ),
+                    "classification": classification,
                     "resolution": "retain_provider_value_no_imputation",
-                    "status": "RESOLVED" if is_holiday else "UNRESOLVED",
+                    "status": status,
                     "evidence": {
                         "open": str(row["open"]),
                         "high": str(row["high"]),
@@ -143,9 +151,40 @@ def compare_set_source(normalized_dir: Path, comparison_dir: Path) -> dict[str, 
     return results
 
 
-def corporate_action_ledger(phase3_manifest_path: Path) -> list[dict[str, Any]]:
+def benefit_sign_events(historical_trading_dir: Path) -> list[dict[str, Any]]:
+    """Read the XD and other benefit signs SETSMART publishes per trading day."""
+    manifest = load_json(historical_trading_dir / "manifest.json")
+    ledger = []
+    for export in manifest["exports"]:
+        table = parquet.read_table(export["parquet_file"])
+        symbol = export["metadata"]["symbol"]
+        signs = table["benefit_sign"].to_pylist()
+        trade_dates = table["trade_date"].to_pylist()
+        for trade_date, sign in zip(trade_dates, signs, strict=True):
+            if not sign:
+                continue
+            ledger.append(
+                {
+                    "symbol": symbol,
+                    "event_type": sign,
+                    "event_date": trade_date.isoformat(),
+                    "amount": None,
+                    "source": "setsmart_historical_trading.benefit_sign",
+                    "verification_status": "OFFICIAL_SET_BENEFIT_SIGN",
+                    "official_reference": CORPORATE_ACTION_REFERENCES.get(symbol),
+                    "decision": "do_not_rewrite_raw_or_adjusted_series",
+                }
+            )
+    return ledger
+
+
+def corporate_action_ledger(
+    phase3_manifest_path: Path, historical_trading_dir: Path | None = None
+) -> list[dict[str, Any]]:
     manifest = load_json(phase3_manifest_path)
     ledger = []
+    if historical_trading_dir is not None:
+        ledger.extend(benefit_sign_events(historical_trading_dir))
     for symbol_manifest in manifest["symbols"]:
         payload = load_json(Path(symbol_manifest["raw_file"]))
         events = payload["chart"]["result"][0].get("events") or {}
@@ -204,12 +243,44 @@ def reconciliation_rows(
     return sorted(rows, key=lambda item: (item["trade_date"], item["symbol"], item["rule"]))
 
 
+def official_calendar(setsmart_validation_dir: Path) -> set[str]:
+    """Return the official SET trading days SETSMART returned for this window."""
+    calendar = load_json(setsmart_validation_dir / "trading_calendar.json")
+    if not calendar["aligned_across_symbols"]:
+        raise ValueError("SETSMART trade dates are not aligned across symbols")
+    return set(calendar["dates"])
+
+
+def adjusted_price_parity(setsmart_validation_dir: Path) -> dict[str, Any]:
+    """Fail closed when raw and adjusted prices stop agreeing.
+
+    Equality is the evidence that no split, par change or rights issue touches this
+    window. If it ever breaks, the adjustment policy must be reviewed before a
+    release rather than silently carried forward.
+    """
+    parity = load_json(setsmart_validation_dir / "flag_parity_report.json")
+    failures = {
+        symbol: report
+        for symbol, report in parity.items()
+        if report["status"] != "PASS"
+    }
+    if failures:
+        raise ValueError(
+            "adjustedPriceFlag N and Y disagree for "
+            f"{sorted(failures)}; review the corporate-action adjustment policy"
+        )
+    return parity
+
+
 def reconcile_run(
     normalized_dir: Path,
     *,
     phase3_manifest_path: Path,
     validation_dir: Path,
-    comparison_dir: Path,
+    comparison_dir: Path | None = None,
+    merge_dir: Path | None = None,
+    setsmart_validation_dir: Path | None = None,
+    historical_trading_dir: Path | None = None,
     output_root: Path,
     reconciliation_id: str,
 ) -> tuple[Path, dict[str, Any]]:
@@ -220,30 +291,71 @@ def reconcile_run(
     output_dir = output_root / reconciliation_id
     output_dir.mkdir(parents=True, exist_ok=False)
 
-    zero_volume = zero_volume_ledger(normalized_dir)
-    source_results = compare_set_source(normalized_dir, comparison_dir)
-    corporate_actions = corporate_action_ledger(phase3_manifest_path)
+    calendar = (
+        official_calendar(setsmart_validation_dir)
+        if setsmart_validation_dir is not None
+        else None
+    )
+    parity = (
+        adjusted_price_parity(setsmart_validation_dir)
+        if setsmart_validation_dir is not None
+        else None
+    )
+    zero_volume = zero_volume_ledger(normalized_dir, calendar)
+    source_results = (
+        compare_set_source(normalized_dir, comparison_dir)
+        if comparison_dir is not None
+        else {}
+    )
+    corporate_actions = corporate_action_ledger(
+        phase3_manifest_path, historical_trading_dir
+    )
     resolutions = reconciliation_rows(validation_dir, zero_volume, source_results)
     unresolved_zero_volume = sum(item["status"] == "UNRESOLVED" for item in zero_volume)
     source_failures = sum(item.get("different_close_rows", 0) for item in source_results.values())
     status = "PASS_WITH_WARNINGS" if unresolved_zero_volume or source_failures else "PASS"
 
     write_new(output_dir / "calendar_reference.json", json_bytes({
-        "status": "PARTIAL",
+        "status": "OFFICIAL_FROM_SEAM" if calendar else "PARTIAL",
         "scope": "Observed zero-volume dates in the current normalized release",
         "references": CALENDAR_REFERENCES,
         "known_holiday_dates_used": sorted(SET_HOLIDAY_DATES),
-        "unresolved_calendar_scope": "Full historical official calendar evidence is not stored for 2016-2023; no zero-volume rows occur in those years in this release.",
+        "official_trading_days": len(calendar) if calendar else 0,
+        "calendar_source": (
+            "set_official_via_setsmart_returned_trade_dates"
+            if calendar
+            else "provider_inferred"
+        ),
+        "unresolved_calendar_scope": "Full historical official calendar evidence is not stored for 2016-2020; no zero-volume rows occur in those years in this release.",
     }))
+    merge_evidence = (
+        {
+            "seam": load_json(merge_dir / "seam_report.json"),
+            "overlap_comparison": load_json(merge_dir / "overlap_comparison.json"),
+        }
+        if merge_dir is not None
+        else {}
+    )
     write_new(output_dir / "source_reconciliation.json", json_bytes({
         "status": "PASS" if not source_failures else "PASS_WITH_WARNINGS",
-        "source_precedence": "Yahoo historical 1d primary; SET official sample validation; no fallback for the 10-year release",
+        "source_precedence": (
+            "setsmart_eod from the seam onward; yahoo_chart backfill before it; no interpolation across the seam"
+            if merge_evidence
+            else "Yahoo historical 1d primary; SET official sample validation; no fallback for the 10-year release"
+        ),
+        "adjusted_price_parity": parity,
         "symbols": source_results,
+        **merge_evidence,
     }))
     write_new(output_dir / "corporate_action_ledger.json", json_bytes({
-        "status": "PARTIAL_UNVERIFIED",
+        "status": "OFFICIAL_BENEFIT_SIGNS_FROM_SEAM" if historical_trading_dir else "PARTIAL_UNVERIFIED",
         "events": corporate_actions,
-        "coverage_note": "Yahoo events are discovery evidence only; official SET rights/benefits verification is not complete for the full 10-year window.",
+        "adjusted_price_parity": parity,
+        "coverage_note": (
+            "SETSMART benefit signs are official from the seam onward; Yahoo events remain discovery evidence for the backfill window."
+            if historical_trading_dir
+            else "Yahoo events are discovery evidence only; official SET rights/benefits verification is not complete for the full 10-year window."
+        ),
     }))
     write_new(output_dir / "anomaly_resolution.jsonl", jsonl_bytes(resolutions))
 
@@ -285,8 +397,11 @@ def main() -> int:
     parser.add_argument("--normalized-dir", type=Path, required=True)
     parser.add_argument("--phase3-manifest", type=Path, required=True)
     parser.add_argument("--validation-dir", type=Path, required=True)
-    parser.add_argument("--comparison-dir", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=PROCESSED_REPORTS)
+    parser.add_argument("--comparison-dir", type=Path)
+    parser.add_argument("--merge-dir", type=Path)
+    parser.add_argument("--setsmart-validation-dir", type=Path)
+    parser.add_argument("--historical-trading-dir", type=Path)
+    parser.add_argument("--output-root", type=Path, default=Path("data/processed/reconciliation"))
     parser.add_argument("--reconciliation-id", required=True)
     args = parser.parse_args()
     output_dir, report = reconcile_run(
@@ -294,6 +409,9 @@ def main() -> int:
         phase3_manifest_path=args.phase3_manifest,
         validation_dir=args.validation_dir,
         comparison_dir=args.comparison_dir,
+        merge_dir=args.merge_dir,
+        setsmart_validation_dir=args.setsmart_validation_dir,
+        historical_trading_dir=args.historical_trading_dir,
         output_root=args.output_root,
         reconciliation_id=args.reconciliation_id,
     )

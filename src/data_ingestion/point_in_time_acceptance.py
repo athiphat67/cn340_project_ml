@@ -12,7 +12,6 @@ from zoneinfo import ZoneInfo
 
 import pyarrow.parquet as parquet
 
-from .data_paths import PROCESSED_REPORTS
 from .artifact_io import write_new
 
 
@@ -259,7 +258,7 @@ def run_point_in_time_acceptance(
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--master-dir", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=PROCESSED_REPORTS)
+    parser.add_argument("--output-root", type=Path, default=Path("data/processed/acceptance"))
     parser.add_argument("--acceptance-id", required=True)
     parser.add_argument("--replay-cutoff", required=True)
     args = parser.parse_args()

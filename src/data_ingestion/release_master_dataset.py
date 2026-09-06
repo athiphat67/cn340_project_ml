@@ -20,7 +20,6 @@ from .build_master_dataset import (
     SYMBOLS,
     build_master_dataset,
 )
-from .data_paths import PROCESSED_REPORTS
 from .artifact_io import write_new
 
 
@@ -267,7 +266,7 @@ def main() -> int:
     parser.add_argument("--canonical-master-dir", type=Path, required=True)
     parser.add_argument("--acceptance-dir", type=Path, required=True)
     parser.add_argument("--config", action="append", type=Path, required=True)
-    parser.add_argument("--output-root", type=Path, default=PROCESSED_REPORTS)
+    parser.add_argument("--output-root", type=Path, default=Path("data/processed/releases"))
     parser.add_argument("--release-id", required=True)
     parser.add_argument("--code-version", required=True)
     args = parser.parse_args()

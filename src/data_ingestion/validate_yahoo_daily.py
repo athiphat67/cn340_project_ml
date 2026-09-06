@@ -10,7 +10,6 @@ from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
 
-from .data_paths import PROCESSED_REPORTS
 from .artifact_io import write_new
 from .fetch_yahoo_daily import sha256_hex
 
@@ -451,14 +450,14 @@ def main() -> int:
     parser.add_argument(
         "--output-root",
         type=Path,
-        default=PROCESSED_REPORTS,
+        default=Path("data/raw/validation"),
         help="Ignored private validation-artifact root.",
     )
     parser.add_argument("--validation-id", help="Immutable id; defaults to UTC timestamp.")
     args = parser.parse_args()
 
     now = datetime.now(UTC)
-    validation_id = args.validation_id or f"validation-{now.strftime('%Y%m%dT%H%M%S%fZ')}"
+    validation_id = args.validation_id or now.strftime("%Y%m%dT%H%M%S%fZ")
     output_dir, report = validate_run(
         args.run_manifest,
         output_root=args.output_root,
