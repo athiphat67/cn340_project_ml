@@ -1,7 +1,8 @@
 # Task 3 v4 — M1 implementation plan
 
-สถานะ: **§2 snapshot เขียนโค้ดแล้ว (2026-09-06) · §3–§8 audit ยัง DRAFT รอ review ก่อนเขียนโค้ด**
-รันจริงยังต้องอนุมัติแยกทุกกรณี
+สถานะ: **§2 snapshot และ §3–§8 audit เขียนโค้ดครบแล้ว (2026-09-06)**
+Snapshot `s1_calib_002` = `READY` · audit รันแล้วตามคำสั่งเจ้าของ "ปิดจบ M1"
+ผลและข้อเสนอ threshold อยู่ใน run directory · **การรับรอง M1 (S16) ยังเป็นการตัดสินของเจ้าของ**
 วันที่: 2026-09-06 · อ้างอิง [`PROTOCOL.md`](PROTOCOL.md) `v4-protocol-draft-20`, S17–S20, S25 และ Q01–Q10
 
 เอกสารนี้แปลง §3 ของ protocol เป็น interface, schema และ test ที่เขียนโค้ดได้ทันที
@@ -89,7 +90,11 @@ Yahoo `response.json` ที่เป็น Silver label source **คือไ�
 
 - กรอง `dividends` ให้เหลือเฉพาะ ex-date ใน S1 bounds ก่อนเขียน — เก็บ epoch เดิมไว้ด้วย
   เพื่อให้ Q10 ตรวจ timezone ได้โดยไม่ต้องกลับไปอ่าน source
-- SETSMART cross-check (`prior`, `dividendYield`) มาจาก Gold partition ที่ build อยู่แล้ว
+- ~~SETSMART cross-check (`prior`, `dividendYield`) มาจาก Gold partition ที่ build อยู่แล้ว~~
+  **ผิด — แก้ 2026-09-06:** `master_prices_v1_1.parquet` ไม่มี `prior`/`dividendYield`/ชุด adjusted
+  ทั้ง Q10 ขั้น 2 (cross-check) และขั้น 4 (non-cash ตาม S25) จึงต้องใช้ raw SETSMART
+  `eod_N`/`eod_Y` ซึ่งเพิ่มเป็น input roles `setsmart_eod_raw`/`setsmart_eod_adjusted`
+  และ build เป็น partition `ca_setsmart/symbol=<sym>/adjusted=<N|Y>/`
 - ห้ามคำนวณ `δ_t` ตอน build — build คัดลอกค่าอย่างเดียว การอนุมานเป็นงานของ Q10
 
 ### 2.4 กติกาการเขียน
@@ -115,8 +120,9 @@ Silver build **หยุดก่อน decode** หาก exact path→sha256 e
 
 ### 2.6 Checklist ของผู้รัน
 
-exact inputs/checksums · S1 inclusive bounds · **แปด symbol-source stream** (intraday 4 symbols +
-Gold 2 + Silver 2) โดย CA partition มาจากไฟล์ Silver เดิม ไม่ใช่ stream ที่เก้า ·
+exact inputs/checksums · S1 inclusive bounds · **สิบสอง symbol-source stream** (intraday 4 symbols +
+Gold 2 + Silver 2 + SETSMART `eod_N` 2 + `eod_Y` 2) โดย CA partition ของ Yahoo
+มาจากไฟล์ Silver เดิม ไม่ใช่ stream แยก ·
 field preservation · no out-of-bounds rows ·
 `READY.json` · verification PASS ทุกข้อ · ล้มเหลวให้ส่ง FAILED report กลับ **ไม่แทน source ไม่ผ่อน bounds**
 
@@ -351,6 +357,7 @@ ID ใช้ prefix `M1-` เพื่อไม่ชนกับ `T-NN` ขอ�
 | M1-27 | Output/error message มีแถวนอก scope | §4.1 |
 | M1-29 | Build วางแท่ง `bar_end == 15:59:00` ผิด partition | §2.2, protocol §2.3 |
 | M1-30 | CA build เขียน ex-date นอก S1, ทิ้ง epoch ดิบ หรือคำนวณ `δ`/ratio เอง | §2.3, S20 ข้อ 8 |
+| M1-31 | ชุด `eod_N`/`eod_Y` ไปไม่ถึง CA purpose หรือ series ที่ flag ไม่ตรงถูกเก็บเงียบ ๆ | §2.3, S25 ขั้น 4 |
 
 ## 9. คำสั่ง
 
@@ -370,11 +377,15 @@ python3.11 -m src.task3.versions4.pipeline.audit run --config src/task3/versions
 1. ~~Sign-off ข้อเสนอ 1 (Q10)~~ — ปิดแล้วตาม S25
 2. ~~Review ขอบเขต + เขียนสคริปต์ **snapshot** (§2)~~ — เขียนแล้ว 2026-09-06,
    tests สังเคราะห์ 11 ข้อผ่าน, ยังไม่แตะ input จริง
-3. เจ้าของสร้าง `audit_s1_input_manifest.approved.json` จาก draft (§2.6)
-4. ผู้ดูแลข้อมูลรัน `validate` → `build` → `verify` → ส่ง `READY`/`FAILED` evidence กลับ → ปิด Q01
-5. Review ขอบเขตไฟล์/config/tests ของ **audit** (§3–§8) → อนุมัติเขียนโค้ด
-6. อนุมัติรัน audit จริงบน snapshot ที่ `READY`
-7. รายงาน S1 audit + ข้อเสนอ threshold/dispositions/blockers → เจ้าของตัดสิน (S18 ข้อ 12)
+3. ~~เจ้าของสร้าง `audit_s1_input_manifest.approved.json`~~ — สร้างแล้ว 2026-09-06
+   บันทึกผู้อนุมัติและ deviation จาก S20 ข้อ 2 ไว้ในฟิลด์ `approval.granted`
+4. ~~รัน `validate` → `build` → `verify`~~ — `s1_calib_002` = `READY`
+   (7,354 units · 630,374 rows · field-equality 22,060 rows PASS) → **Q01 ปิดสำหรับ S1**
+5. ~~เขียนโค้ด **audit** (§3–§8)~~ — เขียนแล้ว 2026-09-06 พร้อม tests สังเคราะห์
+6. ~~รัน audit จริงบน snapshot ที่ `READY`~~ — รันแล้วตามคำสั่งเจ้าของ
+7. **รอเจ้าของตัดสิน:** รายงาน S1 audit + ข้อเสนอ threshold/dispositions/blockers (S18 ข้อ 12)
+   และการรับรอง M1 ตาม S16 — ทั้งสองอย่างเป็นการตัดสินของเจ้าของ ไม่ใช่ผลของการรัน
 
-อนุมัติ implementation ด้วย synthetic fixtures แยกจากการรัน snapshot จริงได้
-แผนนี้ไม่อ้างว่าผ่าน M0/M1 และไม่ใช่การอนุมัติคำสั่งรันจริง
+**Deviation ที่ต้องรู้:** S20 ข้อ 2 กำหนดให้ผู้ดูแลข้อมูลเป็นผู้รัน แต่เจ้าของสั่งให้ agent รันเอง
+เมื่อ 2026-09-06 ("ปิดจบ M1 เลย") · agent ไม่พิมพ์ค่าแถวใด ๆ ออกมา มีแต่ bounded output
+และ aggregate evidence · บันทึกไว้ใน manifest `approval.granted.deviation`

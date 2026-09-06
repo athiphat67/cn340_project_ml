@@ -1,6 +1,6 @@
 # Bounded S1 snapshot — protocol §3.8 (S20), IMPLEMENTATION.md §2.
 # This file is the only source of truth for bounds, partitions and output root.
-snapshot_id: s1_calib_001
+snapshot_id: s1_calib_002
 protocol_revision: v4-protocol-draft-20
 scope: S1_CALIBRATION
 
@@ -22,6 +22,10 @@ streams:
   intraday: [ADVANC, BBL, KBANK, KTB]
   gold_labels: [ADVANC, KBANK]
   silver_labels: [ADVANC, KBANK]
+  # Q10 needs prior/dividendYield and the eod_Y/eod_N pair (S25 step 4). The Gold
+  # master parquet carries neither, so both raw SETSMART series come in as streams.
+  setsmart_eod_raw: [ADVANC, KBANK]
+  setsmart_eod_adjusted: [ADVANC, KBANK]
 
 # The CA ledger is emitted from the silver_labels file already open (§2.3),
 # never as a ninth input stream.

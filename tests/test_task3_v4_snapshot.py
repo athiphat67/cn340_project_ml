@@ -102,6 +102,17 @@ def _silver_payload() -> dict:
     }
 
 
+def _setsmart_records(flag: str) -> list[dict]:
+    """One SETSMART EOD series; the 2020-12-31 record must be dropped by the bounds."""
+    numeric = {"open": 1.0, "high": 2.0, "low": 0.5, "average": 1.2, "prior": 1.45,
+               "bvps": 10.0, "dividendYield": 3.0, "marketCap": 1.0e9, "pbv": 1.1, "pe": 12.0,
+               "aomValue": 1.0, "aomVolume": 2.0, "totalValue": 3.0, "totalVolume": 4.0,
+               "trValue": None, "trVolume": None, "volumeTurnover": 0.5}
+    return [{"symbol": SYMBOL, "date": day.isoformat(), "adjustedPriceFlag": flag,
+             "securityType": "CS", "close": 1.5 if flag == "N" else 1.4, **numeric}
+            for day in (date(2020, 12, 31), START, END)]
+
+
 def _schema_fields(table: pa.Table) -> list[dict]:
     return [{"name": field.name, "type": str(field.type), "nullable": field.nullable}
             for field in table.schema]
@@ -119,6 +130,10 @@ def case(tmp_path: Path) -> dict:
     silver_path = root / "silver.json"
     silver_path.write_text(json.dumps(_silver_payload()), encoding="utf-8")
     silver_digest = _sha256(silver_path)
+    eod = {}
+    for flag in ("N", "Y"):
+        eod[flag] = root / f"eod_{flag}.json"
+        eod[flag].write_text(json.dumps(_setsmart_records(flag)), encoding="utf-8")
 
     lineage_path = root / "lineage.json"
     # The recorded lists are deliberately misaligned: the digest of silver.json sits
@@ -148,6 +163,10 @@ def case(tmp_path: Path) -> dict:
              "schema": _schema_fields(gold)},
             {"role": "silver_labels", "path": str(silver_path), "symbols": [SYMBOL],
              "sha256": silver_digest, "allowed_source": "yahoo_chart", "schema": []},
+            {"role": "setsmart_eod_raw", "path": str(eod["N"]), "symbols": [SYMBOL],
+             "sha256": _sha256(eod["N"]), "allowed_source": "setsmart_eod", "schema": []},
+            {"role": "setsmart_eod_adjusted", "path": str(eod["Y"]), "symbols": [SYMBOL],
+             "sha256": _sha256(eod["Y"]), "allowed_source": "setsmart_eod", "schema": []},
         ],
     }
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
@@ -163,14 +182,15 @@ def case(tmp_path: Path) -> dict:
         "bounds": {"start": START, "end": END, "inclusive": True},
         "cutoff": {"field": "bar_end", "time": "15:59:00", "boundary": "AT_OR_BEFORE",
                    "partitions": ["AT_OR_BEFORE_15_59", "AFTER_15_59"]},
-        "streams": {"intraday": [SYMBOL], "gold_labels": [SYMBOL], "silver_labels": [SYMBOL]},
+        "streams": {"intraday": [SYMBOL], "gold_labels": [SYMBOL], "silver_labels": [SYMBOL],
+                    "setsmart_eod_raw": [SYMBOL], "setsmart_eod_adjusted": [SYMBOL]},
         "ca_from_role": "silver_labels",
         "output_root": str(tmp_path / "out"),
         "registry": str(registry_path),
         "verify": {"sample_rows_per_unit": 4},
     }), encoding="utf-8")
     return {"config": config_path, "manifest": manifest_path, "manifest_body": manifest,
-            "lineage": lineage_path, "silver": silver_path, "out": tmp_path / "out"}
+            "lineage": lineage_path, "silver": silver_path, "eod": eod, "out": tmp_path / "out"}
 
 
 def _rewrite(path: Path, mutate) -> None:
@@ -220,6 +240,28 @@ def test_m1_30_ca_ledger_is_bounded_raw_and_underived(case):
     assert row["ex_date_epoch"] == _epoch(START)
     assert row["amount"] == 1.25
     assert not {"delta", "adj_ratio", "adj_factor"} & set(ledger.schema.names)
+
+
+def test_m1_31_setsmart_pair_reaches_the_ca_purpose(case):
+    """M1-31 · Q10 needs prior/dividendYield and both eod flags, bounded to S1 (S25 step 4)."""
+    spec, _ = _run(case)
+    for flag in ("N", "Y"):
+        table = read_unit(spec.target / f"ca_setsmart/symbol=AAA/adjusted={flag}/part.parquet")
+        assert table.num_rows == 2  # the 2020-12-31 record is outside the window
+        assert set(table.column("adjustedPriceFlag").to_pylist()) == {flag}
+        assert {"prior", "dividendYield", "close"} <= set(table.schema.names)
+
+
+def test_m1_31_a_mislabelled_eod_series_stops_the_build(case):
+    """M1-31 · an adjusted series that carries flag N is refused, not silently stored."""
+    case["eod"]["Y"].write_text(json.dumps(_setsmart_records("N")), encoding="utf-8")
+    _rewrite(case["manifest"], lambda body: body["inputs"][4].__setitem__(
+        "sha256", _sha256(case["eod"]["Y"])))
+    spec = validate(case["config"], case["manifest"])
+    with pytest.raises(SnapshotError) as raised:
+        build(spec)
+    assert raised.value.stage == "setsmart"
+    assert (spec.target / "FAILED.json").exists()
 
 
 def test_m1_24_silver_binding_never_uses_list_order(case):

@@ -1,0 +1,24 @@
+# S1 training audit — protocol §3.5 / IMPLEMENTATION.md §5.
+# Every key is required and nothing has a default.
+# staleness_threshold, label_lag and min_coverage are OUTPUTS of M1 and are
+# rejected by the loader if they appear here.
+protocol_revision: v4-protocol-draft-20
+scope: S1_CALIBRATION
+manifest_path: src/task3/versions4/registries/audit_s1_input_manifest.approved.json
+snapshot: data/processed/task3_v4/s1_audit_snapshot/s1_calib_002
+
+audit_train_start: 2021-01-04      # S17
+audit_train_end: 2023-07-14        # S17
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"                 # S04
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]   # S08
+label_symbols: [KBANK, ADVANC]
+label_sources: {gold: setsmart_eod, silver: yahoo_chart}
+
+check_ids: [Q01, Q02, Q03, Q04, Q05, Q06, Q07, Q08, Q09, Q10]
+fail_fast_checks: [Q01]
+
+output_root: artifacts/task3/v4/m1

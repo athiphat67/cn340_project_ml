@@ -19,7 +19,7 @@ import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
-from .build import (CA_SCHEMA, FAILED, READY, SILVER_SCHEMA, WRITING, _seconds_of_day,
+from .build import (CA_SCHEMA, FAILED, READY, SETSMART_SCHEMA, SILVER_SCHEMA, WRITING, _seconds_of_day,
                     _silver_payload, parse_unit_dir, read_unit, write_failed)
 from .spec import SnapshotError, SnapshotSpec, sha256_file
 
@@ -45,6 +45,8 @@ def _expected_schema(spec: SnapshotSpec, role: str, symbol: str) -> list[tuple[s
         return [(field.name, str(field.type)) for field in SILVER_SCHEMA]
     if role == "ca":
         return [(field.name, str(field.type)) for field in CA_SCHEMA]
+    if role == "setsmart_eod":
+        return [(field.name, str(field.type)) for field in SETSMART_SCHEMA]
     return list(spec.entry(role, symbol).fields)
 
 
@@ -72,10 +74,10 @@ def _check_unit(spec: SnapshotSpec, target: Path, relative: Path,
         if not spec.in_bounds(fields["trade_date"]):
             raise SnapshotError("bounds", "unit lies outside the S1 window", unit=relative.as_posix())
     else:
-        outside = [day for day in table.column("ex_date_partition_only").to_pylist()
-                   if not spec.in_bounds(day)]
+        column = "trade_date" if role == "setsmart_eod" else "ex_date_partition_only"
+        outside = [day for day in table.column(column).to_pylist() if not spec.in_bounds(day)]
         if outside:
-            raise SnapshotError("bounds", "ledger holds an ex-date outside the S1 window",
+            raise SnapshotError("bounds", "unit holds a date outside the S1 window",
                                 unit=relative.as_posix(), rows=len(outside))
 
     if role == "intraday":
@@ -85,8 +87,8 @@ def _check_unit(spec: SnapshotSpec, target: Path, relative: Path,
         if expected - {fields["cutoff_partition"]}:
             raise SnapshotError("cutoff", "unit holds a bar on the wrong side of the cutoff",
                                 unit=relative.as_posix())
-    return {"unit": relative.as_posix(), "rows": table.num_rows,
-            "role": role, "symbol": symbol, "table": table}
+    return {"unit": relative.as_posix(), "rows": table.num_rows, "role": role,
+            "symbol": symbol, "variant": fields.get("adjusted"), "table": table}
 
 
 def _sample(rows: int, limit: int) -> list[int]:
@@ -148,6 +150,31 @@ def _compare_silver(spec: SnapshotSpec, role: str, symbol: str,
     return len(checked)
 
 
+def _compare_setsmart(spec: SnapshotSpec, role: str, symbol: str,
+                      checked: list[tuple[Any, dict[str, Any]]]) -> int:
+    """Compare sampled EOD rows against the raw response, field by field."""
+    entry = spec.entry(role, symbol)
+    origin = {record["date"]: record
+              for record in json.loads(entry.path.read_text(encoding="utf-8"))
+              if record.get("symbol") == symbol}
+    copied = {"trade_date", "source", "raw_file", "raw_sha256"}
+    for day, row in checked:
+        source_row = origin.get(day)
+        if source_row is None:
+            raise SnapshotError("field_equality", "a sampled row has no source record",
+                                role=role, symbol=symbol)
+        for name, value in row.items():
+            if name in copied:
+                continue
+            if value != source_row.get(name):
+                raise SnapshotError("field_equality", "a sampled value differs from the response",
+                                    role=role, symbol=symbol, field=name)
+        if row["trade_date"] != date.fromisoformat(day):
+            raise SnapshotError("field_equality", "the partition date does not follow from the record",
+                                role=role, symbol=symbol)
+    return len(checked)
+
+
 def verify(spec: SnapshotSpec, snapshot: Path | None = None) -> dict[str, Any]:
     """Run every gate and write ``READY.json`` or ``FAILED.json``."""
     target = Path(snapshot) if snapshot is not None else spec.target
@@ -163,23 +190,27 @@ def verify(spec: SnapshotSpec, snapshot: Path | None = None) -> dict[str, Any]:
             raise SnapshotError("verify", "the unit set differs from the build report")
 
         rows = 0
-        samples: dict[tuple[str, str], list[tuple[Any, dict[str, Any]]]] = {}
+        samples: dict[tuple[str, str, str | None], list[tuple[Any, dict[str, Any]]]] = {}
         for relative in units:
             checked = _check_unit(spec, target, relative, digests)
             table = checked.pop("table")
             rows += checked["rows"]
             role, symbol = checked["role"], checked["symbol"]
             key = {"intraday": "timestamp", "gold_labels": "trade_date",
-                   "silver_labels": "ts_epoch", "ca": "ex_date_epoch"}[role]
+                   "silver_labels": "ts_epoch", "ca": "ex_date_epoch",
+                   "setsmart_eod": "date"}[role]
             payload = table.to_pylist()
-            samples.setdefault((role, symbol), []).extend(
+            samples.setdefault((role, symbol, checked["variant"]), []).extend(
                 (payload[index][key], payload[index]) for index in
                 _sample(table.num_rows, spec.sample_rows_per_unit))
 
         compared = 0
-        for (role, symbol), checked in samples.items():
+        for (role, symbol, variant), checked in samples.items():
             if role in ("silver_labels", "ca"):
                 compared += _compare_silver(spec, role, symbol, checked)
+            elif role == "setsmart_eod":
+                manifest_role = "setsmart_eod_adjusted" if variant == "Y" else "setsmart_eod_raw"
+                compared += _compare_setsmart(spec, manifest_role, symbol, checked)
             else:
                 key = "timestamp" if role == "intraday" else "trade_date"
                 compared += _compare_parquet(spec, role, symbol, checked, key)

@@ -43,6 +43,17 @@ SILVER_SCHEMA = pa.schema(
     ]
 )
 
+#: SETSMART EOD carries every numeric as a JSON float and the date as "YYYY-MM-DD".
+SETSMART_SCHEMA = pa.schema(
+    [("symbol", pa.string()), ("date", pa.string()), ("trade_date", pa.date32()),
+     ("adjustedPriceFlag", pa.string()), ("securityType", pa.string())]
+    + [(name, pa.float64()) for name in
+       ("open", "high", "low", "close", "average", "prior", "bvps", "dividendYield",
+        "marketCap", "pbv", "pe", "aomValue", "aomVolume", "totalValue", "totalVolume",
+        "trValue", "trVolume", "volumeTurnover")]
+    + [("source", pa.string()), ("raw_file", pa.string()), ("raw_sha256", pa.string())]
+)
+
 CA_SCHEMA = pa.schema(
     [
         ("symbol", pa.string()),
@@ -65,6 +76,8 @@ def unit_dir(role: str, symbol: str, *, source: str | None = None,
                     f"/trade_date={trade_date.isoformat()}/cutoff_partition={partition}")
     if role == "ca":
         return Path(f"ca/symbol={symbol}")
+    if role in ("setsmart_eod_raw", "setsmart_eod_adjusted"):
+        return Path(f"ca_setsmart/symbol={symbol}/adjusted={'Y' if 'adjusted' in role else 'N'}")
     folder = {"gold_labels": "labels_gold", "silver_labels": "labels_silver"}[role]
     return Path(f"{folder}/symbol={symbol}/trade_date={trade_date.isoformat()}")
 
@@ -73,7 +86,8 @@ def parse_unit_dir(relative: Path) -> dict[str, Any]:
     """Inverse of :func:`unit_dir`, used by verification and by the audit reader."""
     parts = relative.parts
     fields: dict[str, Any] = {"role": {"intraday": "intraday", "labels_gold": "gold_labels",
-                                       "labels_silver": "silver_labels", "ca": "ca"}[parts[0]]}
+                                       "labels_silver": "silver_labels", "ca": "ca",
+                                       "ca_setsmart": "setsmart_eod"}[parts[0]]}
     for segment in parts[1:]:
         key, _, value = segment.partition("=")
         fields[key] = date.fromisoformat(value) if key == "trade_date" else value
@@ -246,7 +260,46 @@ def _build_ca(spec: SnapshotSpec, symbol: str, entry: Any, result: dict[str, Any
     return _write_unit(target, unit_dir("ca", symbol), table)
 
 
-_BUILDERS = {"intraday": _build_intraday, "gold_labels": _build_gold, "silver_labels": _build_silver}
+def _build_setsmart(spec: SnapshotSpec, symbol: str, target: Path, role: str) -> list[dict[str, Any]]:
+    """Copy one SETSMART EOD series so Q10 can cross-check and spot non-cash actions.
+
+    S25 step 4 needs both the unadjusted and the adjusted series (``eod_N`` and
+    ``eod_Y``); ``prior`` and ``dividendYield`` for the cash cross-check live
+    here too, not in the Gold master.
+    """
+    entry = spec.entry(role, symbol)
+    records = json.loads(entry.path.read_text(encoding="utf-8"))
+    if not isinstance(records, list):
+        raise SnapshotError("setsmart", "the EOD response is not a record list", path=entry.path)
+    rows = []
+    for record in records:
+        try:
+            day = date.fromisoformat(record["date"])
+        except (KeyError, TypeError, ValueError) as exc:
+            raise SnapshotError("setsmart", "a record has no ISO date", path=entry.path) from exc
+        if not spec.in_bounds(day) or record.get("symbol") != symbol:
+            continue
+        rows.append(record | {"trade_date": day, "source": entry.allowed_source,
+                              "raw_file": entry.path.as_posix(), "raw_sha256": entry.sha256})
+    table = pa.table({field.name: pa.array([row.get(field.name) for row in rows], field.type)
+                      for field in SETSMART_SCHEMA}, schema=SETSMART_SCHEMA)
+    flags = set(table.column("adjustedPriceFlag").to_pylist())
+    expected = {"Y"} if role.endswith("adjusted") else {"N"}
+    if flags - expected:
+        raise SnapshotError("setsmart", "the series carries an unexpected adjustedPriceFlag",
+                            role=role, symbol=symbol)
+    return [_write_unit(target, unit_dir(role, symbol), table)]
+
+
+_BUILDERS = {
+    "intraday": _build_intraday,
+    "gold_labels": _build_gold,
+    "silver_labels": _build_silver,
+    "setsmart_eod_raw": lambda spec, symbol, target: _build_setsmart(spec, symbol, target,
+                                                                     "setsmart_eod_raw"),
+    "setsmart_eod_adjusted": lambda spec, symbol, target: _build_setsmart(spec, symbol, target,
+                                                                          "setsmart_eod_adjusted"),
+}
 
 
 def write_failed(target: Path, error: SnapshotError) -> None:
