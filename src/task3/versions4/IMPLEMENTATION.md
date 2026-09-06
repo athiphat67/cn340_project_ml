@@ -1,77 +1,114 @@
 # Task 3 v4 — M1 implementation plan
 
 สถานะ: **DRAFT — สำหรับ review ก่อนอนุมัติเขียนโค้ด/รัน audit**
-วันที่: 2026-09-06 · อ้างอิง `v4-protocol-draft-13`, S17–S20
+วันที่: 2026-09-06 · อ้างอิง [`PROTOCOL.md`](PROTOCOL.md) `v4-protocol-draft-19`, S17–S20 และ Q01–Q10
 
-## ขอบเขตและหลักฐานที่ตรวจแล้ว
+เอกสารนี้แปลง §3 ของ protocol เป็น interface, schema และ test ที่เขียนโค้ดได้ทันที
+ทุกข้อกำหนดอ้าง rule ID กลับไปที่ protocol ไม่สร้างกติกาใหม่ที่นี่
+**ขอบเขต = M1 เท่านั้น** (snapshot preparation + training audit ของ S1) ไม่รวม M2 pipeline
+สถานะ milestone อยู่ใน [MILESTONES.md](MILESTONES.md) · สูตร feature อยู่ใน [FEATURES.md](FEATURES.md)
 
-ใช้กติกาจาก [PROTOCOL.md](PROTOCOL.md) §3 และสถานะจาก [MILESTONES.md](MILESTONES.md)
-รอบแรกเป็น S1 calibration เท่านั้น; `1min` หมายถึง bar resolution และ M1 หมายถึง milestone
-งานนี้เตรียมเอกสารและ metadata inventory ไม่ใช่ผล Q02–Q09 หรือสิทธิ์อ่านแถวราคา
+## 0. สิ่งที่เอกสารนี้ขึ้นกับข้อเสนอที่ยังไม่ sign-off
+
+ข้อเสนอห้าข้อรอ sign-off ใน protocol §1.2 แต่ **มีเพียงข้อเดียวที่แตะ M1**:
+
+| ข้อเสนอ | แตะ M1 ไหม |
+|---|---|
+| 1 — Q10 CA ledger เดินทาง (ก) | **ใช่** — §4.4 และ §7 ของเอกสารนี้เขียนตามทางนี้ ถ้าเปลี่ยนเป็นทาง (ข) ให้ลบ Q10 module/output/tests ทิ้ง ส่วนที่เหลือไม่กระทบ |
+| 2 — warm-up ข้าม zone | ไม่ · เป็นเรื่อง fit block ของ M2 |
+| 3 — rounding mode | ไม่ · M1 ไม่ทำ prediction |
+| 4 — common fallback | ไม่ · M1 ไม่ score |
+| 5 — `N_min` เทียบ `W` | ไม่ · M1 ไม่ fit |
+
+จึงเขียน M1 ต่อได้โดยไม่ต้องรอสี่ข้อหลัง
+
+## 1. สถานะ input และเหตุผลที่ต้องมี snapshot
 
 [Input manifest draft](registries/audit_s1_input_manifest.draft.json) ระบุ paths/checksums/schema
-ของ intraday สี่หุ้น, Gold master และ Silver raw JSON สองหุ้น รวมเจ็ด input entries
-ตรวจด้วย Python 3.11.15 และ PyArrow ที่มีอยู่แล้ว โดยอ่านเฉพาะ Parquet footer/schema,
-selected lineage fields และ hash ไบต์แบบไม่ decode payload; ไม่อ่าน statistics ของราคา
+ของ intraday สี่หุ้น, Gold master และ Silver raw JSON สองหุ้น รวมเจ็ด entries
+ตรวจด้วย Python 3.11 + PyArrow โดยอ่านเฉพาะ Parquet footer/schema, selected lineage fields
+และ hash ไบต์แบบไม่ decode payload; ไม่อ่าน statistics ของราคา
 
-- Parquet ทั้งห้าไฟล์มีหนึ่ง row group ต่อไฟล์ ยังพิสูจน์ bounded decode ไม่ได้: `Q01_BLOCKED`
-- Silver JSON ยังไม่ parse payload/schema จึงไม่พร้อมอ่าน; checksum ของแต่ละไฟล์พบใน
-  lineage ของหุ้นนั้น แต่รายการ paths และ hashes ไม่ใช่หลักฐานว่า index ตรงกัน
-  ต้องยืนยัน path-to-hash binding จาก provenance เพิ่มเติมก่อนรับรอง Q02
-- ชนิด timestamp ที่มี timezone ใน schema ไม่ใช่หลักฐานว่า timezone ของ raw source ถูกต้อง
-- Manifest ยัง `DRAFT_NOT_EXECUTABLE`; source identifier ของ intraday, calendar/session evidence,
-  Silver schema และ bounded input preparation ยัง pending
+- Parquet ทั้งห้าไฟล์มี **หนึ่ง row group ต่อไฟล์** จึง prune ก่อน decode ไม่ได้ → `Q01_BLOCKED`
+- Silver JSON เป็นไฟล์เดียวคลุม 2016–2026 (คร่อม S2) ยังไม่ parse payload
+  checksum พบใน lineage ของหุ้นนั้น แต่ลำดับใน list ไม่ใช่หลักฐาน path-to-hash binding (S20 ข้อ 7)
+- ชนิด timestamp ที่มี timezone ใน schema **ไม่ใช่** หลักฐานว่า timezone ของ raw source ถูกต้อง
+- Manifest ยัง `DRAFT_NOT_EXECUTABLE`
 
-ทางแก้ Q01 ใช้ bounded S1 snapshot ตาม S20 และข้อกำหนดด้านล่าง การอนุมัติ specification
-ไม่อนุญาตให้ agent decode ต้นฉบับเต็มเพื่อแบ่งไฟล์หรือให้ agent อื่นอ่านแทน
+**ทางแก้เดียวที่อนุมัติ** คือ bounded S1 snapshot ตาม S20 · การอนุมัติ specification นี้
+ไม่อนุญาตให้ agent decode ต้นฉบับเต็มเพื่อแบ่งไฟล์ หรือให้ agent อื่นอ่านแทน
 
-## Bounded S1 snapshot preparation specification
+## 2. Bounded S1 snapshot preparation
 
-ผู้ดูแลข้อมูลเป็นผู้รันสคริปต์ที่ผ่าน review และรับรอง checklist ด้วยตนเอง สคริปต์ต้องรับ
-`--input-manifest`, `--snapshot-config` และ `--output-root` แบบ explicit; ห้ามค้นหาไฟล์,
-เลือก revision ล่าสุด, ดาวน์โหลด source หรือใช้ default date/symbol
+ผู้ดูแลข้อมูลเป็นผู้รันสคริปต์ที่ผ่าน review และรับรอง checklist ด้วยตนเอง
+สคริปต์รับ `--input-manifest`, `--snapshot-config`, `--output-root` แบบ explicit
+**ห้าม** ค้นหาไฟล์, เลือก revision ล่าสุด, ดาวน์โหลด source หรือใช้ default date/symbol
 
-ไฟล์ที่เสนอในรอบ implementation ถัดไป แต่ยังไม่สร้าง:
+### 2.1 ไฟล์
 
 | Path ใต้ `src/task3/versions4/` | หน้าที่ |
 |---|---|
-| `pipeline/snapshot/__init__.py` | Snapshot package |
-| `pipeline/snapshot/__main__.py` | CLI `validate`, `build`, `verify` สำหรับผู้ดูแลข้อมูล |
-| `pipeline/snapshot/spec.py` | Validate exact manifest/config, S1 bounds, checksums และ Silver path/hash binding |
-| `pipeline/snapshot/build.py` | สร้าง read units ใหม่โดยไม่เปลี่ยนค่า source fields |
-| `pipeline/snapshot/verify.py` | ตรวจ bounds/schema/field equality/checksums และประกาศสถานะ |
-| `configs/snapshot_s1.yaml` | S1 bounds, symbols, cutoff partitions, expected inputs และ output root |
-| `registries/snapshot_s1_spec.json` | Small registry ของ schema, partitions และ required evidence โดยไม่มีราคา |
+| `pipeline/snapshot/__init__.py` | package |
+| `pipeline/snapshot/__main__.py` | CLI `validate` / `build` / `verify` |
+| `pipeline/snapshot/spec.py` | validate manifest/config, S1 bounds, checksums, Silver path↔hash binding |
+| `pipeline/snapshot/build.py` | สร้าง read units โดยไม่เปลี่ยนค่า field ใด |
+| `pipeline/snapshot/verify.py` | ตรวจ bounds/schema/field equality/checksums แล้วประกาศสถานะ |
+| `configs/snapshot_s1.yaml` | bounds, symbols, cutoff partitions, expected inputs, output root |
+| `registries/snapshot_s1_spec.json` | schema/partitions/required evidence — ไม่มีราคา |
 
-Output root คือ `data/processed/task3_v4/s1_audit_snapshot/<snapshot_id>/` โดย `snapshot_id`
-ต้องไม่ซ้ำและ directory ต้องยังไม่มีอยู่ เริ่มด้วย marker `WRITING`; สำเร็จครบทุก gate จึงสร้าง
-`READY.json` เป็นไฟล์สุดท้าย Failure สร้าง `FAILED.json` พร้อม stage/reason และห้าม resume หรือ
-เปลี่ยนเป็น READY ใน directory เดิม Audit reader ต้องปฏิเสธ directory ที่ไม่มี READY หรือมี FAILED
+### 2.2 Output layout
 
-Intraday output แยกตาม `source/symbol/trade_date/cutoff_partition` โดย partition ใช้ค่า
-`AT_OR_BEFORE_15_59` กับ `AFTER_15_59` จาก timestamp/bar-end fields ที่ pin ใน config
-ทั้งสอง partition ใช้ตรวจโครงสร้างของวันได้ แต่ origin reader มีสิทธิ์เปิดเฉพาะ partition แรก
-การแบ่งนี้ไม่รับรอง timezone/bar-end semantics ซึ่งยังเป็น Q03 gate
+Root = `data/processed/task3_v4/s1_audit_snapshot/<snapshot_id>/` · `snapshot_id` ต้องไม่ซ้ำ
+และ directory ต้องยังไม่มีอยู่ · เริ่มด้วย marker `WRITING` → ผ่านทุก gate จึงเขียน `READY.json`
+เป็นไฟล์สุดท้าย · ล้มเหลวเขียน `FAILED.json` พร้อม stage/reason
+**ห้าม resume, ห้ามเปลี่ยน FAILED เป็น READY ใน directory เดิม**
+Audit reader ต้องปฏิเสธ directory ที่ไม่มี `READY.json` หรือมี `FAILED.json`
 
-Gold/Silver labels แยกตาม source/symbol/trade_date ไม่มีการ substitute source
-Silver build ต้องหยุดก่อน decode หาก exact path-to-sha256 evidence ยังไม่ผ่าน สคริปต์เก็บทุก field
-ที่จำเป็นต่อ Q02/Q05/Q08/Q09 และ lineage; ห้ามใช้ adjusted close, normalize, impute หรือ deduplicate
+| Partition | Path pattern | เปิดโดย purpose |
+|---|---|---|
+| Intraday | `intraday/source=<s>/symbol=<sym>/trade_date=<d>/cutoff_partition=<p>/` | `p = AT_OR_BEFORE_15_59` → `ORIGIN` + `STRUCTURE` · `p = AFTER_15_59` → `STRUCTURE` เท่านั้น |
+| Gold label | `labels_gold/symbol=<sym>/trade_date=<d>/` | `LABEL` |
+| Silver label | `labels_silver/symbol=<sym>/trade_date=<d>/` | `LABEL` |
+| CA ledger | `ca/symbol=<sym>/` | `CA` |
 
-Verification ต้องสร้างเฉพาะ metadata/evidence ต่อไปนี้ โดยไม่เผยราคาและไม่คำนวณสถิติของแถว
-นอก S1:
+`cutoff_partition` คำนวณจาก timestamp/bar-end field ที่ pin ใน config
+**การแบ่งนี้เป็นการจัดเก็บ ไม่รับรอง time semantics** — Q03 ยังเป็น gate (S20 ข้อ 6)
 
-- snapshot ID/status, protocol/script/config/input hashes และ runtime versions
-- source/symbol/date/partition bounds, row counts ของ output ที่อนุญาต และ schema fingerprints
-- output-file hashes และ source-to-output lineage
-- field-equality verdict สำหรับ selected rows พร้อม checked count; failure ใช้ opaque record key/reason
+### 2.3 CA ledger เข้ามาที่นี่ ไม่ใช่ input ใหม่
+
+Yahoo `response.json` ที่เป็น Silver label source **คือไฟล์เดียวกับ** ที่มี
+`chart.result[0].events.dividends` builder จึง emit `ca/` partition ระหว่างที่เปิดไฟล์นั้นอยู่แล้ว
+ไม่เพิ่ม input entry และไม่เปิดไฟล์รอบสอง
+
+- กรอง `dividends` ให้เหลือเฉพาะ ex-date ใน S1 bounds ก่อนเขียน — เก็บ epoch เดิมไว้ด้วย
+  เพื่อให้ Q10 ตรวจ timezone ได้โดยไม่ต้องกลับไปอ่าน source
+- SETSMART cross-check (`prior`, `dividendYield`) มาจาก Gold partition ที่ build อยู่แล้ว
+- ห้ามคำนวณ `δ_t` ตอน build — build คัดลอกค่าอย่างเดียว การอนุมานเป็นงานของ Q10
+
+### 2.4 กติกาการเขียน
+
+Gold/Silver แยกตาม source/symbol/trade_date · ไม่มีการ substitute source
+Silver build **หยุดก่อน decode** หาก exact path→sha256 evidence ยังไม่ผ่าน
+เก็บทุก field ที่ Q02/Q05/Q08/Q09/Q10 ต้องใช้ + lineage
+**ห้าม** ใช้ adjusted close, normalize, impute, deduplicate, เติมแท่ง หรือแปลง timezone
+
+### 2.5 Verification evidence (ไม่เผยราคา ไม่คำนวณสถิตินอก S1)
+
+- snapshot ID/status, protocol/script/config/input hashes, runtime versions
+- source/symbol/date/partition bounds, row counts ของ output ที่อนุญาต, schema fingerprints
+- output-file hashes และ source→output lineage
+- field-equality verdict ของ selected rows + checked count · failure ใช้ opaque key/reason
 - zero out-of-bounds verdict และ metadata proof ว่า audit reader prune read units ก่อน decode ได้
 
-ผู้ดูแลข้อมูลต้องยืนยัน checklist: exact inputs/checksums, S1 inclusive bounds,
-แปด symbol-source streams (intraday สี่ symbols และ Gold/Silver อย่างละสอง target symbols), field preservation,
-no out-of-bounds rows, READY marker และ verification PASS ทุกข้อ หาก source ใดล้มเหลว ให้ส่ง
-FAILED report กลับมาโดยไม่แทน source หรือผ่อน bounds
+**เกณฑ์ `READY`:** ครบทุกข้อข้างบน + ไม่มี output row นอก S1 · `READY` เป็นเงื่อนไขก่อน audit
+**ไม่ใช่ M1 PASS** · source ใดล้มเหลวให้ block เฉพาะ source นั้น ไม่ประกาศพร้อมทั้งชุด
 
-ตัวอย่าง interface ซึ่งยังห้ามรันจนสคริปต์/config ได้รับอนุมัติ:
+### 2.6 Checklist ของผู้รัน
+
+exact inputs/checksums · S1 inclusive bounds · **แปด symbol-source stream** (intraday 4 symbols +
+Gold 2 + Silver 2) โดย CA partition มาจากไฟล์ Silver เดิม ไม่ใช่ stream ที่เก้า ·
+field preservation · no out-of-bounds rows ·
+`READY.json` · verification PASS ทุกข้อ · ล้มเหลวให้ส่ง FAILED report กลับ **ไม่แทน source ไม่ผ่อน bounds**
 
 ```bash
 python3.11 -m src.task3.versions4.pipeline.snapshot validate \
@@ -85,101 +122,228 @@ python3.11 -m src.task3.versions4.pipeline.snapshot verify \
   --snapshot data/processed/task3_v4/s1_audit_snapshot/<snapshot_id>
 ```
 
-ก่อนเขียนสคริปต์ ให้เพิ่ม synthetic tests สำหรับ checksum mismatch, ambiguous Silver mapping,
-dates ก่อน/หลัง S1, unauthorized symbol/source, cutoff boundary, field mutation, duplicate snapshot ID,
-FAILED/READY transitions และ audit-reader rejection ของ incomplete snapshot
-
-## โครงไฟล์ที่เสนอสำหรับรอบ implementation
-
-ไฟล์ด้านล่างยังไม่สร้าง ยกเว้น manifest draft ที่ลิงก์ไว้ข้างต้น:
+## 3. โครงไฟล์ของ audit
 
 | Path ใต้ `src/task3/versions4/` | หน้าที่ |
 |---|---|
-| `pipeline/__init__.py`, `pipeline/audit/__init__.py` | Package entry points |
-| `pipeline/audit/__main__.py` | CLI subcommands `preflight` และ `run` |
-| `pipeline/audit/manifest.py` | Validate config/manifest, hashes, approval revision และ scope |
-| `pipeline/audit/reader.py` | Q01: ตรวจ metadata และอนุญาต decode เฉพาะ read units ที่พิสูจน์ bounds ได้ |
-| `pipeline/audit/checks.py` | Q02–Q09 คืน structured results; ไม่แก้ source |
-| `pipeline/audit/report.py` | เขียน JSON/Parquet/Markdown ใน run directory ใหม่ |
-| `configs/audit_s1.yaml` | Bounds, symbols, source refs, cutoff, checks และ output root |
+| `pipeline/__init__.py`, `pipeline/audit/__init__.py` | package |
+| `pipeline/audit/__main__.py` | CLI `preflight` / `run` |
+| `pipeline/audit/config.py` | dataclass ของ config + loader |
+| `pipeline/audit/manifest.py` | validate config/manifest, hashes, approval revision, scope |
+| `pipeline/audit/reader.py` | Q01 gate + read plan + purpose-scoped open |
+| `pipeline/audit/checks.py` | Q02–Q09 |
+| `pipeline/audit/ca.py` | Q10 |
+| `pipeline/audit/report.py` | เขียน JSON/Parquet/Markdown ลง run directory ใหม่ |
+| `configs/audit_s1.yaml` | ค่าตาม §5 |
 
-Tests ที่เสนอ: `tests/test_task3_v4_audit_boundary.py` และ `tests/test_task3_v4_audit_checks.py`
-ใช้ fixtures สังเคราะห์เท่านั้น ตรวจ helper ที่ใช้ร่วมได้ก่อน implement โดยไม่คัดลอกโค้ด v3 อัตโนมัติ
-ไม่เปลี่ยน shared dependencies หรือเพิ่ม dependency ในรอบนี้
+ใช้ dependency เดิมและ Python 3.11 (S19 ข้อ 9) · ไม่เพิ่ม dependency ในรอบนี้
+เรียก pytest ด้วย `python -m pytest` เสมอ (bare `pytest` import `src` ไม่ได้)
 
-## Interface และลำดับทำงาน
+## 4. Interface
 
-1. `validate_manifest(config, manifest)` ตรวจ required fields, pinned revisions, allowed scope,
-   unresolved fields และ hash mismatch; ไม่ยอมรับ default date/source หรือร่างที่ยัง pending
-2. `plan_read(input_spec, bounds)` อ่าน metadata เพื่อคืน explicit permitted read units หรือ blocker
-   ห้าม `read_table`/`to_pandas` ก่อนผ่าน gate; overlapping/unknown bounds ต้อง fail closed
-   Date pruning อย่างเดียวไม่แทน symbol/source allowlist หรือ point-in-time cutoff
-3. `preflight` ตรวจ Q01 และ manifest เท่านั้น ไม่อ่านแถวจริง ไม่รายงาน PASS ของ Q02–Q09
-4. `run` ต้องใช้ approved manifest/config พร้อม explicit run authorization แล้วตรวจ preflight ซ้ำ
-   Q01 fail ให้หยุดทั้ง audit; hash/metadata เปลี่ยนต้อง invalidate แผนก่อนอ่าน
-5. Reader ส่งข้อมูลตาม purpose: origin check เห็นเฉพาะ information set ก่อน cutoff;
-   daily labels แยกจาก intraday ไม่ join เข้าฟีเจอร์ ไม่มี target/residual construction ใน audit
-   Checks โครงสร้างรายวันอาจตรวจแท่งทั้งวันภายใน training date scope ที่อนุมัติ แต่ผลหลัง cutoff
-   ห้ามเปลี่ยน origin หรืออนุมาน session; ขอบเขตแต่ละ check ต้องระบุใน read plan ก่อนรัน
-6. Q02–Q09 ใช้ rule registry ใน protocol §3.5; unresolved timezone/session block เฉพาะ checks
-   ที่พึ่งเวลา โครงสร้าง/invariants ทำต่อได้เมื่อ Q01 ผ่าน ระบุ dependency ที่ขาดทุกครั้ง
-7. เขียน ledgers/report เท่านั้น ไม่สร้าง cleaned dataset; สรุป threshold/disposition เป็นข้อเสนอ
-   จบตาม S18 ก่อน validation/M2 และไม่เลื่อน S0 เข้ามาอัตโนมัติ
+### 4.1 Types
 
-## Config และ output contracts
+```python
+Purpose = Literal["STRUCTURE", "ORIGIN", "LABEL", "CA"]
+Status  = Literal["PASS", "FAIL", "BLOCKED", "NOT_RUN"]
+Severity= Literal["BLOCKER", "QUARANTINE", "REPORT"]
 
-Config ต้องมี `protocol_revision`, `manifest_path`, `scope`, inclusive start/end,
-`intraday_symbols`, `label_symbols`, `cutoff`, `timezone`, `check_ids`, `output_root`
-ค่ากติกาอ้าง S17–S18; ไม่เติม staleness threshold หรือ label lag ที่ยัง UNKNOWN
-ก่อนสร้าง YAML จริงตรวจ consistency กับ manifest และ protocol ไม่เปลี่ยน root configs
+@dataclass(frozen=True)
+class AuditConfig:          # §5
+    protocol_revision: str; scope: str; manifest_path: Path; snapshot: Path
+    audit_train_start: date; audit_train_end: date; timezone: str; cutoff: time
+    intraday_symbols: tuple[str, ...]; label_symbols: tuple[str, ...]
+    check_ids: tuple[str, ...]; output_root: Path; fail_fast_checks: tuple[str, ...]
 
-ทุก run ใช้ ID ใหม่ เช่น UTC timestamp + random suffix และสร้าง directory แบบ exclusive;
-ถ้ามีอยู่แล้วให้ error ไม่ overwrite/resume โดยปริยาย
+@dataclass(frozen=True)
+class ReadUnit:
+    unit_id: str; source: str; symbol: str; trade_date: date
+    cutoff_partition: str | None; path: Path; sha256: str
 
-| Output ใต้ `artifacts/task3/v4/m1/<run_id>/` | Schema ขั้นต้น |
+@dataclass(frozen=True)
+class ReadPlan:
+    purpose: Purpose; units: tuple[ReadUnit, ...]; proof: dict   # bounds ที่พิสูจน์จาก metadata
+
+@dataclass(frozen=True)
+class Blocker:
+    check_id: str; reason_code: str; detail: str
+
+@dataclass(frozen=True)
+class CheckResult:
+    check_id: str; scope: dict; status: Status; severity: Severity
+    checked_count: int | None; affected_count: int | None
+    blocked_by: tuple[str, ...]; reason: str | None; evidence_refs: tuple[str, ...]
+```
+
+### 4.2 ฟังก์ชัน
+
+```python
+# config.py / manifest.py
+def load_config(path: Path) -> AuditConfig
+def validate_manifest(cfg: AuditConfig, manifest: dict) -> Blocker | None
+    # required fields, pinned revisions, allowed scope, unresolved fields, hash mismatch
+    # ปฏิเสธ default date/source และ manifest ที่ยัง DRAFT_NOT_EXECUTABLE
+
+# reader.py
+def assert_snapshot_ready(snapshot: Path) -> Blocker | None
+def plan_read(cfg: AuditConfig, purpose: Purpose) -> ReadPlan | Blocker
+    # อ่าน partition metadata เท่านั้น · unit ที่ bounds พิสูจน์ไม่ได้ → fail closed
+    # purpose=ORIGIN คืนเฉพาะ cutoff_partition == "AT_OR_BEFORE_15_59"
+def open_unit(plan: ReadPlan, unit_id: str) -> pa.Table
+    # raise ถ้า unit_id ไม่อยู่ใน plan · เป็นทางเดียวที่ decode ได้
+
+# checks.py / ca.py
+def run_check(check_id: str, ctx: CheckContext) -> tuple[CheckResult, list[pa.Table]]
+
+# report.py
+def new_run_dir(output_root: Path) -> Path      # exclusive create, ไม่ overwrite/resume
+def write_run(run_dir: Path, results, ledgers) -> None
+```
+
+### 4.3 ลำดับ
+
+1. `load_config` → `validate_manifest` → fail = หยุด ไม่รายงาน PASS ของ check ใด
+2. `assert_snapshot_ready` → ไม่มี `READY.json` หรือมี `FAILED.json` = หยุด
+3. `preflight` = ข้อ 1–2 + Q01 เท่านั้น · **ไม่อ่านแถวจริง** และไม่รายงานผล Q02–Q10
+4. `run` ต้องมี approved manifest/config + explicit run authorization แล้วรัน preflight ซ้ำ
+   Q01 fail → หยุดทั้ง audit (S19 ข้อ 8) · hash/metadata เปลี่ยน → invalidate plan ก่อนอ่าน
+5. Reader ส่งข้อมูลตาม purpose เท่านั้น · daily labels ไม่ join เข้า intraday
+   **ไม่มี target/residual/model score ใน audit** (§3.5)
+6. Q03 ยังไม่ผ่าน → block เฉพาะ check ที่พึ่งเวลา · โครงสร้าง/invariant ทำต่อได้ (S18 ข้อ 7)
+   ระบุ `blocked_by` ทุกครั้ง
+7. เขียน ledger/report เท่านั้น · **ไม่สร้าง cleaned dataset** · threshold/disposition เป็นข้อเสนอ
+8. จบรอบตาม S18 ข้อ 12 ก่อนแตะ validation หรือ M2 · ไม่เลื่อน S0 เข้ามาเอง
+
+## 5. Config contract
+
+`configs/audit_s1.yaml` — ทุก key บังคับ ไม่มี default:
+
+```yaml
+protocol_revision: v4-protocol-draft-19
+scope: S1_CALIBRATION
+manifest_path: src/task3/versions4/registries/audit_s1_input_manifest.approved.json
+snapshot: data/processed/task3_v4/s1_audit_snapshot/<snapshot_id>
+audit_train_start: 2021-01-04      # S17
+audit_train_end:   2023-07-14      # S17
+bounds_inclusive: true
+timezone: Asia/Bangkok
+cutoff: "15:59:00"                 # S04
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]   # S08
+label_symbols:    [KBANK, ADVANC]             # §2.2
+label_sources: {gold: setsmart_eod, silver: yahoo_chart}
+check_ids: [Q01, Q02, Q03, Q04, Q05, Q06, Q07, Q08, Q09, Q10]
+fail_fast_checks: [Q01]
+output_root: artifacts/task3/v4/m1
+```
+
+**ห้ามมี key เหล่านี้ใน config:** `staleness_threshold`, `label_lag`, `min_coverage`
+ทั้งสามเป็น **ผลลัพธ์ของ M1** ไม่ใช่ input · ถ้าโผล่ใน config แปลว่ามีคนเดาค่ามาแล้ว → loader ต้อง reject
+
+## 6. Check implementation map
+
+| Check | Purpose ที่ใช้ | Ledger ที่เขียน | Fail แล้วเกิดอะไร |
+|---|---|---|---|
+| Q01 reader bounds | — (metadata) | `check_results` | หยุดทั้ง audit |
+| Q02 schema/lineage | ทุก purpose | `issues` | BLOCK เฉพาะส่วนที่ตรวจไม่ได้ |
+| Q03 timezone/session | `STRUCTURE` + calendar evidence | `issues` | BLOCK source/วันที่เกี่ยว → Q06/Q07/Q10 เป็น `BLOCKED` |
+| Q04 keys/order/dup | `STRUCTURE`, `LABEL` | `issues` | quarantine dup ที่ขัดกัน · exact dup รอ disposition |
+| Q05 OHLC/volume invariant | `STRUCTURE`, `LABEL` | `issues` | quarantine รายการผิด |
+| Q06 coverage/gaps | `STRUCTURE` (ต้องมี Q03) | `coverage` | REPORT · `UNKNOWN_GAP` เมื่อยืนยันไม่ได้ |
+| Q07 origin/`origin_age` | `ORIGIN` (ต้องมี Q03) | `origins` | บันทึก unavailable · **ห้ามใช้ threshold ที่ยังไม่อนุมัติ** |
+| Q08 label provenance | `LABEL` | `label_availability` | ไม่แทน source · lag ไม่ทราบคง pending |
+| Q09 A1/A3 common dates | `LABEL` | `common_dates` | REPORT readiness |
+| Q10 CA ledger | `CA` + `LABEL` (ต้องมี Q03) | `ca_ledger` | BLOCK เฉพาะ symbol/ช่วงที่ยืนยัน ex-date ไม่ได้ |
+
+**Q10 มีสามขั้น** ตาม protocol §3.5:
+1. แปลง Yahoo `date` (epoch) → วันตามปฏิทิน Asia/Bangkok แล้วเทียบกับ trading calendar ของ Q03
+   แปลงไม่ได้ / ไม่ตรงวันทำการ → `XD_UNKNOWN` ไม่เดา
+2. Cross-check S1 ด้วย SETSMART: `delta_from_prior = close[t-1] − prior[t]`
+   ตรงกับ `amount` ในความคลาดที่ประกาศไว้ → `MATCH` · ไม่ตรง → `MISMATCH` → `XD_UNKNOWN`
+   *สมมติฐานเรื่องความหมายของ `prior` ต้องพิสูจน์ในขั้นนี้ ถ้าพังให้รายงานว่า cross-check ใช้ไม่ได้
+   แล้วใช้ Yahoo อย่างเดียว — ไม่ใช่เหตุให้ทิ้ง Q10*
+3. วันที่ไม่มี event ใน ledger **ไม่ใช่** หลักฐานว่าไม่มีปันผล — สรุปได้เฉพาะช่วงที่ ledger ครอบคลุม
+   และผ่านขั้น 1–2 เท่านั้น นอกช่วงนั้นเป็น `XD_UNKNOWN`
+
+## 7. Output schemas
+
+Run directory = `artifacts/task3/v4/m1/<run_id>/` · `run_id` = UTC timestamp + random suffix
+สร้างแบบ exclusive · มีอยู่แล้ว = error ไม่ overwrite/resume · `artifacts/` ถูก `.gitignore` แล้ว
+ไม่ใช้ `git add -f` · เก็บเฉพาะสรุปขนาดเล็กในเอกสาร (S18 ข้อ 10)
+
+`manifest.json` — protocol revision, config/input hashes, source revisions, bounds, run ID,
+code commit + dirty flag, hashes ของ source ที่ใช้จริง, runtime/package versions
+`check_results.json` — array ของ `CheckResult` (§4.1) เขียนตรงตาม field
+
+| Ledger | Column : type : null |
 |---|---|
-| `manifest.json` | protocol revision, config/input hashes, source revision, bounds, run ID, code commit, dirty flag, hashes ของ source files ที่ใช้จริง และ runtime/package versions |
-| `check_results.json` | check ID, scope, status (`PASS/FAIL/BLOCKED/NOT_RUN`), severity, checked/affected counts (null เมื่อไม่ได้ตรวจ), reason, evidence refs |
-| `issues.parquet` | check ID, source ref, symbol, trade_date, raw record key, reason, proposed disposition |
-| `coverage.parquet` | scope, symbol, trade_date, observed/expected counts (expected null หาก schedule ยังไม่ยืนยัน), gap reason |
-| `origins.parquet` | symbol, trade_date, origin_bar_end, origin_age, available, reason/flags |
-| `label_availability.parquet` | source ref, symbol, trade_date, available, availability_evidence, lag status |
-| `common_dates.parquet` | symbol, trade_date, A1/A3 eligibility, common-date flag, exclusion reason, peer coverage status |
-| `report.md` | Scope, Q01–Q09 status, blockers, coverage, threshold/disposition proposals และข้อจำกัด |
+| `issues.parquet` | `check_id` str NN · `rule_id` str NN · `source_ref` str NN · `symbol` str NN · `trade_date` date32 NULL · `record_key` str NN (opaque) · `reason_code` str NN · `observed` str NULL *(เฉพาะแถวใน S1)* · `proposed_disposition` str NULL |
+| `coverage.parquet` | `scope` str NN · `symbol` str NN · `trade_date` date32 NN · `observed_bars` int32 NN · `expected_bars` int32 NULL *(null จนกว่า Q03 ผ่าน)* · `coverage_ratio` float64 NULL · `gap_reason` str NULL · `gap_minutes` int32 NULL |
+| `origins.parquet` | `symbol` str NN · `trade_date` date32 NN · `origin_bar_end` ts[ns,Asia/Bangkok] NULL · `origin_age_sec` int32 NULL · `origin_age_tm` int32 NULL *(null จนกว่า Q03 ผ่าน)* · `origin_available` bool NN · `reason_code` str NULL |
+| `label_availability.parquet` | `source_ref` str NN · `symbol` str NN · `trade_date` date32 NN · `label_present` bool NN · `availability_evidence` str NULL · `lag_status` str NN `{KNOWN,UNKNOWN}` · `lag_days` int32 NULL |
+| `common_dates.parquet` | `symbol` str NN · `trade_date` date32 NN · `a1_eligible` bool NN · `a3_eligible` bool NN · `common` bool NN · `exclusion_reason` str NULL · `peer_coverage_ok` bool NULL |
+| `ca_ledger.parquet` | `symbol` str NN · `ex_date` date32 NULL · `raw_epoch` int64 NN · `amount_thb` float64 NN · `source_ref` str NN · `source_field` str NN · `delta_from_prior` float64 NULL · `cross_check` str NN `{MATCH,MISMATCH,NO_CROSSCHECK}` · `status` str NN `{CONFIRMED,XD_UNKNOWN}` |
 
-ใช้ JSON สำหรับ structured summaries, Parquet สำหรับ ledgers และ Markdown สำหรับคนอ่าน
-Schema ที่ใช้จริงต้องระบุ types/nullability ก่อน implementation; ห้ามใส่แถวนอก scope ใน output/error
-เก็บ revision ของโค้ดที่ dirty ด้วย hashes ไม่เปิด git diff/history ที่อาจแตะ embargo
-ตรวจ `.gitignore`: output root อยู่ใต้ `artifacts/` ที่ถูก ignore แล้ว ไม่ใช้ `git add -f`
+`report.md` — scope, สถานะ Q01–Q10, blockers, coverage, ข้อเสนอ threshold/disposition และข้อจำกัด
 
-## Verification ที่ต้องผ่านก่อนอ่านข้อมูลจริง
+**กติกาที่บังคับกับทุก output:** ไม่มีแถวนอก scope ใน output หรือใน error message ·
+`null` แปลว่า "ยังไม่ได้ตรวจ" ไม่ใช่ `0` · status `NOT_RUN`/`BLOCKED` ห้ามเขียนเป็น `PASS`
 
-- Read spy ยืนยันไม่มี data-read API ก่อน Q01 ผ่าน รวม null/missing scope และ hash mismatch
-- Fixtures มีวันก่อน start, start, end, หลัง end และ symbol/source ที่ไม่ได้อนุญาต:
-  อ่านได้เฉพาะ units ที่พิสูจน์ว่าอยู่ใน scope; mixed/unknown units ต้อง block ก่อน decode
-- Perturb ข้อมูลนอก scope แล้วผลบน scope เดิมไม่เปลี่ยน; forbidden units ไม่ถูกอ่าน
-- Cutoff ที่เท่ากับ 15:59 ใช้พิจารณาได้; หลัง cutoff ใช้เป็น origin ไม่ได้; ไม่มี safe origin ให้ unavailable
-- Missing/timezone/session uncertainty ไม่ทำให้เกิด fabricated bars หรือ inferred session
-- Duplicate ตรงกัน/ขัดกัน, nonfinite/nonpositive prices, OHLC invariant และ volume ติดลบ
-- Missing labels และ source mismatch ไม่เกิด auto-substitution; A1/A3 common dates พร้อมเหตุผล
-- Partial failure ระบุ NOT_RUN/BLOCKED ไม่ใช่ PASS; run ID ซ้ำไม่ overwrite output
+## 8. Test registry
 
-คำสั่งต่อไปนี้เป็น **interface ที่เสนอ ยังรันไม่ได้จนสร้างและอนุมัติโค้ด/config**:
+`tests/test_task3_v4_snapshot.py`, `tests/test_task3_v4_audit_boundary.py`,
+`tests/test_task3_v4_audit_checks.py` — **fixtures สังเคราะห์ล้วน** ไม่แตะ input จริง
+
+| ID | สิ่งที่ต้องพัง | อ้าง |
+|---|---|---|
+| T-01 | เรียก data-read API ก่อน Q01 ผ่าน (read spy) | §3.5 Q01 |
+| T-02 | `plan_read` ยอมรับ unit ที่ bounds พิสูจน์จาก metadata ไม่ได้ | S18 ข้อ 5 |
+| T-03 | `open_unit` เปิด unit ที่ไม่อยู่ใน plan | §4.4 |
+| T-04 | `purpose=ORIGIN` เห็น partition `AFTER_15_59` | S20 ข้อ 5 |
+| T-05 | วันก่อน start / หลัง end / symbol / source นอก allowlist หลุดออกมา | §4.1 |
+| T-06 | แท่ง `bar_end == 15:59` ถูกปฏิเสธ *(ต้องเป็น candidate)* | §2.3 |
+| T-07 | แท่ง `bar_end > 15:59` ถูกใช้เป็น origin | §2.3 |
+| T-08 | ไม่มี origin ที่ใช้ได้ แล้วไม่เกิด `NO_VALID_ORIGIN` | §2.4 |
+| T-09 | Q07 คัดวันด้วย threshold ที่ยังไม่อนุมัติ | S11 |
+| T-10 | Perturb ข้อมูลนอก scope แล้วผลบน scope เปลี่ยน | §10.1 L-D02 |
+| T-11 | Missing bar ทำให้เกิดแท่งปลอม / forward-fill | S12 |
+| T-12 | Timezone/session ยืนยันไม่ได้ แล้วยัง infer schedule | S14 |
+| T-13 | Duplicate ตรงกัน/ขัดกัน ไม่ถูกแยกตาม S13 | S13 |
+| T-14 | ราคา ≤ 0 / nonfinite / ผิด OHLC invariant / volume ติดลบ หลุด Q05 | §3.5 Q05 |
+| T-15 | Label ขาดแล้วเกิด auto-substitution Gold↔Silver | S15 |
+| T-16 | A1/A3 common dates ไม่ตรงกัน โดยไม่มี exclusion reason | S15 |
+| T-17 | Q10: epoch แปลง timezone ผิดวัน แล้วไม่เป็น `XD_UNKNOWN` | §3.5 Q10 |
+| T-18 | Q10: `MISMATCH` แล้วยัง `CONFIRMED` | §3.5 Q10 |
+| T-19 | Q10: วันที่ไม่มี event ถูกสรุปว่า "ไม่มีปันผล" | [FEATURES.md](FEATURES.md) §3.5 |
+| T-20 | Q03 `BLOCKED` แล้ว Q06/Q07/Q10 รายงาน `PASS` | S18 ข้อ 7 |
+| T-21 | Partial failure ถูกเขียนเป็น `PASS` แทน `NOT_RUN`/`BLOCKED` | §3.5 |
+| T-22 | Snapshot ไม่มี `READY.json` หรือมี `FAILED.json` แล้ว reader ยังอ่าน | S20 ข้อ 9 |
+| T-23 | Snapshot ID ซ้ำ / resume / overwrite สำเร็จ | S20 ข้อ 9 |
+| T-24 | Checksum mismatch หรือ Silver path↔hash ผูกจากลำดับ list | S20 ข้อ 3, 7 |
+| T-25 | Build แก้ค่า field ใด ๆ (field mutation) | S20 ข้อ 8 |
+| T-26 | Run ID ซ้ำแล้ว overwrite output เดิม | S19 ข้อ 6 |
+| T-27 | Output/error message มีแถวนอก scope | §4.1 |
+
+## 9. คำสั่ง
 
 ```bash
-python3.11 -m pytest tests/test_task3_v4_audit_boundary.py tests/test_task3_v4_audit_checks.py -q
+python3.11 -m pytest tests/test_task3_v4_snapshot.py tests/test_task3_v4_audit_boundary.py tests/test_task3_v4_audit_checks.py -q
 python3.11 -m compileall -q src/task3/versions4/pipeline
 python3.11 -m src.task3.versions4.pipeline.audit preflight --config src/task3/versions4/configs/audit_s1.yaml
 python3.11 -m src.task3.versions4.pipeline.audit run --config src/task3/versions4/configs/audit_s1.yaml
 ```
 
-ก่อนจบ implementation ให้รัน import/syntax/tests ที่ CI กำหนดตาม CONTRIBUTING และตรวจว่า
-ชุด tests ที่เลือกไม่เปิด embargoed artifacts; ไม่รัน real-input tests โดยอนุมานสิทธิ์จากชื่อ test
-รอบเอกสารนี้ตรวจ JSON, ลิงก์, decisions, git diff/status เท่านั้น ไม่ต้องติดตั้ง dependency หรือรัน ML tests
+`run` ต้องได้ explicit authorization แยกจากการอนุมัติเอกสารนี้
+ก่อนจบ implementation ให้รัน import/syntax/tests ตาม CONTRIBUTING และตรวจว่าชุด tests
+ไม่เปิด embargoed artifacts · ไม่รัน real-input tests โดยอนุมานสิทธิ์จากชื่อ test
 
-## จุดตัดสินใจถัดไป
+## 10. ลำดับอนุมัติถัดไป
 
-review ขอบเขตไฟล์/config/tests ของ snapshot implementation ก่อนอนุมัติเขียนสคริปต์
-จากนั้นผู้ดูแลข้อมูลรันและส่ง READY/FAILED evidence กลับมาเพื่อปิด Q01 ก่อน real-data audit
-สามารถอนุมัติ implementation ด้วย synthetic fixtures แยกจากการรัน snapshot จริงได้
-แผนนี้ไม่อ้างว่าผ่าน M0/M1 และไม่ถือเป็นการอนุมัติคำสั่งรันจริง
+1. Sign-off ข้อเสนอ 1 (Q10) ใน protocol §1.2 — ข้ออื่นไม่ขวาง M1
+2. Review ขอบเขตไฟล์/config/tests ของ **snapshot** (§2) → อนุมัติเขียนสคริปต์
+3. ผู้ดูแลข้อมูลรัน snapshot → ส่ง `READY`/`FAILED` evidence กลับ → ปิด Q01
+4. Review ขอบเขตไฟล์/config/tests ของ **audit** (§3–§8) → อนุมัติเขียนโค้ด
+5. อนุมัติรัน audit จริงบน snapshot ที่ `READY`
+6. รายงาน S1 audit + ข้อเสนอ threshold/dispositions/blockers → เจ้าของตัดสิน (S18 ข้อ 12)
+
+อนุมัติ implementation ด้วย synthetic fixtures แยกจากการรัน snapshot จริงได้
+แผนนี้ไม่อ้างว่าผ่าน M0/M1 และไม่ใช่การอนุมัติคำสั่งรันจริง

@@ -44,7 +44,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 |---|---|---|
 | `MILESTONES.md` | เริ่มและจบชุดงาน | ขั้นปัจจุบัน ขอบเขต เกณฑ์จบ และจุดตัดสินใจ |
 | [PROTOCOL.md](PROTOCOL.md) — ร่างที่อนุมัติบางนโยบายแล้ว | ก่อน audit, EDA หรือทดลอง | Prediction spec, data zones, กติกาทดลอง/ประเมิน และ change control |
-| [IMPLEMENTATION.md](IMPLEMENTATION.md) — DRAFT ตาม S19–S20 | ก่อนเขียนหรือแก้โค้ด | โครงสร้าง pipeline, interface, leakage checks และคำสั่งตรวจสอบ |
+| [IMPLEMENTATION.md](IMPLEMENTATION.md) — DRAFT ครบ M1 (2026-09-06) | ก่อนเขียนหรือแก้โค้ด | Snapshot spec, interface/signatures, Q01–Q10 map, output schemas, test registry T-01…T-27 |
 | `final_report_v4.md` — สร้างใน M5 | สรุปผลหลัง freeze | รายงานผลและข้อจำกัด ไม่ใช่แหล่งกำหนดกฎใหม่ |
 
 กติกา repository และ embargo ใช้จาก [AGENTS.md](../../../AGENTS.md)
