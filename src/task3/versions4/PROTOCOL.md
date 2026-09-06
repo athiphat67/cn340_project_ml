@@ -2,7 +2,7 @@
 
 สถานะ: **DRAFT — แนวทาง D01–D09 อนุมัติตาม S21; รายละเอียดก่อนรันยังต้องปิด**
 
-Revision: `v4-protocol-draft-17` · วันที่: 2026-09-06 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-18` · วันที่: 2026-09-06 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -312,6 +312,9 @@ common fallback จากวิธี v3 โดยปรับรายละเ
 Intraday ใช้ 1min ของ ADVANC, BBL, KBANK, KTB ตาม S08–S09;
 ตรวจ daily labels เฉพาะ KBANK/ADVANC ตาม source ของแต่ละ arm ใน S07/S15
 ไม่ใช้ S0 ปรับ threshold หลักของ S1; ไม่อ่าน validation หรือช่วงนอกสองช่วงนี้ใน calibration รอบนี้
+S0 audit ต้อง**รายงานสัดส่วนแถว S0 ที่ threshold ซึ่ง calibrate จาก S1 จะคัดออก** ก่อนรัน A2
+เพราะ threshold นั้นถูกใช้กับ training pool ของ A2 ด้วย ถ้า S0 เสียแถวมากจะเป็น confound
+เพิ่มจากสามข้อใน §4.1 ให้ทราบตัวเลขก่อนเทียบ ไม่ใช่มาอธิบายผลย้อนหลัง
 ขอบเขตนี้เป็นขอบเขต audit ไม่ใช่ training end สำหรับ fit จริง ซึ่งยังต้องใช้ `label_lag` ตาม S06
 หากเปลี่ยนวันเริ่ม validation ต้องทบทวนและอนุมัติขอบเขต calibration ก่อนงานที่พึ่งขอบเขตนั้น
 ก่อนรันต้อง pin input paths/revisions/schema และ outputs ใน manifest ตาม registry §3.5
@@ -369,7 +372,8 @@ Training ใช้ source ตาม arm S07 และ validation ใช้ Gold 
 ไม่ประกาศว่าข้อมูลครบทุก arm หรือขยายสิทธิ์ไปยัง S2
 
 **ยังต้องปิดด้วยหลักฐาน:** timezone/session verification, source revisions/lineage,
-input manifest ตาม bounds S17, staleness threshold, completeness/minimum coverage และ `label_lag`
+input manifest ตาม bounds S17, staleness threshold, completeness/minimum coverage, `label_lag`
+และ **corporate-action ledger ตาม Q10** ซึ่งยังไม่มี source ใน inventory
 Historical arrival assumption ของ S10 ไม่กำหนด daily-label lag; หากไม่มีหลักฐาน lag ให้รายงาน
 ว่าไม่ทราบและขอคำตัดสิน แทนการอนุมานจากเวลาที่ดาวน์โหลดไฟล์ย้อนหลัง
 
@@ -391,10 +395,22 @@ Q01 ต้องผ่านก่อนอ่านแถวจริง โด
 | Q07 | Intraday ภายใน information set ของแต่ละวัน | Origin complete และ bar-end ≤ 15:59 Asia/Bangkok; บันทึก `origin_age` ตาม S11 | บันทึก unavailable/flags; ห้ามใช้แท่งหลัง cutoff หรือ threshold ที่ยังไม่อนุมัติ | Origin availability/age registry และ distribution แยกหุ้น/ช่วง |
 | Q08 | Gold/Silver labels ของ KBANK/ADVANC ตาม arm | Source/raw-close contract, missing/conflicting labels และ availability evidence | ไม่แทน source; label ขาดเป็น unavailable; lag ไม่ทราบคง pending | Label provenance/missingness ledger และ lag evidence/unknowns |
 | Q09 | Training dates/label availability ของ A1/A3 และ peer coverage | ระบุวันร่วม A1/A3 และวันที่หลุดพร้อมเหตุผล; ตรวจ peers ชุดเดียวกัน | REPORT readiness; arm ที่ไม่พร้อมคง blocked ไม่เปลี่ยนประชากรเงียบ ๆ | Common-date registry, exclusions และ peer coverage |
+| Q10 | Corporate-action ledger ของ KBANK/ADVANC ใน S0/S1 | มี source ที่ pin ได้สำหรับ XD date และ cash dividend `δ_d`; ระบุวันที่ไม่มีหลักฐานเป็น `XD_UNKNOWN` ไม่ใช่ "ไม่มีปันผล" | **BLOCKER ของ F0/F0C** — ยังไม่มี source ใน inventory (ดูย่อหน้าใต้ตาราง) | CA ledger + provenance และรายการ `XD_UNKNOWN` ต่อ symbol/วัน |
 
 ทุกผลต้องระบุ check ID, scope/source revision, สถานะ, จำนวนที่ตรวจ/ได้รับผลกระทบ และ evidence reference
 `BLOCKER` ห้ามรับรอง scope ที่ได้รับผลกระทบ; `QUARANTINE` คือแยกรายการในผล derived พร้อม lineage
 ไม่แก้ input; `REPORT` ไม่ใช่การอนุมัติยกเว้นหรือคัดวันทิ้ง ผลที่ยังตรวจไม่ได้ต้องระบุเหตุผล ไม่รายงาน PASS
+
+**Q10 — ช่องว่างที่ยังไม่มี input (ต้องตัดสินก่อน M2):** [FEATURES.md](FEATURES.md) §3.5 บังคับ
+fail-closed สำหรับ corporate action และ features สามตัวใน `FS0` ต้องใช้ ledger นี้ —
+`f0_ret_prev_open` (ต้องมี `δ_t`), `f0c_is_xd`, `f0c_ca_window_open`
+แต่ input manifest draft มีเพียง intraday สี่ไฟล์ + Gold/Silver labels และไม่มี CA source
+ใน `data/` เลย ผลคือ **ชุดควบคุม `FS0` ซึ่งอยู่ในทุก comparison ยังประกอบไม่ครบ**
+ห้ามปล่อยให้ implementation เขียน `f0c_is_xd = 0` ทั้งคอลัมน์ เพราะขัดกฎ "ไม่มีบันทึก
+corporate action ไม่ใช่หลักฐานว่าไม่มีปันผล" เจ้าของต้องเลือกทางใดทางหนึ่งก่อน M2:
+(ก) pin CA source แล้วเปิด Q10 หรือ (ข) ประกาศว่ารอบอ้างอิงไม่มี CA แล้วถอดสามตัวนี้
+ออกจาก `FS0` อย่างเปิดเผยพร้อมบันทึกข้อจำกัด — ไม่มี default และห้ามเลือกเองระหว่างรัน
+
 ห้ามคำนวณ model scores, residuals หรือ target correlations ใน audit รอบนี้
 ก่อนใช้ผลกับ validation ต้องอนุมัติ thresholds/dispositions ตาม S11/S16 และขอบเขตงานใหม่ก่อน
 
@@ -588,7 +604,13 @@ purge ที่ต้องมีคือ `label_lag` เท่านั้น 
   rule ใน §2.2 จึงต้องปิดพร้อม D01 ไม่ใช่ตัดสินแยก
 - Calendar วันหยุดไทยของ deployment window และ block lengths — ข้อเสนอ 22 วันทำการยืมจาก v3
   ยาวเกิน 26 ก.ย.–25 ต.ค. 2026 ซึ่งเหลือ ~18 วันทำการหลังหักวันหยุด ต้อง pin ตาม calendar จริง
-- Training end/as-of ต่อ block, minimum coverage, warm-up และ inner split sizes
+- Training end/as-of ต่อ block, minimum coverage และ inner split sizes
+- **สิทธิ์อ่าน warm-up ข้าม zone** — [FEATURES.md](FEATURES.md) §10 ตรึง `W = 61` วันทำการ
+  ขณะที่ A1/A3 เริ่มที่ `2021-01-04` และ §4.7 สั่งปฏิเสธวันที่นอก allowlist
+  ต้องตัดสินว่าการอ่านแท่งก่อน `2021-01-04` เพื่อเป็น **input ของ warm-up เท่านั้น**
+  (ไม่ใช่ training row และไม่มี label เข้ามา) นับเป็นการอ่าน S0 หรือไม่
+  ถ้าห้าม → A1/A3 เสีย 61 วันแรกของ S1 ขณะที่ A2 ได้ warm-up ฟรีจาก S0
+  ทำให้ `A2 − A1` มี **confound ที่สี่** นอกเหนือจากสามข้อใน §4.1 ต้องบันทึกไม่ว่าจะตัดสินทางใด
 
 ไม่มีการเปิด S2 เพื่อหาค่าที่เหมาะสม
 
@@ -694,8 +716,10 @@ Manifest/cache/artifact ต้องผูก source/config/code revision, scope
 
 - Ridge ใช้ StandardScaler ที่ fit จาก training ของแต่ละ block เท่านั้น; ExtraTrees ไม่ scale
   ใช้สูตร features และวันประเมินเดียวกันเพื่อให้เทียบกันได้
-- รอบอ้างอิงใช้ constant imputation ตามความหมาย feature ของ v3 โดยต้อง pin ค่าต่อ feature
-  ที่แปลงมาเป็น 1min แล้ว; ไม่เปลี่ยนเป็น training-median imputation ในรอบเดียวกัน
+- รอบอ้างอิงใช้ constant imputation ตามความหมาย feature; ค่าต่อ feature **ปิดแล้ว**
+  ใน [FEATURES.md](FEATURES.md) §9 (2026-09-06) ซึ่งเป็นเจ้าของค่าเหล่านั้น
+  ลำดับบังคับคือ คำนวณ → บันทึก reason code → impute; ไม่เปลี่ยนเป็น training-median
+  imputation ในรอบเดียวกัน และไม่ fit imputer
 - ไม่ impute target/origin ไม่เติม OHLC และไม่ clip/winsorize target หรือราคาจริงเพียงเพราะสุดโต่ง
   ค่าผิด invariant ใช้ disposition ของ §3
 - การเปลี่ยน imputer/scaler/target transform เป็น specification ใหม่ตาม §6/§8
@@ -710,8 +734,8 @@ Manifest/cache/artifact ต้องผูก source/config/code revision, scope
 ใน pipeline M2; scaler/imputer/selector ต้อง fit เฉพาะ training partition ตามกฎ repository
 กฎนี้ครอบคลุม training ของ inner fold ด้วย ไม่ใช่ fit ครั้งเดียวก่อนแบ่ง folds
 
-**ยังต้อง pin ก่อนรัน:** ลำดับ transform, constants ต่อ feature, zero-variance/all-missing behavior
-และ parameter serialization ที่ทดสอบได้ตามแนวทางข้างต้น
+**ยังต้อง pin ก่อนรัน:** ลำดับ transform, zero-variance/all-missing behavior และ parameter
+serialization ที่ทดสอบได้ตามแนวทางข้างต้น — constants ต่อ feature ไม่อยู่ในรายการนี้แล้ว (FEATURES.md §9)
 
 **ผลส่งมอบก่อน M2:** Preprocessing specification ของ baseline/candidate ขั้นต้น
 การเปรียบเทียบ scaler หลายแบบภายหลังต้องลงทะเบียนใน §6/§8
@@ -801,22 +825,26 @@ Volatility ต่อแท่งและ wavelet window ต้องระบ�
 
 ### 7.3 Registry และข้อจำกัดด้าน coverage
 
-**ยังต้อง pin (D06):** สูตร 1min ของชุดอ้างอิง M2, feature membership ภายใน family, lookbacks,
-missing/warm-up และ F3 representation; matrix ระดับ family รอบแรกยืนยันแล้วตาม S23 (§8.3)
-[FEATURES.md](FEATURES.md) เป็นร่างที่ปิดรายการเหล่านี้ทั้งหมด (2026-09-06) และเป็นเจ้าของ feature ID/สูตร
-เมื่ออนุมัติ D06 แล้ว; ค่าที่ยังเปิดในร่างนั้นเป็น exit gate ของ M1 ไม่ใช่ของการอนุมัติสูตร
+**ปิดแล้วใน [FEATURES.md](FEATURES.md) (2026-09-06)** ซึ่งเป็นเจ้าของ feature ID/สูตรเมื่ออนุมัติ D06:
+สูตร 1min ของชุดอ้างอิง M2, feature membership ภายใน family, lookbacks, missing/undefined policy,
+imputation constants, warm-up `W = 61` วันทำการ และ F3 representation (FR-09 = 16 ผลตอบแทน 10 tm)
+matrix ระดับ family รอบแรกยืนยันแล้วตาม S23 (§8.3)
+
+**ยังเปิดอยู่ใน FEATURES.md §0 — เป็น exit gate ของ M1 ไม่ใช่ของการอนุมัติสูตร:**
+`min_coverage` ต่อหน้าต่าง (Q06), staleness threshold ของ origin (S11/Q07), session schedule
+ที่ยืนยันแล้ว (Q03), `pywt` version + cross-check W5 และ label vintage/`label_lag` ต่อ arm (S06/S07)
 รายละเอียด hypotheses/subfamilies และ registry รอบหลังต้องลงทะเบียนก่อนใช้จริง
 ให้เก็บแนวคิดที่ยังไม่เลือกไว้ใน backlog ไม่ต้องเขียนสูตรครบทุกแนวคิดก่อน data audit
 
 **Peer inventory และ candidates:** ทำนายเฉพาะ KBANK/ADVANC ตาม §2.2 หุ้นอื่นเป็น input candidates
 ที่ต้องผ่าน §7.2/S08; inventory ไม่ใช่สิทธิ์ใช้ทุกตัว Intraday coverage ต่างกันต่อ symbol
 
-| Symbol | Intraday เริ่ม | ครอบคลุม S0 (`2017-04`–`2020-12`) |
+| Symbol | Intraday เริ่ม | ครอบคลุม S0 (`2017-10-18`–`2020-12-30`) |
 |---|---|---|
 | BBL | `2017-01-30` | ครบ |
 | KBANK | `2017-04-07` | ครบ |
 | ADVANC | `2017-04-12` | ครบ |
-| KTB | `2017-10-18` | ขาดครึ่งปีแรก |
+| KTB | `2017-10-18` | ครบ — เป็นตัวกำหนดวันเริ่ม S0 ตาม S08 |
 | TTB | `2021-05-12` | ไม่มี |
 | SCB | `2022-04-27` | ไม่มี |
 | TRUE | `2023-03-03` | ไม่มี |
@@ -849,8 +877,9 @@ warm-up/missing policy, learned fit scope และ feature-set membership/budge
 | B1_DRIFT | mean(y ใน T) | Mean arithmetic closing gap จาก training เท่านั้น refit ทุก block |
 | B2_OLS_F0 | X beta | Unregularized OLS มี intercept บน F0 ห้าตัว; ใช้ pseudoinverse, ไม่ scale/regularize/select features |
 
-F0 ของ B2 คือ overnight return, open-to-origin return, 30-minute return, intraday range
-และ intraday volatility ตาม registry ที่ port เป็น 1min; constants/สูตรต้อง pin ก่อนรัน
+F0 ของ B2 คือ `f0_ret_prev_open`, `f0_ret_open_L`, `f0_ret_30m`, `f0_range_intraday` และ
+`f0_rms_intraday` ตาม [FEATURES.md](FEATURES.md) §4 ซึ่งปิดสูตร/หน่วย/edge ครบแล้ว
+ห้ามเรียก `f0_rms_intraday` ว่า realized volatility ตาม FR-06 — RMS กับ RVol เป็นคนละปริมาณ
 Previous close เป็น weak reference/fallback เมื่อ contract อนุมัติ ไม่ใช่ baseline หลักตัวที่สาม
 
 ### 8.1 Experiment ladder ห้ารอบ — S23
@@ -904,6 +933,20 @@ Final test และ embargo ยังใช้ตามเดิม; การ�
 **รอบ 1:** ใช้ A1_S1, A2_S0S1 และ A3_S1_SILVER ตาม S07/S15 ทั้ง Ridge และ ExtraTrees
 ชื่อ A–E ในตารางคือ feature-set labels ไม่ใช่ history-arm IDs
 
+**Mapping กับ `FS*` ของ [FEATURES.md](FEATURES.md) §10** — ใช้ ID ชุดเดียวใน implementation:
+
+| §8.3 | องค์ประกอบ | FEATURES.md | \|F_s\| ADVANC | \|F_s\| KBANK |
+|---|---|---|---:|---:|
+| A | F0 + F0C | `FS0` | 11 | 11 |
+| B | FS0 + F1 | `FS1` | 32 | 32 |
+| C | FS1 + F2 | `FS2` | — | 40 |
+| D | FS1 + F3 | `FS3` | 37 | 37 |
+| E | FS2 + F3 | `FS4` | — | 45 |
+
+เดิม FEATURES.md §10 รวม `FS1+F3` กับ `FS2+F3` ไว้ในแถว `FS3` แถวเดียว ทำให้ชุด D ของ KBANK
+(37 features) ไม่มีตัวเลข `|F_s|` ซึ่งไม่ใช่เรื่องชื่อ เพราะ `N_min ≥ 12|F_s|` ใช้ค่านี้เป็นตัวคูณ
+แก้แล้วโดยแยกเป็น `FS3`/`FS4` ใน FEATURES.md §10
+
 | Feature set | องค์ประกอบ | KBANK | ADVANC | Comparisons |
 |---|---|---|---|---|
 | A | F0 + F0C | ใช้ | ใช้ | ชุดควบคุม |
@@ -931,6 +974,16 @@ Ridge เป็น deterministic reference หนึ่ง fit ต่อ config/
 ต่อรอบ fit block ของทั้งสองหุ้นเมื่อรัน matrix ครบ: Ridge 24 fits + ExtraTrees 120 fits = 144 fits
 ไม่รวม baselines, inner tuning หรือ reruns; ถ้าจำนวน blocks ต่างกันให้คำนวณจาก registry จริง
 ตัวเลขนี้นับ F3 reference representation เดียว ส่วน F3 native 1min เป็น challenger แยกในรอบ 2
+
+**ต้องตัดสินก่อนรัน — `N_min ≥ 12|F_s|` ชนกับ `W = 61` ที่ fit block แรก:**
+KBANK-E ต้องการ `12 × 45 = 540` training rows ขณะที่ S1 prefix `2021-01-04`–`2023-07-14`
+มีราว 615 วันทำการ หัก warm-up 61 วันเหลือ ~554 (ตัวเลขต้องคำนวณจาก calendar จริงใน M1)
+margin ~14 วันซึ่ง exclusions จาก Q06 กินหมดได้ง่าย เมื่อ trip แล้ว drop order ของ
+[FEATURES.md](FEATURES.md) §10 จะตัด `f2_beta_60d`/`f2_corr_60d`/`f2_hedged_intraday`/`f1_dret_60d`
+ทำให้ **block แรกรัน feature set คนละชุดกับ block หลัง** และ `C − B` ปนเปื้อนทันที
+ขัดกับกฎด้านบนที่ต้องคุม training/warm-up population
+เลือกกฎล่วงหน้าหนึ่งข้อ ห้ามตัดสินตอนเห็นตัวเลข: (ก) apply drop order เท่ากันทุก block
+ของ config นั้น หรือ (ข) บันทึก block ที่ไม่ผ่านเป็น `NOT_TESTED` แล้วรายงาน coverage ที่หายไป
 
 **รอบ 2:** ใช้ผลรอบแรกเตรียม shortlist และลงทะเบียนก่อนรัน:
 
@@ -995,6 +1048,17 @@ Absolute-error/median objective เป็น challenger แยกตาม §6/�
 
 **ยังต้องปิด (D08):** ค่า/rules ที่ระบุข้างต้น รวม slice definitions, missing prediction policy
 และ numerical precision; ไม่ซ่อนวันที่ล้มเหลวโดยลด population เฉพาะ candidate
+
+**"Common fallback" ถูกอ้างใน §2.4, §8 และ §9 แต่ยังไม่มีนิยามที่ใด** — เคสจริงคือแถว
+`NO_VALID_ORIGIN` ซึ่ง B0 ก็ทำนายไม่ได้เพราะ `P̂^{B0} = L` ต้องมี origin ต้องนิยามให้ครบสามส่วน
+ก่อนรัน M2: (1) candidate/baseline ทำอะไรกับแถวนั้น (2) แถวนั้นเข้า scoring population หรือไม่
+(3) รายงาน coverage อย่างไร ถ้าไม่ปิด implementation จะเลือกเอง ซึ่งเปลี่ยนทั้งตัวเศษและตัวส่วนของ skill
+
+**Slice ที่ต้องลงทะเบียนตอนนี้ พร้อมประกาศ prior visibility ตาม §4.5/§6:** แยกวันที่
+`y = 0` (ราคาปิดเท่ากับ origin) ออกจากวันที่ราคาขยับ แล้วรายงาน RMSE/MAE/skill ทั้งสอง slice
+เหตุผลที่ต้องลงทะเบียนก่อนเห็นผล v4: งานรุ่นก่อนพบว่าโมเดลชนะ B1 บนวันที่ราคาขยับ
+แต่วัน gap = 0 กลบผลนั้นในตัวเลขรวม การมาเพิ่ม slice นี้หลังเห็นผลจะเป็น HARKing
+การลงทะเบียนนี้เป็น prior visibility ที่ต้องเปิดเผย ไม่ใช่การยกผลเก่ามาเป็นข้อสรุปของ v4
 
 **ผลส่งมอบก่อนเห็นผลที่ใช้ตัดสิน:** กฎเลือก candidate รายหุ้นที่ตรวจด้วยโค้ดได้
 การเทียบ resolution กับการเทียบ cutoff เป็นคนละคำถาม ต้องระบุ comparator ให้ชัด
@@ -1070,7 +1134,7 @@ Replay ใช้ environment ที่ pin; numerical tolerances และ deter
 
 | ช่วงเขียน | เนื้อหาที่ต้องปิดก่อนเริ่มงานที่เกี่ยวข้อง |
 |---|---|
-| รอบถัดไป | Matrix ยืนยันตาม S23 แล้ว; ปิดสูตร 1min/F3, exact parameters/seed values และ selection/fallback rules ให้ protocol พร้อมก่อนลง implementation |
+| รอบถัดไป | สูตร 1min/F3 ปิดแล้วใน FEATURES.md · ต้องตัดสิน **4 blocker** ก่อนเขียน IMPLEMENTATION.md: Q10 corporate-action ledger (§3.5), สิทธิ์ warm-up ข้าม zone (§4.2), กฎ `N_min` เทียบ `W` ต่อ block (§8.3) และนิยาม common fallback (§9) · แล้วปิด exact parameters/seed values และ selection rules |
 | ก่อนปิด M0 / เริ่ม M1 | Read boundaries, audit method/check registry, training calibration bounds และลำดับ S11 อนุมัติ; ค่าที่รอหลักฐานเป็น exit gates ของ M1 |
 | ก่อนรัน M2 | Preprocessing, folds, feature/baseline spec, metrics และ integrity checks ที่อนุมัติแล้ว |
 | ก่อน EDA / M4 | EDA permissions และ hypothesis/candidate registry ตามกติกา M0 |

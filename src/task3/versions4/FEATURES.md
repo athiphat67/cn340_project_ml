@@ -26,6 +26,7 @@
 | Session schedule ที่ยืนยันแล้ว | Q03 | trading-minute clock (FR-01) ยังรันไม่ได้ — ห้ามอนุมานจากแท่งสุดท้าย |
 | `pywt` version + cross-check W5 | ยังไม่ติดตั้ง | F3 oracle ในข้อ 11 ยัง `UNVERIFIED_ORACLE` |
 | Label vintage/`label_lag` ต่อ arm | S06/S07 | `f1_gap_*` ยังระบุวันที่ใช้ได้ไม่ครบ |
+| **Corporate-action ledger** (XD date + `δ_d`) | PROTOCOL §3.5 Q10 | **ยังไม่มี source ใน inventory** → `f0_ret_prev_open`, `f0c_is_xd`, `f0c_ca_window_open` ประกอบไม่ได้ ทำให้ `FS0` ยังไม่ครบ · ห้ามใส่ `0` แทนแล้วรันต่อ |
 
 ## 1. ตารางการตัดสินใจของเอกสารนี้
 
@@ -436,7 +437,13 @@ $[t-60,t-1]$ จึงต้องมี $L_{t-61}$ · ใช้ค่าเด�
 | `FS0` | F0 + F0C | 11 | 11 | fixed control |
 | `FS1` | FS0 + F1 | 32 | 32 | treatment `H-F1` · control ของ `H-F2`/`H-F3` |
 | `FS2` | FS1 + F2 | — | 40 | treatment `H-F2` (KBANK เท่านั้น ตาม FR-10) |
-| `FS3` | FS1 + F3 / FS2 + F3 | 37 | 45 | treatment `H-F3` |
+| `FS3` | FS1 + F3 | 37 | 37 | treatment `H-F3` โดยไม่มี peer |
+| `FS4` | FS2 + F3 | — | 45 | treatment `H-F3` เมื่อมี peer (KBANK เท่านั้น) |
+
+`FS3` เดิมกำกวมเพราะเขียนรวม `FS1+F3` กับ `FS2+F3` ไว้แถวเดียว ทำให้ชุด 37 features ของ KBANK
+ไม่มีตัวเลข `|F_s|` ทั้งที่ [PROTOCOL.md](PROTOCOL.md) §8.3 อนุมัติไว้เป็นชุด D ตาม S23
+แยกเป็นสองแถวแล้ว: `FS0..FS4` ↔ `A..E` ของ §8.3 ตามลำดับ · เป็นการเติมแถวที่ขาด
+ไม่ใช่การเพิ่มชุดทดลองใหม่
 
 **Sample-size constraint:** $N^{\min}_{train}\ge 12\lvert F_s\rvert$ ทุก fit block และทุก candidate
 ถ้าไม่ผ่านให้ตัดตาม drop order ที่ประกาศล่วงหน้านี้ **ห้ามเลือกว่าจะตัดตัวไหนหลังเห็นผล validation**
