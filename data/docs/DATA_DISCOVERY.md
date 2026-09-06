@@ -106,7 +106,7 @@ SET ระบุว่าหุ้นไทยมีสอง trading sessions �
 
 Access record ของทีม:
 
-- ไม่มี SETSMART/SMART Marketplace subscription
+- มี Oanor SET API Free subscription สำหรับการทดสอบ live snapshot; historical ingestion ยังคงใช้ Yahoo daily ตาม contract เดิม
 - ไม่มี Settrade Open API entitlement
 - จำกัดการพิจารณาไว้ที่ source ฟรี และไม่สมัครหรือซื้อบริการในการตรวจรอบนี้
 
@@ -131,8 +131,8 @@ PyPI ระบุ Python 3.11 compatibility สำหรับรุ่นปั
 
 วันที่ดึงรอบที่ใช้สรุปผล: `2026-08-25T10:52:49Z` (`17:52:49` เวลาไทย)
 
-รัน local ที่ `data/raw/probe/source-comparison/20260825T105249Z/` โดยใช้
-[`src/data_ingestion/fetch_and_compare.py`](../src/data_ingestion/fetch_and_compare.py)
+รัน source comparison เดิมที่ `data/raw/probe/source-comparison/20260825T105249Z/` โดยใช้
+สคริปต์ทดลองในช่วงก่อนหน้า
 และไม่ติดตั้ง dependency เพิ่ม Raw response ถูกเก็บแบบ timestamped และเปิดไฟล์ด้วยโหมด
 ห้ามเขียนทับ โฟลเดอร์นี้ถูก `.gitignore` ป้องกันไม่ให้ commit ข้อมูล vendor
 

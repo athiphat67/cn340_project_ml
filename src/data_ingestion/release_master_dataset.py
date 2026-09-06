@@ -21,7 +21,7 @@ from .build_master_dataset import (
     build_master_dataset,
 )
 from .data_paths import PROCESSED_REPORTS
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 
 
 SECRET_PATTERN = re.compile(

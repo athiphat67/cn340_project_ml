@@ -212,7 +212,7 @@ dataset ตั้งแต่นี้เป็นต้นไป โดย `1d`
 - SET Historical Data Request สำหรับ official backfill candidate
 - SET Security Profile and Corporate Action สำหรับ reference/corporate-action data
 - Settrade Open API สำหรับ live/cutoff candidate เมื่อมี broker entitlement
-- SETSMART สำหรับ EOD/fundamental exploration ตาม package
+- Oanor ใช้เฉพาะ live snapshot ใน `deployment_test`; ไม่ใช้สร้าง historical master dataset
 - Yahoo Finance/Chart endpoint สำหรับ historical `1d` coursework release รอบนี้ โดยเลือกช่วงย้อนหลัง 10 ปี; ยังไม่ถือเป็น official production source จนกว่าจะปิดเรื่องสิทธิ์การใช้งาน
 - SEC/issuer IR สำหรับ disclosure time และ corporate context ไม่ใช้แทน OHLCV source
 

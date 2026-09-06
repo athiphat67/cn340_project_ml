@@ -41,8 +41,7 @@ data/
 ├── docs/                 # กติกา, contract และคู่มือกลาง
 ├── raw/                  # immutable provider responses
 │   ├── yahoo/<run-id>/
-│   └── probe/
-│       └── source-comparison/<run-id>/
+│   └── README.md
 ├── processed/            # clean datasets และ local evidence
 │   ├── daily/            # normalized daily datasets
 │   ├── master/           # approved master datasets/splits

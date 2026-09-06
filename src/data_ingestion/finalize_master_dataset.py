@@ -24,7 +24,7 @@ from .build_master_dataset import (
     load_jsonl,
 )
 from .data_paths import PROCESSED_MASTER
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 
 
 FINAL_FILENAME = "master_prices_v1.parquet"

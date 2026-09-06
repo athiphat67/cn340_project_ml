@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 import yaml
 
 from .data_paths import RAW_YAHOO
-from .fetch_and_compare import USER_AGENT, write_new
+from .artifact_io import USER_AGENT, write_new
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")

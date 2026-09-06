@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .data_paths import PROCESSED_REPORTS
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 from .validate_yahoo_daily import REQUIRED_FIELDS, yahoo_rows
 
 
