@@ -56,9 +56,9 @@ Revision: `v4-protocol-draft-18` · วันที่: 2026-09-06 · ผู้�
 | D01 | Prediction contract | POLICY_APPROVED | Closing gap/raw close ตาม v3 บน 1min; ยังต้อง pin rounding mode, label availability และ edge-case/fallback contract | §2 |
 | D02 | Data acceptance | POLICY_APPROVED | คงหลัก quality ของ v3; ตรวจ thresholds/semantics ใหม่สำหรับ 1min ตาม S10–S20; หลักฐานยังไม่ผ่าน | §3 |
 | D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | ยืนยัน zones/folds, expanding training, freeze ภายใน block และสาม history arms; fit registry/calendar/lag ยังต้อง pin | §4 |
-| D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation; ยังต้อง pin constants ต่อ feature | §5 |
+| D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation ซึ่ง FEATURES.md §9 ปิดค่าแล้ว; เหลือลำดับ transform และ serialization | §5 |
 | D05 | EDA และ change control | POLICY_APPROVED | Mechanism → hypothesis → comparator → registered criteria/budget → evidence; ทะเบียนจริงก่อนรัน | §6 |
-| D06 | Feature specifications | POLICY_APPROVED | Reference ablation matrix อนุมัติตาม S23; สูตร/lookbacks/missingness และ F3 representation ยังต้อง pin ก่อนรัน | §7 |
+| D06 | Feature specifications | POLICY_APPROVED | Reference ablation matrix อนุมัติตาม S23; FEATURES.md ปิดสูตร/lookbacks/missingness/F3 แล้ว; เหลือ Q10 (CA ledger) และค่าที่รอ M1 | §7 |
 | D07 | Baseline/model/search | POLICY_APPROVED | ตารางห้ารอบ/48 reference configs และ ExtraTrees ห้า seeds ตาม S23; exact params/seed values/search และ stopping rule ต่อชุดยังต้อง pin | §8 |
 | D08 | เกณฑ์ตัดสินผล | POLICY_APPROVED | RMSE primary, MAE/tails/relative skill และ paired block bootstrap; eligibility/tie-break/tolerance/fallback population ยังต้องปิด | §9 |
 | D09 | Integrity และ freeze | POLICY_APPROVED | สูตรมีแหล่งอ้างอิงและ independent fixtures พร้อม leakage/fit-scope/peer tests; tolerances และ suite mapping ก่อนรัน | §10 |
