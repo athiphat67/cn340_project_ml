@@ -1,12 +1,14 @@
 # Task 3 — Price Regression
 
-งานนี้ใช้ทำนายราคาหุ้นเป้าหมายในเวลาที่ทีมกำหนด
+งานนี้ใช้ทำนาย official raw closing price ของหุ้นในวันเดียวกับ prediction
 
 ## ขอบเขต
 
 - รองรับ KBANK และ ADVANC
 - เป็นปัญหา regression
-- target time และหน่วยราคาต้องระบุไว้ใน config และรายงานผล
+- target คือ raw/unadjusted closing price หน่วยบาท
+- สร้าง prediction เวลา `15:45` และต้องเสร็จก่อน `16:00` ตาม `Asia/Bangkok`
+- ใช้ได้เฉพาะ feature และ bar ที่พร้อมจริง ณ `prediction_at`
 
 ## โมเดลที่ทดลองได้
 

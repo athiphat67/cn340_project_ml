@@ -1,0 +1,15 @@
+symbols:
+  KBANK:
+    canonical_symbol: "KBANK"
+    market: "SET"
+    currency: "THB"
+    timezone: "Asia/Bangkok"
+    source_symbols:
+      yahoo_chart: "KBANK.BK"
+  ADVANC:
+    canonical_symbol: "ADVANC"
+    market: "SET"
+    currency: "THB"
+    timezone: "Asia/Bangkok"
+    source_symbols:
+      yahoo_chart: "ADVANC.BK"

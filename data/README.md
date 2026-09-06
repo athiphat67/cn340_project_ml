@@ -2,6 +2,17 @@
 
 โฟลเดอร์นี้เป็นศูนย์กลางจัดเก็บข้อมูลของโปรเจกต์ ตั้งแต่ข้อมูลดิบจนถึงผลการทำนาย โดยแบ่งข้อมูลตามสถานะเพื่อให้ตรวจสอบที่มาและทำซ้ำการทดลองได้
 
+## เอกสารอ้างอิงส่วนกลาง
+
+- [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — แหล่งข้อมูลที่รองรับ KBANK และ ADVANC พร้อมข้อจำกัดด้านการเข้าถึงและการใช้งาน
+- [`docs/DATA_DISCOVERY.md`](docs/DATA_DISCOVERY.md) — ผลตรวจข้อมูลจริงและ comparison ระหว่างแหล่งข้อมูล
+- [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
+- [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
+- [`docs/MONITORING.md`](docs/MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
+- [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
+
+เอกสารเหล่านี้เป็น source of truth สำหรับงาน data discovery ส่วน README ของแต่ละ data stage เป็น source of truth สำหรับวิธีจัดเก็บข้อมูลใน stage นั้น
+
 ## Data flow
 
 ```text
@@ -23,13 +34,31 @@ data/predictions/  prediction และ actual ที่บันทึกภา
 | `raw/` | เก็บข้อมูลจากแหล่งข้อมูลภายนอกตามต้นฉบับ | ไม่ได้ |
 | `processed/` | เก็บข้อมูลที่ผ่าน validation และ preprocessing | สร้าง version ใหม่เมื่อเปลี่ยนขั้นตอน |
 | `predictions/` | เก็บผล prediction ของแต่ละ model/run | ไม่ควรเขียนทับผลเดิม |
-
-## Data contract เบื้องต้น
-
-ข้อมูลราคาหุ้นควรมีอย่างน้อยคอลัมน์ต่อไปนี้:
+| `docs/` | contract, source policy, reproducibility และ evidence guide | แก้ผ่าน review พร้อม code ที่เกี่ยวข้อง |
 
 ```text
-timestamp, symbol, open, high, low, close, volume
+data/
+├── docs/                 # กติกา, contract และคู่มือกลาง
+├── raw/                  # immutable provider responses
+│   ├── yahoo/<run-id>/
+│   └── README.md
+├── processed/            # clean datasets และ local evidence
+│   ├── daily/            # normalized daily datasets
+│   ├── master/           # approved master datasets/splits
+│   └── reports/          # validation, reconciliation, release, monitoring
+└── predictions/
+```
+
+Timestamp folders มีเฉพาะ immutable raw run และ report evidence; canonical dataset ไม่ซ้อน
+interval/run-id ซ้ำใน path. ไฟล์ data ที่สร้างขึ้นถูก ignore โดย Git.
+
+## Master dataset contract
+
+ข้อมูลราคาหุ้นต้องมีอย่างน้อยคอลัมน์ต่อไปนี้:
+
+```text
+timestamp, trade_date, symbol, source, source_symbol, market, currency,
+interval, open, high, low, close, volume, is_complete, retrieved_at
 ```
 
 กติกาของแต่ละคอลัมน์:
@@ -38,9 +67,69 @@ timestamp, symbol, open, high, low, close, volume
 - `symbol` ต้องเป็น `KBANK` หรือ `ADVANC` ตามข้อมูลที่ใช้
 - `open`, `high`, `low`, `close`, `volume` ต้องเป็นตัวเลข
 - ราคาต้องใช้หน่วยเดียวกันทั้ง pipeline
-- ห้ามมี duplicate ของ `symbol + timestamp`
+- interval ที่อนุมัติใน Phase 1 คือ `10m` และ `1d`; `10m` แทน `30m` ตาม contract amendment วันที่ `2026-09-01`
+- ห้ามมี duplicate ของ primary key ตาม grain ที่กำหนดใน contract
 
 ถ้าใช้ข้อมูลภายนอก เช่น SET Index หรือหุ้นอีกตัวเป็น feature ต้องระบุ source และวิธีจับคู่ timestamp ให้ชัดเจน
+
+รายละเอียด contract, ฟิลด์ provenance และ validation rules อยู่ใน [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md)
+
+Phase 1 contract เดิมได้รับอนุมัติเมื่อ `2026-08-25` และแก้ไขเมื่อ `2026-09-01` ให้ใช้ interval `10m`/`1d` โดย `10m` แทน `30m`; ยังคงใช้ raw price, prediction เวลา `15:45` และ deadline ก่อน `16:00` ตามเวลาไทย Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ coursework release ที่เลือกใช้ Yahoo historical `1d` ย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC`; SET ใช้ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน ทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume` โดยยังไม่มี `10m` release ใน V1
+
+Phase 3 ปิดสถานะ `PASS` สำหรับ `1d`: run `20260825T121909129585Z` เก็บ immutable Yahoo raw
+พร้อม manifest, retrieval log และ SHA-256 checksum ได้ 2,435 แถวต่อหุ้น ครอบคลุมช่วงที่อนุมัติ
+
+Phase 4 ปิดสถานะ `PASS_WITH_WARNINGS`: ตรวจทั้งหมด 4,870 แถวและ quarantine สี่ OHLC
+failures แล้ว zero-volume 145 แถวถูกเก็บเป็น warning สำหรับ Phase 6 โดยไม่มีการแก้ raw
+ขั้นถัดไปคือ Phase 5 normalize เฉพาะแถวที่ไม่อยู่ใน quarantine
+
+Phase 5 normalization run `20260825T125500000000Z` สร้าง canonical Parquet สำหรับ KBANK
+และ ADVANC รวม 4,866 แถว โดย exclude quarantine 4 แถว, ไม่ทำ imputation/forward-fill และ
+เก็บ lineage กลับ raw ครบถ้วน สถานะ `PASS_WITH_WARNINGS` เนื่องจาก zero-volume 145 แถวยัง
+ต้อง reconcile ใน Phase 6 ก่อนปล่อยเป็น master dataset
+
+Phase 6 run `20260825T130000000000Z` ตรวจ calendar, corporate actions และ source
+reconciliation แล้ว แต่ยังคงสถานะ `PASS_WITH_WARNINGS`: SET overlap 117 แถวต่อ symbol
+มี close difference เป็นศูนย์, 4 OHLC rows อยู่ใน quarantine, ขณะที่ zero-volume 131 แถว
+และ corporate-action events 40 รายการยังต้อง verify เพิ่มเติม จึงยังไม่ปล่อย final master dataset
+
+Phase 7 สร้าง model-ready draft version `master-prices-v1-draft-20260825T131500000000Z`
+สำเร็จ 4,721 แถว (KBANK 2,349; ADVANC 2,372) โดย exclude zero-volume 145 แถวพร้อม
+reason ledger และรักษา coverage/lineage/checksum ครบ สถานะ `PASS_WITH_WARNINGS` และพร้อม
+ทำ Phase 8 acceptance แต่ยังไม่ใช่ final release
+
+Phase 8 run `20260825T133000000000Z` replay cutoff `15:45 Asia/Bangkok` ผ่านทั้ง KBANK
+และ ADVANC โดย same-day daily rows ถูก exclude และ latest available date คือ `2026-08-24`
+ทุก leakage gate ผ่าน สถานะยังเป็น `PASS_WITH_WARNINGS` เพราะ backfill `retrieved_at` เป็น
+audit time และ `adjusted_close` ยังไม่ approved จนกว่า corporate actions จะ verified
+
+Phase 9 release evidence `20260825T134500000000Z` rebuild master draft ได้ byte-identical:
+4,721 แถว, schema และ symbol counts ตรงกัน และ canonical/rebuilt SHA-256 เท่ากับ
+`39375fc4d6c0115f1068f16608cc7afdd01271cf4128a46d1f57b4262531192c` Load smoke test,
+secret scan และ checksum/config capture ผ่าน แต่ release ยังไม่ approved เป็น final
+
+Phase 10 baseline monitor `20260825T141500000000Z` ตรวจ current raw เทียบ Yahoo snapshot
+ก่อนหน้าใน coverage เดียวกันครบ 4,870 overlap rows: checksum ตรง, duplicate/revision/backfill/
+missing/schema drift เป็นศูนย์ และ freshness ผ่านถึง `2026-08-25` Release เดิมยัง reproduce
+ได้และไม่ต้องสร้าง dataset version ใหม่ แต่สถานะรวมยังเป็น `PASS_WITH_WARNINGS` ตาม upstream
+Phase 4/6 และ final-release approval ที่ยังไม่ปิด
+
+Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลังผู้ใช้อนุมัติ exclusion-based release:
+ส่งมอบ 4,721 แถวใน `data/processed/master/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
+zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
+ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `10m` ได้รับอนุมัติเป็น intraday scope ถัดไป แต่ยังไม่รวมใน V1
+
+## V1 evaluation split
+
+Derived split files สร้างจาก Final Master V1 โดยไม่แก้ master parquet เดิม:
+
+- `train`: `2016-08-25` ถึง `2023-08-25` — KBANK 1,702; ADVANC 1,702
+- `valid`: `2023-08-26` ถึง `2025-02-25` — KBANK 289; ADVANC 312
+- `test`: `2025-02-26` ถึง `2026-08-25` — KBANK 358; ADVANC 358
+
+ไฟล์และ evidence อยู่ใน `data/processed/master/master-prices-v1-splits/` โดย split ใช้
+`trade_date` แบบ chronological, ใช้ boundary เดียวกันทั้งสอง symbol และกัน blind test
+ตั้งแต่ `2026-09-26` ไม่ให้ปะปนกับ test
 
 ## กติกาป้องกัน data leakage
 
@@ -57,7 +146,7 @@ timestamp, symbol, open, high, low, close, volume
 - แหล่งที่มาและ URL/API ที่ใช้
 - วันที่และเวลาที่ดาวน์โหลด
 - ช่วงเวลาของข้อมูล
-- interval เช่น `5min`, `15min` หรือ `1d`
+- interval เช่น `10m` หรือ `1d`
 - timezone
 - ขั้นตอน preprocessing และ version
 - ผู้รับผิดชอบหรือ commit ที่สร้างข้อมูล
@@ -67,14 +156,14 @@ timestamp, symbol, open, high, low, close, volume
 แนะนำให้ตั้งชื่อไฟล์ตามรูปแบบ:
 
 ```text
-{symbol}_{interval}_{start-date}_{end-date}.csv
+{symbol}_{interval}_{start-date}_{end-date}.parquet
 ```
 
 ตัวอย่าง:
 
 ```text
-KBANK_15min_2025-01-01_2025-03-31.csv
-ADVANC_1d_2024-01-01_2025-03-31.csv
+KBANK_10m_2025-01-01_2025-03-31.parquet
+ADVANC_1d_2024-01-01_2025-03-31.parquet
 ```
 
 ## ข้อควรระวังในการใช้ Git
