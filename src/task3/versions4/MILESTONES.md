@@ -7,7 +7,9 @@
 ## เริ่มอ่านตรงนี้
 
 - ขั้นปัจจุบัน: **M0 — ร่างกติกาและขอบเขตข้อมูล** ยังไม่ผ่าน gate
-- งานปัจจุบัน: เขียน protocol ต่อ; matrix ห้ารอบยืนยันตาม S23 แล้ว เหลือสูตร 1min, exact parameters/seed values, fit calendar และ selection/fallback rules ก่อนกลับไป implementation
+- งานปัจจุบัน: เขียน protocol ต่อ; matrix ห้ารอบยืนยันตาม S23 แล้ว เหลือ exact parameters/seed values, fit calendar และ selection/fallback rules ก่อนกลับไป implementation
+- ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
+  ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03), `pywt` version + cross-check W5
 - D01–D09 อนุมัติระดับแนวทางตาม S21 (`v4-protocol-draft-14`); รายละเอียดก่อนรันยังต้องปิด ไม่ถือว่า M0/M1 ผ่าน
 - งบการทดลองเต็มที่ตาม S22 (`v4-protocol-draft-15`); ไม่มีเพดาน specs รวมเพื่อประหยัด compute แต่ต้องลงทะเบียน search/fits/seeds และ stopping rule ต่อชุดก่อนรัน
 - ตารางห้ารอบตาม S23 (`v4-protocol-draft-16`): reference 30 KBANK + 18 ADVANC configs; ExtraTrees ensemble ห้า seeds; ไม่รวม baselines และยังไม่รันทดลอง

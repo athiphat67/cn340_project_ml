@@ -803,6 +803,8 @@ Volatility ต่อแท่งและ wavelet window ต้องระบ�
 
 **ยังต้อง pin (D06):** สูตร 1min ของชุดอ้างอิง M2, feature membership ภายใน family, lookbacks,
 missing/warm-up และ F3 representation; matrix ระดับ family รอบแรกยืนยันแล้วตาม S23 (§8.3)
+[FEATURES.md](FEATURES.md) เป็นร่างที่ปิดรายการเหล่านี้ทั้งหมด (2026-09-06) และเป็นเจ้าของ feature ID/สูตร
+เมื่ออนุมัติ D06 แล้ว; ค่าที่ยังเปิดในร่างนั้นเป็น exit gate ของ M1 ไม่ใช่ของการอนุมัติสูตร
 รายละเอียด hypotheses/subfamilies และ registry รอบหลังต้องลงทะเบียนก่อนใช้จริง
 ให้เก็บแนวคิดที่ยังไม่เลือกไว้ใน backlog ไม่ต้องเขียนสูตรครบทุกแนวคิดก่อน data audit
 
