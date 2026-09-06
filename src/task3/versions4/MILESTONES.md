@@ -2,13 +2,20 @@
 
 สถานะ: **DRAFT — รออนุมัติรายละเอียด protocol**
 
-เจ้าของการตัดสินใจ: Big · วันที่ร่าง: 2026-09-05
+เจ้าของการตัดสินใจ: Big · วันที่ร่าง: 2026-09-05 · อัปเดต gate M0/M1: 2026-09-06
 
 ## เริ่มอ่านตรงนี้
 
 - ขั้นปัจจุบัน: **M0 — ร่างกติกาและขอบเขตข้อมูล** ยังไม่ผ่าน gate
-- งานถัดไปที่เสนอ: ร่าง `PROTOCOL.md` โดยให้เจ้าของตัดสินรายการ M0 ด้านล่าง
-- การอนุมัติครั้งนี้ครอบคลุมการสร้าง `MILESTONES.md` เท่านั้น ไม่ใช่การอนุมัติทุก milestone
+- งานปัจจุบัน: เขียน protocol ต่อ; matrix ห้ารอบยืนยันตาม S23 แล้ว เหลือสูตร 1min, exact parameters/seed values, fit calendar และ selection/fallback rules ก่อนกลับไป implementation
+- D01–D09 อนุมัติระดับแนวทางตาม S21 (`v4-protocol-draft-14`); รายละเอียดก่อนรันยังต้องปิด ไม่ถือว่า M0/M1 ผ่าน
+- งบการทดลองเต็มที่ตาม S22 (`v4-protocol-draft-15`); ไม่มีเพดาน specs รวมเพื่อประหยัด compute แต่ต้องลงทะเบียน search/fits/seeds และ stopping rule ต่อชุดก่อนรัน
+- ตารางห้ารอบตาม S23 (`v4-protocol-draft-16`): reference 30 KBANK + 18 ADVANC configs; ExtraTrees ensemble ห้า seeds; ไม่รวม baselines และยังไม่รันทดลอง
+- S24 (`v4-protocol-draft-17`) ยืนยัน split/stage permissions ใน protocol §4.7 และ leakage gates ครบ D01–D09 ใน §10.1; เป็นกติกาก่อนรัน ไม่ใช่หลักฐานว่า tests ผ่านแล้ว
+- Training audit bounds และ checks Q01–Q09 อนุมัติแล้วตาม S17 (`v4-protocol-draft-10`, 2026-09-06); รายละเอียดอยู่ใน protocol §3.1/§3.5
+- แผนเตรียม M1 ทั้ง 12 ข้ออนุมัติตาม S18 (`v4-protocol-draft-11`); เริ่ม S1 ก่อนและใช้จุดหยุดตาม protocol §3.6
+- วิธีเตรียม bounded S1 snapshot อนุมัติตาม S20 (`v4-protocol-draft-13`); ยังไม่อนุมัติเขียนหรือรันสคริปต์
+- มีการอนุมัตินโยบายบางส่วนแล้วตามตารางตัดสินใจใน protocol; ยังไม่ใช่การอนุมัติให้รันทุก milestone
 - ใช้เอกสารนี้ติดตามงานและหลักฐาน ส่วนกติกาทดลองจะอยู่ใน `PROTOCOL.md`
 
 ## ขอบเขต v4
@@ -31,8 +38,8 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | เอกสาร | เปิดเมื่อ | หน้าที่ |
 |---|---|---|
 | `MILESTONES.md` | เริ่มและจบชุดงาน | ขั้นปัจจุบัน ขอบเขต เกณฑ์จบ และจุดตัดสินใจ |
-| `PROTOCOL.md` — ยังไม่สร้าง | ก่อน audit, EDA หรือทดลอง | Prediction spec, data zones, กติกาทดลอง/ประเมิน และ change control |
-| `IMPLEMENTATION.md` — ยังไม่สร้าง | ก่อนเขียนหรือแก้โค้ด | โครงสร้าง pipeline, interface, leakage checks และคำสั่งตรวจสอบ |
+| [PROTOCOL.md](PROTOCOL.md) — ร่างที่อนุมัติบางนโยบายแล้ว | ก่อน audit, EDA หรือทดลอง | Prediction spec, data zones, กติกาทดลอง/ประเมิน และ change control |
+| [IMPLEMENTATION.md](IMPLEMENTATION.md) — DRAFT ตาม S19–S20 | ก่อนเขียนหรือแก้โค้ด | โครงสร้าง pipeline, interface, leakage checks และคำสั่งตรวจสอบ |
 | `final_report_v4.md` — สร้างใน M5 | สรุปผลหลัง freeze | รายงานผลและข้อจำกัด ไม่ใช่แหล่งกำหนดกฎใหม่ |
 
 กติกา repository และ embargo ใช้จาก [AGENTS.md](../../../AGENTS.md)
@@ -59,7 +66,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 
 | ขั้น | ผลส่งมอบ | สถานะ | หลักฐาน / การอนุมัติ |
 |---|---|---|---|
-| M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | AWAITING_DECISION | ยังไม่มี protocol ที่อนุมัติ |
+| M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | AWAITING_DECISION | D01–D09 POLICY_APPROVED ตาม S21; สูตร/ทะเบียน/เกณฑ์ตัวเลขยังต้องปิด Q01 ยัง BLOCKED |
 | M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | NOT_STARTED | — |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |
@@ -76,23 +83,27 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 2. กำหนด data zones พร้อมวันเริ่ม/สิ้นสุด ขอบเขตการอ่าน และการใช้งานของแต่ละช่วง
    ตรวจสถานะว่าเคยถูกใช้ตัดสินใจแล้วหรือไม่ ไม่เรียกช่วงที่เคยใช้ว่า unseen
 3. กำหนดขอบเขต M1 และ M2 ล่วงหน้า เพื่อให้การ audit และ baseline ไม่กลายเป็นการทดลองนอกทะเบียน
-4. อนุมัติโครงหลัก protocol ก่อน M1 ส่วนรายการทดลอง M3–M4 ค่อยลงทะเบียนภายใต้กติกานี้
+4. อนุมัติโครงหลัก protocol ก่อน M1 รวมลำดับ training audit → threshold approval → validation
+   ตาม protocol §3.1; ค่า threshold ที่ต้องมีหลักฐานให้เป็น exit gate ของ M1 ไม่บังคับให้เดาก่อน audit
 
-รายการตัดสินใจที่ต้องปิดใน protocol:
+รายการตัดสินใจที่ต้องปิดก่อนงานที่พึ่งกติกานั้น ใช้สถานะล่าสุดจากตารางตัดสินใจใน protocol
+รายละเอียด M2 ที่ไม่กระทบ audit ไม่ขวาง M1 แต่ต้องปิดก่อนเริ่ม M2:
 
 | หัวข้อ | สิ่งที่ต้องระบุ | สถานะ |
 |---|---|---|
-| Target | ราคาที่ทำนาย แหล่ง label วันเป้าหมาย หน่วย และการแปลงกลับถ้าใช้ residual/normalized target | PENDING |
-| Prediction time | เลือก cutoff ให้ตรงข้อกำหนด; แก้ความขัดกันระหว่าง 15:45 กับ 15:59 พร้อมนิยาม bar availability | PENDING |
-| Data zones | Train/development validation/final test พร้อม boundary แบบ inclusive/exclusive และสิทธิ์อ่าน | PENDING |
-| Quality/EDA | Checks และขอบเขตข้อมูลที่แต่ละ check ใช้ได้; EDA ใดใช้กำหนดแบบได้; การจัดการข้อยกเว้น | PENDING |
-| Validation | Chronological folds, inner tuning, label availability และวิธีเทียบวันชุดเดียวกันระหว่าง timeframe | PENDING |
-| Metrics | Metric หลัก/รอง baseline เกณฑ์เลือก candidate และกรณีไม่มี candidate ผ่าน | PENDING |
-| Experiment control | งบ specs/fits/seeds, stopping rule, hypothesis registration และวิธีแก้แผนหลังเห็นผล development | PENDING |
-| M2 baseline | Resolution, feature ขั้นต้น, baseline และโมเดลง่ายหนึ่งตัวที่อนุมัติ พร้อมงบและ checks | PENDING |
+| Target | Raw daily close ผ่าน closing gap บน 1min ตาม S21; availability/fallback details ยังต้องปิด | ดู D01 |
+| Prediction time | Cutoff และ historical availability ตาม S04/S10; ยังต้องยืนยัน semantics และ label lag | ดู D01 |
+| Data zones | Zones/folds ยืนยันตาม S21; fit registry และสิทธิ์รันแยก | ดู D03 |
+| Quality/EDA | Audit registry/bounds อนุมัติตาม S17; ยังต้อง pin input manifest/อนุมัติรัน; threshold จาก training-only audit; EDA แยก D05 | ดู D02/D05 |
+| Validation | Expanding training/frozen blocks; calendar/lag/inner registry ยังต้อง pin | ดู D03 |
+| Metrics | RMSE primary; MAE/tails/skill/uncertainty ตาม S21; numerical selection rules ยังต้อง pin | ดู D08 |
+| Experiment control | Ladder ห้ารอบ; งบ specs/fits/seeds/stopping rule จากทะเบียนจริงก่อนรัน | ดู D05/D07 |
+| M2 baseline | B0_RW/B1_DRIFT/B2_OLS_F0 และ Ridge/ExtraTrees บน 1min พร้อม reference features/parameters | ดู D06/D07 |
 
-**เกณฑ์จบ:** เจ้าของอนุมัติ protocol revision ที่ระบุได้แน่นอน รายการข้างต้นไม่มีช่องว่าง
-ที่ขวาง M1/M2 และทุก stage มีขอบเขตอ่านที่กัน final test ออกได้
+**เกณฑ์จบ M0 สำหรับเข้า M1:** เจ้าของอนุมัติ protocol revision/read scope/check registry
+และ training calibration bounds ที่ระบุได้แน่นอน ทุก audit stage กัน final test ออกได้
+รายการที่รอข้อมูลมีวิธีหา evidence และ gate ชัดตาม protocol §3 ไม่ให้ pending เหล่านั้นกลายเป็น default
+การผ่าน gate นี้ไม่อนุญาตให้รัน M2 ก่อนปิดกติกา validation/model ที่เกี่ยวข้อง
 
 **หลักฐาน:** ลิงก์ protocol revision และบันทึกการอนุมัติ ไม่ใช้คำว่า “น่าจะตาม v3” แทนกติกา
 
@@ -100,28 +111,38 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 
 **เป้าหมาย:** ตัดสินว่าข้อมูลส่วนที่อนุญาตพร้อมใช้ตาม protocol หรือมีข้อจำกัดอะไร
 
-Input: [Master dataset 1min/5min](../../../data/final_data/master_dataset_1min_&_5min/README.md)
+Input: ใช้ `1m/` ของ [Master dataset 1min/5min](../../../data/final_data/master_dataset_1min_&_5min/README.md)
+ตาม S09 ใน protocol; การทดลอง 5min เลื่อนไว้ภายหลัง
 ตรวจรายละเอียดจาก README ต้นทางเมื่อทำงาน ไม่ถือว่า clean status เป็นการรับรอง model readiness
+ใช้คำว่า `1min` สำหรับ bar resolution; M1 ในเอกสารนี้หมายถึง milestone ตรวจข้อมูล
+ลำดับรอบแรกและจุดหยุดใช้ S18 ใน protocol §3.6: S1 ก่อน, report/ledger เท่านั้น, รอคำตัดสินก่อน validation/M2
 
 งานย่อย:
 
-1. ทำรายการ source/schema/provenance แล้วตรวจวิธีอ่านแบบ bounded ก่อนเริ่ม audit
+1. Pin source/schema/provenance และ output paths ตาม Q01–Q09 ใน protocol §3.5
+   แล้วเตรียม bounded S1 snapshot ตาม S20 ก่อนเริ่ม audit ภายใน bounds S17 ใน §3.1
    สำหรับการเขียนโค้ด ให้ร่างและอนุมัติหัวข้อที่เกี่ยวข้องใน `IMPLEMENTATION.md` ก่อน
 2. ตรวจเฉพาะช่วงที่อนุญาต: timestamp/timezone, bar start/end, session/calendar,
    duplicate, missing, OHLC, volume/tick volume และ coverage ต่อ symbol/timeframe
-3. ตรวจ M5 aggregation เทียบ M1 ซึ่งเป็นต้นทางเดียวกัน พร้อมแยก partial buckets
-   และ closing-label semantics; ใช้การตรวจนี้ยืนยัน transformation ไม่ใช่ cross-source price accuracy
+3. ทำ training-only audit และเสนอ staleness threshold ตาม protocol §3.1 ให้เจ้าของอนุมัติ
+   ก่อนใช้กฎคงที่ตรวจ validation; ตรวจ 1min completeness และ closing-label semantics ด้วย
 4. สรุปผลกระทบต่อ cutoff, usable days, feature families และการใช้ peer symbols
    แยก missing trade ออกจาก missing feed เท่าที่หลักฐานรองรับ ไม่เติมข้อมูลโดยอัตโนมัติ
 5. เสนอ disposition เช่น ใช้ได้, ตัดออก, หรือหยุดรอหลักฐาน พร้อมเหตุผลให้เจ้าของอนุมัติ
 
-**เกณฑ์จบ:** Checks ที่ลงทะเบียนรันครบ ปัญหาทุกข้อมี disposition และไม่มี blocker
-ที่ขวาง scope ของ M2; เจ้าของอนุมัติ dataset scope/ข้อยกเว้นก่อน M2 และไม่แก้ input ต้นฉบับ
+**เกณฑ์จบ:** ใช้ acceptance S16 ใน protocol §3.4 พร้อม threshold/evidence ที่จำเป็นก่อน M2
+เจ้าของรับรอง scope ที่พร้อม; หากรับรองเฉพาะ S1 ให้คง S0/history-comparison gate เป็น blocked
+และไม่ประกาศว่าพร้อมครบทุก arm
 
-**หลักฐาน:** Quality report, รายการช่วง/ไฟล์ที่อนุญาต, lineage ของข้อมูลที่ใช้ และ decision record
+**หลักฐาน:** Quality report, usable/unusable date registry, coverage, รายการช่วง/ไฟล์ที่อนุญาต,
+training calibration/threshold decision, lineage ของข้อมูลที่ใช้ และ decision record
 ผล audit ต้องไม่เปิดเผยสถิติของ final test แม้เป็นเพียง aggregate
 
 ## M2 — Pipeline และ baseline
+
+ขอบเขต reference รอบแรกใช้ baselines สามตัวและ Ridge/ExtraTrees ตาม protocol §8/S21
+ก่อนรันต้องมีสูตร 1min และ registry ที่อนุมัติ การทดสอบ feature families/peers และ models ใหม่
+เดินตาม ladder ห้ารอบใน protocol ไม่ขยายการทดลองจากสถานะ M2 โดยอัตโนมัติ
 
 **เป้าหมาย:** ได้เส้นทางใช้งานขั้นต่ำที่ตรวจสอบได้ ก่อนเพิ่มจำนวนการทดลอง
 

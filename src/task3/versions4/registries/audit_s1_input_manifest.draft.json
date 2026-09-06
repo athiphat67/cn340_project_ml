@@ -1,0 +1,746 @@
+{
+  "status": "DRAFT_NOT_EXECUTABLE",
+  "protocol_revision": "v4-protocol-draft-12",
+  "scope": "S1_CALIBRATION",
+  "audit_train_start": "2021-01-04",
+  "audit_train_end": "2023-07-14",
+  "bounds_inclusive": true,
+  "row_read_authorized": false,
+  "inspection": "Filesystem paths, opaque byte checksums, Parquet footer schemas and row-group counts, selected lineage fields only; no price rows decoded.",
+  "lineage": {
+    "path": "data/final_data/master-prices-v1-1/master_prices_v1_1.lineage.json",
+    "sha256": "208008a8fef58489fbc443de228ad8e27a0fd74878ec2c9eff462cf56523a39c"
+  },
+  "inputs": [
+    {
+      "path": "data/final_data/master_dataset_1min_&_5min/1m/ADVANC_1M_20170412_20260904.parquet",
+      "role": "intraday",
+      "symbols": [
+        "ADVANC"
+      ],
+      "sha256": "41330c52f5361a91d82bd916cb2db7c5da893a29568c8781af523feac1708606",
+      "source_revision": "sha256:41330c52f5361a91d82bd916cb2db7c5da893a29568c8781af523feac1708606",
+      "schema": [
+        {
+          "name": "timestamp",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "bar_end",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "trade_date",
+          "type": "date32[day]",
+          "nullable": false
+        },
+        {
+          "name": "symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source_symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "open",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "high",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "low",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "close",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "tick_volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "spread",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "is_set_trading_window",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "is_complete",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "timezone_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "session_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "source_timezone",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "retrieved_at",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "raw_record_id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_file",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_sha256",
+          "type": "string",
+          "nullable": false
+        }
+      ],
+      "row_group_count": 1,
+      "readiness": "Q01_BLOCKED",
+      "reason": "One row group; bounded decode has not been demonstrated. No data rows read.",
+      "allowed_source": null
+    },
+    {
+      "path": "data/final_data/master_dataset_1min_&_5min/1m/BBL_1M_20170130_20260904.parquet",
+      "role": "intraday",
+      "symbols": [
+        "BBL"
+      ],
+      "sha256": "1acf7b06a535725a3a5664bb3bde1df7860b008700af6cb129ab08938a33f158",
+      "source_revision": "sha256:1acf7b06a535725a3a5664bb3bde1df7860b008700af6cb129ab08938a33f158",
+      "schema": [
+        {
+          "name": "timestamp",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "bar_end",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "trade_date",
+          "type": "date32[day]",
+          "nullable": false
+        },
+        {
+          "name": "symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source_symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "open",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "high",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "low",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "close",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "tick_volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "spread",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "is_set_trading_window",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "is_complete",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "timezone_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "session_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "source_timezone",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "retrieved_at",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "raw_record_id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_file",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_sha256",
+          "type": "string",
+          "nullable": false
+        }
+      ],
+      "row_group_count": 1,
+      "readiness": "Q01_BLOCKED",
+      "reason": "One row group; bounded decode has not been demonstrated. No data rows read.",
+      "allowed_source": null
+    },
+    {
+      "path": "data/final_data/master_dataset_1min_&_5min/1m/KBANK_1M_20170407_20260904.parquet",
+      "role": "intraday",
+      "symbols": [
+        "KBANK"
+      ],
+      "sha256": "ba306913bb6cc0e2a90b75081dc591c5f670101ce91159149fafe7cd0f691575",
+      "source_revision": "sha256:ba306913bb6cc0e2a90b75081dc591c5f670101ce91159149fafe7cd0f691575",
+      "schema": [
+        {
+          "name": "timestamp",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "bar_end",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "trade_date",
+          "type": "date32[day]",
+          "nullable": false
+        },
+        {
+          "name": "symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source_symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "open",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "high",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "low",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "close",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "tick_volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "spread",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "is_set_trading_window",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "is_complete",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "timezone_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "session_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "source_timezone",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "retrieved_at",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "raw_record_id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_file",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_sha256",
+          "type": "string",
+          "nullable": false
+        }
+      ],
+      "row_group_count": 1,
+      "readiness": "Q01_BLOCKED",
+      "reason": "One row group; bounded decode has not been demonstrated. No data rows read.",
+      "allowed_source": null
+    },
+    {
+      "path": "data/final_data/master_dataset_1min_&_5min/1m/KTB_1M_20171018_20260828.parquet",
+      "role": "intraday",
+      "symbols": [
+        "KTB"
+      ],
+      "sha256": "7a202021e470142a54a0add0a09ff57542340dbd9ab784dd08fdac4b8f778dc0",
+      "source_revision": "sha256:7a202021e470142a54a0add0a09ff57542340dbd9ab784dd08fdac4b8f778dc0",
+      "schema": [
+        {
+          "name": "timestamp",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "bar_end",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "trade_date",
+          "type": "date32[day]",
+          "nullable": false
+        },
+        {
+          "name": "symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source_symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "open",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "high",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "low",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "close",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "tick_volume",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "spread",
+          "type": "decimal128(38, 6)",
+          "nullable": false
+        },
+        {
+          "name": "session",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "is_set_trading_window",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "is_complete",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "timezone_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "session_verified",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "source_timezone",
+          "type": "string",
+          "nullable": true
+        },
+        {
+          "name": "retrieved_at",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "raw_record_id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_file",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_sha256",
+          "type": "string",
+          "nullable": false
+        }
+      ],
+      "row_group_count": 1,
+      "readiness": "Q01_BLOCKED",
+      "reason": "One row group; bounded decode has not been demonstrated. No data rows read.",
+      "allowed_source": null
+    },
+    {
+      "path": "data/final_data/master-prices-v1-1/master_prices_v1_1.parquet",
+      "role": "gold_labels",
+      "symbols": [
+        "KBANK",
+        "ADVANC"
+      ],
+      "sha256": "afe92b55d9c5adb934b667fd0b3b2bc9c5cb0fce5a66e83e1dd0bc33dee24872",
+      "source_revision": "sha256:afe92b55d9c5adb934b667fd0b3b2bc9c5cb0fce5a66e83e1dd0bc33dee24872",
+      "schema": [
+        {
+          "name": "timestamp",
+          "type": "timestamp[us, tz=Asia/Bangkok]",
+          "nullable": false
+        },
+        {
+          "name": "trade_date",
+          "type": "date32[day]",
+          "nullable": false
+        },
+        {
+          "name": "symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "source_symbol",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "market",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "currency",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "interval",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "open",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "high",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "low",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "close",
+          "type": "decimal128(38, 15)",
+          "nullable": false
+        },
+        {
+          "name": "volume",
+          "type": "decimal128(30, 6)",
+          "nullable": false
+        },
+        {
+          "name": "is_complete",
+          "type": "bool",
+          "nullable": false
+        },
+        {
+          "name": "retrieved_at",
+          "type": "timestamp[us, tz=UTC]",
+          "nullable": false
+        },
+        {
+          "name": "raw_record_id",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_file",
+          "type": "string",
+          "nullable": false
+        },
+        {
+          "name": "raw_sha256",
+          "type": "string",
+          "nullable": false
+        }
+      ],
+      "row_group_count": 1,
+      "readiness": "Q01_BLOCKED",
+      "reason": "One row group; bounded decode has not been demonstrated. No data rows read.",
+      "allowed_source": "setsmart_eod"
+    },
+    {
+      "path": "data/raw/yahoo_chart/1d/KBANK/20260825T121909129585Z/response.json",
+      "role": "silver_labels",
+      "symbols": [
+        "KBANK"
+      ],
+      "sha256": "107d66d1bd8ce94197e2b7609b6527c2dd3c6b899a2f8015d4253bda2652f3e9",
+      "source_revision": "sha256:107d66d1bd8ce94197e2b7609b6527c2dd3c6b899a2f8015d4253bda2652f3e9",
+      "schema": null,
+      "readiness": "Q01_BLOCKED",
+      "reason": "Raw JSON payload not parsed; bounded extraction and schema remain unverified.",
+      "allowed_source": "yahoo_chart",
+      "lineage_sha256_candidates": [
+        "107d66d1bd8ce94197e2b7609b6527c2dd3c6b899a2f8015d4253bda2652f3e9",
+        "f7203b40c59b71826ed8b9efb66a2aed66771b8715c3a9f15d67d0dd006d6851"
+      ],
+      "checksum_present_in_lineage": true,
+      "path_hash_binding": "PENDING: parallel lineage lists do not establish positional pairing"
+    },
+    {
+      "path": "data/raw/yahoo_chart/1d/ADVANC/20260825T121909129585Z/response.json",
+      "role": "silver_labels",
+      "symbols": [
+        "ADVANC"
+      ],
+      "sha256": "0bfce59268b490c441115e3b3d9dffbdda2ebbdde90bea49f1710bf140f7bd39",
+      "source_revision": "sha256:0bfce59268b490c441115e3b3d9dffbdda2ebbdde90bea49f1710bf140f7bd39",
+      "schema": null,
+      "readiness": "Q01_BLOCKED",
+      "reason": "Raw JSON payload not parsed; bounded extraction and schema remain unverified.",
+      "allowed_source": "yahoo_chart",
+      "lineage_sha256_candidates": [
+        "0bfce59268b490c441115e3b3d9dffbdda2ebbdde90bea49f1710bf140f7bd39",
+        "b97e9b08ecdf035bca1dfae883ade985f65ead769b079b7a1bb5e99a26b6b6c3"
+      ],
+      "checksum_present_in_lineage": true,
+      "path_hash_binding": "PENDING: parallel lineage lists do not establish positional pairing"
+    }
+  ],
+  "output_root": "artifacts/task3/v4/m1/<run_id>/",
+  "blockers": [
+    "Q01: bounded decode not demonstrated for original Parquet inputs",
+    "Q01: Silver JSON requires separately approved bounded input preparation",
+    "Source/timezone/session/label availability evidence pending; metadata inspection is not an audit pass"
+  ]
+}
