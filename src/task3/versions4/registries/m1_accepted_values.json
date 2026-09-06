@@ -1,7 +1,7 @@
 {
   "registry_id": "m1_accepted_values",
-  "protocol_revision": "v4-protocol-draft-21",
-  "decision": "S26",
+  "protocol_revision": "v4-protocol-draft-22",
+  "decision": "S26, S27",
   "approved_by": "Big (owner)",
   "approved_on": "2026-09-07",
   "scope": "S1_CALIBRATION",
@@ -23,9 +23,11 @@
       "status": "APPROVED"
     },
     "label_lag": {
-      "value": null,
-      "basis": "Neither label source records an arrival time, so the lag cannot be measured. S10 allows a bar-end stand-in for development, but the value and its disclosure still need a separate decision.",
-      "status": "PENDING"
+      "value": 1,
+      "unit": "trading days",
+      "basis": "An assumption under S10, not a measurement. The close of day t settles after 16:30 on day t while the cutoff is 15:59 the same day, so fit-as-of (S06) has to allow at least one day. Neither source records an arrival time, so the lag cannot be measured here; the M5 report must state this plainly, and the value has to be revisited if arrival evidence appears.",
+      "status": "APPROVED",
+      "decision": "S27"
     }
   },
   "unusable_dates": [
@@ -37,18 +39,25 @@
       "status": "APPROVED"
     }
   ],
-  "proposed_dispositions": [
+  "no_prediction_dates": [
     {
       "finding": "CLOSE_MISMATCH",
-      "status": "PENDING",
-      "symbol_days": 13,
-      "dates": ["2021-02-18", "2021-03-31", "2021-05-14", "2021-05-18", "2021-05-27", "2021-05-28", "2021-05-31", "2021-06-11"],
-      "detail": "The last intraday bar of the day disagrees with the independent SETSMART daily close by more than the tolerance. KBANK on 8 days, ADVANC on 5; five of the eight dates hit both symbols, which points at the feed rather than at one instrument. A timezone error would miss every day, so this is a closing-print defect on specific days, not a clock offset.",
-      "proposal": "Quarantine these symbol-days: the closing print cannot be trusted, so they should not supply a label or a closing-gap target. Intraday features before the cutoff are unaffected, so the owner may prefer to keep the day for features and drop only its label.",
-      "raised_on": "2026-09-07",
-      "note": "Found after S26 was granted, so it needs its own decision."
+      "status": "APPROVED",
+      "decision": "S27",
+      "symbol": "KBANK",
+      "trade_dates": ["2021-02-18", "2021-03-31", "2021-05-14", "2021-05-18", "2021-05-27", "2021-05-28", "2021-05-31", "2021-06-11"],
+      "reason": "The last intraday bar disagrees with the independent SETSMART daily close by more than the tolerance, so the feed missed the closing print that day and the 15:59 origin cannot be trusted either."
+    },
+    {
+      "finding": "CLOSE_MISMATCH",
+      "status": "APPROVED",
+      "decision": "S27",
+      "symbol": "ADVANC",
+      "trade_dates": ["2021-03-31", "2021-05-14", "2021-05-18", "2021-05-28", "2021-05-31"],
+      "reason": "The last intraday bar disagrees with the independent SETSMART daily close by more than the tolerance, so the feed missed the closing print that day and the 15:59 origin cannot be trusted either."
     }
   ],
+  "no_prediction_semantics": "No origin and no target on these symbol-days; the bars stay in history so lookback features on other days are unaffected. This is a weaker disposition than unusable_dates, which drops the day entirely. Five of the eight dates hit both symbols, which points at the feed rather than at one instrument, and a timezone error would miss every day rather than one percent of them.",
   "declared_not_approved": {
     "outage_run_minutes": {
       "value": 30,

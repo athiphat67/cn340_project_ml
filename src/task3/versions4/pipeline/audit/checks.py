@@ -54,6 +54,8 @@ class AuditState:
     days: dict[tuple[str, date], DayFacts] = field(default_factory=dict)
     confirmed_days: set[tuple[str, date]] = field(default_factory=set)
     blocked_days: set[tuple[str, date]] = field(default_factory=set)
+    #: Days a check failed on but the owner has already dispositioned (S27).
+    dispositioned_days: set[tuple[str, date]] = field(default_factory=set)
     calendar_days: set[date] = field(default_factory=set)
     daily_closes: dict[tuple[str, date], float] = field(default_factory=dict)
     source_clock: dict[str, dict[str, Any]] = field(default_factory=dict)
@@ -64,11 +66,13 @@ class AuditState:
         return self.days.setdefault((symbol, day), DayFacts())
 
     def issue(self, check_id: str, symbol: str, day: date | None, code: str, count: int,
-              detail: str = "") -> None:
+              detail: str = "", disposition: str | None = None) -> None:
+        """Record a finding. A ``disposition`` marks one the owner has already decided."""
         self.ledgers["issues"].append(
             {"check_id": check_id, "symbol": symbol,
              "trade_date": day.isoformat() if day else None,
-             "reason_code": code, "affected_rows": count, "detail": detail})
+             "reason_code": code, "affected_rows": count, "detail": detail,
+             "disposition": disposition})
 
 
 def _seconds(value: Any) -> int:
@@ -257,7 +261,14 @@ def q03_timezone_session(state: AuditState) -> CheckResult:
             reasons.append("CLOSE_MISMATCH")
         elif facts.close_match is None and not clock.get("corroborated"):
             reasons.append("CLOCK_NOT_CORROBORATED")
-        if reasons:
+        disposition = (state.cfg.accepted.no_prediction.get((symbol, day))
+                       if state.cfg.accepted else None)
+        if reasons and disposition:
+            # The check still fires; the owner has already decided what happens (S27).
+            state.dispositioned_days.add((symbol, day))
+            state.issue("Q03", symbol, day, reasons[0], facts.bars, ",".join(reasons),
+                        disposition="NO_PREDICTION")
+        elif reasons:
             state.blocked_days.add((symbol, day))
             for reason in reasons:
                 counts[reason] += 1
@@ -268,7 +279,8 @@ def q03_timezone_session(state: AuditState) -> CheckResult:
     blocked = len(state.blocked_days)
     return CheckResult(
         "Q03", {"symbol_days": total, "session_schedule_minutes": len(schedule.expected_minutes),
-                "source_clock": state.source_clock, "reason_counts": dict(counts)},
+                "source_clock": state.source_clock, "reason_counts": dict(counts),
+                "dispositioned_days": len(state.dispositioned_days)},
         "PASS" if not blocked else "FAIL", "BLOCKER", total, blocked, (),
         None if not blocked else "timezone or session could not be confirmed for every day; the "
                                  "schedule itself is an approved input, never inferred from the "
@@ -328,10 +340,13 @@ def q06_coverage(state: AuditState) -> CheckResult:
         runs = _missing_runs(missing)
         longest = max(runs, default=0)
         unusable = accepted.unusable.get((symbol, day)) if accepted else None
+        no_prediction = accepted.no_prediction.get((symbol, day)) if accepted else None
         if (symbol, day) in state.blocked_days:
             blocked += 1
         if unusable:
             status, excluded = "EXCLUDED", excluded + 1
+        elif no_prediction:
+            status = "NO_PREDICTION"
         elif (symbol, day) in state.blocked_days:
             status = "BLOCKED"
         else:
@@ -340,6 +355,7 @@ def q06_coverage(state: AuditState) -> CheckResult:
         below_floor += bool(under and not unusable)
         state.ledgers["coverage"].append({
             "symbol": symbol, "trade_date": day.isoformat(), "bars": facts.bars,
+            "no_prediction": bool(no_prediction),
             "core_bars": len(core_seen), "expected_core_minutes": len(expected),
             "missing_core_minutes": len(missing), "longest_missing_run": longest,
             "gap_class": "OUTAGE_SUSPECTED" if longest >= outage_run else "UNKNOWN_GAP",
@@ -381,18 +397,20 @@ def q07_origin(state: AuditState) -> CheckResult:
         seconds = latest.get((symbol, day))
         blocked = (symbol, day) in state.blocked_days
         unusable = accepted.unusable.get((symbol, day)) if accepted else None
+        no_prediction = accepted.no_prediction.get((symbol, day)) if accepted else None
         age = None if seconds is None else state.cfg.cutoff_seconds - seconds
         over = threshold is not None and age is not None and age > threshold
-        if seconds is None and not unusable:
+        if seconds is None and not (unusable or no_prediction):
             missing += 1
-        stale += bool(over and not unusable)
+        stale += bool(over and not (unusable or no_prediction))
         state.origin_ages.append({
             "symbol": symbol, "trade_date": day.isoformat(), "origin_age_seconds": age,
             "over_staleness_threshold": bool(over), "staleness_threshold_seconds": threshold,
             "status": ("EXCLUDED" if unusable else
+                       "NO_PREDICTION" if no_prediction else
                        "NO_VALID_ORIGIN" if seconds is None else
                        "BLOCKED" if blocked else "REPORTED"),
-            "disposition": unusable or None,
+            "disposition": unusable or no_prediction or None,
         })
     state.ledgers["origins"].extend(state.origin_ages)
     return CheckResult(

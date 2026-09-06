@@ -93,22 +93,33 @@ def _report_md(cfg, state: AuditState, results: list[CheckResult], run_dir: Path
     ]
     lines += [f"| {r.check_id} | {r.status} | {r.severity} | {r.checked_count} | "
               f"{r.affected_count} | {','.join(r.blocked_by) or '—'} |" for r in results]
-    codes: dict[str, int] = {}
+    open_codes: dict[str, int] = {}
+    settled_codes: dict[str, int] = {}
     for row in state.ledgers["issues"]:
-        codes[row["reason_code"]] = codes.get(row["reason_code"], 0) + 1
-    if codes:
-        lines += [
-            "",
-            "## What blocks M1 today",
-            "",
-            *[f"- `{code}` × {count}" for code, count in sorted(codes.items())],
-            "",
-            "The raw CSV carries no timezone metadata, so `timezone_verified` attests to a "
-            "normalisation rather than to a check against the source. S26 supplies the outside "
-            "evidence: the approved session schedule, an independent SETSMART trading calendar, "
-            "and the closing price of the day. Anything still listed above is a day that "
-            "evidence did not settle.",
-        ]
+        bucket = settled_codes if row.get("disposition") else open_codes
+        bucket[row["reason_code"]] = bucket.get(row["reason_code"], 0) + 1
+    lines += [
+        "",
+        "## Findings",
+        "",
+        "**Open — nothing decided yet:**",
+        "",
+        *([f"- `{code}` × {count}" for code, count in sorted(open_codes.items())]
+          or ["- none"]),
+        "",
+        "**Settled — the check fired and the owner has decided:**",
+        "",
+        *([f"- `{code}` × {count} → {row}"
+           for code, count in sorted(settled_codes.items())
+           for row in {next(item["disposition"] for item in state.ledgers["issues"]
+                            if item["reason_code"] == code and item.get("disposition"))}]
+          or ["- none"]),
+        "",
+        "The raw CSV carries no timezone metadata, so `timezone_verified` attests to a "
+        "normalisation rather than to a check against the source. S26 supplies the outside "
+        "evidence: the approved session schedule, an independent SETSMART trading calendar, "
+        "and the closing price of the day.",
+    ]
     lines += [
         "",
         "## Coverage and origin (reported, no threshold applied)",
@@ -128,11 +139,14 @@ def _report_md(cfg, state: AuditState, results: list[CheckResult], run_dir: Path
         f"- days below the approved `min_coverage`: "
         f"{sum(1 for row in state.ledgers['coverage'] if row['below_min_coverage'])}",
         "",
-        "## Dispositions in force (S26)",
+        "## Dispositions in force (S26, S27)",
         "",
         *([f"- excluded `{row['trade_date']}` for {row['symbol']}: {row['disposition']}"
            for row in state.ledgers["coverage"] if row["status"] == "EXCLUDED"]
-          or ["- none"]),
+          or ["- none excluded outright"]),
+        f"- NO_PREDICTION (no origin, no target; bars stay in history): "
+        f"{sum(1 for row in state.ledgers['coverage'] if row['status'] == 'NO_PREDICTION')} "
+        "symbol-days",
         "",
         "## Clock corroboration (S26 item 3)",
         "",
@@ -148,9 +162,10 @@ def _report_md(cfg, state: AuditState, results: list[CheckResult], run_dir: Path
         f"max {ages['max']} s.",
         f"2. `min_coverage` (Q06): **{accepted.min_coverage_bars if accepted else None}** bars, "
         f"approved in S26. Training distribution p05 = {bars['p05']}, p50 = {bars['p50']}.",
-        "3. `label_lag`: **still PENDING**. Neither source records an arrival time, so it cannot "
-        "be measured here. Under S10 the development stand-in is bar-end availability; the "
-        "owner still has to approve the value and the disclosure that it is an assumption.",
+        f"3. `label_lag`: **{accepted.label_lag if accepted else None} trading day**, approved in "
+        "S27 as an assumption under S10, not a measurement. Neither source records an arrival "
+        "time, so the M5 report has to say so plainly and the value must be revisited if "
+        "arrival evidence appears.",
         f"4. Declared, not approved: Q10 cash cross-check ±{CASH_TOLERANCE_THB} THB, ratio "
         f"{RATIO_TOLERANCE_LOG} in log space, outage run "
         f"{accepted.declared.get('outage_run_minutes') if accepted else None} minutes.",

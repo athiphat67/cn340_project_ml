@@ -7,11 +7,10 @@
 ## เริ่มอ่านตรงนี้
 
 - ขั้นปัจจุบัน: **M1 — Data quality** · M0 ปิดแล้วตาม S25 (2026-09-06)
-- งานปัจจุบัน: **เหลือสองการตัดสินก่อนรับรอง M1 ตาม S16**
-  (1) disposition ของ 13 symbol-days ที่ติด `CLOSE_MISMATCH` — ข้อเสนออยู่ใน
-  [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json) → `proposed_dispositions`
-  (2) `label_lag` ซึ่งยัง PENDING เพราะไม่มี arrival evidence ในทั้งสอง source (ต้องตัดสินตาม S10)
-  ที่เหลือผ่านหมด: Q01–Q02, Q04–Q10 PASS · staleness 120 s และ `min_coverage` 208 แท่ง รับแล้วตาม S26
+- งานปัจจุบัน: **audit ผ่านครบ Q01–Q10 แล้ว — เหลือเจ้าของรับรอง M1 ตาม S16 อย่างเดียว**
+  ค่าที่รับแล้ว: staleness `120` s, `min_coverage` `208` แท่ง (S26), `label_lag` `1` วันทำการ (S27)
+  disposition: `2021-04-01` เป็น `UNUSABLE` ทั้งสี่ symbols · 13 symbol-days เป็น `NO_PREDICTION`
+  รับรองแล้วให้เปิด M2 โดยปิด D04/D06/D07/D08 ก่อนเริ่มเขียนโค้ด
   ค่าที่รอ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวางการอนุมัติขอบเขตนี้
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
   ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03) · W5/`pywt` ปิดแล้ว 2026-09-06 (pin `1.8.0`)
@@ -21,6 +20,9 @@
   เป็น calendar evidence และเทียบ close ของแท่งสุดท้าย, ตัด `2021-04-01`, รับ staleness `120` s
   และ `min_coverage` `208` แท่ง — ค่าทั้งหมดอยู่ใน [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json)
   `label_lag` ยัง PENDING
+- S27 (`v4-protocol-draft-22`, 2026-09-07) ปิดสองข้อสุดท้ายของ M1: 13 symbol-days ที่ติด
+  `CLOSE_MISMATCH` เป็น `NO_PREDICTION` (ไม่มี origin/target แต่แท่งยังอยู่ในประวัติ)
+  และ `label_lag = 1` วันทำการ ในฐานะสมมติฐานตาม S10 ไม่ใช่ค่าที่วัดได้
 - D01–D09 อนุมัติระดับแนวทางตาม S21 (`v4-protocol-draft-14`); รายละเอียดก่อนรันยังต้องปิด ไม่ถือว่า M0/M1 ผ่าน
 - งบการทดลองเต็มที่ตาม S22 (`v4-protocol-draft-15`); ไม่มีเพดาน specs รวมเพื่อประหยัด compute แต่ต้องลงทะเบียน search/fits/seeds และ stopping rule ต่อชุดก่อนรัน
 - ตารางห้ารอบตาม S23 (`v4-protocol-draft-16`): reference 30 KBANK + 18 ADVANC configs; ExtraTrees ensemble ห้า seeds; ไม่รวม baselines และยังไม่รันทดลอง
@@ -80,7 +82,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | ขั้น | ผลส่งมอบ | สถานะ | หลักฐาน / การอนุมัติ |
 |---|---|---|---|
 | M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | **DONE** | S25 (2026-09-06) ปิดห้าข้อเสนอ; เกณฑ์ครบตาม protocol §1.2 · `v4-protocol-draft-20` |
-| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | AWAITING_DECISION | Snapshot `s1_calib_003` = `READY` · audit ผ่าน 9/10 checks · **Q03 FAIL เหลือ 13/2,452 symbol-days** (`CLOSE_MISMATCH`) · รอเจ้าของตัดสิน disposition 13 วันนั้นกับ `label_lag` แล้วรับรองตาม S16 |
+| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | AWAITING_DECISION | Snapshot `s1_calib_004` = `READY` · **audit ผ่านครบ Q01–Q10** · ค่าและ disposition ปิดครบตาม S26/S27 · รอเจ้าของรับรองตาม S16 |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | NOT_STARTED | — |
@@ -151,25 +153,23 @@ Input: ใช้ `1m/` ของ [Master dataset 1min/5min](../../../data/final_
 training calibration/threshold decision, lineage ของข้อมูลที่ใช้ และ decision record
 ผล audit ต้องไม่เปิดเผยสถิติของ final test แม้เป็นเพียง aggregate
 
-### ผลการรัน (รอบล่าสุด 2026-09-07 หลัง S26)
+### ผลการรัน (รอบล่าสุด 2026-09-07 หลัง S27)
 
 Run directory อยู่ใต้ `artifacts/task3/v4/m1/` ซึ่ง `.gitignore` กันไว้ตาม §7 จึงสรุปย่อไว้ที่นี่:
 
 | รายการ | ผล |
 |---|---|
-| Snapshot | `s1_calib_003` = `READY` · 7,354 units · 630,374 rows · field-equality 22,060 rows PASS |
-| Q01 Q02 Q04 Q05 Q06 Q07 Q08 Q09 Q10 | **PASS ทั้งหมด** |
-| Q03 | **FAIL 13/2,452 symbol-days** — `CLOSE_MISMATCH` 8 วันที่ (KBANK 8, ADVANC 5) |
+| Snapshot | `s1_calib_004` = `READY` · 7,354 units · 630,374 rows · field-equality 22,060 rows PASS |
+| Q01–Q10 | **PASS ครบทั้งสิบ** |
 | Clock corroboration | `metatrader5` 1,213/1,226 วันตรง independent close ±0.01 THB (98.94%) → CORROBORATED |
 | Coverage | bars/day p50 262 · missing ในช่วง session p50 14 นาที · OUTAGE_SUSPECTED 16 วัน · ต่ำกว่า `min_coverage` 117 วัน |
-| Origin | ไม่มีวันที่ขาด origin แล้ว (2021-04-01 ถูกตัดตาม S26) |
+| Origin | ไม่มีวันที่ขาด origin |
 | Q10 | 10 events **CONFIRMED ทั้งหมด** · non-cash suspects 0 |
 
 ข้อค้นพบและสถานะ:
 
-1. ~~Q03 blocker~~ — ปิดด้วย S26: session schedule + calendar ของ SETSMART + close corroboration
-   เหลือ 13 symbol-days ที่ close ของแท่งสุดท้ายไม่ตรง independent close → **รอเจ้าของตัดสิน**
-   (ข้อเสนออยู่ใน `m1_accepted_values.json` → `proposed_dispositions`)
+1. ~~Q03 blocker~~ — ปิดด้วย S26 (session schedule + calendar + close corroboration)
+   และ S27 (13 symbol-days เป็น `NO_PREDICTION`)
 2. ~~2021-04-01~~ — ตัดแล้วตาม S26 ทั้งสี่ symbols
 3. **SETSMART `prior` = previous close** ไม่ใช่ค่าปรับปันผล → cash cross-check ของ Q10 ใช้ field นี้ไม่ได้
    ตกกลับไปใช้ Yahoo อย่างเดียวตาม §6 ขั้น 2 · ต้องเขียนข้อจำกัดนี้ลง final report

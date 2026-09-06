@@ -3,10 +3,10 @@
 # staleness_threshold, label_lag and min_coverage are OUTPUTS of M1 and are
 # rejected by the loader if they appear here; approved values arrive through
 # accepted_values below, which points at the registry the owner signed.
-protocol_revision: v4-protocol-draft-21
+protocol_revision: v4-protocol-draft-22
 scope: S1_CALIBRATION
 manifest_path: src/task3/versions4/registries/audit_s1_input_manifest.approved.json
-snapshot: data/processed/task3_v4/s1_audit_snapshot/s1_calib_003
+snapshot: data/processed/task3_v4/s1_audit_snapshot/s1_calib_004
 
 audit_train_start: 2021-01-04      # S17
 audit_train_end: 2023-07-14        # S17

@@ -70,6 +70,7 @@ class AcceptedValues:
     min_coverage_bars: int | None
     label_lag: int | None
     unusable: dict[tuple[str, date], str]
+    no_prediction: dict[tuple[str, date], str]
     declared: dict[str, Any]
 
     @classmethod
@@ -88,12 +89,20 @@ class AcceptedValues:
             day = date.fromisoformat(entry["trade_date"])
             for symbol in entry["symbols"]:
                 unusable[(symbol, day)] = entry["reason"]
+        # S27: no origin and no target on these days, but the bars stay in history.
+        no_prediction: dict[tuple[str, date], str] = {}
+        for entry in raw.get("no_prediction_dates", []):
+            if entry.get("status") != "APPROVED":
+                continue
+            for day in entry["trade_dates"]:
+                no_prediction[(entry["symbol"], date.fromisoformat(day))] = entry["reason"]
         return cls(
             path=Path(path),
             staleness_threshold_seconds=approved("staleness_threshold_seconds"),
             min_coverage_bars=approved("min_coverage_bars"),
             label_lag=approved("label_lag"),
             unusable=unusable,
+            no_prediction=no_prediction,
             declared={name: entry["value"]
                       for name, entry in raw.get("declared_not_approved", {}).items()},
         )

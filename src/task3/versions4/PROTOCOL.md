@@ -2,7 +2,7 @@
 
 สถานะ: **M0 CLOSED — ข้อเสนอห้าข้อ sign-off แล้วตาม S25 (2026-09-06); เกณฑ์ M0 ครบตาม §1.2**
 
-Revision: `v4-protocol-draft-21` · วันที่: 2026-09-07 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-22` · วันที่: 2026-09-07 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -56,6 +56,7 @@ Revision: `v4-protocol-draft-21` · วันที่: 2026-09-07 · ผู้�
 | S25 | ห้าข้อเสนอปิด M0 | APPROVED | Q10 ทาง (ก), warm-up ไม่ข้ามโซน, rounding half-even, no-origin-no-score, `N_min` จาก block คับสุด พร้อมการแก้เชิงเทคนิค B1/B5/B6/C1/C4 | §1.2 |
 | D01 | Prediction contract | APPROVED | Closing gap/raw close บน 1min; rounding half-even และ no-origin-no-score ปิดตาม S25; `label_lag` วัดใน M1 | §2 |
 | S26 | Session schedule, calendar/close corroboration และค่าที่รับจาก M1 รอบแรก | APPROVED | ตาราง session ของ SET, อนุญาต Q03 ใช้ SETSMART เป็น calendar evidence และเทียบ close ของแท่งสุดท้าย, ตัด `2021-04-01`, รับ staleness 120 s และ `min_coverage` 208 แท่ง; `label_lag` ยัง PENDING | §3.9 |
+| S27 | Disposition ของ `CLOSE_MISMATCH` และ `label_lag` | APPROVED | 13 symbol-days เป็น `NO_PREDICTION` (ไม่มี origin/target แต่แท่งยังอยู่ในประวัติ); `label_lag = 1` วันทำการ เป็นสมมติฐานตาม S10 ไม่ใช่ค่าที่วัดได้ | §3.10 |
 | D02 | Data acceptance | POLICY_APPROVED | คงหลัก quality ของ v3; ตรวจ thresholds/semantics ใหม่สำหรับ 1min ตาม S10–S20; S26 ปิด session schedule และค่า threshold รอบแรกแล้ว | §3, §3.9 |
 | D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | zones/folds, expanding training, freeze ภายใน block, สาม arms และกฎ warm-up ปิดตาม S25; fit registry/calendar/lag รอ M1 | §4 |
 | D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation ซึ่ง FEATURES.md §9 ปิดค่าแล้ว; เหลือลำดับ transform และ serialization | §5 |
@@ -645,6 +646,27 @@ M2 อ่านค่าจาก registry ไม่ใช่จาก audit con
 หลักฐาน S26: เจ้าของระบุ "ทำให้หมดเลย" เมื่อ 2026-09-07 หลัง review ข้อเสนอห้าข้อจากรายงาน audit
 การอนุมัติตารางเวลาเป็นการตัดสินของเจ้าของ ไม่ใช่หลักฐานที่ pin จากแหล่งภายนอกใน repo
 หากภายหลังพบว่าตารางไม่ตรง ต้องรัน Q03/Q06 ใหม่และถือว่าค่าที่รับไว้เป็นโมฆะ
+
+### 3.10 Disposition ของ `CLOSE_MISMATCH` และ `label_lag` — S27
+
+รอบที่รันหลัง S26 ผ่าน 9 ใน 10 checks เหลือ Q03 ติด 13 symbol-days ใน 8 วันที่
+(KBANK 8, ADVANC 5; ห้าในแปดวันโดนทั้งสอง symbol) ที่ close ของแท่งสุดท้ายไม่ตรง
+independent close เกิน tolerance เจ้าของตัดสินสองข้อเมื่อ 2026-09-07:
+
+**1. 13 symbol-days เป็น `NO_PREDICTION`** — ไม่มี origin และไม่มี target ในวันเหล่านั้น
+แต่แท่งยังอยู่ในประวัติให้ feature ของวันอื่นย้อนดูได้
+เหตุผล: ข้อบกพร่องอยู่ที่ฟีด intraday ช่วงใกล้ปิด ส่วน label มาจาก SETSMART จึงไม่กระทบ
+แต่เมื่อฟีดพลาดราคาปิดของวันนั้น จะเชื่อ origin ที่ 15:59 ของวันเดียวกันเต็มที่ไม่ได้
+เป็นคนละชั้นกับ `2021-04-01` ซึ่งเป็น `UNUSABLE` เต็มวัน · คิดเป็น 13 จาก 1,226 วัน ≈ 1%
+วันที่ถูก disposition แล้วไม่นับเป็น blocker ที่ยังเปิดอยู่ แต่ก็ไม่ใช่วันที่ `CONFIRMED`
+
+**2. `label_lag = 1` วันทำการ** — ราคาปิดของวัน `t` นิ่งหลัง 16:30 ของวัน `t`
+ขณะที่ cutoff อยู่ 15:59 ของวันเดียวกัน กฎ fit-as-of ตาม S06 จึงต้องเผื่ออย่างน้อยหนึ่งวัน
+**เป็นสมมติฐานตาม S10 ไม่ใช่ค่าที่วัดจากข้อมูล** เพราะไม่มี source ใดบันทึกเวลาที่ข้อมูลมาถึง
+รายงาน M5 ต้องระบุข้อจำกัดนี้ตรง ๆ และถ้ามี arrival evidence ภายหลังต้องทบทวนค่าใหม่
+
+หลักฐาน S27: เจ้าของระบุ "ตามที่แนะนำทั้ง 2 ข้อ บันทึกเป็น S27 เลย" เมื่อ 2026-09-07
+ค่าทั้งสองบันทึกใน [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json)
 
 <a id="p4"></a>
 

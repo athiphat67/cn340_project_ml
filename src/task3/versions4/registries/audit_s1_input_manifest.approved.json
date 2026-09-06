@@ -1,6 +1,6 @@
 {
   "status": "APPROVED",
-  "protocol_revision": "v4-protocol-draft-21",
+  "protocol_revision": "v4-protocol-draft-22",
   "scope": "S1_CALIBRATION",
   "audit_train_start": "2021-01-04",
   "audit_train_end": "2023-07-14",

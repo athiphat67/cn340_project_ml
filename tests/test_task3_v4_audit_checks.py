@@ -8,6 +8,7 @@ threshold applied, and no event confirmed on evidence it does not have.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -26,7 +27,7 @@ from src.task3.versions4.pipeline.audit.checks import (AuditState, corroborate_c
                                                        q08_label_provenance, q09_common_dates,
                                                        scan_calendar_evidence, scan_labels,
                                                        scan_structure)
-from src.task3.versions4.pipeline.audit.config import load_config
+from src.task3.versions4.pipeline.audit.config import AcceptedValues, load_config
 from src.task3.versions4.pipeline.audit.reader import plan_read
 from src.task3.versions4.pipeline.snapshot.build import CA_SCHEMA, SETSMART_SCHEMA
 
@@ -264,6 +265,31 @@ def test_m1_17_18_19_28_corporate_actions_stay_unknown_without_evidence(state):
     # The D3 ratio jump has no cash dividend behind it.
     assert any(row["trade_date"] == D3.isoformat() and row["verdict"] == "CA_UNKNOWN"
                for row in state.ledgers["ca_ratio_anomalies"])
+
+
+def test_m1_34_a_dispositioned_day_is_recorded_but_is_not_an_open_blocker(state, tmp_path):
+    """M1-34 · S27 · the check still fires; the owner has already decided what happens."""
+    registry = tmp_path / "accepted.json"
+    registry.write_text(json.dumps({
+        "values": {},
+        "no_prediction_dates": [{"status": "APPROVED", "symbol": SYMBOL,
+                                 "trade_dates": [D3.isoformat()],
+                                 "reason": "close mismatch"}],
+    }), encoding="utf-8")
+    state.cfg = replace(state.cfg, accepted=AcceptedValues.load(registry))
+
+    result = q03_timezone_session(state)
+    assert (SYMBOL, D3) in state.dispositioned_days
+    assert (SYMBOL, D3) not in state.blocked_days
+    assert result.status == "PASS"          # nothing is left unanswered
+    assert any(row["disposition"] == "NO_PREDICTION" for row in state.ledgers["issues"])
+
+    q06_coverage(state)
+    q07_origin(state)
+    rows = {row["trade_date"]: row for row in state.ledgers["coverage"]}
+    assert rows[D3.isoformat()]["status"] == "NO_PREDICTION"
+    origins = {row["trade_date"]: row for row in state.ledgers["origins"]}
+    assert origins[D3.isoformat()]["status"] == "NO_PREDICTION"
 
 
 def test_no_model_score_or_target_is_produced(state):
