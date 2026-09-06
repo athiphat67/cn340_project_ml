@@ -263,8 +263,13 @@ fail_fast_checks: [Q01]
 output_root: artifacts/task3/v4/m1
 ```
 
+S26 เพิ่มสามคีย์บังคับ: `session_schedule` (ตาราง SET ที่เจ้าของอนุมัติ),
+`calendar_evidence` และ `close_corroboration` (ทั้งคู่ชี้ที่ `setsmart_eod_raw`)
+พร้อมคีย์ทางเลือก `accepted_values` ที่ชี้ไปยัง `registries/m1_accepted_values.json`
+
 **ห้ามมี key เหล่านี้ใน config:** `staleness_threshold`, `label_lag`, `min_coverage`
 ทั้งสามเป็น **ผลลัพธ์ของ M1** ไม่ใช่ input · ถ้าโผล่ใน config แปลว่ามีคนเดาค่ามาแล้ว → loader ต้อง reject
+ค่าที่เจ้าของอนุมัติแล้วเข้ามาทาง `accepted_values` เท่านั้น ไม่ใช่พิมพ์ตรงใน config
 
 ## 6. Check implementation map
 
@@ -358,6 +363,8 @@ ID ใช้ prefix `M1-` เพื่อไม่ชนกับ `T-NN` ขอ�
 | M1-29 | Build วางแท่ง `bar_end == 15:59:00` ผิด partition | §2.2, protocol §2.3 |
 | M1-30 | CA build เขียน ex-date นอก S1, ทิ้ง epoch ดิบ หรือคำนวณ `δ`/ratio เอง | §2.3, S20 ข้อ 8 |
 | M1-31 | ชุด `eod_N`/`eod_Y` ไปไม่ถึง CA purpose หรือ series ที่ flag ไม่ตรงถูกเก็บเงียบ ๆ | §2.3, S25 ขั้น 4 |
+| M1-32 | Q03 รับรองวันทั้งที่ close ของแท่งสุดท้ายไม่ตรง independent close | S26 ข้อ 3 |
+| M1-33 | Q06 นับพักกลางวันเป็น gap หรือใช้ตารางที่อนุมานจากแท่งสุดท้าย | S26 ข้อ 1, S14 |
 
 ## 9. คำสั่ง
 

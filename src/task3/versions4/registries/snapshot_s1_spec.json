@@ -1,6 +1,6 @@
 {
   "registry_id": "snapshot_s1_spec",
-  "protocol_revision": "v4-protocol-draft-20",
+  "protocol_revision": "v4-protocol-draft-21",
   "scope": "S1_CALIBRATION",
   "contains_prices": false,
   "schema_source": "Field schemas are not duplicated here; the input manifest is the single source for intraday and Gold, and pipeline/snapshot/build.py pins SILVER_SCHEMA and CA_SCHEMA for the two derived roles (IMPLEMENTATION.md 2.7).",

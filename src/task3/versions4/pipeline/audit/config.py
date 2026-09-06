@@ -7,6 +7,7 @@ rejected outright: if one appears here, somebody guessed it before the audit.
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
 from datetime import date, time
 from pathlib import Path
@@ -23,7 +24,79 @@ REQUIRED_KEYS = (
     "protocol_revision", "scope", "manifest_path", "snapshot", "audit_train_start",
     "audit_train_end", "bounds_inclusive", "timezone", "cutoff", "intraday_symbols",
     "label_symbols", "label_sources", "check_ids", "fail_fast_checks", "output_root",
+    "session_schedule", "calendar_evidence", "close_corroboration",
 )
+
+
+def _minute(text: str) -> int:
+    parsed = time.fromisoformat(str(text))
+    return parsed.hour * 60 + parsed.minute
+
+
+@dataclass(frozen=True)
+class SessionSchedule:
+    """The SET session the owner approved in S26, in minutes of the day.
+
+    This is an approved input, not something measured from the bars, so using
+    it does not infer a schedule from the last bar of the day (S14).
+    """
+    core: tuple[tuple[int, int], ...]
+    calls: tuple[tuple[int, int], ...]
+
+    @classmethod
+    def from_config(cls, raw: dict[str, Any]) -> "SessionSchedule":
+        return cls(
+            core=tuple((_minute(start), _minute(end)) for start, end in raw["core"]),
+            calls=tuple((_minute(start), _minute(end)) for start, end in raw["calls"]),
+        )
+
+    @property
+    def expected_minutes(self) -> set[int]:
+        """Minutes a bar is expected in; the midday break is deliberately absent."""
+        return {minute for start, end in self.core for minute in range(start, end + 1)}
+
+    @property
+    def acceptable_minutes(self) -> set[int]:
+        """Expected minutes plus the auction calls, where a bar may appear but is not owed."""
+        return self.expected_minutes | {minute for start, end in self.calls
+                                        for minute in range(start, end + 1)}
+
+
+@dataclass(frozen=True)
+class AcceptedValues:
+    """M1 outputs the owner approved (S26), read from the registry, never from config."""
+    path: Path
+    staleness_threshold_seconds: int | None
+    min_coverage_bars: int | None
+    label_lag: int | None
+    unusable: dict[tuple[str, date], str]
+    declared: dict[str, Any]
+
+    @classmethod
+    def load(cls, path: Path) -> "AcceptedValues":
+        raw = json.loads(Path(path).read_text(encoding="utf-8"))
+        values = raw["values"]
+
+        def approved(name: str) -> Any:
+            entry = values.get(name, {})
+            return entry.get("value") if entry.get("status") == "APPROVED" else None
+
+        unusable: dict[tuple[str, date], str] = {}
+        for entry in raw.get("unusable_dates", []):
+            if entry.get("status") != "APPROVED":
+                continue
+            day = date.fromisoformat(entry["trade_date"])
+            for symbol in entry["symbols"]:
+                unusable[(symbol, day)] = entry["reason"]
+        return cls(
+            path=Path(path),
+            staleness_threshold_seconds=approved("staleness_threshold_seconds"),
+            min_coverage_bars=approved("min_coverage_bars"),
+            label_lag=approved("label_lag"),
+            unusable=unusable,
+            declared={name: entry["value"]
+                      for name, entry in raw.get("declared_not_approved", {}).items()},
+        )
 
 
 @dataclass(frozen=True)
@@ -42,6 +115,10 @@ class AuditConfig:
     check_ids: tuple[str, ...]
     fail_fast_checks: tuple[str, ...]
     output_root: Path
+    session_schedule: SessionSchedule
+    calendar_evidence: str
+    close_corroboration: str
+    accepted: AcceptedValues | None
     config_sha256: str
 
     @property
@@ -94,5 +171,10 @@ def load_config(path: Path) -> AuditConfig:
         check_ids=tuple(raw["check_ids"]),
         fail_fast_checks=tuple(raw["fail_fast_checks"]),
         output_root=Path(raw["output_root"]),
+        session_schedule=SessionSchedule.from_config(raw["session_schedule"]),
+        calendar_evidence=str(raw["calendar_evidence"]),
+        close_corroboration=str(raw["close_corroboration"]),
+        accepted=(AcceptedValues.load(Path(raw["accepted_values"]))
+                  if raw.get("accepted_values") else None),
         config_sha256=sha256_file(path),
     )

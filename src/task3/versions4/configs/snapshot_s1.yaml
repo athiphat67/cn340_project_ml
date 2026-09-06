@@ -1,7 +1,7 @@
 # Bounded S1 snapshot — protocol §3.8 (S20), IMPLEMENTATION.md §2.
 # This file is the only source of truth for bounds, partitions and output root.
-snapshot_id: s1_calib_002
-protocol_revision: v4-protocol-draft-20
+snapshot_id: s1_calib_003
+protocol_revision: v4-protocol-draft-21
 scope: S1_CALIBRATION
 
 bounds:

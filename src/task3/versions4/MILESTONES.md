@@ -7,17 +7,20 @@
 ## เริ่มอ่านตรงนี้
 
 - ขั้นปัจจุบัน: **M1 — Data quality** · M0 ปิดแล้วตาม S25 (2026-09-06)
-- งานปัจจุบัน: **Q03 บล็อก M1 อยู่ — ต้องหาหลักฐาน timezone/session ก่อนรับรองตาม S16**
-  raw CSV ของ intraday ไม่มี timezone metadata (`source_timezone` เป็น null ทุกแถว)
-  `timezone_verified=True` จึงยืนยันแค่ว่า normalize แล้ว ไม่ใช่ว่าตรวจกับต้นทางแล้ว
-  ทางออกสองทาง: (ก) หลักฐานปฏิทิน/session ของ SET จากภายนอก (ข) เทียบ intraday close ณ cutoff
-  กับ SETSMART daily close — ซึ่ง §4.3 ข้อ 5 ห้ามทำใน audit จึงต้องให้เจ้าของอนุมัติเป็นขั้นแยก
-  ค่าที่รอเจ้าของอนุมัติหลังจากนั้น: staleness threshold (S11), `min_coverage` (Q06), `label_lag` (S10)
+- งานปัจจุบัน: **เหลือสองการตัดสินก่อนรับรอง M1 ตาม S16**
+  (1) disposition ของ 13 symbol-days ที่ติด `CLOSE_MISMATCH` — ข้อเสนออยู่ใน
+  [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json) → `proposed_dispositions`
+  (2) `label_lag` ซึ่งยัง PENDING เพราะไม่มี arrival evidence ในทั้งสอง source (ต้องตัดสินตาม S10)
+  ที่เหลือผ่านหมด: Q01–Q02, Q04–Q10 PASS · staleness 120 s และ `min_coverage` 208 แท่ง รับแล้วตาม S26
   ค่าที่รอ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวางการอนุมัติขอบเขตนี้
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
   ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03) · W5/`pywt` ปิดแล้ว 2026-09-06 (pin `1.8.0`)
 - Q10 corporate-action ledger: ตรวจ schema ของ raw sources เมื่อ 2026-09-06 พบ cash dividend ครบทั้ง S0/S1
   (Yahoo `events.dividends` + SETSMART `prior`/`dividendYield`) จึงไม่ต้องถอด feature ออกจาก `FS0` — รายละเอียดใน protocol §3.5
+- S26 (`v4-protocol-draft-21`, 2026-09-07) อนุมัติ session schedule ของ SET, ให้ Q03 ใช้ SETSMART
+  เป็น calendar evidence และเทียบ close ของแท่งสุดท้าย, ตัด `2021-04-01`, รับ staleness `120` s
+  และ `min_coverage` `208` แท่ง — ค่าทั้งหมดอยู่ใน [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json)
+  `label_lag` ยัง PENDING
 - D01–D09 อนุมัติระดับแนวทางตาม S21 (`v4-protocol-draft-14`); รายละเอียดก่อนรันยังต้องปิด ไม่ถือว่า M0/M1 ผ่าน
 - งบการทดลองเต็มที่ตาม S22 (`v4-protocol-draft-15`); ไม่มีเพดาน specs รวมเพื่อประหยัด compute แต่ต้องลงทะเบียน search/fits/seeds และ stopping rule ต่อชุดก่อนรัน
 - ตารางห้ารอบตาม S23 (`v4-protocol-draft-16`): reference 30 KBANK + 18 ADVANC configs; ExtraTrees ensemble ห้า seeds; ไม่รวม baselines และยังไม่รันทดลอง
@@ -77,7 +80,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | ขั้น | ผลส่งมอบ | สถานะ | หลักฐาน / การอนุมัติ |
 |---|---|---|---|
 | M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | **DONE** | S25 (2026-09-06) ปิดห้าข้อเสนอ; เกณฑ์ครบตาม protocol §1.2 · `v4-protocol-draft-20` |
-| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | AWAITING_DECISION | Snapshot `s1_calib_002` = `READY` (Q01 ปิดสำหรับ S1) · audit รันครบ Q01–Q10 · **Q03 FAIL ทั้ง 2,452 symbol-days** (`SOURCE_TIMEZONE_ABSENT`) → Q06 BLOCKED, Q10 ทุก event `XD_UNKNOWN` · รอเจ้าของตัดสิน S16 |
+| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | AWAITING_DECISION | Snapshot `s1_calib_003` = `READY` · audit ผ่าน 9/10 checks · **Q03 FAIL เหลือ 13/2,452 symbol-days** (`CLOSE_MISMATCH`) · รอเจ้าของตัดสิน disposition 13 วันนั้นกับ `label_lag` แล้วรับรองตาม S16 |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | NOT_STARTED | — |
@@ -148,28 +151,34 @@ Input: ใช้ `1m/` ของ [Master dataset 1min/5min](../../../data/final_
 training calibration/threshold decision, lineage ของข้อมูลที่ใช้ และ decision record
 ผล audit ต้องไม่เปิดเผยสถิติของ final test แม้เป็นเพียง aggregate
 
-### ผลการรันรอบแรก (2026-09-06)
+### ผลการรัน (รอบล่าสุด 2026-09-07 หลัง S26)
 
 Run directory อยู่ใต้ `artifacts/task3/v4/m1/` ซึ่ง `.gitignore` กันไว้ตาม §7 จึงสรุปย่อไว้ที่นี่:
 
 | รายการ | ผล |
 |---|---|
-| Snapshot | `s1_calib_002` = `READY` · 7,354 units · 630,374 rows · field-equality 22,060 rows PASS |
-| Q01/Q02/Q04/Q05/Q08/Q09 | PASS |
-| Q03 | **FAIL 2,452/2,452 symbol-days** — `SOURCE_TIMEZONE_ABSENT` |
-| Q06 | BLOCKED (blocked_by Q03) · bars/day min 4 · p50 262 · max 281 |
-| Q07 | PASS · `origin_age` p50 0 s · p99 120 s · max 1,560 s · 4 วันไม่มี origin |
-| Q10 | FAIL · 10 events ทั้งหมด `XD_UNKNOWN` เหตุ `SESSION_UNCONFIRMED` · non-cash suspects 0 |
+| Snapshot | `s1_calib_003` = `READY` · 7,354 units · 630,374 rows · field-equality 22,060 rows PASS |
+| Q01 Q02 Q04 Q05 Q06 Q07 Q08 Q09 Q10 | **PASS ทั้งหมด** |
+| Q03 | **FAIL 13/2,452 symbol-days** — `CLOSE_MISMATCH` 8 วันที่ (KBANK 8, ADVANC 5) |
+| Clock corroboration | `metatrader5` 1,213/1,226 วันตรง independent close ±0.01 THB (98.94%) → CORROBORATED |
+| Coverage | bars/day p50 262 · missing ในช่วง session p50 14 นาที · OUTAGE_SUSPECTED 16 วัน · ต่ำกว่า `min_coverage` 117 วัน |
+| Origin | ไม่มีวันที่ขาด origin แล้ว (2021-04-01 ถูกตัดตาม S26) |
+| Q10 | 10 events **CONFIRMED ทั้งหมด** · non-cash suspects 0 |
 
-ข้อค้นพบที่ต้องตัดสิน:
+ข้อค้นพบและสถานะ:
 
-1. **Q03 คือ blocker เดียวที่แท้จริง** — raw CSV ไม่มี timezone metadata (README ของ master dataset)
-   `timezone_verified` จึงยืนยันแค่การ normalize · Q06/Q10 ตกเป็นผลพวง
-2. **2021-04-01 มีแค่ 4 bars ทั้งสี่ symbols และไม่มี origin** → เสนอตัดทั้งวัน
+1. ~~Q03 blocker~~ — ปิดด้วย S26: session schedule + calendar ของ SETSMART + close corroboration
+   เหลือ 13 symbol-days ที่ close ของแท่งสุดท้ายไม่ตรง independent close → **รอเจ้าของตัดสิน**
+   (ข้อเสนออยู่ใน `m1_accepted_values.json` → `proposed_dispositions`)
+2. ~~2021-04-01~~ — ตัดแล้วตาม S26 ทั้งสี่ symbols
 3. **SETSMART `prior` = previous close** ไม่ใช่ค่าปรับปันผล → cash cross-check ของ Q10 ใช้ field นี้ไม่ได้
-   ตกกลับไปใช้ Yahoo อย่างเดียวตาม §6 ขั้น 2
-4. **`eod_Y` เท่ากับ `eod_N` ทุกวันใน S1** → ไม่มี split/par change ในช่วงนี้ ratio detector จึงไม่ติดอะไร
+   ตกกลับไปใช้ Yahoo อย่างเดียวตาม §6 ขั้น 2 · ต้องเขียนข้อจำกัดนี้ลง final report
+4. **`eod_Y` เท่ากับ `eod_N` ทุกวันใน S1** → ไม่มี split/par change ในช่วงนี้ ratio detector
+   จึงยังไม่มี positive control ที่พิสูจน์ว่าใช้ได้จริง
 5. **A1/A3 พร้อม** — Gold/Silver มีครบ 613 วันเท่ากันทั้งสอง symbol ไม่มีวันที่ต่างกัน
+
+ตารางเวลาใน S26 ร่างแรกผิดสองจุดและ audit จับได้ทั้งคู่ (ขอบ `bar_end` ที่ 16:41 และ
+pre-open call รอบบ่าย 14:00–14:29) — รายละเอียดใน protocol §3.9
 
 ## M2 — Pipeline และ baseline
 

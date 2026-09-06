@@ -1,6 +1,6 @@
 {
   "status": "DRAFT_NOT_EXECUTABLE",
-  "protocol_revision": "v4-protocol-draft-20",
+  "protocol_revision": "v4-protocol-draft-21",
   "scope": "S1_CALIBRATION",
   "audit_train_start": "2021-01-04",
   "audit_train_end": "2023-07-14",

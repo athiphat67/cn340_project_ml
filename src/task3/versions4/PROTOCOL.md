@@ -2,7 +2,7 @@
 
 สถานะ: **M0 CLOSED — ข้อเสนอห้าข้อ sign-off แล้วตาม S25 (2026-09-06); เกณฑ์ M0 ครบตาม §1.2**
 
-Revision: `v4-protocol-draft-20` · วันที่: 2026-09-06 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-21` · วันที่: 2026-09-07 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -55,7 +55,8 @@ Revision: `v4-protocol-draft-20` · วันที่: 2026-09-06 · ผู้�
 | S24 | Leakage contract ทุกหัวข้อและ split permissions | APPROVED | ยืนยันแนวทางทั้งหมดและกำหนดขอบเขตข้อมูลแยกตาม zone/stage/fit block; ใช้ gates D01–D09 ตาม §4.7/§10.1 ก่อนใช้ผล | §4.7, §10.1 |
 | S25 | ห้าข้อเสนอปิด M0 | APPROVED | Q10 ทาง (ก), warm-up ไม่ข้ามโซน, rounding half-even, no-origin-no-score, `N_min` จาก block คับสุด พร้อมการแก้เชิงเทคนิค B1/B5/B6/C1/C4 | §1.2 |
 | D01 | Prediction contract | APPROVED | Closing gap/raw close บน 1min; rounding half-even และ no-origin-no-score ปิดตาม S25; `label_lag` วัดใน M1 | §2 |
-| D02 | Data acceptance | POLICY_APPROVED | คงหลัก quality ของ v3; ตรวจ thresholds/semantics ใหม่สำหรับ 1min ตาม S10–S20; หลักฐานยังไม่ผ่าน | §3 |
+| S26 | Session schedule, calendar/close corroboration และค่าที่รับจาก M1 รอบแรก | APPROVED | ตาราง session ของ SET, อนุญาต Q03 ใช้ SETSMART เป็น calendar evidence และเทียบ close ของแท่งสุดท้าย, ตัด `2021-04-01`, รับ staleness 120 s และ `min_coverage` 208 แท่ง; `label_lag` ยัง PENDING | §3.9 |
+| D02 | Data acceptance | POLICY_APPROVED | คงหลัก quality ของ v3; ตรวจ thresholds/semantics ใหม่สำหรับ 1min ตาม S10–S20; S26 ปิด session schedule และค่า threshold รอบแรกแล้ว | §3, §3.9 |
 | D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | zones/folds, expanding training, freeze ภายใน block, สาม arms และกฎ warm-up ปิดตาม S25; fit registry/calendar/lag รอ M1 | §4 |
 | D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation ซึ่ง FEATURES.md §9 ปิดค่าแล้ว; เหลือลำดับ transform และ serialization | §5 |
 | D05 | EDA และ change control | POLICY_APPROVED | Mechanism → hypothesis → comparator → registered criteria/budget → evidence; ทะเบียนจริงก่อนรัน | §6 |
@@ -586,6 +587,64 @@ Silver JSON ยังไม่ parse และต้องยืนยัน pat
 
 รายละเอียดสคริปต์และ checklist สำหรับผู้รันอยู่ใน [IMPLEMENTATION.md](IMPLEMENTATION.md)
 การเขียนสคริปต์ การ decode input จริง และการรัน snapshot ต้องได้รับอนุมัติแยกตามขอบเขตไฟล์/คำสั่ง
+
+### 3.9 Session schedule และค่าที่รับจาก M1 รอบแรก — S26
+
+audit รอบแรก (2026-09-06) ทำให้ Q03 FAIL ทั้ง 2,452 symbol-days ด้วยเหตุ `SOURCE_TIMEZONE_ABSENT`:
+raw CSV ของ intraday ไม่มี timezone metadata ตาม README ของ master dataset ดังนั้น
+`timezone_verified` ยืนยันได้แค่ว่า normalize แล้ว ไม่ใช่ว่าตรวจกับต้นทางแล้ว
+เจ้าของอนุมัติสี่ข้อต่อไปนี้เมื่อ 2026-09-07 เพื่อปิดช่องนั้น:
+
+**1. Session schedule ของ SET (main board)** — เป็นค่าที่เจ้าของตัดสิน ไม่ใช่ค่าที่วัดจากข้อมูล:
+
+| ช่วง | เวลา (Asia/Bangkok, อ้างตาม `bar_end`) |
+|---|---|
+| Pre-open call 1 | 09:55–09:59 · call — แท่งรับได้ แต่ไม่นับเป็น expected |
+| Morning session | 10:00–12:30 · core |
+| Midday break | 12:31–13:59 · **ไม่ใช่ gap** |
+| Pre-open call 2 | 14:00–14:29 · call |
+| Afternoon session | 14:30–16:30 · core |
+| Random close tail | 16:31–16:41 · call |
+
+Expected core = 272 นาที/วัน · แท่งที่ `bar_end` อยู่นอกทุกช่วง = `OUT_OF_SESSION`
+ตารางนี้เป็น **approved input** ของ Q06 ไม่ใช่สิ่งที่อนุมานจากแท่งสุดท้าย จึงไม่ขัด S14
+
+ร่างแรกของตารางนี้ผิดสองจุดและ audit จับได้ทั้งคู่ — บันทึกไว้เพราะเป็นตัวอย่างว่า
+gate ทำงาน ไม่ใช่ว่าเราปรับตารางให้ผ่าน:
+
+1. ขอบเขตเป็นค่า `bar_end` จึงเลื่อนจากเวลานาฬิกาไปหนึ่งนาทีที่ขอบปิด — แท่งที่ครอบนาที
+   16:40→16:41 มี `bar_end` = 16:41 · ร่างแรกใช้ 16:40
+2. ร่างแรกลืม **pre-open call รอบบ่าย** ทำให้แท่ง 14:26–14:29 กลายเป็น `OUT_OF_SESSION`
+   ทั้ง 1,679 วัน กระจายเท่ากันทั้งสี่ symbols (419–426 วันต่อตัว) ซึ่งเป็นรูปแบบของ
+   ตารางที่ขาดช่วง ไม่ใช่ข้อมูลเสียรายตัว
+
+**2. Calendar evidence จาก SETSMART** — Q03 เทียบชุดวันทำการของ intraday กับชุดวันใน SETSMART EOD
+ได้ (§6 ระบุ purpose ของ Q03 ว่า `STRUCTURE` + calendar evidence อยู่แล้ว)
+ผลเทียบตัดความเป็นไปได้ว่าวันถูกจัดผิดวัน แต่**ไม่ตัด** offset ภายในวัน
+
+**3. Close corroboration** — อนุญาตให้ Q03 เทียบ close ของ **แท่งสุดท้ายของวัน** กับ close รายวัน
+ของ SETSMART โดยใช้ `eod_N` ใน purpose `CA` (ไม่ใช่ Gold label) เพื่อให้ข้อยกเว้นของ §4.3 ข้อ 5
+แคบที่สุด · ใช้ได้เฉพาะเพื่อยืนยันเวลา ห้ามนำไปสร้าง target, feature หรือ score
+**ห้ามใช้แท่ง 15:59** เพราะช่องว่าง 15:59 → close คือสิ่งที่ v4 ต้องทำนาย (D01)
+
+มี daily series เฉพาะ KBANK/ADVANC ส่วน BBL/KTB ไม่มี · ทั้งสี่มาจาก feed เดียวกัน (`source=mt5`)
+และผ่าน normalization ชุดเดียวกัน จึงตัดสิน **ระดับ source**: source ที่นาฬิกาผ่านการยืนยันบน
+symbol ที่ทดสอบได้ ถือว่ายืนยันแล้วสำหรับทุก symbol ที่ source นั้นส่งในช่วงเดียวกัน
+ข้อนี้เป็นการอนุมานที่ต้องเปิดเผยในรายงาน ไม่ใช่การวัดตรงของ BBL/KTB
+
+**4. ค่าที่รับจาก M1 รอบแรก** — บันทึกใน
+[`registries/m1_accepted_values.json`](registries/m1_accepted_values.json):
+staleness threshold `120` วินาที (p99 ของ `origin_age` บน training),
+`min_coverage` `208` แท่ง/วัน (p05 บน training), และตัด `2021-04-01` ทั้งสี่ symbols
+(วันนั้นมี label ครบแต่ intraday มี 4 แท่ง = ฟีดล่ม ไม่ใช่วันหยุด)
+**`label_lag` ยัง PENDING** ไม่มี arrival evidence ในทั้งสอง source ต้องตัดสินแยกตาม S10
+
+ค่าเหล่านี้เป็น **ผลลัพธ์ของ M1** จึงห้ามปรากฏใน `configs/audit_s1.yaml`; loader ต้อง reject
+M2 อ่านค่าจาก registry ไม่ใช่จาก audit config
+
+หลักฐาน S26: เจ้าของระบุ "ทำให้หมดเลย" เมื่อ 2026-09-07 หลัง review ข้อเสนอห้าข้อจากรายงาน audit
+การอนุมัติตารางเวลาเป็นการตัดสินของเจ้าของ ไม่ใช่หลักฐานที่ pin จากแหล่งภายนอกใน repo
+หากภายหลังพบว่าตารางไม่ตรง ต้องรัน Q03/Q06 ใหม่และถือว่าค่าที่รับไว้เป็นโมฆะ
 
 <a id="p4"></a>
 

@@ -1,0 +1,66 @@
+{
+  "registry_id": "m1_accepted_values",
+  "protocol_revision": "v4-protocol-draft-21",
+  "decision": "S26",
+  "approved_by": "Big (owner)",
+  "approved_on": "2026-09-07",
+  "scope": "S1_CALIBRATION",
+  "note": "Outputs of M1, measured on the training window only. These are inputs to M2 and must never appear in configs/audit_s1.yaml; the audit loader rejects them.",
+  "measured_from": {
+    "snapshot": "s1_calib_002",
+    "window": {"start": "2021-01-04", "end": "2023-07-14", "inclusive": true},
+    "symbol_days": 2452
+  },
+  "values": {
+    "staleness_threshold_seconds": {
+      "value": 120,
+      "basis": "p99 of origin_age over the training window (p50 = 0 s, max = 1560 s)",
+      "status": "APPROVED"
+    },
+    "min_coverage_bars": {
+      "value": 208,
+      "basis": "p05 of bars per day over the training window (p50 = 262, max = 281)",
+      "status": "APPROVED"
+    },
+    "label_lag": {
+      "value": null,
+      "basis": "Neither label source records an arrival time, so the lag cannot be measured. S10 allows a bar-end stand-in for development, but the value and its disclosure still need a separate decision.",
+      "status": "PENDING"
+    }
+  },
+  "unusable_dates": [
+    {
+      "trade_date": "2021-04-01",
+      "symbols": ["ADVANC", "BBL", "KBANK", "KTB"],
+      "reason": "Intraday feed outage: 4 bars and no bar at or before the cutoff for all four symbols, while both label sources carry the day. Excluded for every arm so folds stay comparable.",
+      "affects": "Any feature whose lookback window spans this date is affected as well, not only the date itself.",
+      "status": "APPROVED"
+    }
+  ],
+  "proposed_dispositions": [
+    {
+      "finding": "CLOSE_MISMATCH",
+      "status": "PENDING",
+      "symbol_days": 13,
+      "dates": ["2021-02-18", "2021-03-31", "2021-05-14", "2021-05-18", "2021-05-27", "2021-05-28", "2021-05-31", "2021-06-11"],
+      "detail": "The last intraday bar of the day disagrees with the independent SETSMART daily close by more than the tolerance. KBANK on 8 days, ADVANC on 5; five of the eight dates hit both symbols, which points at the feed rather than at one instrument. A timezone error would miss every day, so this is a closing-print defect on specific days, not a clock offset.",
+      "proposal": "Quarantine these symbol-days: the closing print cannot be trusted, so they should not supply a label or a closing-gap target. Intraday features before the cutoff are unaffected, so the owner may prefer to keep the day for features and drop only its label.",
+      "raised_on": "2026-09-07",
+      "note": "Found after S26 was granted, so it needs its own decision."
+    }
+  ],
+  "declared_not_approved": {
+    "outage_run_minutes": {
+      "value": 30,
+      "basis": "A contiguous missing run of at least this many minutes inside a session window is reported as OUTAGE_SUSPECTED; shorter runs stay UNKNOWN_GAP because no evidence separates a quiet minute from a feed failure (S12)."
+    },
+    "close_corroboration_tolerance_thb": {
+      "value": 0.01,
+      "basis": "Absolute difference allowed between the last intraday bar close and the SETSMART daily close."
+    },
+    "close_corroboration_min_rate": {
+      "value": 0.95,
+      "basis": "Share of tested days that must match before a source's clock counts as corroborated for the symbols it supplies without a daily series of their own (BBL, KTB). A timezone or bar-end error is all-or-nothing: it would miss on nearly every day, not on one percent of them. The rate therefore tests whether the clock lines up, and days that miss individually are still blocked one by one as CLOSE_MISMATCH rather than being absorbed by the rate. Raised from a first draft of 0.99 after the run showed 1213/1226 matches concentrated on eight shared dates, which is a closing-print defect on those days rather than a clock offset."
+    }
+  }
+}

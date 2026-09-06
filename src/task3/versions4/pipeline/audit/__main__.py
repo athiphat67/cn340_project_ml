@@ -17,9 +17,10 @@ from typing import Any
 
 from ..snapshot.spec import SnapshotError
 from .ca import CASH_TOLERANCE_THB, RATIO_TOLERANCE_LOG, q10_corporate_actions
-from .checks import (AuditState, q02_schema_lineage, q03_timezone_session,
+from .checks import (AuditState, corroborate_clock, q02_schema_lineage, q03_timezone_session,
                      q04_keys_order_duplicates, q05_invariants, q06_coverage, q07_origin,
-                     q08_label_provenance, q09_common_dates, scan_labels, scan_structure)
+                     q08_label_provenance, q09_common_dates, scan_calendar_evidence,
+                     scan_labels, scan_structure)
 from .config import load_config
 from .manifest import load_manifest, validate_manifest
 from .reader import assert_snapshot_ready, plan_read
@@ -66,7 +67,16 @@ def _percentiles(values: list[float]) -> dict[str, float | None]:
 def _report_md(cfg, state: AuditState, results: list[CheckResult], run_dir: Path) -> str:
     ages = _percentiles([row["origin_age_seconds"] for row in state.ledgers["origins"]])
     bars = _percentiles([row["bars"] for row in state.ledgers["coverage"]])
-    gaps = _percentiles([row["interior_missing_minutes"] for row in state.ledgers["coverage"]])
+    gaps = _percentiles([row["missing_core_minutes"] for row in state.ledgers["coverage"]])
+    accepted = cfg.accepted
+    clock = next((r.scope.get("source_clock", {}) for r in results if r.check_id == "Q03"), {})
+    clock_lines = [
+        f"- source `{source}`: {record['matched_days']}/{record['tested_days']} days match the "
+        f"independent daily close within ±{record['tolerance_thb']} THB "
+        f"(rate {record['match_rate']}, tested on {', '.join(record['tested_symbols'])}) → "
+        f"{'CORROBORATED' if record['corroborated'] else 'NOT CORROBORATED'}"
+        for source, record in sorted(clock.items())
+    ]
     unknown = sum(1 for row in state.ledgers["ca_ledger"] if row["verdict"] == "XD_UNKNOWN")
     lines = [
         f"# Task 3 v4 — M1 S1 training audit · {run_dir.name}",
@@ -93,18 +103,11 @@ def _report_md(cfg, state: AuditState, results: list[CheckResult], run_dir: Path
             "",
             *[f"- `{code}` × {count}" for code, count in sorted(codes.items())],
             "",
-            "`SOURCE_TIMEZONE_ABSENT` is the one that matters: the intraday README records that the "
-            "raw CSV carries no timezone metadata, so `source_timezone` is null and "
-            "`timezone_verified` attests to a normalisation that was applied, not to a timezone "
-            "checked against the source. While Q03 is unsettled, Q06 stays BLOCKED and every Q10 "
-            "event stays XD_UNKNOWN.",
-            "",
-            "What would settle it, either one:",
-            "",
-            "1. External SET trading-calendar and session evidence for the window.",
-            "2. Corroborating the intraday close at the cutoff against the SETSMART daily close for "
-            "the same date. IMPLEMENTATION.md §4.3 item 5 forbids joining daily labels into "
-            "intraday inside the audit, so this needs the owner to authorise it as its own step.",
+            "The raw CSV carries no timezone metadata, so `timezone_verified` attests to a "
+            "normalisation rather than to a check against the source. S26 supplies the outside "
+            "evidence: the approved session schedule, an independent SETSMART trading calendar, "
+            "and the closing price of the day. Anything still listed above is a day that "
+            "evidence did not settle.",
         ]
     lines += [
         "",
@@ -116,30 +119,41 @@ def _report_md(cfg, state: AuditState, results: list[CheckResult], run_dir: Path
         f"{ages['p99']}/{ages['max']}",
         f"- days with no valid origin: "
         f"{sum(1 for row in state.ledgers['origins'] if row['status'] == 'NO_VALID_ORIGIN')}",
-        f"- interior missing minutes per day, p50 {gaps['p50']} / max {gaps['max']}. Read this "
-        "with care: with no approved session schedule, the midday break sits inside the observed "
-        "span and counts as missing. The number is an upper bound on real gaps, not a measure "
-        "of them, which is why Q06 stays BLOCKED behind Q03.",
+        f"- missing minutes inside the approved session, p50 {gaps['p50']} / max {gaps['max']}. "
+        "The midday break is no longer counted; what is left is minutes the exchange was open "
+        "and no bar arrived. Nothing separates a quiet minute from a feed failure, so short "
+        "runs stay UNKNOWN_GAP (S12).",
+        f"- days flagged OUTAGE_SUSPECTED: "
+        f"{sum(1 for row in state.ledgers['coverage'] if row['gap_class'] == 'OUTAGE_SUSPECTED')}",
+        f"- days below the approved `min_coverage`: "
+        f"{sum(1 for row in state.ledgers['coverage'] if row['below_min_coverage'])}",
         "",
-        "## Proposed dispositions (for approval, not applied)",
+        "## Dispositions in force (S26)",
         "",
-        *([f"- exclude `{row['trade_date']}` for {row['symbol']}: {row['bars']} bars and no bar "
-           f"at or before the cutoff" for row in sorted(
-               state.ledgers["coverage"], key=lambda item: item["bars"])[:8]
-           if row["bars"] < 60] or ["- none proposed"]),
+        *([f"- excluded `{row['trade_date']}` for {row['symbol']}: {row['disposition']}"
+           for row in state.ledgers["coverage"] if row["status"] == "EXCLUDED"]
+          or ["- none"]),
         "",
-        "## Proposals for the owner (S18 item 12) — none of these is applied",
+        "## Clock corroboration (S26 item 3)",
         "",
-        f"1. Staleness threshold (S11): propose p99 of origin_age = {ages['p99']} s. "
-        "Measured on training only; validation is scored with whatever value is approved.",
-        f"2. `min_coverage` (Q06): propose the p05 of bars per day = {bars['p05']}. Interior gaps stay "
-        "UNKNOWN_GAP until a session schedule is approved, so this is a floor on observed "
-        "bars, not on a session-derived expectation.",
-        "3. `label_lag`: neither source carries arrival evidence, so it cannot be measured "
-        "here. Under S10 the development stand-in is bar-end availability; the owner has to "
-        "approve the value and the disclosure that it is an assumption.",
-        f"4. Q10 tolerances: cash cross-check ±{CASH_TOLERANCE_THB} THB, ratio "
-        f"{RATIO_TOLERANCE_LOG} in log space. Both are declared, not approved.",
+        *(clock_lines or ["- not run"]),
+        "",
+        "Symbols without a daily series of their own inherit their feed's verdict. That is an "
+        "inference about the feed, not a measurement of those symbols.",
+        "",
+        "## Values in force and what is still open",
+        "",
+        f"1. Staleness threshold (S11): **{accepted.staleness_threshold_seconds if accepted else None} s**, "
+        f"approved in S26 and read from the registry. Training distribution p99 = {ages['p99']} s, "
+        f"max {ages['max']} s.",
+        f"2. `min_coverage` (Q06): **{accepted.min_coverage_bars if accepted else None}** bars, "
+        f"approved in S26. Training distribution p05 = {bars['p05']}, p50 = {bars['p50']}.",
+        "3. `label_lag`: **still PENDING**. Neither source records an arrival time, so it cannot "
+        "be measured here. Under S10 the development stand-in is bar-end availability; the "
+        "owner still has to approve the value and the disclosure that it is an assumption.",
+        f"4. Declared, not approved: Q10 cash cross-check ±{CASH_TOLERANCE_THB} THB, ratio "
+        f"{RATIO_TOLERANCE_LOG} in log space, outage run "
+        f"{accepted.declared.get('outage_run_minutes') if accepted else None} minutes.",
         "",
         "## Corporate actions",
         "",
@@ -185,6 +199,8 @@ def main(argv: list[str] | None = None) -> int:
         state = AuditState(cfg=cfg, plans=plans, manifest=manifest)
         results = [q01, q02_schema_lineage(state)]
         scan_structure(state)
+        scan_calendar_evidence(state)
+        corroborate_clock(state)
         results += [q03_timezone_session(state), q04_keys_order_duplicates(state),
                     q05_invariants(state), q06_coverage(state), q07_origin(state)]
         scan_labels(state)

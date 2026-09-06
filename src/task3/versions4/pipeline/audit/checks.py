@@ -39,6 +39,10 @@ class DayFacts:
     minutes: set[int] = field(default_factory=set)
     incomplete: int = 0
     outside_trading_window: int = 0
+    out_of_session_bars: int = 0
+    last_bar_minute: int = -1
+    last_bar_close: Decimal | None = None
+    close_match: bool | None = None
 
 
 @dataclass
@@ -50,6 +54,9 @@ class AuditState:
     days: dict[tuple[str, date], DayFacts] = field(default_factory=dict)
     confirmed_days: set[tuple[str, date]] = field(default_factory=set)
     blocked_days: set[tuple[str, date]] = field(default_factory=set)
+    calendar_days: set[date] = field(default_factory=set)
+    daily_closes: dict[tuple[str, date], float] = field(default_factory=dict)
+    source_clock: dict[str, dict[str, Any]] = field(default_factory=dict)
     label_days: dict[tuple[str, str], set[date]] = field(default_factory=lambda: defaultdict(set))
     origin_ages: list[dict[str, Any]] = field(default_factory=list)
 
@@ -132,7 +139,12 @@ def scan_structure(state: AuditState) -> None:
                 facts.source_timezones.add(row["source_timezone"])
             if row.get("session"):
                 facts.sessions.add(row["session"])
-            facts.minutes.add(_seconds(row["bar_end"]) // 60)
+            minute = _seconds(row["bar_end"]) // 60
+            facts.minutes.add(minute)
+            if minute not in state.cfg.session_schedule.acceptable_minutes:
+                facts.out_of_session_bars += 1
+            if minute > facts.last_bar_minute:
+                facts.last_bar_minute, facts.last_bar_close = minute, row["close"]
             facts.incomplete += 0 if row.get("is_complete", True) else 1
             facts.outside_trading_window += 0 if row.get("is_set_trading_window", True) else 1
 
@@ -169,44 +181,98 @@ def scan_structure(state: AuditState) -> None:
 
 # --------------------------------------------------------------------------- Q03
 
-def q03_timezone_session(state: AuditState) -> CheckResult:
-    """Confirm the timezone and the session, or block the day.
+def scan_calendar_evidence(state: AuditState) -> None:
+    """Read the independent SETSMART calendar and daily closes (S26 items 2 and 3).
 
-    Two different failures are kept apart. A false ``timezone_verified`` or
-    ``session_verified`` flag is a per-day problem. A null ``source_timezone``
-    is a provenance problem for the whole source: the upstream README records
-    that the raw CSV carries no timezone metadata, so the flag attests to a
-    normalisation that was applied, not to a timezone that was checked against
-    the source. Both block; neither is guessed away.
+    Both come from the ``CA`` purpose rather than from the label purpose, so the
+    exception to the no-label-join rule stays as narrow as it can be.
     """
-    unverified = 0
+    plan = state.plans["CA"]
+    for unit in plan.units:
+        if unit.role != "setsmart_eod" or unit.variant != "N":
+            continue
+        for row in open_unit(plan, unit.unit_id).to_pylist():
+            state.calendar_days.add(row["trade_date"])
+            if row["close"] is not None:
+                state.daily_closes[(unit.symbol, row["trade_date"])] = row["close"]
+
+
+def corroborate_clock(state: AuditState) -> None:
+    """Compare the last bar of each day with the independent daily close.
+
+    The last bar carries the closing auction; the 15:59 bar must never be used,
+    because the gap from 15:59 to the close is what v4 predicts (D01).
+    """
+    tolerance = (state.cfg.accepted.declared.get("close_corroboration_tolerance_thb", 0.01)
+                 if state.cfg.accepted else 0.01)
+    per_source: dict[str, dict[str, Any]] = {}
     for (symbol, day), facts in state.days.items():
+        expected = state.daily_closes.get((symbol, day))
+        source = sorted(facts.sources)[0] if facts.sources else "unknown"
+        record = per_source.setdefault(source, {"tested": 0, "matched": 0, "symbols": set()})
+        if expected is None or facts.last_bar_close is None:
+            continue
+        record["tested"] += 1
+        record["symbols"].add(symbol)
+        if abs(float(facts.last_bar_close) - expected) <= tolerance:
+            record["matched"] += 1
+            facts.close_match = True
+        else:
+            facts.close_match = False
+    minimum = (state.cfg.accepted.declared.get("close_corroboration_min_rate", 0.99)
+               if state.cfg.accepted else 0.99)
+    for source, record in per_source.items():
+        rate = record["matched"] / record["tested"] if record["tested"] else None
+        state.source_clock[source] = {
+            "tested_days": record["tested"], "matched_days": record["matched"],
+            "match_rate": rate, "tested_symbols": sorted(record["symbols"]),
+            "corroborated": rate is not None and rate >= minimum,
+            "min_rate": minimum, "tolerance_thb": tolerance,
+        }
+
+
+def q03_timezone_session(state: AuditState) -> CheckResult:
+    """Confirm the timezone and the session, or block the day (S14, S26).
+
+    The raw CSV carries no timezone metadata, so ``timezone_verified`` attests
+    to a normalisation rather than to a check against the source. S26 supplies
+    the two pieces of outside evidence that can settle it: an independent
+    trading calendar, and the closing price of the day. A symbol without a
+    daily series of its own inherits the verdict of the feed that supplies it,
+    which is an inference the report has to disclose.
+    """
+    counts: dict[str, int] = defaultdict(int)
+    schedule = state.cfg.session_schedule
+    for (symbol, day), facts in sorted(state.days.items()):
+        reasons: list[str] = []
         if not (facts.timezone_verified and facts.session_verified):
+            reasons.append("SESSION_FLAG_FALSE")
+        if facts.out_of_session_bars:
+            reasons.append("OUT_OF_SESSION_BARS")
+        if state.calendar_days and day not in state.calendar_days:
+            reasons.append("NOT_IN_INDEPENDENT_CALENDAR")
+        source = sorted(facts.sources)[0] if facts.sources else "unknown"
+        clock = state.source_clock.get(source, {})
+        if facts.close_match is False:
+            reasons.append("CLOSE_MISMATCH")
+        elif facts.close_match is None and not clock.get("corroborated"):
+            reasons.append("CLOCK_NOT_CORROBORATED")
+        if reasons:
             state.blocked_days.add((symbol, day))
-            unverified += 1
-            state.issue("Q03", symbol, day, "SESSION_FLAG_FALSE", facts.bars,
-                        f"timezone_verified={facts.timezone_verified} "
-                        f"session_verified={facts.session_verified}")
-        elif not facts.source_timezones:
-            state.blocked_days.add((symbol, day))
-            unverified += 1
-            state.issue("Q03", symbol, day, "SOURCE_TIMEZONE_ABSENT", facts.bars,
-                        "the raw source declares no timezone, so the normalised value is an "
-                        "upstream assumption rather than verified evidence")
-        elif len(facts.source_timezones) > 1:
-            state.blocked_days.add((symbol, day))
-            unverified += 1
-            state.issue("Q03", symbol, day, "SOURCE_TIMEZONE_CONFLICT", facts.bars,
-                        f"source_timezones={sorted(facts.source_timezones)}")
+            for reason in reasons:
+                counts[reason] += 1
+            state.issue("Q03", symbol, day, reasons[0], facts.bars, ",".join(reasons))
         else:
             state.confirmed_days.add((symbol, day))
     total = len(state.days)
+    blocked = len(state.blocked_days)
     return CheckResult(
-        "Q03", {"symbol_days": total}, "PASS" if not unverified else "FAIL", "BLOCKER",
-        total, unverified, (),
-        None if not unverified else "timezone or session could not be confirmed from the data or "
-                                    "its provenance; the schedule is never inferred from the "
-                                    "last bar (S14)",
+        "Q03", {"symbol_days": total, "session_schedule_minutes": len(schedule.expected_minutes),
+                "source_clock": state.source_clock, "reason_counts": dict(counts)},
+        "PASS" if not blocked else "FAIL", "BLOCKER", total, blocked, (),
+        None if not blocked else "timezone or session could not be confirmed for every day; the "
+                                 "schedule itself is an approved input, never inferred from the "
+                                 "last bar (S14, S26)",
         ("issues",))
 
 
@@ -232,29 +298,69 @@ def q05_invariants(state: AuditState) -> CheckResult:
 
 # --------------------------------------------------------------------------- Q06
 
+def _missing_runs(missing: set[int]) -> list[int]:
+    """Lengths of the contiguous runs of missing minutes."""
+    runs: list[int] = []
+    for minute in sorted(missing):
+        if runs and minute - 1 in missing:
+            runs[-1] += 1
+        else:
+            runs.append(1)
+    return runs
+
+
 def q06_coverage(state: AuditState) -> CheckResult:
-    blocked = 0
+    """Coverage against the approved session (S26 item 1).
+
+    The midday break is no longer inside the measured span, so a gap here means
+    a minute the exchange was open and no bar arrived. Nothing separates a quiet
+    minute from a feed failure, so short runs stay ``UNKNOWN_GAP`` (S12) and only
+    a long run is called out as a suspected outage.
+    """
+    expected = state.cfg.session_schedule.expected_minutes
+    accepted = state.cfg.accepted
+    outage_run = (accepted.declared.get("outage_run_minutes", 30) if accepted else 30)
+    floor = accepted.min_coverage_bars if accepted else None
+    blocked = below_floor = excluded = 0
     for (symbol, day), facts in sorted(state.days.items()):
+        core_seen = facts.minutes & expected
+        missing = expected - facts.minutes
+        runs = _missing_runs(missing)
+        longest = max(runs, default=0)
+        unusable = accepted.unusable.get((symbol, day)) if accepted else None
         if (symbol, day) in state.blocked_days:
             blocked += 1
-        span = (max(facts.minutes) - min(facts.minutes) + 1) if facts.minutes else 0
+        if unusable:
+            status, excluded = "EXCLUDED", excluded + 1
+        elif (symbol, day) in state.blocked_days:
+            status = "BLOCKED"
+        else:
+            status = "REPORTED"
+        under = floor is not None and facts.bars < floor
+        below_floor += bool(under and not unusable)
         state.ledgers["coverage"].append({
             "symbol": symbol, "trade_date": day.isoformat(), "bars": facts.bars,
+            "core_bars": len(core_seen), "expected_core_minutes": len(expected),
+            "missing_core_minutes": len(missing), "longest_missing_run": longest,
+            "gap_class": "OUTAGE_SUSPECTED" if longest >= outage_run else "UNKNOWN_GAP",
             "first_bar_end_minute": min(facts.minutes) if facts.minutes else None,
             "last_bar_end_minute": max(facts.minutes) if facts.minutes else None,
-            "observed_span_minutes": span,
-            "interior_missing_minutes": max(span - len(facts.minutes), 0),
-            "gap_class": "UNKNOWN_GAP",
+            "out_of_session_bars": facts.out_of_session_bars,
             "incomplete_bars": facts.incomplete,
             "bars_outside_trading_window": facts.outside_trading_window,
+            "below_min_coverage": bool(under),
             "sessions": ",".join(sorted(facts.sessions)),
-            "status": "BLOCKED" if (symbol, day) in state.blocked_days else "REPORTED",
+            "status": status,
+            "disposition": unusable or None,
         })
     status = "BLOCKED" if blocked == len(state.days) and state.days else "PASS"
     return CheckResult(
-        "Q06", {"symbol_days": len(state.days)}, status, "REPORT", len(state.days), blocked,
-        ("Q03",) if blocked else (),
-        "no session schedule is approved yet, so every interior gap stays UNKNOWN_GAP (S12)",
+        "Q06", {"symbol_days": len(state.days), "excluded": excluded,
+                "below_min_coverage": below_floor, "min_coverage_bars": floor},
+        status, "REPORT", len(state.days), blocked, ("Q03",) if blocked else (),
+        "gaps are measured against the approved session; a run shorter than the declared outage "
+        "length stays UNKNOWN_GAP because no evidence separates a quiet minute from a feed "
+        "failure (S12)",
         ("coverage",))
 
 
@@ -268,23 +374,34 @@ def q07_origin(state: AuditState) -> CheckResult:
         for value in table.column("bar_end").to_pylist():
             key = (unit.symbol, unit.trade_date)
             latest[key] = max(latest.get(key, -1), _seconds(value))
-    missing = 0
+    accepted = state.cfg.accepted
+    threshold = accepted.staleness_threshold_seconds if accepted else None
+    missing = stale = 0
     for (symbol, day), facts in sorted(state.days.items()):
         seconds = latest.get((symbol, day))
         blocked = (symbol, day) in state.blocked_days
-        if seconds is None:
+        unusable = accepted.unusable.get((symbol, day)) if accepted else None
+        age = None if seconds is None else state.cfg.cutoff_seconds - seconds
+        over = threshold is not None and age is not None and age > threshold
+        if seconds is None and not unusable:
             missing += 1
-        state.origin_ages.append({"symbol": symbol, "trade_date": day.isoformat(),
-                                  "origin_age_seconds": None if seconds is None
-                                  else state.cfg.cutoff_seconds - seconds,
-                                  "status": "NO_VALID_ORIGIN" if seconds is None
-                                  else ("BLOCKED" if blocked else "REPORTED")})
+        stale += bool(over and not unusable)
+        state.origin_ages.append({
+            "symbol": symbol, "trade_date": day.isoformat(), "origin_age_seconds": age,
+            "over_staleness_threshold": bool(over), "staleness_threshold_seconds": threshold,
+            "status": ("EXCLUDED" if unusable else
+                       "NO_VALID_ORIGIN" if seconds is None else
+                       "BLOCKED" if blocked else "REPORTED"),
+            "disposition": unusable or None,
+        })
     state.ledgers["origins"].extend(state.origin_ages)
     return CheckResult(
-        "Q07", {"symbol_days": len(state.days)}, "PASS", "REPORT", len(state.days), missing,
+        "Q07", {"symbol_days": len(state.days), "staleness_threshold_seconds": threshold,
+                "over_threshold": stale},
+        "PASS", "REPORT", len(state.days), missing,
         ("Q03",) if state.blocked_days else (),
-        "origin_age is reported only; no staleness threshold is applied before the owner "
-        "approves one (S11)",
+        "origin_age is reported; the threshold applied here is the value the owner approved in "
+        "S26 and read back from the registry, never a value guessed in config (S11)",
         ("origins",))
 
 

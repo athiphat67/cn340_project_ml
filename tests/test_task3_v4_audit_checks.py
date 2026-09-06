@@ -19,11 +19,13 @@ import pytest
 import yaml
 
 from src.task3.versions4.pipeline.audit.ca import q10_corporate_actions
-from src.task3.versions4.pipeline.audit.checks import (AuditState, q03_timezone_session,
+from src.task3.versions4.pipeline.audit.checks import (AuditState, corroborate_clock,
+                                                       q03_timezone_session,
                                                        q04_keys_order_duplicates, q05_invariants,
                                                        q06_coverage, q07_origin,
                                                        q08_label_provenance, q09_common_dates,
-                                                       scan_labels, scan_structure)
+                                                       scan_calendar_evidence, scan_labels,
+                                                       scan_structure)
 from src.task3.versions4.pipeline.audit.config import load_config
 from src.task3.versions4.pipeline.audit.reader import plan_read
 from src.task3.versions4.pipeline.snapshot.build import CA_SCHEMA, SETSMART_SCHEMA
@@ -120,7 +122,8 @@ def state(tmp_path: Path) -> AuditState:
     _label(snapshot, "labels_gold", D2, "yahoo_chart")     # substituted source
     _label(snapshot, "labels_silver", D1, "yahoo_chart")
 
-    closes = {D1: 10.0, D2: 10.0, D3: 10.0}
+    # The daily close matches the last intraday bar of each day, so the clock corroborates.
+    closes = {D1: 10.5, D2: 10.5, D3: 10.5}
     # prior on D2 sits below the previous close, so `prior` looks adjusted here and the
     # cash cross-check is exercised rather than declared unusable.
     _setsmart(snapshot, "N", closes, {D1: 9.5, D2: 9.0, D3: 10.0})
@@ -144,6 +147,10 @@ def state(tmp_path: Path) -> AuditState:
         "manifest_path": str(tmp_path / "manifest.json"), "snapshot": str(snapshot),
         "audit_train_start": D1, "audit_train_end": date(2021, 1, 9), "bounds_inclusive": True,
         "timezone": "Asia/Bangkok", "cutoff": "15:59:00",
+        "session_schedule": {"core": [["10:00", "12:30"], ["14:30", "16:30"]],
+                             "calls": [["09:55", "09:59"], ["14:00", "14:29"],
+                                       ["16:31", "16:41"]]},
+        "calendar_evidence": "setsmart_eod_raw", "close_corroboration": "setsmart_eod_raw",
         "intraday_symbols": [SYMBOL], "label_symbols": [SYMBOL],
         "label_sources": {"gold": "setsmart_eod", "silver": "yahoo_chart"},
         "check_ids": ["Q01"], "fail_fast_checks": ["Q01"], "output_root": str(tmp_path / "runs"),
@@ -153,6 +160,8 @@ def state(tmp_path: Path) -> AuditState:
              for purpose in ("STRUCTURE", "ORIGIN", "LABEL", "CA")}
     audit_state = AuditState(cfg=cfg, plans=plans, manifest={"inputs": []})
     scan_structure(audit_state)
+    scan_calendar_evidence(audit_state)
+    corroborate_clock(audit_state)
     return audit_state
 
 
@@ -181,16 +190,37 @@ def test_m1_12_unverified_timezone_blocks_the_day(state):
     assert (SYMBOL, D1) in state.confirmed_days
 
 
-def test_m1_11_and_m1_20_gaps_stay_unknown_and_blocked_days_never_pass(state):
-    """M1-11 · a missing minute is reported, never filled. M1-20 · Q03 blocks flow through."""
+def test_m1_11_and_m1_20_gaps_measured_against_the_session_and_blocked_days_never_pass(state):
+    """M1-11 · nothing is invented and the midday break is not a gap. M1-20 · Q03 blocks flow."""
     q03_timezone_session(state)
     result = q06_coverage(state)
     rows = {row["trade_date"]: row for row in state.ledgers["coverage"]}
-    assert rows[D1.isoformat()]["interior_missing_minutes"] == 1
-    assert rows[D1.isoformat()]["bars"] == 7          # nothing was invented
-    assert {row["gap_class"] for row in state.ledgers["coverage"]} == {"UNKNOWN_GAP"}
+    assert rows[D1.isoformat()]["bars"] == 7            # nothing was invented
+    # 10:00-12:30 is 151 minutes and 14:30-16:30 is 121; the break between them is excluded.
+    assert rows[D1.isoformat()]["expected_core_minutes"] == 272
+    assert 13 * 60 not in state.cfg.session_schedule.expected_minutes
     assert rows[D3.isoformat()]["status"] == "BLOCKED"
     assert result.blocked_by == ("Q03",)
+
+
+def test_s26_evidence_confirms_a_day_and_names_what_fails(state):
+    """S26 · schedule, independent calendar and closing price settle Q03, or say why not."""
+    result = q03_timezone_session(state)
+    assert (SYMBOL, D1) in state.confirmed_days       # every piece of evidence agreed
+    clock = result.scope["source_clock"]["mt5"]
+    assert clock["corroborated"] and clock["matched_days"] == clock["tested_days"] > 0
+    assert result.scope["reason_counts"] == {"SESSION_FLAG_FALSE": 1}
+
+
+def test_s26_a_close_that_disagrees_blocks_the_day(state):
+    """S26 · if the last bar disagrees with the independent close, the clock is not settled."""
+    state.daily_closes[(SYMBOL, D1)] = 99.0
+    for facts in state.days.values():
+        facts.close_match = None
+    corroborate_clock(state)
+    q03_timezone_session(state)
+    assert (SYMBOL, D1) in state.blocked_days
+    assert any(row["reason_code"] == "CLOSE_MISMATCH" for row in state.ledgers["issues"])
 
 
 def test_m1_08_a_day_without_an_origin_is_named(state):
@@ -200,7 +230,9 @@ def test_m1_08_a_day_without_an_origin_is_named(state):
     rows = {row["trade_date"]: row for row in state.ledgers["origins"]}
     assert rows[D2.isoformat()]["status"] == "NO_VALID_ORIGIN"
     assert rows[D1.isoformat()]["origin_age_seconds"] == 0     # last bar ends at 15:59
-    assert "no staleness threshold is applied" in result.reason
+    # No registry is wired into this fixture, so no threshold is applied at all.
+    assert result.scope["staleness_threshold_seconds"] is None
+    assert all(row["over_staleness_threshold"] is False for row in state.ledgers["origins"])
 
 
 def test_m1_15_and_m1_16_label_source_and_common_dates(state):
