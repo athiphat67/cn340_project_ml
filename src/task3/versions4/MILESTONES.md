@@ -7,9 +7,12 @@
 ## เริ่มอ่านตรงนี้
 
 - ขั้นปัจจุบัน: **M0 — ร่างกติกาและขอบเขตข้อมูล** ยังไม่ผ่าน gate
-- งานปัจจุบัน: เขียน protocol ต่อ; matrix ห้ารอบยืนยันตาม S23 แล้ว เหลือ exact parameters/seed values, fit calendar และ selection/fallback rules ก่อนกลับไป implementation
+- งานปัจจุบัน: **sign-off ข้อเสนอห้าข้อใน [PROTOCOL.md](PROTOCOL.md) §1.2 เพื่อปิด M0** — ทั้งห้าเป็นการตัดสินล้วน ไม่ต้องรอข้อมูล
+  ที่เหลือ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวาง M0
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
   ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03), `pywt` version + cross-check W5
+- Q10 corporate-action ledger: ตรวจ schema ของ raw sources เมื่อ 2026-09-06 พบ cash dividend ครบทั้ง S0/S1
+  (Yahoo `events.dividends` + SETSMART `prior`/`dividendYield`) จึงไม่ต้องถอด feature ออกจาก `FS0` — รายละเอียดใน protocol §3.5
 - D01–D09 อนุมัติระดับแนวทางตาม S21 (`v4-protocol-draft-14`); รายละเอียดก่อนรันยังต้องปิด ไม่ถือว่า M0/M1 ผ่าน
 - งบการทดลองเต็มที่ตาม S22 (`v4-protocol-draft-15`); ไม่มีเพดาน specs รวมเพื่อประหยัด compute แต่ต้องลงทะเบียน search/fits/seeds และ stopping rule ต่อชุดก่อนรัน
 - ตารางห้ารอบตาม S23 (`v4-protocol-draft-16`): reference 30 KBANK + 18 ADVANC configs; ExtraTrees ensemble ห้า seeds; ไม่รวม baselines และยังไม่รันทดลอง
@@ -68,7 +71,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 
 | ขั้น | ผลส่งมอบ | สถานะ | หลักฐาน / การอนุมัติ |
 |---|---|---|---|
-| M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | AWAITING_DECISION | D01–D09 POLICY_APPROVED ตาม S21; สูตร/ทะเบียน/เกณฑ์ตัวเลขยังต้องปิด Q01 ยัง BLOCKED |
+| M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | AWAITING_DECISION | D01–D09 POLICY_APPROVED ตาม S21; เหลือ sign-off ห้าข้อเสนอใน protocol §1.2 · Q01 ยัง BLOCKED แต่เป็นงาน M1 ไม่ใช่ gate M0 |
 | M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | NOT_STARTED | — |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |

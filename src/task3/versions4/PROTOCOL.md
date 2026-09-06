@@ -1,8 +1,8 @@
 # Task 3 v4 — Development Protocol
 
-สถานะ: **DRAFT — แนวทาง D01–D09 อนุมัติตาม S21; รายละเอียดก่อนรันยังต้องปิด**
+สถานะ: **DRAFT — D01–D09 อนุมัติระดับแนวทางตาม S21; เหลือ 5 ข้อเสนอรอ sign-off เพื่อปิด M0** (ดู §1.2)
 
-Revision: `v4-protocol-draft-18` · วันที่: 2026-09-06 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-19` · วันที่: 2026-09-06 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -58,7 +58,7 @@ Revision: `v4-protocol-draft-18` · วันที่: 2026-09-06 · ผู้�
 | D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | ยืนยัน zones/folds, expanding training, freeze ภายใน block และสาม history arms; fit registry/calendar/lag ยังต้อง pin | §4 |
 | D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation ซึ่ง FEATURES.md §9 ปิดค่าแล้ว; เหลือลำดับ transform และ serialization | §5 |
 | D05 | EDA และ change control | POLICY_APPROVED | Mechanism → hypothesis → comparator → registered criteria/budget → evidence; ทะเบียนจริงก่อนรัน | §6 |
-| D06 | Feature specifications | POLICY_APPROVED | Reference ablation matrix อนุมัติตาม S23; FEATURES.md ปิดสูตร/lookbacks/missingness/F3 แล้ว; เหลือ Q10 (CA ledger) และค่าที่รอ M1 | §7 |
+| D06 | Feature specifications | POLICY_APPROVED | Reference ablation matrix อนุมัติตาม S23; FEATURES.md ปิดสูตร/lookbacks/missingness/F3 แล้ว; Q10 pin CA source แล้ว เหลือค่าที่รอ M1 | §7 |
 | D07 | Baseline/model/search | POLICY_APPROVED | ตารางห้ารอบ/48 reference configs และ ExtraTrees ห้า seeds ตาม S23; exact params/seed values/search และ stopping rule ต่อชุดยังต้อง pin | §8 |
 | D08 | เกณฑ์ตัดสินผล | POLICY_APPROVED | RMSE primary, MAE/tails/relative skill และ paired block bootstrap; eligibility/tie-break/tolerance/fallback population ยังต้องปิด | §9 |
 | D09 | Integrity และ freeze | POLICY_APPROVED | สูตรมีแหล่งอ้างอิงและ independent fixtures พร้อม leakage/fit-scope/peer tests; tolerances และ suite mapping ก่อนรัน | §10 |
@@ -118,7 +118,58 @@ S21 เปลี่ยนลำดับงานปัจจุบันกล�
 - เอกสาร v3 เป็นแหล่งอ้างอิงด้านวิธีการ ไม่ใช่คำสั่งให้รันงานหรือยกค่ามาเป็นข้อกำหนด v4
   ใช้ embargo ตาม AGENTS.md; ไม่ใช้ผลเก่าที่แทรกอยู่ใน roadmap ปรับแบบ v4
 
-**ต้องเติม:** รูปแบบบันทึก approval/revision และวิธีแก้กติกาโดยเปิดเผยว่าดูผลใดไปแล้ว (D05)
+### 1.1 รูปแบบบันทึก approval และ revision
+
+ทุกการอนุมัติต้องมีสี่อย่างครบ มิฉะนั้นไม่นับเป็นการอนุมัติ:
+
+| ช่อง | ความหมาย |
+|---|---|
+| Decision ID | `S**` สำหรับการตัดสินของเจ้าของ · `D**` สำหรับหัวข้อ contract · `Q**` สำหรับ check |
+| Revision | `v4-protocol-draft-NN` ที่ผลนั้นถูกเขียนลง — อนุมัติผูกกับ revision ไม่ใช่กับหัวข้อลอย ๆ |
+| หลักฐาน | คำตอบของเจ้าของแบบยกมาตรง ๆ พร้อมวันที่ ไม่สรุปความ |
+| ขอบเขต | อนุมัติ **นโยบาย**, **ค่า**, หรือ **การรัน** — สามอย่างนี้แยกกันเสมอ |
+
+- บันทึกลงตารางตัดสินใจ + บรรทัด `หลักฐาน S**` ใต้ตาราง ที่เดียว ไม่กระจายซ้ำในหัวข้อ
+- Revision เพิ่มขึ้นทุกครั้งที่แก้เนื้อหาที่มีผลผูกพัน; แก้ typo/จัดรูปแบบไม่ต้องเพิ่ม
+- สถานะใช้สามระดับตามหัวตาราง: `PENDING` → `POLICY_APPROVED` → `APPROVED`
+  ห้ามข้ามขั้น และ `POLICY_APPROVED` ไม่ให้สิทธิ์รันงานที่พึ่งค่าที่ยังไม่ปิด
+- **ข้อเสนอที่ยังไม่ sign-off เขียนว่า "ข้อเสนอ (รอ sign-off)"** ไม่ใส่ในช่องสถานะ
+  และไม่ถือเป็น default แม้จะอยู่ในเอกสารมานาน
+
+**การแก้กติกาหลังเห็นผลแล้ว (D05):** ทุกครั้งต้องระบุ (1) เห็นผล/ข้อมูลใดไปก่อนแล้ว
+(prior visibility) (2) เปลี่ยนอะไรและเพราะอะไร (3) run/artifact ใดที่ได้รับผลกระทบ
+และต้อง invalidate หรือ re-run การแก้เกณฑ์ย้อนหลังเพื่อ rescue trial เดิมเป็นข้อห้าม
+ไม่ใช่เรื่องของการบันทึกให้ครบ
+
+### 1.2 สิ่งที่เหลือเพื่อปิด M0
+
+เกณฑ์จบ M0 ตาม [MILESTONES.md](MILESTONES.md) คือเจ้าของอนุมัติ **protocol revision /
+read scope / check registry / training calibration bounds** และ pending ทุกข้อมี
+วิธีหา evidence + gate ชัด ไม่กลายเป็น default
+
+| เกณฑ์ | สถานะ |
+|---|---|
+| Training calibration bounds | ✅ S17 (§3.1) |
+| Audit stage กัน final test | ✅ audit bounds อยู่ใน S0/S1; §4.7 + L-D02/L-D09 คุม |
+| Check registry | ⏳ Q01–Q09 อนุมัติแล้ว (S17); Q10 pin source แล้ว รอ sign-off |
+| Read scope | ⏳ §4.1/§4.7 อนุมัติแล้ว; รอ sign-off กติกา warm-up (§4.2) |
+| Pending มี gate ชัด | ⏳ รอ sign-off ข้อเสนอด้านล่าง |
+| Protocol revision | ⏳ รอ sign-off `v4-protocol-draft-19` |
+
+**ห้าข้อเสนอที่รอ sign-off — ไม่มีข้อใดต้องรอข้อมูล ทั้งหมดเป็นการตัดสินล้วน:**
+
+| # | เรื่อง | ข้อเสนอ | หัวข้อ |
+|---|---|---|---|
+| 1 | Q10 CA ledger | เดินทาง (ก): Yahoo `events.dividends` เป็น ledger หลัก + SETSMART `prior` เป็น cross-check | §3.5 |
+| 2 | Warm-up ข้าม zone | อนุญาต ≤ `W` วัน เป็น feature input เท่านั้น ภายใต้เงื่อนไขสี่ข้อ | §4.2 |
+| 3 | Rounding mode | round-half-even ที่ 2 ตำแหน่ง | §2.4 |
+| 4 | Common fallback | "no origin, no score" ตัดจาก union ของทุก spec พร้อมกัน | §9 |
+| 5 | `N_min` เทียบ `W` | ตัดสิน feature membership จาก block ที่คับที่สุด แล้ว freeze ทั้ง config | §8.3 |
+
+**ไม่อยู่ในเกณฑ์ M0 — เป็น exit gate ของ M1/M2 ตามที่เอกสารนี้ระบุไว้เอง:**
+`label_lag`, staleness threshold, `min_coverage`, session schedule/timezone verification,
+block length ตาม calendar 2026 จริง, `pywt` + W5, exact parameters/seed values,
+selection/tie-break rules และการ unblock Q01 (งาน snapshot ตาม S20)
 
 <a id="p2"></a>
 
@@ -233,7 +284,12 @@ export คนละชุดจากต้นทางเดียวกัน 
 - ไม่มี origin ที่ยอมรับได้ให้บันทึก `NO_VALID_ORIGIN`; ไม่เปลี่ยนเป็น previous-close baseline เงียบ ๆ
   การนับ/score/fallback ของแถวเหล่านี้ต้องปิดใน D08 ก่อนรายงานคะแนน
 - เก็บ `prediction_raw` และ `prediction_2dp` ตาม S21; primary scoring ใช้สองตำแหน่งตาม §9
-  ไม่ snap ลง tick grid โดยอัตโนมัติ; rounding mode ยังต้อง pin ก่อนรัน
+  ไม่ snap ลง tick grid โดยอัตโนมัติ
+  **ข้อเสนอ (รอ sign-off) — rounding mode = round-half-even ที่ 2 ตำแหน่ง**
+  ตรงกับ IEEE-754 และเป็นพฤติกรรมของ `numpy.round`/`round()` ของ Python จึงไม่ต้องเขียน
+  โค้ดพิเศษที่อาจ diverge จาก replay · ใช้กฎเดียวกันกับ candidate และ baseline ทุกตัว
+  ทางเลือกอื่นคือ half-up ซึ่งใกล้ความคาดหวังของคน แต่ต้อง implement เองและ tick ของ
+  KBANK/ADVANC เป็น 0.25–0.50 บาท การปัดที่ 2 ตำแหน่งจึงแทบไม่เปลี่ยนอันดับไม่ว่าเลือกทางใด
 - คง failed/missing prediction records เพื่อรายงาน coverage; ไม่ลบวันที่โมเดลแพ้เพื่อทำให้คะแนนดีขึ้น
 
 ### 2.5 Tick-lattice: challenger ที่เสนอ ไม่เปลี่ยนสิ่งที่ต้องทำนาย
@@ -373,7 +429,7 @@ Training ใช้ source ตาม arm S07 และ validation ใช้ Gold 
 
 **ยังต้องปิดด้วยหลักฐาน:** timezone/session verification, source revisions/lineage,
 input manifest ตาม bounds S17, staleness threshold, completeness/minimum coverage, `label_lag`
-และ **corporate-action ledger ตาม Q10** ซึ่งยังไม่มี source ใน inventory
+และ **corporate-action ledger ตาม Q10** — source pin แล้ว เหลือยืนยัน ex-date/timezone และ cross-check
 Historical arrival assumption ของ S10 ไม่กำหนด daily-label lag; หากไม่มีหลักฐาน lag ให้รายงาน
 ว่าไม่ทราบและขอคำตัดสิน แทนการอนุมานจากเวลาที่ดาวน์โหลดไฟล์ย้อนหลัง
 
@@ -395,21 +451,40 @@ Q01 ต้องผ่านก่อนอ่านแถวจริง โด
 | Q07 | Intraday ภายใน information set ของแต่ละวัน | Origin complete และ bar-end ≤ 15:59 Asia/Bangkok; บันทึก `origin_age` ตาม S11 | บันทึก unavailable/flags; ห้ามใช้แท่งหลัง cutoff หรือ threshold ที่ยังไม่อนุมัติ | Origin availability/age registry และ distribution แยกหุ้น/ช่วง |
 | Q08 | Gold/Silver labels ของ KBANK/ADVANC ตาม arm | Source/raw-close contract, missing/conflicting labels และ availability evidence | ไม่แทน source; label ขาดเป็น unavailable; lag ไม่ทราบคง pending | Label provenance/missingness ledger และ lag evidence/unknowns |
 | Q09 | Training dates/label availability ของ A1/A3 และ peer coverage | ระบุวันร่วม A1/A3 และวันที่หลุดพร้อมเหตุผล; ตรวจ peers ชุดเดียวกัน | REPORT readiness; arm ที่ไม่พร้อมคง blocked ไม่เปลี่ยนประชากรเงียบ ๆ | Common-date registry, exclusions และ peer coverage |
-| Q10 | Corporate-action ledger ของ KBANK/ADVANC ใน S0/S1 | มี source ที่ pin ได้สำหรับ XD date และ cash dividend `δ_d`; ระบุวันที่ไม่มีหลักฐานเป็น `XD_UNKNOWN` ไม่ใช่ "ไม่มีปันผล" | **BLOCKER ของ F0/F0C** — ยังไม่มี source ใน inventory (ดูย่อหน้าใต้ตาราง) | CA ledger + provenance และรายการ `XD_UNKNOWN` ต่อ symbol/วัน |
+| Q10 | Corporate-action ledger ของ KBANK/ADVANC ใน S0/S1 | Materialize `δ_d` และ XD date จาก source ที่ pin (ดูย่อหน้าใต้ตาราง); ยืนยัน timezone ของ ex-date และเทียบสองแหล่งในช่วงทับ; วันที่ไม่มีหลักฐานเป็น `XD_UNKNOWN` ไม่ใช่ "ไม่มีปันผล" | BLOCKER ของ F0/F0C เฉพาะ symbol/ช่วงที่ยืนยัน ex-date ไม่ได้ | CA ledger + provenance, ผลเทียบสองแหล่ง และรายการ `XD_UNKNOWN` ต่อ symbol/วัน |
 
 ทุกผลต้องระบุ check ID, scope/source revision, สถานะ, จำนวนที่ตรวจ/ได้รับผลกระทบ และ evidence reference
 `BLOCKER` ห้ามรับรอง scope ที่ได้รับผลกระทบ; `QUARANTINE` คือแยกรายการในผล derived พร้อม lineage
 ไม่แก้ input; `REPORT` ไม่ใช่การอนุมัติยกเว้นหรือคัดวันทิ้ง ผลที่ยังตรวจไม่ได้ต้องระบุเหตุผล ไม่รายงาน PASS
 
-**Q10 — ช่องว่างที่ยังไม่มี input (ต้องตัดสินก่อน M2):** [FEATURES.md](FEATURES.md) §3.5 บังคับ
-fail-closed สำหรับ corporate action และ features สามตัวใน `FS0` ต้องใช้ ledger นี้ —
-`f0_ret_prev_open` (ต้องมี `δ_t`), `f0c_is_xd`, `f0c_ca_window_open`
-แต่ input manifest draft มีเพียง intraday สี่ไฟล์ + Gold/Silver labels และไม่มี CA source
-ใน `data/` เลย ผลคือ **ชุดควบคุม `FS0` ซึ่งอยู่ในทุก comparison ยังประกอบไม่ครบ**
-ห้ามปล่อยให้ implementation เขียน `f0c_is_xd = 0` ทั้งคอลัมน์ เพราะขัดกฎ "ไม่มีบันทึก
-corporate action ไม่ใช่หลักฐานว่าไม่มีปันผล" เจ้าของต้องเลือกทางใดทางหนึ่งก่อน M2:
-(ก) pin CA source แล้วเปิด Q10 หรือ (ข) ประกาศว่ารอบอ้างอิงไม่มี CA แล้วถอดสามตัวนี้
-ออกจาก `FS0` อย่างเปิดเผยพร้อมบันทึกข้อจำกัด — ไม่มี default และห้ามเลือกเองระหว่างรัน
+**Q10 — CA source ที่ pin (พบจาก metadata inspection 2026-09-06; ยังไม่อ่านแถว):**
+[FEATURES.md](FEATURES.md) §3.5 บังคับ fail-closed สำหรับ corporate action และ features สามตัว
+ใน `FS0` ต้องใช้ ledger นี้ — `f0_ret_prev_open` (ต้องมี `δ_t`), `f0c_is_xd`, `f0c_ca_window_open`
+ตรวจ schema ของ raw sources แล้วพบว่ามีข้อมูลพอสำหรับ **cash dividend** ครบทั้ง S0 และ S1
+จึงเดินทาง (ก) ไม่ต้องถอด features ออกจาก `FS0`:
+
+| บทบาท | Source | ฟิลด์ | ครอบคลุม |
+|---|---|---|---|
+| CA ledger หลัก | `data/raw/yahoo_chart/1d/<sym>/<run>/response.json` | `chart.result[0].events.dividends[*].{amount, date}` | S0 + S1 ทั้งสอง symbol |
+| Cross-check (S1) | `data/raw/setsmart_eod/1d/<sym>/<run>/eod_N_*.json` | `prior`, `dividendYield`, `adjustedPriceFlag` | ตั้งแต่ `2021-01-01` |
+
+Yahoo response เป็นไฟล์เดียวกับที่ manifest pin เป็น Silver label แล้ว จึงมี `sha256` binding อยู่แล้ว
+SETSMART มีทั้งชุด `eod_N` (unadjusted) และ `eod_Y` (adjusted) จากรอบดึงเดียวกัน ใช้เทียบกันได้อีกทาง
+
+**สมมติฐานที่ M1 ต้องพิสูจน์ ไม่ใช่ข้อเท็จจริงที่รับแล้ว:**
+
+1. `δ_t = close_{t-1} − prior_t` ของ SETSMART — เป็นการอนุมานจากชื่อฟิลด์ ต้องยืนยันด้วย
+   ข้อมูลจริงใน S1 ก่อนใช้ ถ้าไม่ตรงให้ใช้ Yahoo อย่างเดียวและบันทึกว่า cross-check ใช้ไม่ได้
+2. `date` ของ Yahoo เป็น epoch UTC และยังไม่ยืนยันว่าเป็น **ex-date** ตามปฏิทินไทย
+   ต้องแปลง timezone แล้วเทียบกับ Q03 ก่อนทำ `f0c_is_xd`; แปลงผิดหนึ่งวันทำให้ XD flag เลื่อน
+3. ช่วงทับ (`2021+`) ที่สองแหล่งไม่ตรงกันเป็น `XD_UNKNOWN` ไม่เลือกแหล่งที่ทำให้ผลดีขึ้น
+
+**ขอบเขตที่ยังปิดไม่ได้และต้องรายงานเป็นข้อจำกัด:** ทั้งสอง source ให้เฉพาะ **cash dividend**
+ตรงกับ scope ของ FEATURES.md §3.5 พอดี แต่ **ไม่ครอบคลุม split/rights/stock dividend/merger**
+และ **peer สี่ตัวยังไม่มี CA ledger** (ดึง Yahoo ไว้เฉพาะ KBANK/ADVANC) จึงคง
+diagnostic flag overnight peer return `|·| > 3%` ตาม FEATURES.md §3.7 ไว้ตามเดิม
+ห้ามเขียน `f0c_is_xd = 0` ทั้งคอลัมน์ในทุกกรณี เพราะขัดกฎ "ไม่มีบันทึก corporate action
+ไม่ใช่หลักฐานว่าไม่มีปันผล" — ไม่มี ledger เมื่อใด แถวนั้นเป็น `XD_UNKNOWN`
 
 ห้ามคำนวณ model scores, residuals หรือ target correlations ใน audit รอบนี้
 ก่อนใช้ผลกับ validation ต้องอนุมัติ thresholds/dispositions ตาม S11/S16 และขอบเขตงานใหม่ก่อน
@@ -611,6 +686,14 @@ purge ที่ต้องมีคือ `label_lag` เท่านั้น 
   (ไม่ใช่ training row และไม่มี label เข้ามา) นับเป็นการอ่าน S0 หรือไม่
   ถ้าห้าม → A1/A3 เสีย 61 วันแรกของ S1 ขณะที่ A2 ได้ warm-up ฟรีจาก S0
   ทำให้ `A2 − A1` มี **confound ที่สี่** นอกเหนือจากสามข้อใน §4.1 ต้องบันทึกไม่ว่าจะตัดสินทางใด
+  **ข้อเสนอ (รอ sign-off) — อนุญาต warm-up read ภายใต้เงื่อนไขสี่ข้อ:**
+  (1) อ่านได้ไม่เกิน `W` วันทำการก่อนวันเริ่ม zone ของ arm นั้น
+  (2) เข้าได้เฉพาะทาง **feature input** — ห้ามมี label ของวันเหล่านั้นเข้าสู่ target/fit/score
+  (3) แถว warm-up ไม่เป็น training row และไม่เป็น validation row ของ arm ใดทั้งสิ้น
+  (4) log แยกเป็น `warmup_read` ต่อ arm/block เพื่อให้ L-D03 ตรวจได้ว่าไม่มี label หลุด
+  เหตุผล: ข้อห้ามที่แท้จริงใน §4.7 คือการเห็น **label** ก่อนเวลา ไม่ใช่การเห็นแท่งราคาในอดีต
+  ซึ่งอยู่ก่อน cutoff ของแถวนั้นอยู่แล้ว · การอนุญาตทำให้ A1/A3 มีวันประเมินเท่า A2 จริง
+  และตัด confound ที่สี่ทิ้ง · **S2 ไม่เข้าข่ายนี้** ไม่มี warm-up ใดข้ามเข้า S2 ได้
 
 ไม่มีการเปิด S2 เพื่อหาค่าที่เหมาะสม
 
@@ -985,6 +1068,13 @@ margin ~14 วันซึ่ง exclusions จาก Q06 กินหมดไ�
 เลือกกฎล่วงหน้าหนึ่งข้อ ห้ามตัดสินตอนเห็นตัวเลข: (ก) apply drop order เท่ากันทุก block
 ของ config นั้น หรือ (ข) บันทึก block ที่ไม่ผ่านเป็น `NOT_TESTED` แล้วรายงาน coverage ที่หายไป
 
+**ข้อเสนอ (รอ sign-off) — (ก) โดยตัดสินจาก block ที่คับที่สุด แล้ว freeze ทั้ง config:**
+คำนวณ `N_train` ของทุก block ก่อนรัน เอา block ที่เล็กที่สุดมาตัดสิน feature membership
+ครั้งเดียว แล้วใช้ชุดนั้นทุก block ของ config นั้น · เหตุผล: feature set ต้องคงที่ตลอด config
+มิฉะนั้น `C − B` เทียบคนละของ · ทางเลือก (ข) รักษาชุดเต็มไว้ได้ แต่ทำให้แต่ละ config
+มีจำนวนวันประเมินไม่เท่ากัน ซึ่งขัด paired comparison มากกว่าที่แก้
+ต้องรายงานทุกครั้งว่า config ใดถูกลดชุด และ block ใดเป็นตัวบังคับ
+
 **รอบ 2:** ใช้ผลรอบแรกเตรียม shortlist และลงทะเบียนก่อนรัน:
 
 | ชุด | สิ่งที่ทดลอง | สิ่งที่คุม |
@@ -1050,9 +1140,20 @@ Absolute-error/median objective เป็น challenger แยกตาม §6/�
 และ numerical precision; ไม่ซ่อนวันที่ล้มเหลวโดยลด population เฉพาะ candidate
 
 **"Common fallback" ถูกอ้างใน §2.4, §8 และ §9 แต่ยังไม่มีนิยามที่ใด** — เคสจริงคือแถว
-`NO_VALID_ORIGIN` ซึ่ง B0 ก็ทำนายไม่ได้เพราะ `P̂^{B0} = L` ต้องมี origin ต้องนิยามให้ครบสามส่วน
-ก่อนรัน M2: (1) candidate/baseline ทำอะไรกับแถวนั้น (2) แถวนั้นเข้า scoring population หรือไม่
-(3) รายงาน coverage อย่างไร ถ้าไม่ปิด implementation จะเลือกเอง ซึ่งเปลี่ยนทั้งตัวเศษและตัวส่วนของ skill
+`NO_VALID_ORIGIN` ซึ่ง B0 ก็ทำนายไม่ได้เพราะ `P̂^{B0} = L` ต้องมี origin
+
+**ข้อเสนอ (รอ sign-off) — "no origin, no score" ไม่มี fallback ราคา:**
+
+1. แถว `NO_VALID_ORIGIN` **ไม่มีใครทำนาย** ทั้ง candidate และ baseline ทุกตัว
+   ไม่แทนด้วย previous close หรือค่าอื่น เพราะจะเปลี่ยน B0 ให้เป็นคนละ baseline เฉพาะวันนั้น
+2. แถวนั้น **ออกจาก scoring population ของทุก spec พร้อมกัน** ทำให้ candidate/baseline
+   ยังจับคู่วันกันครบ ซึ่งเป็นเงื่อนไขของ paired comparison ใน §9
+3. รายงานเป็น `coverage_rate` ต่อหุ้นต่อ fold + วันที่ถูกตัดพร้อมเหตุผล
+   **candidate ที่ coverage ต่ำกว่าตัวอื่นไม่ถือว่าชนะ** แม้ RMSE จะดีกว่า
+
+ข้อ 2 คือส่วนที่ทำให้ตัวเลขเทียบกันได้: ประชากรถูกตัดจาก **union ของทุก spec** ครั้งเดียว
+ไม่ใช่ต่างคนต่างตัด มิฉะนั้นตัวส่วนของ skill จะไม่ตรงกัน · แถวที่ทำนายไม่ได้เพราะเหตุอื่น
+(feature ขาดจนเกิน policy, model error) นับแยกจาก `NO_VALID_ORIGIN` ไม่รวมเป็นถังเดียว
 
 **Slice ที่ต้องลงทะเบียนตอนนี้ พร้อมประกาศ prior visibility ตาม §4.5/§6:** แยกวันที่
 `y = 0` (ราคาปิดเท่ากับ origin) ออกจากวันที่ราคาขยับ แล้วรายงาน RMSE/MAE/skill ทั้งสอง slice
@@ -1134,7 +1235,7 @@ Replay ใช้ environment ที่ pin; numerical tolerances และ deter
 
 | ช่วงเขียน | เนื้อหาที่ต้องปิดก่อนเริ่มงานที่เกี่ยวข้อง |
 |---|---|
-| รอบถัดไป | สูตร 1min/F3 ปิดแล้วใน FEATURES.md · ต้องตัดสิน **4 blocker** ก่อนเขียน IMPLEMENTATION.md: Q10 corporate-action ledger (§3.5), สิทธิ์ warm-up ข้าม zone (§4.2), กฎ `N_min` เทียบ `W` ต่อ block (§8.3) และนิยาม common fallback (§9) · แล้วปิด exact parameters/seed values และ selection rules |
+| รอบถัดไป | Sign-off ข้อเสนอห้าข้อใน §1.2 → ปิด M0 → เขียน IMPLEMENTATION.md ของ M1 |
 | ก่อนปิด M0 / เริ่ม M1 | Read boundaries, audit method/check registry, training calibration bounds และลำดับ S11 อนุมัติ; ค่าที่รอหลักฐานเป็น exit gates ของ M1 |
 | ก่อนรัน M2 | Preprocessing, folds, feature/baseline spec, metrics และ integrity checks ที่อนุมัติแล้ว |
 | ก่อน EDA / M4 | EDA permissions และ hypothesis/candidate registry ตามกติกา M0 |

@@ -26,7 +26,7 @@
 | Session schedule ที่ยืนยันแล้ว | Q03 | trading-minute clock (FR-01) ยังรันไม่ได้ — ห้ามอนุมานจากแท่งสุดท้าย |
 | `pywt` version + cross-check W5 | ยังไม่ติดตั้ง | F3 oracle ในข้อ 11 ยัง `UNVERIFIED_ORACLE` |
 | Label vintage/`label_lag` ต่อ arm | S06/S07 | `f1_gap_*` ยังระบุวันที่ใช้ได้ไม่ครบ |
-| **Corporate-action ledger** (XD date + `δ_d`) | PROTOCOL §3.5 Q10 | **ยังไม่มี source ใน inventory** → `f0_ret_prev_open`, `f0c_is_xd`, `f0c_ca_window_open` ประกอบไม่ได้ ทำให้ `FS0` ยังไม่ครบ · ห้ามใส่ `0` แทนแล้วรันต่อ |
+| **Corporate-action ledger** (XD date + `δ_d`) | PROTOCOL §3.5 Q10 | Source pin แล้ว (Yahoo `events.dividends` + SETSMART `prior`) · เหลือยืนยัน ex-date/timezone และเทียบสองแหล่งใน M1 · ครอบคลุมเฉพาะ **cash dividend** ไม่รวม split/rights/stock dividend · ห้ามใส่ `0` แทน — ไม่มี ledger = `XD_UNKNOWN` |
 
 ## 1. ตารางการตัดสินใจของเอกสารนี้
 
