@@ -17,7 +17,7 @@ from typing import Any
 
 import yaml
 
-from .fetch_and_compare import USER_AGENT, write_new
+from .artifact_io import USER_AGENT, write_new
 
 
 FetchResult = tuple[bytes, int]

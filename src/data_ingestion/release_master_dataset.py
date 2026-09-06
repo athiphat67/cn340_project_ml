@@ -20,7 +20,7 @@ from .build_master_dataset import (
     SYMBOLS,
     build_master_dataset,
 )
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 
 
 SECRET_PATTERN = re.compile(

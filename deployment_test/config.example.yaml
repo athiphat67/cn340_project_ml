@@ -1,0 +1,27 @@
+source:
+  name: oanor_set
+  rest_url: https://api.oanor.com/set-api
+  api_key_env: OANOR_SET_API_KEY
+
+market:
+  timezone: Asia/Bangkok
+  # Broad SET session window used for quality flags; actual opens/closes are auction-based.
+  sessions:
+    - start: "09:30"
+      end: "12:30"
+    - start: "13:30"
+      end: "16:40"
+
+symbols:
+  - ADVANC
+  - KBANK
+
+probe:
+  candle_minutes: 10
+  repeat_count: 2
+  repeat_interval_seconds: 5
+  schedule_second: 3
+  timeout_seconds: 10
+  min_request_interval_seconds: 1
+  max_retries: 1
+  retry_backoff_seconds: 2

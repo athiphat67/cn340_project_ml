@@ -27,6 +27,7 @@ Master dataset ในเอกสารนี้หมายถึงข้อ�
 - ห้ามใช้ incomplete bar หรือข้อมูลหลัง prediction cutoff
 - ห้ามแก้, clamp, drop, fill หรือ overwrite ข้อมูลแบบไม่มีหลักฐาน
 - Source, interval, cutoff, adjusted-price policy และ shared schema เป็น cross-team decisions ที่ต้องได้รับอนุมัติ
+- Contract amendment `2026-09-01`: ทีมอนุมัติ `10m` แทน `30m` สำหรับ intraday master dataset; `1d` ยังคงอยู่ในขอบเขต
 - ข้อมูลหรือ artifact ที่ติดข้อจำกัด license ห้าม commit หรือเผยแพร่จนกว่าทีมจะยืนยันสิทธิ์
 
 ## ภาพรวมกระบวนการ
@@ -58,6 +59,16 @@ Phase 10 Refresh, monitoring, and change control
 ---
 
 ## Phase 1 — กำหนด Master Dataset Contract
+
+### Contract amendment — 10m intraday timeframe
+
+เมื่อ `2026-09-01` ทีมอนุมัติให้ใช้ interval `10m` แทน `30m` สำหรับการสร้าง intraday master
+dataset ตั้งแต่นี้เป็นต้นไป โดย `1d` ยังเป็น interval ที่อนุมัติอยู่เดิม การสำรวจและ artifact
+ของ `30m` ก่อนหน้านี้เป็น historical evidence เท่านั้น ไม่ใช่ input ของ release ใหม่ และต้อง
+ทบทวน source, bar semantics, coverage และ cutoff readiness สำหรับ `10m` ก่อน ingestion
+
+**Amendment gate:** contract ปัจจุบันคือ `1d`/`10m`; ห้ามสร้าง release ใหม่ด้วย `30m`
+เว้นแต่ทีมจะอนุมัติ contract เพิ่มเติม
 
 ### วัตถุประสงค์
 
@@ -201,7 +212,7 @@ Phase 10 Refresh, monitoring, and change control
 - SET Historical Data Request สำหรับ official backfill candidate
 - SET Security Profile and Corporate Action สำหรับ reference/corporate-action data
 - Settrade Open API สำหรับ live/cutoff candidate เมื่อมี broker entitlement
-- SETSMART สำหรับ EOD/fundamental exploration ตาม package
+- Oanor ใช้เฉพาะ live snapshot ใน `deployment_test`; ไม่ใช้สร้าง historical master dataset
 - Yahoo Finance/Chart endpoint สำหรับ historical `1d` coursework release รอบนี้ โดยเลือกช่วงย้อนหลัง 10 ปี; ยังไม่ถือเป็น official production source จนกว่าจะปิดเรื่องสิทธิ์การใช้งาน
 - SEC/issuer IR สำหรับ disclosure time และ corporate context ไม่ใช้แทน OHLCV source
 
@@ -762,7 +773,10 @@ Next phase authorized: yes | no
 
 Warning ต้องมี owner และแผนจัดการ หาก warning มีผลต่อ schema, cutoff, source semantics, legal rights หรือ point-in-time correctness ให้ยกระดับเป็น blocking issue และห้ามอนุญาต phase ถัดไป
 
-### Phase 2 review record — current `1d` coursework release
+### Phase 2 review record — historical `1d` coursework release (`2026-08-25`)
+
+บันทึกส่วนนี้เป็น historical record ก่อน contract amendment วันที่ `2026-09-01`; ใช้เป็นหลักฐาน
+ของการประเมินเดิม ไม่ใช่ decision ปัจจุบันสำหรับ intraday
 
 ```text
 Phase: Phase 2 — Source evaluation and decision (1d scope)
@@ -933,7 +947,10 @@ Open issues: complete corporate-action verification and obtain final-release app
 Next phase authorized: yes for scheduled read-only monitoring; no final release yet
 ```
 
-### Final V1 review record — exclusion-based `1d` release
+### Final V1 review record — historical exclusion-based `1d` release (`2026-08-25`)
+
+บันทึกส่วนนี้เป็น historical record ก่อน contract amendment วันที่ `2026-09-01`; V1 ยังคงเป็น
+daily-only release และไม่ได้สร้าง intraday dataset
 
 ```text
 Phase: Final V1 — Approved master dataset (1d scope)

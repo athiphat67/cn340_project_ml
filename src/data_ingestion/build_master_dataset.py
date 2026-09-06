@@ -12,7 +12,7 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 from .fetch_yahoo_daily import sha256_hex
 
 

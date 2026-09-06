@@ -1,4 +1,4 @@
-# Master Dataset Contract v1.0 และ Data Dictionary
+# Master Dataset Contract v1.1 และ Data Dictionary
 
 เอกสารนี้เป็น contract ที่ทีมอนุมัติใน Phase 1 สำหรับ master dataset ของ `KBANK` และ `ADVANC` โดยกำหนด schema, grain, เวลา, price policy และข้อกำหนดของ Task 1–3 ร่วมกัน ส่วนการเลือก source หลักและ source สำรองเป็น Phase 2 และต้องผ่าน phase gate ก่อนเริ่ม ingestion
 
@@ -6,9 +6,9 @@
 
 ## Contract status
 
-- Version: `1.0`
-- Status: Phase 1 approved
-- Approved on: `2026-08-25`
+- Version: `1.1`
+- Status: Phase 1 amended and approved
+- Approved on: `2026-09-01`
 - Owner: `big`
 - Reviewer: `Claude Code`
 - Approver: `big`
@@ -28,7 +28,7 @@
 
 ## Contract decisions
 
-- Grain ที่อนุมัติคือ `1d` และ `30m`
+- Grain ที่อนุมัติคือ `1d` และ `10m`; `10m` แทน `30m` ตามการอนุมัติแก้ไข contract ของทีมเมื่อ `2026-09-01`
 - Historical coverage ใช้ช่วงที่ทีมอนุมัติสำหรับแต่ละ release และต้องบันทึก requested/actual range แยกตาม symbol กับ interval; current daily coursework release ใช้ `2016-08-25` ถึง `2026-08-25`
 - Trading calendar อ้างอิงปฏิทินและ session ทางการของ SET
 - Prediction รอบมาตรฐานทำเวลา `15:45:00` และต้องสร้างสำเร็จก่อน `16:00:00` ตาม `Asia/Bangkok`; เวลา `16:00:00` ไม่ได้รับอนุญาต
@@ -49,7 +49,7 @@ Daily grain:
 Primary key = symbol + interval + trade_date
 
 Intraday grain:
-หนึ่งแถว = หนึ่ง symbol × หนึ่ง interval=30m × หนึ่ง bar timestamp
+หนึ่งแถว = หนึ่ง symbol × หนึ่ง interval=10m × หนึ่ง bar timestamp
 Primary key = symbol + interval + timestamp
 ```
 
@@ -66,19 +66,19 @@ Primary key = symbol + interval + timestamp
 | `source_symbol` | string | ไม่ได้ | symbol ตาม source |
 | `market` | string | ไม่ได้ | ต้องเป็น `SET` ในขอบเขตปัจจุบัน |
 | `currency` | string | ไม่ได้ | ต้องเป็น `THB` ในขอบเขตปัจจุบัน |
-| `interval` | string | ไม่ได้ | อนุญาต `1d` หรือ `30m`; interval อื่นเป็น contract change |
+| `interval` | string | ไม่ได้ | อนุญาต `1d` หรือ `10m`; interval อื่นเป็น contract change |
 | `open` | decimal | ไม่ได้ใน complete bar | ราคาเปิดของ bar |
 | `high` | decimal | ไม่ได้ใน complete bar | ราคาสูงสุดของ bar |
 | `low` | decimal | ไม่ได้ใน complete bar | ราคาต่ำสุดของ bar |
 | `close` | decimal | ไม่ได้ใน complete bar | ราคา raw/unadjusted ปิดหรือราคาสุดท้ายของ bar ตามนิยาม source |
 | `volume` | integer หรือ decimal ตาม spec | ไม่ได้ใน complete bar | จำนวนหน่วยซื้อขาย; ต้องระบุว่า source รวม auction/trade report/odd lot หรือไม่ |
 | `is_complete` | boolean | ไม่ได้ | `true` เมื่อ bar ปิดแล้วและผ่าน completeness rule |
-| `is_set_trading_window` | boolean | ไม่ได้สำหรับ iTick `30m` | `true` เมื่อ bar label อยู่ในช่วง SET `09:30–16:30` รวม opening/closing labels |
+| `is_set_trading_window` | boolean | ไม่ได้สำหรับ intraday `10m` | `true` เมื่อ bar label อยู่ในช่วง SET `09:30–16:30` รวม opening/closing labels |
 | `retrieved_at` | timezone-aware datetime | ไม่ได้ | เวลาที่ดึงข้อมูล เพื่อ audit และ point-in-time analysis |
 
 ควรใช้ decimal หรือ integer ที่รักษาค่าเดิมจาก source ห้ามลด precision ระหว่าง raw ingestion
 
-สำหรับ `1d` ให้ใช้ `trade_date` เป็นแกนหลักและห้ามตีความ timestamp ที่ provider ฝังมาเป็นเวลาที่รู้ราคาปิด ส่วน `30m` ต้องมี timezone-aware `timestamp` และต้องยืนยันใน Phase 2 ว่า provider label หมายถึงเวลาเริ่มหรือเวลาสิ้นสุดของ bar
+สำหรับ `1d` ให้ใช้ `trade_date` เป็นแกนหลักและห้ามตีความ timestamp ที่ provider ฝังมาเป็นเวลาที่รู้ราคาปิด ส่วน `10m` ต้องมี timezone-aware `timestamp` และต้องยืนยันใน Phase 2 ว่า provider label หมายถึงเวลาเริ่มหรือเวลาสิ้นสุดของ bar
 
 ## Optional แต่ต้องเก็บหาก source มีให้
 
@@ -132,7 +132,7 @@ SET OAQ นิยาม price, turnover, corporate-action และ instrument-s
 4. bar ต้องอยู่ใน session ที่อนุมัติ หรือมีสถานะอธิบายข้อยกเว้น
 5. ห้ามใช้ incomplete/current bar เป็น input ของ prediction
 6. missing timestamp ต้องจำแนกเป็น holiday, intermission, suspended/no-trade หรือ data loss ก่อนเติมค่า
-7. `30m` bar จะเป็น complete ได้ต่อเมื่อ interval สิ้นสุดแล้ว source finalize ค่าแล้ว และ bar พร้อมใช้ไม่ช้ากว่า `prediction_at`
+7. `10m` bar จะเป็น complete ได้ต่อเมื่อ interval สิ้นสุดแล้ว source finalize ค่าแล้ว และ bar พร้อมใช้ไม่ช้ากว่า `prediction_at`
 8. `1d` bar ของวันปัจจุบันห้ามเป็น feature ของ prediction เวลา `15:45` เพราะ official close ยังไม่เกิดขึ้น
 
 SET กำหนดสอง trading sessions และมี random opening/closing time ([SET Trading Hours](https://www.set.or.th/en/market/information/trading-procedure/trading-hours)) ดังนั้น validation ห้ามสมมติว่าทุกวันต้องเริ่มหรือจบตรงนาทีเดียวกัน

@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "symbol": "ADVANC",
+    "interval": "1min",
+    "timezone": "Asia/Bangkok"
+  },
+  "values": [
+    {"datetime": "2026-09-01 10:09:00", "open": "300", "high": "301", "low": "300", "close": "301", "volume": "110"},
+    {"datetime": "2026-09-01 10:08:00", "open": "300", "high": "300", "low": "299", "close": "300", "volume": "100"},
+    {"datetime": "2026-09-01 10:07:00", "open": "299", "high": "300", "low": "299", "close": "300", "volume": "90"},
+    {"datetime": "2026-09-01 10:06:00", "open": "299", "high": "299", "low": "298", "close": "299", "volume": "80"},
+    {"datetime": "2026-09-01 10:05:00", "open": "298", "high": "299", "low": "298", "close": "299", "volume": "70"},
+    {"datetime": "2026-09-01 10:04:00", "open": "298", "high": "298", "low": "297", "close": "298", "volume": "60"},
+    {"datetime": "2026-09-01 10:03:00", "open": "297", "high": "298", "low": "297", "close": "298", "volume": "50"},
+    {"datetime": "2026-09-01 10:02:00", "open": "297", "high": "297", "low": "296", "close": "297", "volume": "40"},
+    {"datetime": "2026-09-01 10:01:00", "open": "296", "high": "297", "low": "296", "close": "297", "volume": "30"},
+    {"datetime": "2026-09-01 10:00:00", "open": "296", "high": "296", "low": "295", "close": "296", "volume": "20"}
+  ]
+}

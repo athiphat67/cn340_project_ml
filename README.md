@@ -268,9 +268,9 @@ TRUNCATED แล้วผลต้องเท่ากันทุกบิต 
 
 ## สถานะปัจจุบัน
 
-Phase 1 master-dataset contract ได้รับอนุมัติเมื่อ `2026-08-25` โดยกำหนด interval `30m`/`1d`, target ทั้ง 3 task, prediction เวลา `15:45`, deadline ก่อน `16:00`, raw-price policy และ blind-test window แล้ว
+Phase 1 master-dataset contract ได้รับอนุมัติเดิมเมื่อ `2026-08-25` และแก้ไขเมื่อ `2026-09-01` โดยกำหนด interval `10m`/`1d` (`10m` แทน `30m`), target ทั้ง 3 task, prediction เวลา `15:45`, deadline ก่อน `16:00`, raw-price policy และ blind-test window แล้ว
 
-Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: เลือกใช้ Yahoo เป็น primary source สำหรับข้อมูลย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC` (`2016-08-25` ถึง `2026-08-25`) และใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน โดยทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume`; ส่วน `30m` ยัง deferred และไม่ใช่ final source
+Phase 2 ปิดแบบ `PASS_WITH_WARNINGS` สำหรับ **daily (`1d`) coursework release**: เลือกใช้ Yahoo เป็น primary source สำหรับข้อมูลย้อนหลัง 10 ปีของ `KBANK` และ `ADVANC` (`2016-08-25` ถึง `2026-08-25`) และใช้ SET ตรวจสอบราคาปิดในช่วงที่ซ้อนทับกัน โดยทีมยอมรับการเก็บ raw ใน private repository, ยอมรับการไม่มี fallback และกำหนด volume เป็น `Yahoo-reported daily volume`; ส่วน `10m` ได้รับอนุมัติเป็น intraday scope ใหม่ แต่ยังไม่มี final release
 
 Phase 3 ปิดสถานะ `PASS`: เก็บ Yahoo daily raw data แบบ immutable ได้ 2,435 แถวต่อหุ้น พร้อม
 manifest, retrieval log, requested/actual coverage และ SHA-256 checksum
