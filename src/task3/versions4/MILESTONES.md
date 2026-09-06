@@ -7,8 +7,9 @@
 ## เริ่มอ่านตรงนี้
 
 - ขั้นปัจจุบัน: **M1 — Data quality** · M0 ปิดแล้วตาม S25 (2026-09-06)
-- งานปัจจุบัน: **sign-off ข้อเสนอห้าข้อใน [PROTOCOL.md](PROTOCOL.md) §1.2 เพื่อปิด M0** — ทั้งห้าเป็นการตัดสินล้วน ไม่ต้องรอข้อมูล
-  ที่เหลือ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวาง M0
+- งานปัจจุบัน: **เจ้าของสร้าง `audit_s1_input_manifest.approved.json` แล้วให้ผู้ดูแลข้อมูลรัน snapshot** — ขั้นที่ 3–4 ใน [IMPLEMENTATION.md](IMPLEMENTATION.md) §10
+  สคริปต์ snapshot (§2) เขียนเสร็จ 2026-09-06 พร้อม tests สังเคราะห์ 11 ข้อ; ยังไม่แตะ input จริง
+  ค่าที่รอ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวางการอนุมัติขอบเขตนี้
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
   ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03) · W5/`pywt` ปิดแล้ว 2026-09-06 (pin `1.8.0`)
 - Q10 corporate-action ledger: ตรวจ schema ของ raw sources เมื่อ 2026-09-06 พบ cash dividend ครบทั้ง S0/S1
@@ -72,7 +73,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | ขั้น | ผลส่งมอบ | สถานะ | หลักฐาน / การอนุมัติ |
 |---|---|---|---|
 | M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | **DONE** | S25 (2026-09-06) ปิดห้าข้อเสนอ; เกณฑ์ครบตาม protocol §1.2 · `v4-protocol-draft-20` |
-| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | IN_PROGRESS | IMPLEMENTATION.md ครบ · รอ review ขอบเขตสคริปต์ snapshot · Q01 ยัง BLOCKED |
+| M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | IN_PROGRESS | Snapshot code + tests พร้อม · รอ manifest ที่อนุมัติและการรันโดยผู้ดูแลข้อมูล · Q01 ยัง BLOCKED |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | NOT_STARTED | — |

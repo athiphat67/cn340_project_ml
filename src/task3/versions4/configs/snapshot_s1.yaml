@@ -1,0 +1,34 @@
+# Bounded S1 snapshot — protocol §3.8 (S20), IMPLEMENTATION.md §2.
+# This file is the only source of truth for bounds, partitions and output root.
+snapshot_id: s1_calib_001
+protocol_revision: v4-protocol-draft-20
+scope: S1_CALIBRATION
+
+bounds:
+  start: 2021-01-04
+  end: 2023-07-14
+  inclusive: true
+
+cutoff:
+  field: bar_end
+  time: "15:59:00"
+  # A bar whose cutoff field equals 15:59:00 is a candidate origin (protocol §2.3),
+  # so the boundary bar belongs to AT_OR_BEFORE_15_59.
+  boundary: AT_OR_BEFORE
+  partitions: [AT_OR_BEFORE_15_59, AFTER_15_59]
+
+# Peer set fixed at four symbols (S08); labels for the two modelled symbols only.
+streams:
+  intraday: [ADVANC, BBL, KBANK, KTB]
+  gold_labels: [ADVANC, KBANK]
+  silver_labels: [ADVANC, KBANK]
+
+# The CA ledger is emitted from the silver_labels file already open (§2.3),
+# never as a ninth input stream.
+ca_from_role: silver_labels
+
+output_root: data/processed/task3_v4/s1_audit_snapshot
+registry: src/task3/versions4/registries/snapshot_s1_spec.json
+
+verify:
+  sample_rows_per_unit: 4

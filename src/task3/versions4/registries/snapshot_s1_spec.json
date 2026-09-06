@@ -1,0 +1,47 @@
+{
+  "registry_id": "snapshot_s1_spec",
+  "protocol_revision": "v4-protocol-draft-20",
+  "scope": "S1_CALIBRATION",
+  "contains_prices": false,
+  "schema_source": "Field schemas are not duplicated here; the input manifest is the single source for intraday and Gold, and pipeline/snapshot/build.py pins SILVER_SCHEMA and CA_SCHEMA for the two derived roles (IMPLEMENTATION.md 2.7).",
+  "partitions": {
+    "intraday": "intraday/source={source}/symbol={symbol}/trade_date={date}/cutoff_partition={partition}/part.parquet",
+    "labels_gold": "labels_gold/symbol={symbol}/trade_date={date}/part.parquet",
+    "labels_silver": "labels_silver/symbol={symbol}/trade_date={date}/part.parquet",
+    "ca": "ca/symbol={symbol}/part.parquet"
+  },
+  "purpose_permissions": {
+    "ORIGIN": ["intraday@AT_OR_BEFORE_15_59"],
+    "STRUCTURE": ["intraday@AT_OR_BEFORE_15_59", "intraday@AFTER_15_59"],
+    "LABEL": ["labels_gold", "labels_silver"],
+    "CA": ["ca"]
+  },
+  "partition_semantics": "Splitting by trade_date and cutoff_partition is storage only and certifies no time semantics; Q03 still has to confirm timezone, bar-end and session (protocol 3.8 rule 6).",
+  "required_evidence": [
+    "snapshot_id",
+    "status",
+    "bounds",
+    "cutoff",
+    "protocol_revision",
+    "config_sha256",
+    "manifest_sha256",
+    "inputs",
+    "runtime",
+    "units",
+    "row_count",
+    "out_of_bounds_rows",
+    "field_equality",
+    "path_provable_bounds",
+    "unit_digests",
+    "verified_at"
+  ],
+  "forbidden_in_build": [
+    "adjusted close",
+    "normalisation",
+    "imputation",
+    "de-duplication",
+    "filled bars",
+    "timezone conversion of a stored value",
+    "any derived corporate-action ratio or delta"
+  ]
+}

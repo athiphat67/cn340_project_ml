@@ -1,6 +1,7 @@
 # Task 3 v4 — M1 implementation plan
 
-สถานะ: **DRAFT — สำหรับ review ก่อนอนุมัติเขียนโค้ด/รัน audit**
+สถานะ: **§2 snapshot เขียนโค้ดแล้ว (2026-09-06) · §3–§8 audit ยัง DRAFT รอ review ก่อนเขียนโค้ด**
+รันจริงยังต้องอนุมัติแยกทุกกรณี
 วันที่: 2026-09-06 · อ้างอิง [`PROTOCOL.md`](PROTOCOL.md) `v4-protocol-draft-20`, S17–S20, S25 และ Q01–Q10
 
 เอกสารนี้แปลง §3 ของ protocol เป็น interface, schema และ test ที่เขียนโค้ดได้ทันที
@@ -30,8 +31,10 @@
 และ hash ไบต์แบบไม่ decode payload; ไม่อ่าน statistics ของราคา
 
 - Parquet ทั้งห้าไฟล์มี **หนึ่ง row group ต่อไฟล์** จึง prune ก่อน decode ไม่ได้ → `Q01_BLOCKED`
-- Silver JSON เป็นไฟล์เดียวคลุม 2016–2026 (คร่อม S2) ยังไม่ parse payload
-  checksum พบใน lineage ของหุ้นนั้น แต่ลำดับใน list ไม่ใช่หลักฐาน path-to-hash binding (S20 ข้อ 7)
+- Silver JSON เป็นไฟล์เดียวคลุม 2016–2026 (คร่อม S2) build จึงต้องตัดตาม S1 bounds ก่อนเสมอ
+  **path↔hash ปิดแล้ว 2026-09-06 (S20 ข้อ 7):** recompute sha256 ของไฟล์ที่ path นั้น → ตรงกับ manifest,
+  เป็นสมาชิก `raw_sha256` ของ symbol ตัวเอง และไม่มี symbol อื่นอ้างซ้ำ
+  ลำดับใน list ใช้เป็นหลักฐานไม่ได้จริง — hash ของ `response.json` อยู่ index 0 แต่ path อยู่ index 1
 - ชนิด timestamp ที่มี timezone ใน schema **ไม่ใช่** หลักฐานว่า timezone ของ raw source ถูกต้อง
 - Manifest ยัง `DRAFT_NOT_EXECUTABLE`
 
@@ -71,8 +74,12 @@ Audit reader ต้องปฏิเสธ directory ที่ไม่มี `
 | Silver label | `labels_silver/symbol=<sym>/trade_date=<d>/` | `LABEL` |
 | CA ledger | `ca/symbol=<sym>/` | `CA` |
 
-`cutoff_partition` คำนวณจาก timestamp/bar-end field ที่ pin ใน config
+`cutoff_partition` คำนวณจาก field ที่ pin ใน config (`bar_end`) โดยเทียบ **เวลาในวัน**
+แท่งที่ `bar_end == 15:59:00` อยู่ใน `AT_OR_BEFORE_15_59` เพราะเป็น candidate origin ตาม protocol §2.3 (M1-29)
 **การแบ่งนี้เป็นการจัดเก็บ ไม่รับรอง time semantics** — Q03 ยังเป็น gate (S20 ข้อ 6)
+
+`build` จบที่สถานะ `WRITING` พร้อม `build_report.json` · `verify` เป็นตัวเขียน `READY.json`/`FAILED.json`
+หลังผ่าน gate ครบ จึงไม่มีทางที่ `READY` จะถูกเขียนโดยไม่ผ่าน verification
 
 ### 2.3 CA ledger เข้ามาที่นี่ ไม่ใช่ input ใหม่
 
@@ -89,6 +96,9 @@ Yahoo `response.json` ที่เป็น Silver label source **คือไ�
 
 Gold/Silver แยกตาม source/symbol/trade_date · ไม่มีการ substitute source
 Silver build **หยุดก่อน decode** หาก exact path→sha256 evidence ยังไม่ผ่าน
+กติกา binding (S20 ข้อ 7): recompute sha256 ของไฟล์ที่ path นั้น → ต้องตรงกับ manifest,
+ต้องเป็นสมาชิก `raw_sha256` ของ symbol ตัวเอง และต้องไม่มี symbol อื่นอ้าง digest เดียวกัน
+**ห้ามจับคู่จากลำดับ list ทุกกรณี** (M1-24)
 เก็บทุก field ที่ Q02/Q05/Q08/Q09/Q10 ต้องใช้ + lineage
 **ห้าม** ใช้ adjusted close, normalize, impute, deduplicate, เติมแท่ง หรือแปลง timezone
 
@@ -110,6 +120,10 @@ Gold 2 + Silver 2) โดย CA partition มาจากไฟล์ Silver เ
 field preservation · no out-of-bounds rows ·
 `READY.json` · verification PASS ทุกข้อ · ล้มเหลวให้ส่ง FAILED report กลับ **ไม่แทน source ไม่ผ่อน bounds**
 
+`--input-manifest` ต้องเป็น `audit_s1_input_manifest.approved.json` ซึ่งเจ้าของเป็นผู้สร้างจาก draft
+โดยตั้ง `status: APPROVED`, `row_read_authorized: true` และ `protocol_revision` ให้ตรงกับ config
+`validate` ปฏิเสธ draft ทุกกรณี · `--output-root` ต้องตรงกับ `output_root` ใน config ไม่งั้นหยุด
+
 ```bash
 python3.11 -m src.task3.versions4.pipeline.snapshot validate \
   --input-manifest src/task3/versions4/registries/audit_s1_input_manifest.approved.json \
@@ -121,6 +135,13 @@ python3.11 -m src.task3.versions4.pipeline.snapshot build \
 python3.11 -m src.task3.versions4.pipeline.snapshot verify \
   --snapshot data/processed/task3_v4/s1_audit_snapshot/<snapshot_id>
 ```
+
+### 2.7 สิ่งที่ implementation ตัดสินต่างจากร่างเดิม
+
+| หัวข้อ | ร่างเดิม | ที่ทำจริง | เหตุผล |
+|---|---|---|---|
+| `registries/snapshot_s1_spec.json` | เก็บ schema ด้วย | เก็บ partitions/permissions/required evidence; schema อ้าง manifest + `SILVER_SCHEMA`/`CA_SCHEMA` | ไม่ให้ field list มีสองแหล่งที่ drift ออกจากกัน |
+| `READY.json` | "build เขียนเป็นไฟล์สุดท้าย" | `verify` เป็นผู้เขียนหลังผ่าน gate | build ไม่มีสิทธิ์ประกาศ READY ด้วยตัวเอง |
 
 ## 3. โครงไฟล์ของ audit
 
@@ -328,6 +349,8 @@ ID ใช้ prefix `M1-` เพื่อไม่ชนกับ `T-NN` ขอ�
 | M1-25 | Build แก้ค่า field ใด ๆ (field mutation) | S20 ข้อ 8 |
 | M1-26 | Run ID ซ้ำแล้ว overwrite output เดิม | S19 ข้อ 6 |
 | M1-27 | Output/error message มีแถวนอก scope | §4.1 |
+| M1-29 | Build วางแท่ง `bar_end == 15:59:00` ผิด partition | §2.2, protocol §2.3 |
+| M1-30 | CA build เขียน ex-date นอก S1, ทิ้ง epoch ดิบ หรือคำนวณ `δ`/ratio เอง | §2.3, S20 ข้อ 8 |
 
 ## 9. คำสั่ง
 
@@ -345,11 +368,13 @@ python3.11 -m src.task3.versions4.pipeline.audit run --config src/task3/versions
 ## 10. ลำดับอนุมัติถัดไป
 
 1. ~~Sign-off ข้อเสนอ 1 (Q10)~~ — ปิดแล้วตาม S25
-2. Review ขอบเขตไฟล์/config/tests ของ **snapshot** (§2) → อนุมัติเขียนสคริปต์
-3. ผู้ดูแลข้อมูลรัน snapshot → ส่ง `READY`/`FAILED` evidence กลับ → ปิด Q01
-4. Review ขอบเขตไฟล์/config/tests ของ **audit** (§3–§8) → อนุมัติเขียนโค้ด
-5. อนุมัติรัน audit จริงบน snapshot ที่ `READY`
-6. รายงาน S1 audit + ข้อเสนอ threshold/dispositions/blockers → เจ้าของตัดสิน (S18 ข้อ 12)
+2. ~~Review ขอบเขต + เขียนสคริปต์ **snapshot** (§2)~~ — เขียนแล้ว 2026-09-06,
+   tests สังเคราะห์ 11 ข้อผ่าน, ยังไม่แตะ input จริง
+3. เจ้าของสร้าง `audit_s1_input_manifest.approved.json` จาก draft (§2.6)
+4. ผู้ดูแลข้อมูลรัน `validate` → `build` → `verify` → ส่ง `READY`/`FAILED` evidence กลับ → ปิด Q01
+5. Review ขอบเขตไฟล์/config/tests ของ **audit** (§3–§8) → อนุมัติเขียนโค้ด
+6. อนุมัติรัน audit จริงบน snapshot ที่ `READY`
+7. รายงาน S1 audit + ข้อเสนอ threshold/dispositions/blockers → เจ้าของตัดสิน (S18 ข้อ 12)
 
 อนุมัติ implementation ด้วย synthetic fixtures แยกจากการรัน snapshot จริงได้
 แผนนี้ไม่อ้างว่าผ่าน M0/M1 และไม่ใช่การอนุมัติคำสั่งรันจริง

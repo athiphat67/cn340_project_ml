@@ -1,6 +1,6 @@
 {
   "status": "DRAFT_NOT_EXECUTABLE",
-  "protocol_revision": "v4-protocol-draft-12",
+  "protocol_revision": "v4-protocol-draft-20",
   "scope": "S1_CALIBRATION",
   "audit_train_start": "2021-01-04",
   "audit_train_end": "2023-07-14",
@@ -708,14 +708,11 @@
       "source_revision": "sha256:107d66d1bd8ce94197e2b7609b6527c2dd3c6b899a2f8015d4253bda2652f3e9",
       "schema": null,
       "readiness": "Q01_BLOCKED",
-      "reason": "Raw JSON payload not parsed; bounded extraction and schema remain unverified.",
+      "reason": "Raw JSON payload not parsed by the agent; bounded extraction still happens in the snapshot build, run by the data steward.",
       "allowed_source": "yahoo_chart",
-      "lineage_sha256_candidates": [
-        "107d66d1bd8ce94197e2b7609b6527c2dd3c6b899a2f8015d4253bda2652f3e9",
-        "f7203b40c59b71826ed8b9efb66a2aed66771b8715c3a9f15d67d0dd006d6851"
-      ],
       "checksum_present_in_lineage": true,
-      "path_hash_binding": "PENDING: parallel lineage lists do not establish positional pairing"
+      "path_hash_binding": "RESOLVED",
+      "path_hash_binding_evidence": "Recomputed sha256 of the file at this exact path equals the recorded digest, the digest is a member of this symbol raw_sha256 in the lineage record, and no other symbol claims it. List order is not used and is in fact misaligned: the response.json digest sits at index 0 while its path sits at index 1. Checked 2026-09-06; enforced by pipeline/snapshot/spec.py resolve_silver_binding."
     },
     {
       "path": "data/raw/yahoo_chart/1d/ADVANC/20260825T121909129585Z/response.json",
@@ -727,20 +724,26 @@
       "source_revision": "sha256:0bfce59268b490c441115e3b3d9dffbdda2ebbdde90bea49f1710bf140f7bd39",
       "schema": null,
       "readiness": "Q01_BLOCKED",
-      "reason": "Raw JSON payload not parsed; bounded extraction and schema remain unverified.",
+      "reason": "Raw JSON payload not parsed by the agent; bounded extraction still happens in the snapshot build, run by the data steward.",
       "allowed_source": "yahoo_chart",
-      "lineage_sha256_candidates": [
-        "0bfce59268b490c441115e3b3d9dffbdda2ebbdde90bea49f1710bf140f7bd39",
-        "b97e9b08ecdf035bca1dfae883ade985f65ead769b079b7a1bb5e99a26b6b6c3"
-      ],
       "checksum_present_in_lineage": true,
-      "path_hash_binding": "PENDING: parallel lineage lists do not establish positional pairing"
+      "path_hash_binding": "RESOLVED",
+      "path_hash_binding_evidence": "Recomputed sha256 of the file at this exact path equals the recorded digest, the digest is a member of this symbol raw_sha256 in the lineage record, and no other symbol claims it. List order is not used and is in fact misaligned: the response.json digest sits at index 0 while its path sits at index 1. Checked 2026-09-06; enforced by pipeline/snapshot/spec.py resolve_silver_binding."
     }
   ],
-  "output_root": "artifacts/task3/v4/m1/<run_id>/",
   "blockers": [
     "Q01: bounded decode not demonstrated for original Parquet inputs",
     "Q01: Silver JSON requires separately approved bounded input preparation",
     "Source/timezone/session/label availability evidence pending; metadata inspection is not an audit pass"
-  ]
+  ],
+  "approval": {
+    "note": "The owner approves by copying this file to audit_s1_input_manifest.approved.json and setting the three fields below; pipeline.snapshot refuses the draft.",
+    "required_on_approval": {
+      "status": "APPROVED",
+      "row_read_authorized": true,
+      "protocol_revision": "must equal configs/snapshot_s1.yaml"
+    }
+  },
+  "audit_output_root": "artifacts/task3/v4/m1/<run_id>/",
+  "audit_output_root_note": "Audit run directory only. The S1 snapshot root is configs/snapshot_s1.yaml output_root (data/processed/task3_v4/s1_audit_snapshot)."
 }
