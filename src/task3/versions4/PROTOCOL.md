@@ -1,8 +1,8 @@
 # Task 3 v4 — Development Protocol
 
-สถานะ: **M0 CLOSED — ข้อเสนอห้าข้อ sign-off แล้วตาม S25 (2026-09-06); เกณฑ์ M0 ครบตาม §1.2**
+สถานะ: **M0–M3 CLOSED — S25 (M0) · S28 (M1) · S31 (M2) · S30 (M3); M4 เริ่มได้**
 
-Revision: `v4-protocol-draft-23` · วันที่: 2026-09-07 · ผู้ตัดสินใจ: Big
+Revision: `v4-protocol-draft-24` · วันที่: 2026-09-07 · ผู้ตัดสินใจ: Big
 
 เอกสารนี้รวม prediction specification และกติกาพัฒนา v4 ตาม
 [MILESTONES.md](MILESTONES.md) การอนุมัติให้ร่างโครงไม่ใช่การอนุมัติค่าทดลอง
@@ -58,13 +58,16 @@ Revision: `v4-protocol-draft-23` · วันที่: 2026-09-07 · ผู้�
 | S26 | Session schedule, calendar/close corroboration และค่าที่รับจาก M1 รอบแรก | APPROVED | ตาราง session ของ SET, อนุญาต Q03 ใช้ SETSMART เป็น calendar evidence และเทียบ close ของแท่งสุดท้าย, ตัด `2021-04-01`, รับ staleness 120 s และ `min_coverage` 208 แท่ง; `label_lag` ยัง PENDING | §3.9 |
 | S27 | Disposition ของ `CLOSE_MISMATCH` และ `label_lag` | APPROVED | 13 symbol-days เป็น `NO_PREDICTION` (ไม่มี origin/target แต่แท่งยังอยู่ในประวัติ); `label_lag = 1` วันทำการ เป็นสมมติฐานตาม S10 ไม่ใช่ค่าที่วัดได้ | §3.10 |
 | S28 | รับรอง M1 | APPROVED | รับรอง **`S1_READY / S0_BLOCKED`** ตาม S16; A2/history-comparison gate ยัง blocked และไม่ขยายสิทธิ์ไป S2 | §3.11 |
+| S29 | ค่าที่ D04/D06/D07/D08 เปิดไว้ สำหรับรอบอ้างอิง M2 | APPROVED | agent เลือกค่าใต้คำสั่งเจ้าของ 2026-09-07 แล้ว pin ก่อนรัน; เจ้าของเซ็นรับพร้อม S31 | `m2_frozen_values.json` |
+| S30 | ขอบเขต EDA และทะเบียนสมมติฐาน M3 | APPROVED | `EDA_SCOPE.md` + `HYPOTHESES.md` รุ่น 2 + FEATURES.md ภาค F4; ครอบ P1 (สี่ค่าที่ M2 เปิดไว้) และ P2 (สมมติฐานวันหยุด ต.ค. 2026) | §6, HYPOTHESES.md |
+| S31 | รับรอง M2 และกติกาความครบถ้วนที่ใช้ต่อ | APPROVED | รับผลรอบอ้างอิง M2 ตามที่รัน; ยืนยันสี่ค่าของ P1; ให้ `calibrated_training_p05` มีผลตั้งแต่ P3 เป็นต้นไป โดยไม่แก้เลข M2 ที่รันไปแล้ว | §3.12 |
 | D02 | Data acceptance | POLICY_APPROVED | คงหลัก quality ของ v3; ตรวจ thresholds/semantics ใหม่สำหรับ 1min ตาม S10–S20; S26 ปิด session schedule และค่า threshold รอบแรกแล้ว | §3, §3.9 |
 | D03 | ขอบเขตอ่านและ folds | POLICY_APPROVED | zones/folds, expanding training, freeze ภายใน block, สาม arms และกฎ warm-up ปิดตาม S25; fit registry/calendar/lag รอ M1 | §4 |
 | D04 | Preprocessing | POLICY_APPROVED | Ridge scale แบบ train-only, ExtraTrees ไม่ scale; รอบอ้างอิงใช้ constant imputation ซึ่ง FEATURES.md §9 ปิดค่าแล้ว; เหลือลำดับ transform และ serialization | §5 |
 | D05 | EDA และ change control | POLICY_APPROVED | Mechanism → hypothesis → comparator → registered criteria/budget → evidence; ทะเบียนจริงก่อนรัน | §6 |
-| D06 | Feature specifications | POLICY_APPROVED | Reference ablation matrix อนุมัติตาม S23; FEATURES.md ปิดสูตร/lookbacks/missingness/F3 แล้ว; Q10 pin CA source แล้ว เหลือค่าที่รอ M1 | §7 |
-| D07 | Baseline/model/search | POLICY_APPROVED | ตารางห้ารอบ/48 reference configs และ ExtraTrees ห้า seeds ตาม S23; exact params/seed values/search และ stopping rule ต่อชุดยังต้อง pin | §8 |
-| D08 | เกณฑ์ตัดสินผล | POLICY_APPROVED | RMSE primary, MAE/tails/skill; fallback population และ bootstrap block length ปิดตาม S25; eligibility/tie-break/tolerance ยังต้องปิดก่อนเห็นผล | §9 |
+| D06 | Feature specifications | APPROVED | Reference ablation matrix ตาม S23; FEATURES.md ปิดสูตร/lookbacks/missingness/F3/F4 แล้ว; Q10 pin CA source แล้ว; กติกาความครบถ้วนต่อหน้าต่างปิดตาม S31 | §7 |
+| D07 | Baseline/model/search | APPROVED | ตารางห้ารอบ/48 reference configs และ ExtraTrees ห้า seeds ตาม S23; exact params/seeds/parameters ปิดใน `m2_frozen_values.json` และเซ็นรับตาม S31 | §8 |
+| D08 | เกณฑ์ตัดสินผล | APPROVED | RMSE primary, MAE/tails/skill; fallback population และ bootstrap block length ปิดตาม S25; eligibility/tie-break/tolerance/CI rule ปิดตาม S31 ก่อนเห็นผล M4 | §9 |
 | D09 | Integrity และ freeze | POLICY_APPROVED | สูตรมีแหล่งอ้างอิงและ independent fixtures พร้อม leakage/fit-scope/peer tests; tolerances และ suite mapping ก่อนรัน | §10 |
 
 หลักฐาน S01–S02: คำสั่งเจ้าของให้จบที่ validation/report และการอนุมัติขอบเขต milestones
@@ -180,14 +183,14 @@ read scope / check registry / training calibration bounds** และ pending �
 tolerance `atol` เป็น `1e-15` (FEATURES.md §12) · zero-variance = คงคอลัมน์ (§5) ·
 `label_lag` ของ A1/A3 ใช้ `max` ของสอง source (§3.3) · bootstrap block = fit-block length (§9)
 
-**ที่เหลือทั้งหมดมีเจ้าภาพชัดแล้ว — ไม่ใช่ gate ของ M0:**
+**ที่เหลือทั้งหมดมีเจ้าภาพชัดแล้ว — ไม่ใช่ gate ของ M0** (สถานะ ณ S31, 2026-09-07):
 
-| ค้างที่ | รายการ |
-|---|---|
-| M1 | `label_lag` (ทั้งสอง source), staleness threshold, `min_coverage`, session schedule/timezone, calendar 2026 + block length, first usable training date ต่อ arm |
-| M2 | exact parameters/seed values, inner split sizes, all-missing behavior, transform order |
-| ก่อนเห็นผล M4 | eligibility/tie-break/tolerance, CI rule ของ bootstrap |
-| งาน M1 (ไม่ใช่ gate) | unblock Q01 ผ่าน snapshot ตาม S20 |
+| ค้างที่ | รายการ | สถานะ |
+|---|---|---|
+| M1 | `label_lag` (ทั้งสอง source), staleness threshold, `min_coverage`, session schedule/timezone, calendar 2026 + block length, first usable training date ต่อ arm | ✅ ปิดตาม S26/S27/S28 · ค่าอยู่ใน `m1_accepted_values.json` |
+| M2 | exact parameters/seed values, inner split sizes, all-missing behavior, transform order | ✅ ปิดตาม S29 · เซ็นรับตาม S31 |
+| ก่อนเห็นผล M4 | eligibility/tie-break/tolerance, CI rule ของ bootstrap | ✅ ปิดตาม S31 · `D08_evaluation` ใน `m2_frozen_values.json` |
+| งาน M1 (ไม่ใช่ gate) | unblock Q01 ผ่าน snapshot ตาม S20 | ✅ snapshot `s1_dev_001` READY |
 
 <a id="p2"></a>
 
@@ -696,6 +699,56 @@ config/manifest จึงยัง pin draft-22 ตามที่ผลิต�
 - `label_lag` เป็นสมมติฐาน ไม่ใช่การวัด — รายงาน M5 ต้องระบุตรง ๆ
 
 หลักฐาน S28: เจ้าของระบุ "รับรอง M1 เลย" เมื่อ 2026-09-07
+
+### 3.12 การรับรอง M2 และกติกาความครบถ้วนที่ใช้ต่อ — S31
+
+เจ้าของรับผลรอบอ้างอิง M2 เมื่อ 2026-09-07 ตามที่รันจริง หลักฐานคือ run `20260907T054524Z-3f6e04`
+และการรันซ้ำ `20260907T055540Z-3f6e04` ที่ให้ metric ทั้ง 1,960 ค่าตรงกันทุกบิต
+
+| เกณฑ์จบ M2 | สถานะ |
+|---|---|
+| ทั้งสองหุ้นรันครบตาม spec ที่อนุมัติ | 540 fits · FS0/FS1 × ห้า spec × 27 blocks × สองหุ้น |
+| ผ่าน leakage checks | L-D01 / L-D01-target / L-D08 PASS ทุก fit |
+| ทำซ้ำได้ตาม tolerance | ต่างสุด `0.0` เทียบ tolerance `1e-9` |
+| ค่าที่ D04/D06/D07/D08 เปิดไว้ถูก pin ก่อนรัน | `m2_frozen_values.json` (S29) |
+
+**S31 ปิดสามเรื่องพร้อมกัน:**
+
+1. **สี่ค่าที่ค้าง (P1) เซ็นรับแล้ว** — `mae_non_inferiority_tolerance = 0.02` บาท · ลำดับ tie-break
+   ห้าขั้น · `fit_block_length = 18` วันทำการ · seeds `[0,1,2,3,4]` และ parameters อ้างอิงของ v3
+   ทั้งหมดอยู่ใน `m2_frozen_values.json` และ **ต้องนิ่งตั้งแต่วินาทีนี้จนจบ M4**
+   การแก้ค่าใดค่าหนึ่งหลังเห็นคะแนน M4 เป็น revision ใหม่ ไม่ใช่การแก้ไข
+2. **`eligibility` / `tie_break` / `mae_non_inferiority_tolerance` / `ci_rule` ของ D08 ปิดครบ**
+   ก่อนเห็นผล M4 ตามที่ §9 บังคับ
+3. **กติกาความครบถ้วนต่อหน้าต่างสลับเป็น `calibrated_training_p05` ตั้งแต่ P3 เป็นต้นไป**
+   เลข M2 ที่รันไปแล้วไม่แก้ — `coverage_rule_history` ใน registry บันทึกว่ารอบใดใช้กติกาใด
+   และ `run_report.json` ของทุก run บันทึก `coverage_rule` ที่บังคับใช้จริงในรอบนั้น
+
+**สิ่งที่การรับรองนี้ไม่ครอบ:**
+
+- **ตัวเลข M2 ไม่ใช่ comparator ของ M4** — คนละกติกาความครบถ้วน จึงคนละค่า feature
+  M4 ต้องเทียบกับ baseline ที่รันใต้ `calibrated_training_p05` (P3) เท่านั้น
+- ไม่ขยายขอบเขตไป arm `A2_S0S1` (S0 ยัง blocked) และไม่แตะ S2
+- ผล M2 นับเป็น development evidence ที่เห็นแล้ว · `prior_visibility` ใน `m3_hypotheses.json`
+  บันทึกว่า V13/V14 สืบมาจากผลนั้น รายงาน M5 ต้องระบุตรง ๆ ว่าไม่ใช่คำทำนายแบบปิดตา
+
+**Baseline ใต้กติกาใหม่ (P3) — run `20260907T091454Z-e3a636`:**
+
+| หุ้น | Set | N | B0_RW | B1_DRIFT | B2_OLS_F0 | RIDGE | ET_ENS5 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| KBANK | FS0 | 510 | 0.4985 | 0.4984 | 0.4976 | 0.4985 | 0.5030 |
+| KBANK | FS1 | 510 | 0.4985 | 0.4984 | 0.4976 | 0.4775 | **0.4748** |
+| ADVANC | FS0 | 508 | 1.1333 | 1.1346 | 1.1221 | 1.1252 | 1.1297 |
+| ADVANC | FS1 | 508 | 1.1333 | 1.1346 | 1.1221 | 1.1052 | **1.1020** |
+
+ประชากรเท่าเดิม (510/508) และ B0/B1 ตรงทุกหลักกับรอบ M2 ตามที่ควรเป็น — สอง baseline นั้น
+ไม่อ่าน feature เลย จึงเป็นตัวตรวจว่าการสลับกติกาไม่ได้ไปแตะประชากรหรือ target
+สิ่งที่เปลี่ยนคือค่า feature เท่านั้น **นี่คือชุดตัวเลขที่ M4 ต้องใช้เทียบ ไม่ใช่ตัวเลขรอบ M2**
+
+`configs/m2_reference.yaml` ยัง pin `v4-protocol-draft-22` ตามที่ผลิตหลักฐาน P3 จริง
+ด้วยเหตุผลเดียวกับ §3.11 — แก้ config ย้อนหลังจะทำให้ digest ใน `run_report.json` ตรวจไม่ได้
+
+หลักฐาน S31: คำสั่งเจ้าของเมื่อ 2026-09-07 ให้เคลียร์เอกสารที่ขัดกันและปิด M2 อย่างเป็นทางการ
 
 <a id="p4"></a>
 

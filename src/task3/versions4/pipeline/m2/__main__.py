@@ -30,6 +30,8 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--config", type=Path, required=True)
     command.add_argument("--out", type=Path, required=True,
                          help="run directory to write close_corroboration.json into")
+    command = commands.add_parser("screen", help="E8/E9 on the training prefix; reads no target")
+    command.add_argument("--config", type=Path, required=True)
     return parser
 
 
@@ -40,6 +42,13 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "dataset":
             data = build_dataset(cfg)
             print(json.dumps(data.build_report, indent=2, ensure_ascii=False, sort_keys=True))
+            return 0
+        if args.command == "screen":
+            from .run import run_id
+            from .screen import write as write_screen
+
+            path = write_screen(cfg, run_id())
+            print(f"SCREEN {path} · E8/E9 on {cfg.dev_start}..{cfg.read_end}; no target read")
             return 0
         if args.command == "close-check":
             from .diagnostics import write

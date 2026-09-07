@@ -27,6 +27,10 @@ FORBIDDEN_KEYS = (
     "alpha", "seeds", "block_length", "tie_break",
 )
 
+#: The scope whose read bound stops before fold F1 (EDA_SCOPE.md). It builds
+#: features and scores nothing.
+TRAINING_PREFIX = "S1_TRAINING_PREFIX"
+
 REQUIRED_KEYS = (
     "protocol_revision", "scope", "snapshot", "manifest_path", "dev_start", "dev_end",
     "bounds_inclusive", "timezone", "cutoff", "session_schedule", "intraday_symbols",
@@ -64,6 +68,7 @@ class M2Config:
     manifest_path: Path
     dev_start: date
     dev_end: date
+    read_end: date
     timezone: str
     cutoff: time
     session_schedule: SessionSchedule
@@ -141,6 +146,17 @@ class M2Config:
         """The read gate. Nothing outside S1 is decodable, S2 least of all."""
         return self.dev_start <= value <= self.dev_end
 
+    def in_scope(self, value: date) -> bool:
+        """The narrower gate a training-prefix run adds on top of ``in_bounds``.
+
+        ``plan_read`` treats a day outside ``in_bounds`` as a path whose bounds
+        could not be proved and refuses the whole plan, so the planner keeps the
+        snapshot's own span and this cut is applied to the unit list before
+        anything decodes — the same split M3 makes in ``eda.prefix_units``. For
+        a scoring run ``read_end`` is ``dev_end`` and the two gates coincide.
+        """
+        return self.dev_start <= value <= self.read_end
+
 
 def _required(value: Any, name: str) -> Any:
     if value is None:
@@ -175,6 +191,10 @@ def load_config(path: Path) -> M2Config:
 
     dev_start = _as_date(raw["dev_start"], "dev_start")
     dev_end = _as_date(raw["dev_end"], "dev_end")
+    read_end = _as_date(raw["read_end"], "read_end") if "read_end" in raw else dev_end
+    if read_end > dev_end:
+        raise SnapshotError("config", "read_end reaches past the readable window",
+                            read_end=read_end, dev_end=dev_end)
     frozen_path = Path(raw["frozen_values"])
     frozen = json.loads(frozen_path.read_text(encoding="utf-8"))
     folds = Folds(tuple(
@@ -191,6 +211,7 @@ def load_config(path: Path) -> M2Config:
         manifest_path=Path(raw["manifest_path"]),
         dev_start=dev_start,
         dev_end=dev_end,
+        read_end=read_end,
         timezone=str(raw["timezone"]),
         cutoff=time.fromisoformat(str(raw["cutoff"])),
         session_schedule=SessionSchedule.from_config(raw["session_schedule"]),

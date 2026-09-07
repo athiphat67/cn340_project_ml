@@ -1,6 +1,6 @@
 {
   "registry_id": "m3_hypotheses",
-  "protocol_revision": "v4-protocol-draft-23",
+  "protocol_revision": "v4-protocol-draft-24",
   "decision": "S30 — owner approval of 2026-09-07 covering EDA_SCOPE.md and HYPOTHESES.md revision 2",
   "scope": "M4 controlled experiments on S1_GOLD_DEV",
   "note": "Every value here was fixed before a single M4 prediction existed, and every gate below was decided from the training prefix only. Changing one after an M4 score is seen is a new revision, never an edit.",
@@ -82,9 +82,15 @@
       "supersedes": "P6 — the exchange tick table is no longer needed as an approved input, because the lattice is measured with a passing consistency check."
     },
     "E8_E9": {
-      "verdict": "DEFERRED",
-      "basis": "Both need F4 implemented before they can be measured. They are reporting screens, not decision gates: a family enters the registry on mechanism, never on correlation (EDA_SCOPE.md section 5 item 2). Duplicate-formula checking was done at registration time in FEATURES.md F4.",
-      "must_run": "on the training prefix, before the first M4 scoring run"
+      "verdict": "RUN",
+      "run": "artifacts/task3/v4/m4/20260907T093759Z/",
+      "date": "2026-09-07",
+      "window": "2021-01-04..2023-07-14, the training prefix; no target column was read",
+      "E8": "All 28 new columns (20 F4 + 8 f4q_*) compute on at least 89.15% of rows on both symbols, none is zero-variance, and every gap carries a declared reason code. Nothing was dropped.",
+      "E9": "Two duplicate candidates against FS1: f4c_gk_vol vs f0_range_intraday (r=0.94 both symbols) and f4q_wav_a2_last vs f1_ret_10m (r=0.90/0.93). The f4q_* to original pairs also clear 0.90 on KBANK, which is expected: same formula, fuller grid, and FSQ replaces the originals so the two never share a set.",
+      "snap_evidence": "On identical rows the k=1 snap lifts the wavelet family from 0.7941 to 0.9926 computed on ADVANC and 0.9688 to 0.9982 on KBANK. The coverage rule could not have done this: the code was WINDOW_UNDERFLOW, not LOW_COVERAGE.",
+      "consequence": "If V06 wins, the report must separate the Garman-Klass term from the intraday range FS1 already carries.",
+      "still_open": "Correlation among the F4 families themselves is not screened; FS10 unions whatever the inner CV picks, so that redundancy is the selector's job."
     }
   },
   "selection": {

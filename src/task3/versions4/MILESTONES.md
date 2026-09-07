@@ -1,21 +1,26 @@
 # Task 3 v4 — Milestones
 
-สถานะ: **DRAFT — รออนุมัติรายละเอียด protocol**
+สถานะ: **M0–M3 ปิดครบ · M4 พร้อมเริ่มเมื่อ P3 เสร็จ**
 
-เจ้าของการตัดสินใจ: Big · วันที่ร่าง: 2026-09-05 · อัปเดต gate M0/M1: 2026-09-06
+เจ้าของการตัดสินใจ: Big · วันที่ร่าง: 2026-09-05 · อัปเดต gate M2/M3: 2026-09-07 (S31)
 
 ## เริ่มอ่านตรงนี้
 
-- ขั้นปัจจุบัน: **M2 — รันครบแล้ว รอเจ้าของรับผล** · M0 ปิดตาม S25, M1 ปิดตาม S28 (2026-09-07)
+- ขั้นปัจจุบัน: **M4 — เงื่อนไข P1–P6 ปิดครบ เริ่มรันการทดลองได้**
+  M0 ปิดตาม S25 · M1 ปิดตาม S28 · M2 ปิดตาม S31 · M3 ปิดตาม S30 (ทั้งหมด 2026-09-07)
   ขอบเขตที่รับรองคือ **`S1_READY / S0_BLOCKED`** — arm `A2_S0S1` ยังทำไม่ได้จนกว่าจะมี snapshot ของ S0
-- งานปัจจุบัน: **เจ้าของตัดสินสามข้อท้ายหัวข้อ M2** (ค่าที่ pin, กฎประชากร, การปิด M2 ด้วย arm เดียว)
-  D04/D06/D07/D08 ถูกเติมค่าไว้ครบใน [`registries/m2_frozen_values.json`](registries/m2_frozen_values.json)
-  ก่อนรันครั้งแรก และค่าจาก M1 อ่านจาก [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json):
-  staleness `120` s · `min_coverage` `208` แท่ง · `label_lag` `1` วันทำการ · unusable/no-prediction dates
-- ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
-  ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03) · W5/`pywt` ปิดแล้ว 2026-09-06 (pin `1.8.0`)
-- Q10 corporate-action ledger: ตรวจ schema ของ raw sources เมื่อ 2026-09-06 พบ cash dividend ครบทั้ง S0/S1
-  (Yahoo `events.dividends` + SETSMART `prior`/`dividendYield`) จึงไม่ต้องถอด feature ออกจาก `FS0` — รายละเอียดใน protocol §3.5
+- **ค่าทุกค่าที่ M4 ต้องใช้ล็อกครบแล้ว** — `m1_accepted_values.json` (staleness `120` s ·
+  `min_coverage` `208` แท่ง · `label_lag` `1` วันทำการ · unusable/no-prediction dates) ·
+  [`m2_frozen_values.json`](registries/m2_frozen_values.json) (D04/D06/D07/D08 รวม tie-break,
+  tolerance, seeds, CI rule) · [`m3_hypotheses.json`](registries/m3_hypotheses.json)
+  (16 ผู้สมัครต่อหุ้น, inner CV, ประชากรที่ให้คะแนน)
+  **แก้ค่าใดค่าหนึ่งหลังเห็นคะแนน M4 = revision ใหม่ ไม่ใช่การแก้ไข**
+- **กติกาความครบถ้วนสลับแล้ว** — `coverage_rule_in_force` เป็น `calibrated_training_p05`
+  ตั้งแต่ P3 เป็นต้นไป · เลข M2 ที่รันไปแล้วไม่แก้ · `coverage_rule_history` ใน registry และ
+  `coverage_rule` ใน `run_report.json` ของแต่ละ run บอกว่ารอบไหนใช้กติกาไหน
+- สูตร feature ครบทั้ง F0–F4 (64 ตัว) ใน [FEATURES.md](FEATURES.md) · D06 APPROVED ตาม S31
+- Q10 corporate-action ledger: ใช้ Yahoo `events.dividends` แหล่งเดียว (M1 พบว่า SETSMART `prior`
+  เป็นราคาปิดวันก่อน ไม่ใช่ค่าปรับปันผล) ครอบเฉพาะปันผลเงินสด · รายงาน M5 ต้องระบุตรง ๆ
 - S26 (`v4-protocol-draft-21`, 2026-09-07) อนุมัติ session schedule ของ SET, ให้ Q03 ใช้ SETSMART
   เป็น calendar evidence และเทียบ close ของแท่งสุดท้าย, ตัด `2021-04-01`, รับ staleness `120` s
   และ `min_coverage` `208` แท่ง — ค่าทั้งหมดอยู่ใน [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json)
@@ -83,9 +88,9 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 |---|---|---|---|
 | M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | **DONE** | S25 (2026-09-06) ปิดห้าข้อเสนอ; เกณฑ์ครบตาม protocol §1.2 · `v4-protocol-draft-20` |
 | M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | **DONE** | S28 (2026-09-07) รับรอง **`S1_READY / S0_BLOCKED`** · Q01–Q10 PASS บน `s1_calib_004` · run `20260906T175319Z-dc3fb7` · `v4-protocol-draft-23` |
-| M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | **AWAITING_DECISION** | รันครบสองหุ้น 540 fits · gates PASS · run `20260907T054524Z-3f6e04` · ค่าที่ pin อยู่ใน `m2_frozen_values.json` รอเจ้าของรับ |
+| M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | **DONE** | S31 (2026-09-07) รับผลตามที่รัน · 540 fits · gates PASS · run `20260907T054524Z-3f6e04` + รันซ้ำตรงทุกบิต · ค่าที่ pin อยู่ใน `m2_frozen_values.json` (S29) |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | **DONE** | S30 (2026-09-07) · `EDA_SCOPE.md` + `HYPOTHESES.md` รุ่น 2 + FEATURES.md ภาค F4 · EDA run `20260907T074427Z-485e9e` · ค่าที่ล็อกอยู่ใน `m3_hypotheses.json` |
-| M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | NOT_STARTED | — |
+| M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | **READY_TO_START** | P1–P6 ปิดครบ 2026-09-07 · baseline ใต้กติกาใหม่ `20260907T091454Z-e3a636` · E8/E9 `20260907T093759Z` · F4 implement แล้ว |
 | M5 — Freeze และ final report | Candidate/config ที่ freeze และ `final_report_v4.md` | NOT_STARTED | — |
 
 ## M0 — Protocol และขอบเขตข้อมูล
@@ -210,11 +215,11 @@ pre-open call รอบบ่าย 14:00–14:29) — รายละเอี�
 **หลักฐาน:** Config/run record, ผล checks, prediction/metric artifacts และคำสั่ง rerun
 เจ้าของรับผล M2 ก่อนเปิดชุดทดลองเพิ่มเติม; คะแนนไม่ดีไม่ใช่เหตุให้ข้าม leakage gate
 
-### สิ่งที่ทำไปแล้ว (2026-09-07) — รอเจ้าของรับผล
+### สิ่งที่ทำไปแล้ว (2026-09-07) — รับผลแล้วตาม S31
 
 **ค่าที่ D04/D06/D07/D08 เปิดไว้ ถูก pin ก่อนรันครั้งแรก** ใน
-[`registries/m2_frozen_values.json`](registries/m2_frozen_values.json) — เป็นค่าที่ agent เลือก
-ภายใต้คำสั่งของเจ้าของเมื่อ 2026-09-07 ยังไม่ใช่ decision record ที่เจ้าของเซ็น
+[`registries/m2_frozen_values.json`](registries/m2_frozen_values.json) — agent เลือกภายใต้คำสั่ง
+ของเจ้าของเมื่อ 2026-09-07 (S29) และเจ้าของเซ็นรับตาม S31 วันเดียวกัน
 รายละเอียด implementation อยู่ใน [IMPLEMENTATION.md §11](IMPLEMENTATION.md)
 
 | รายการ | ค่า/ผล |
@@ -296,11 +301,15 @@ ladder รอบ 1 (A–E × สาม arm) เป็นงาน M4 ที่�
 การรันชุดที่เหลือตอนนี้จะทำให้การลงทะเบียนสมมติฐานอ่อนลง เพราะกลายเป็นการเขียนคำทำนายหลังรู้ผล
 **ต้องบันทึกใน M3 ว่าเห็นผลของ `FS0`/`FS1` บน `A1_S1` ไปแล้ว** ตาม §4.5/§6
 
-### ค่าที่ยังรอเจ้าของเซ็นรับ (ไม่ขวางการเดินต่อ)
+### ค่าที่เจ้าของเซ็นรับแล้ว — S30/S31 (2026-09-07)
 
-`mae_non_inferiority_tolerance = 0.02` บาท · ลำดับ tie-break · `fit_block_length = 18` วันทำการ
-ซึ่งอิงสมมติฐานวันหยุด SET 2026 (13 และ 23 ต.ค.) · seeds `[0,1,2,3,4]` และ parameters
+`mae_non_inferiority_tolerance = 0.02` บาท · ลำดับ tie-break ห้าขั้น · `fit_block_length = 18`
+วันทำการ ซึ่งอิงสมมติฐานวันหยุด SET 2026 (13 และ 23 ต.ค.) · seeds `[0,1,2,3,4]` และ parameters
 อ้างอิงของ v3 (Ridge `alpha=10`, ExtraTrees 500/1.0/5/ไม่ bootstrap)
+
+นี่คือ **P1** ในตารางเงื่อนไขก่อน M4 ของ [HYPOTHESES.md §2](HYPOTHESES.md) — ปิดแล้ว
+สมมติฐานวันหยุด ต.ค. 2026 (**P2**) ยังต้องตรวจกับปฏิทิน SET ที่ประกาศจริงก่อน deploy
+แต่ไม่ขวาง M4 เพราะ fold/inner CV ทั้งหมดอยู่ในอดีต
 
 ### สิ่งที่ M2 รอบนี้ไม่ครอบ
 
@@ -349,10 +358,47 @@ fold เดิม ตัวเลขที่ได้จะเป็นค่�
 **สิ่งที่ E7 ยืนยัน:** วันที่ช่องว่างเป็นศูนย์คิดเป็น 39.2% ของ KBANK และ 34.8% ของ ADVANC
 โมเดลสองส่วนและตัวจำแนกแบบมีลำดับจึงเป็นสมมติฐานที่ตรงกับโครงสร้างของปัญหา
 
-**ที่ยังค้างไปถึง M4:** E8/E9 ต้องรันบนช่วงฝึกสอนก่อนการให้คะแนน fold แรก ·
-รัน baseline ใหม่ใต้กติกาความครบถ้วนใหม่ (P3) · ยืนยันปฏิทินวันหยุด ต.ค. 2026 ก่อน deploy
+**ที่ค้างไปถึง M4 — ปิดแล้วทั้งหมดเมื่อ 2026-09-07:** E8/E9 รันแล้วบนช่วงฝึกสอน
+(`20260907T093759Z`) · baseline ใต้กติกาใหม่รันแล้ว (`20260907T091454Z-e3a636`) ·
+ปฏิทินวันหยุด ต.ค. 2026 ยังเป็นสมมติฐานที่ต้องตรวจก่อน deploy เท่านั้น รายละเอียดอยู่ใต้หัวข้อ M4
 
 ## M4 — Controlled experiments
+
+### เงื่อนไขก่อนเริ่ม — ปิดครบ 2026-09-07
+
+| # | สถานะ | หลักฐาน |
+|---|---|---|
+| P1 สี่ค่าที่ค้างจาก M2 | ✅ | S31 · `m2_frozen_values.json` |
+| P2 ปฏิทินวันหยุด ต.ค. 2026 | ✅ รับเป็นสมมติฐาน | S30/S31 · ตรวจกับปฏิทิน SET จริงก่อน deploy |
+| P3 baseline ใต้กติกาความครบถ้วนใหม่ | ✅ | run `20260907T091454Z-e3a636` |
+| P4 สูตร F4 | ✅ เขียนและ implement แล้ว | FEATURES.md ภาค F4 · `pipeline/m2/features.py` · `test_f4.py` 14/14 |
+| P5 E1–E9 | ✅ | E1–E7 `20260907T074427Z-485e9e` · E8/E9 `20260907T093759Z` |
+| P6 ตารางขั้นราคา | ✅ ตกไป | E7 วัดได้ `0.50` บาท |
+
+**P3 — baseline ใต้ `calibrated_training_p05`** (RMSE ราคา 2 ตำแหน่ง, pooled, ประชากรเดียวกันทุก spec):
+
+| หุ้น | Set | N | B0_RW | B1_DRIFT | B2_OLS_F0 | RIDGE | ET_ENS5 | ผู้ชนะ |
+|---|---|---:|---:|---:|---:|---:|---:|---|
+| KBANK | FS0 | 510 | 0.4985 | 0.4984 | 0.4976 | 0.4985 | 0.5030 | B2_OLS_F0 |
+| KBANK | FS1 | 510 | 0.4985 | 0.4984 | 0.4976 | 0.4775 | **0.4748** | ET_ENS5 |
+| ADVANC | FS0 | 508 | 1.1333 | 1.1346 | 1.1221 | 1.1252 | 1.1297 | B2_OLS_F0 |
+| ADVANC | FS1 | 508 | 1.1333 | 1.1346 | 1.1221 | 1.1052 | **1.1020** | ET_ENS5 |
+
+- **ประชากรไม่เปลี่ยน** (510/508 เท่าเดิม) ตามที่ HYPOTHESES.md §3 ล็อกไว้ — ประชากรกำหนดจาก
+  origin/label/warm-up ไม่ใช่จากความครบถ้วนของหน้าต่าง สิ่งที่กติกาใหม่เปลี่ยนคือ **ค่า feature**
+  ถ้อยคำเดิมของ P3 ที่ว่า "คนละประชากร" จึงคลาดเคลื่อน แต่เหตุผลที่ต้องรันใหม่ยังคงเดิม
+- **B0/B1 ตรงกันทุกหลักกับรอบ M2** ตามที่ควรเป็น — สอง baseline นี้ไม่อ่าน feature เลย
+  จึงเป็นตัวตรวจว่าการเปลี่ยนกติกาไม่ได้ไปแตะประชากรหรือ target
+- ข้อสรุปไม่เปลี่ยน: ET_ENS5 บน FS1 ชนะทั้งสองหุ้น · FS0 ยังแพ้ตามที่ชุดควบคุมควรเป็น
+- รายการ data-quality ที่ต้องรายงาน (เติมค่าเกิน 20%) ลดจาก **10 เหลือ 5** —
+  ที่เหลือคือ `f3_wav_*` ของ ADVANC ซึ่งติด `WINDOW_UNDERFLOW` ไม่ใช่ `LOW_COVERAGE`
+
+**E8/E9 — feature screen ของ F4** ([รายงาน](../../../artifacts/task3/v4/m4/20260907T093759Z/feature_screen.md)):
+
+- ผ่านทั้ง 28 ตัวใหม่ ทั้งสองหุ้น · คำนวณได้ต่ำสุด 89.15% · ไม่มีตัวไหน zero-variance
+- คู่ที่ซ้ำสูงและต้องจับตา: `f4c_gk_vol` กับ `f0_range_intraday` (r ≈ 0.94 ทั้งสองหุ้น)
+- การรับแท่งใกล้เคียง k=1 ยกตระกูล wavelet จาก 0.7941 เป็น 0.9926 บน ADVANC
+  บนแถวชุดเดียวกัน — กติกาความครบถ้วนทำแทนไม่ได้เพราะรหัสที่ติดคนละตัว
 
 **ขอบเขต:** ทดลอง data resolution → feature families → models ตามทะเบียน
 เมื่อเปรียบเทียบ resolution ให้คงวันและ cutoff เดียวกัน; หากทดลองเปลี่ยน cutoff

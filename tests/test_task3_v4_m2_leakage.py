@@ -180,9 +180,14 @@ def test_t15_moving_the_label_of_day_t_leaves_its_features_alone(tmp_path):
     base = _features(tmp_path / "l0", "s")
     shifted = _features(tmp_path / "l1", "s", label_shift=5.0)
     assert base.keys() == shifted.keys()
+    # Features that legitimately read a *history* label move with the shift;
+    # everything else is same-day data and must not budge. f4a_ret_close30m_prev
+    # is anchored on P_{t-1} and f4d_amihud_5d on the past daily returns, so
+    # both belong on this list for the same reason f0_ret_prev_open does.
     same_day_features = [name for name in base[next(iter(base))]
                          if not name.startswith(("f1_gap", "f1_dret", "f1_dvol", "f1_dloc",
-                                                 "f0_ret_prev_open", "f1_dhl"))]
+                                                 "f0_ret_prev_open", "f1_dhl",
+                                                 "f4a_ret_close30m_prev", "f4d_amihud_5d"))]
     for key, values in base.items():
         for name in same_day_features:
             assert values[name] == pytest.approx(shifted[key][name], rel=1e-12, abs=1e-15), name

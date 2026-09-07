@@ -239,12 +239,22 @@ def test_t20_low_coverage_fires_and_records_the_counts():
 
 def test_imputation_constants_cover_every_registered_feature():
     assert set(F.IMPUTATION) >= set(F.ALL_FEATURES)
-    assert len(F.ALL_FEATURES) == 44
+    # 44 through F3 (S25), plus the twenty F4 formulas and the eight snapped IDs
+    # registered by S30. FSQ swaps IDs in place, so it stays the size of FS1.
+    assert len(F.ALL_FEATURES) == 72
+    assert len(F.F4) == 20 and len(F.F4Q) == 8
     assert len(F.FEATURE_SETS["FS0"]) == 11
     assert len(F.FEATURE_SETS["FS1"]) == 32
     assert len(F.FEATURE_SETS["FS2"]) == 39
     assert len(F.FEATURE_SETS["FS3"]) == 37
     assert len(F.FEATURE_SETS["FS4"]) == 44
+    assert len(F.FEATURE_SETS["FS5"]) == 36
+    assert len(F.FEATURE_SETS["FS6"]) == 35
+    assert len(F.FEATURE_SETS["FS7"]) == 38
+    assert len(F.FEATURE_SETS["FS8"]) == 36
+    assert len(F.FEATURE_SETS["FS9"]) == 35
+    assert len(F.FEATURE_SETS["FSQ"]) == 32
+    assert set(F.FEATURE_SETS["FSQ"]).isdisjoint(F.SNAP_REPLACES)
 
 
 def test_peer_regression_is_rolling_and_matches_the_oracle():

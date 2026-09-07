@@ -19,8 +19,9 @@ import numpy as np
 
 from ..snapshot.spec import sha256_file
 from . import gates
-from .config import M2Config
+from .config import TRAINING_PREFIX, M2Config
 from .dataset import Dataset, build_dataset
+from .gates import GateFailure
 from .evaluate import Prediction, round_half_even, score_symbol
 from .features import FEATURE_SETS
 from .models import fit_spec
@@ -58,6 +59,9 @@ def run(cfg: M2Config, dataset: Dataset | None = None) -> dict[str, Any]:
     target = cfg.output_root / f"{identifier}-{code_digest()[:6]}"
     target.mkdir(parents=True, exist_ok=True)
 
+    if cfg.scope == TRAINING_PREFIX:
+        raise GateFailure("scope", "the training-prefix scope scores nothing",
+                          {"scope": cfg.scope, "use": "the `screen` command"})
     report: dict[str, Any] = {
         "run_id": target.name,
         "started_at": started.isoformat(),
@@ -80,7 +84,9 @@ def run(cfg: M2Config, dataset: Dataset | None = None) -> dict[str, Any]:
         "values_in_force": {
             "staleness_threshold_seconds": cfg.staleness_threshold_seconds,
             "label_lag_trading_days": cfg.label_lag,
+            "coverage_rule": cfg.coverage_rule,
             "min_coverage_ratio": cfg.min_coverage_ratio,
+            "min_coverage_by_window": cfg.coverage_thresholds,
             "warm_up_trading_days": cfg.warm_up_days,
             "fit_block_length_trading_days": cfg.block_length,
         },

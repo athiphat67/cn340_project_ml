@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Callable, Sequence
+from typing import Any, Callable, Sequence
 
 import numpy as np
 
@@ -24,6 +24,9 @@ WINDOW_UNDERFLOW = "WINDOW_UNDERFLOW"
 LOW_COVERAGE = "LOW_COVERAGE"
 UNDEFINED_ZERO_DENOM = "UNDEFINED_ZERO_DENOM"
 UNDEFINED_ZERO_VARIANCE = "UNDEFINED_ZERO_VARIANCE"
+UNDEFINED_ZERO_VOLUME = "UNDEFINED_ZERO_VOLUME"
+UNDEFINED_ZERO_TURNOVER = "UNDEFINED_ZERO_TURNOVER"
+UNDEFINED_NEGATIVE_VARIANCE = "UNDEFINED_NEGATIVE_VARIANCE"
 ZERO_COEFFICIENT_ENERGY = "ZERO_COEFFICIENT_ENERGY"
 LABEL_UNAVAILABLE = "LABEL_UNAVAILABLE"
 PEER_UNAVAILABLE = "PEER_UNAVAILABLE"
@@ -46,17 +49,47 @@ F2 = ("f2_peer_ret_intraday", "f2_peer_dret_5d", "f2_peer_dret_22d", "f2_rel_ret
       "f2_beta_60d", "f2_corr_60d", "f2_hedged_intraday")
 F3 = ("f3_wav_a2_last", "f3_wav_a2_slope", "f3_wav_re_d1", "f3_wav_re_d2", "f3_wav_d1_std")
 
-FAMILIES = {"F0": F0, "F0C": F0C, "F1": F1, "F2": F2, "F3": F3}
-ALL_FEATURES = F0 + F0C + F1 + F2 + F3
+# FEATURES.md section F4 (S30). Five families registered on mechanism, plus the
+# f4q_* set, which is the k=1 snap applied to three existing formulas and to F3
+# — new IDs competing head to head with the originals, never an edit to them.
+F4A = ("f4a_ret_first30m", "f4a_ret_1m", "f4a_ret_5m", "f4a_ret_close30m_prev")
+F4B = ("f4b_vwap_dev_day", "f4b_vwap_dev_60m", "f4b_loc_5d")
+F4C = ("f4c_semivar_up", "f4c_semivar_dn", "f4c_semivar_skew", "f4c_bipower",
+       "f4c_jump_share", "f4c_gk_vol")
+F4D = ("f4d_amihud_5d", "f4d_vol_share_30m", "f4d_ofi_ohlc", "f4d_turnover_z")
+F4E = ("f4e_is_month_end", "f4e_is_quarter_end", "f4e_days_to_month_end")
+F4 = F4A + F4B + F4C + F4D + F4E
+F4Q = ("f4q_rms_intraday", "f4q_rms_60m", "f4q_rms_ratio",
+       "f4q_wav_a2_last", "f4q_wav_a2_slope", "f4q_wav_re_d1", "f4q_wav_re_d2", "f4q_wav_d1_std")
 
-#: FEATURES.md §10. F2 exists for KBANK only (FR-10), so a set that contains it
-#: is simply shorter for ADVANC — the membership rule is the same for both.
+#: Which f4q_* ID replaces which original inside FSQ (FEATURES.md §F4.0.2).
+SNAP_REPLACES = {
+    "f0_rms_intraday": "f4q_rms_intraday", "f1_rms_60m": "f4q_rms_60m",
+    "f1_rms_ratio": "f4q_rms_ratio",
+    **{f"f3_wav_{tail}": f"f4q_wav_{tail}"
+       for tail in ("a2_last", "a2_slope", "re_d1", "re_d2", "d1_std")},
+}
+
+FAMILIES = {"F0": F0, "F0C": F0C, "F1": F1, "F2": F2, "F3": F3,
+            "F4A": F4A, "F4B": F4B, "F4C": F4C, "F4D": F4D, "F4E": F4E, "F4Q": F4Q}
+ALL_FEATURES = F0 + F0C + F1 + F2 + F3 + F4 + F4Q
+
+#: FEATURES.md §10 and §F4.7. F2 exists for KBANK only (FR-10), so a set that
+#: contains it is simply shorter for ADVANC — the membership rule is the same
+#: for both. FS10 is chosen by inner CV inside a fit block, so it has no fixed
+#: membership here and is assembled by the M4 selector.
 FEATURE_SETS = {
     "FS0": F0 + F0C,
     "FS1": F0 + F0C + F1,
     "FS2": F0 + F0C + F1 + F2,
     "FS3": F0 + F0C + F1 + F3,
     "FS4": F0 + F0C + F1 + F2 + F3,
+    "FS5": F0 + F0C + F1 + F4A,
+    "FS6": F0 + F0C + F1 + F4B,
+    "FS7": F0 + F0C + F1 + F4C,
+    "FS8": F0 + F0C + F1 + F4D,
+    "FS9": F0 + F0C + F1 + F4E,
+    "FSQ": tuple(SNAP_REPLACES.get(name, name) for name in F0 + F0C + F1),
 }
 
 #: FEATURES.md §9 — part of the specification, never estimated from data.
@@ -79,6 +112,12 @@ IMPUTATION: dict[str, float] = {
     "f1_dloc_22d": 0.5,
     "f2_beta_60d": 1.0,
     **{name: 0.0 for name in F0C},
+    # F4: every constant is the neutral value of the quantity, declared here and
+    # never estimated from data (FEATURES.md §9, inherited by §F4.0).
+    **{name: 0.0 for name in F4A + F4C + F4D + F4E},
+    "f4b_vwap_dev_day": 0.0, "f4b_vwap_dev_60m": 0.0, "f4b_loc_5d": 0.5,
+    # The snapped IDs inherit the constant of the formula they replace.
+    **{new: 1.0 if old == "f1_rms_ratio" else 0.0 for old, new in SNAP_REPLACES.items()},
 }
 
 TICKS_PER_GRID = 10
@@ -149,15 +188,48 @@ class IntradayView:
     """The bars of one day up to the origin, with the clock that indexes them."""
 
     def __init__(self, day, clock: SessionClock, min_coverage: float,
-                 thresholds: dict[str, float] | None = None):
+                 thresholds: dict[str, float] | None = None, snap: int = 0):
         self.day = day
         self.clock = clock
         self.min_coverage = min_coverage
         #: Per-window floors override the single ratio when the calibrated rule
         #: is in force; an empty mapping keeps the reference behaviour.
         self.thresholds = thresholds or {}
+        #: Grid tolerance k (FEATURES.md §F4.0.2). ``0`` is the original
+        #: sampling; the f4q_* set builds a second view with ``snap=1``.
+        self.snap = snap
+        self.snapped: dict[int, int] = {}
         self.theta = day.theta
         self.origin = day.origin
+
+    def close_on_grid(self, minute: int) -> float | None:
+        """Close at a grid point, accepting a bar within ``snap`` trading minutes.
+
+        Older side first when both sides exist, and never across a segment
+        boundary: a snap that crossed the midday break would silently measure a
+        different interval than the formula names. Every substitution is
+        recorded so the sidecar can say which minute was actually used.
+        """
+        close = self.day.closes.get(minute)
+        if close is not None or self.snap == 0:
+            return close
+        index = self.clock.index_of(minute)
+        segment = self.clock.segment_of(minute)
+        if index is None or segment is None:
+            return None
+        minutes = self.clock.minutes
+        for distance in range(1, self.snap + 1):
+            for position in (index - distance, index + distance):
+                if not 0 <= position < len(minutes):
+                    continue
+                candidate = minutes[position]
+                if self.clock.segment_of(candidate) != segment:
+                    continue
+                close = self.day.closes.get(candidate)
+                if close is not None:
+                    self.snapped[minute] = candidate
+                    return close
+        return None
 
     def close_at(self, k: int) -> tuple[float | None, str | None]:
         """``c(at(k))`` with the reason it is absent (FR-03)."""
@@ -182,7 +254,7 @@ class IntradayView:
         returns: list[float] = []
         used: list[tuple[int, int]] = []
         for start, end in pairs:
-            value = _log_ratio(self.day.closes.get(end), self.day.closes.get(start))
+            value = _log_ratio(self.close_on_grid(end), self.close_on_grid(start))
             if value is not None:
                 returns.append(value)
                 used.append((start, end))
@@ -564,6 +636,264 @@ def build_f3(view: IntradayView) -> dict[str, Value]:
         out["f3_wav_re_d1"] = Value(float((d1 ** 2).sum()) / total)
         out["f3_wav_re_d2"] = Value(float((d2 ** 2).sum()) / total)
     return out
+
+
+# ------------------------------------------------------------------------ F4
+
+MU1 = math.sqrt(2.0 / math.pi)
+
+
+def _vwap(view: IntradayView, minutes: Sequence[int]) -> float | None:
+    """Volume-weighted mean over the bars that exist in ``minutes``.
+
+    The denominator is the volume of those bars only — never the whole day's
+    volume, and never a missing bar filled in (FEATURES.md §F4.2).
+    """
+    numerator = denominator = 0.0
+    for minute in minutes:
+        close, volume = view.day.closes.get(minute), view.day.volumes.get(minute)
+        if close is None or volume is None:
+            continue
+        numerator += close * volume
+        denominator += volume
+    return numerator / denominator if denominator > 0 else None
+
+
+def _bipower(returns: Sequence[float]) -> float | None:
+    """``BV`` over consecutive pairs; ``None`` below two returns."""
+    n = len(returns)
+    if n < 2:
+        return None
+    pairs = sum(abs(returns[i]) * abs(returns[i - 1]) for i in range(1, n))
+    return (MU1 ** -2) * (n / (n - 1)) * pairs
+
+
+def build_f4(view: IntradayView, history: Sequence[DailyRow], prev_day_closes: dict[int, float],
+             prev_theta: int | None, turnovers_labelled: Sequence[float | None],
+             turnovers_past: Sequence[float | None], turnover_today: float | None,
+             rho_history: Sequence[float | None], calendar: Sequence[Any], index: int,
+             labels_current: bool) -> dict[str, Value]:
+    """F4 — the five families of FEATURES.md section F4.
+
+    ``history`` is the same label-cut daily frame F1 receives, so nothing here
+    can reach ``P_t``. The daily high/low/open of *today* come from the bars up
+    to theta and never from a daily OHLC row, which would carry the whole
+    session across the cutoff (§F4.0.1).
+
+    Turnover arrives twice on purpose. ``turnovers_labelled`` is cut at the
+    label horizon and pairs with ``rho_history`` for Amihud, which needs a
+    return and therefore a label. ``turnovers_past`` is the intraday-only
+    history, available on the day itself, which is what the turnover z-score
+    is measured against.
+    """
+    out: dict[str, Value] = {}
+    clock, theta, origin = view.clock, view.theta, view.origin
+
+    # -- F4a: intraday momentum and reversal
+    first = min(view.day.closes) if view.day.closes else None
+    open_first = view.day.open_first
+    if first is None or theta is None:
+        out["f4a_ret_first30m"] = Value.missing(WINDOW_UNDERFLOW)
+    else:
+        start = clock.index_of(first)
+        target = clock.index_of(theta)
+        minutes = clock.minutes
+        if start is None or target is None or start + 30 > target:
+            out["f4a_ret_first30m"] = Value.missing(WINDOW_UNDERFLOW)
+        else:
+            close = view.day.closes.get(minutes[start + 30])
+            value = _log_ratio(close, open_first)
+            out["f4a_ret_first30m"] = (Value(value) if value is not None
+                                       else Value.missing(MISSING_ENDPOINT))
+    out["f4a_ret_1m"] = view.ret(1)
+    out["f4a_ret_5m"] = view.ret(5)
+
+    previous = history[-1] if labels_current and history else None
+    if previous is None or previous.label is None:
+        out["f4a_ret_close30m_prev"] = Value.missing(LABEL_UNAVAILABLE)
+    elif prev_theta is None:
+        out["f4a_ret_close30m_prev"] = Value.missing(MISSING_ENDPOINT)
+    else:
+        minute = clock.at(prev_theta, 30)
+        close = prev_day_closes.get(minute) if minute is not None else None
+        if minute is None:
+            out["f4a_ret_close30m_prev"] = Value.missing(WINDOW_UNDERFLOW)
+        else:
+            value = _log_ratio(previous.label, close)
+            out["f4a_ret_close30m_prev"] = (Value(value) if value is not None
+                                            else Value.missing(MISSING_ENDPOINT))
+
+    # -- F4b: reference price and pull-back
+    day_minutes = [minute for minute in view.day.closes if theta is None or minute <= theta]
+    vwap_day = _vwap(view, day_minutes)
+    out["f4b_vwap_dev_day"] = (Value((origin - vwap_day) / vwap_day)
+                               if vwap_day and origin is not None
+                               else Value.missing(UNDEFINED_ZERO_VOLUME))
+    window = view.window_bars(60)
+    if window is None:
+        out["f4b_vwap_dev_60m"] = Value.missing(WINDOW_UNDERFLOW)
+    else:
+        offsets, closes, n_sched = window
+        minutes = clock.window_minutes(theta, 60) or ()
+        if not view.covered(len(closes), n_sched, BARS_120M):
+            out["f4b_vwap_dev_60m"] = Value.missing(LOW_COVERAGE, len(closes), n_sched)
+        else:
+            vwap_60 = _vwap(view, minutes)
+            out["f4b_vwap_dev_60m"] = (Value((origin - vwap_60) / vwap_60)
+                                       if vwap_60 and origin is not None
+                                       else Value.missing(UNDEFINED_ZERO_VOLUME))
+
+    recent = [row for row in history[-5:]]
+    highs = [row.high for row in recent if row.high is not None]
+    lows = [row.low for row in recent if row.low is not None]
+    if not labels_current or len(highs) < 5 or len(lows) < 5 or origin is None:
+        out["f4b_loc_5d"] = Value.missing(LABEL_UNAVAILABLE if not labels_current
+                                          else WINDOW_UNDERFLOW)
+    elif max(highs) - min(lows) == 0:
+        out["f4b_loc_5d"] = Value.missing(UNDEFINED_ZERO_DENOM)
+    else:
+        out["f4b_loc_5d"] = Value((origin - min(lows)) / (max(highs) - min(lows)))
+
+    # -- F4c: signed volatility and jumps, on the same grid as f0_rms_intraday
+    returns, _, _ = view.grid_returns()
+    n = len(returns)
+    rv = sum(value * value for value in returns)
+    if n == 0:
+        for name in ("f4c_semivar_up", "f4c_semivar_dn"):
+            out[name] = Value.missing(LOW_COVERAGE, 0, 0)
+    else:
+        out["f4c_semivar_up"] = Value(math.sqrt(sum(v * v for v in returns if v > 0) / n))
+        out["f4c_semivar_dn"] = Value(math.sqrt(sum(v * v for v in returns if v < 0) / n))
+    if rv == 0.0:
+        out["f4c_semivar_skew"] = Value.missing(UNDEFINED_ZERO_DENOM)
+        out["f4c_jump_share"] = Value.missing(UNDEFINED_ZERO_DENOM)
+    else:
+        up = sum(v * v for v in returns if v > 0)
+        down = sum(v * v for v in returns if v < 0)
+        out["f4c_semivar_skew"] = Value((up - down) / rv)
+    bv = _bipower(returns)
+    if bv is None:
+        out["f4c_bipower"] = Value.missing(WINDOW_UNDERFLOW, n, n)
+    else:
+        out["f4c_bipower"] = Value(math.sqrt(bv / n))
+    if rv != 0.0:
+        out["f4c_jump_share"] = (Value(max(rv - bv, 0.0) / rv) if bv is not None
+                                 else Value.missing(WINDOW_UNDERFLOW, n, n))
+
+    high, low = view.day.high, view.day.low
+    if high is None or low is None or origin is None or open_first is None:
+        out["f4c_gk_vol"] = Value.missing(MISSING_ENDPOINT)
+    else:
+        variance = (0.5 * _log_ratio(high, low) ** 2
+                    - (2.0 * math.log(2.0) - 1.0) * _log_ratio(origin, open_first) ** 2)
+        out["f4c_gk_vol"] = (Value(math.sqrt(variance)) if variance >= 0
+                             else Value.missing(UNDEFINED_NEGATIVE_VARIANCE))
+
+    # -- F4d: liquidity and trading-pressure proxies
+    past_turnovers = list(turnovers_labelled[-5:])
+    past_returns = list(rho_history[-5:])
+    if not labels_current or len(past_turnovers) < 5 or len(past_returns) < 5 \
+            or any(value is None for value in past_returns):
+        out["f4d_amihud_5d"] = Value.missing(LABEL_UNAVAILABLE)
+    elif any(not value for value in past_turnovers):
+        out["f4d_amihud_5d"] = Value.missing(UNDEFINED_ZERO_TURNOVER)
+    else:
+        out["f4d_amihud_5d"] = Value(sum(abs(r) / (t / 1e6) for r, t
+                                         in zip(past_returns, past_turnovers)) / 5)
+
+    total_volume = sum(view.day.volumes.get(minute, 0.0) for minute in day_minutes)
+    window30 = clock.window_minutes(theta, 30) if theta is not None else None
+    if window30 is None:
+        out["f4d_vol_share_30m"] = Value.missing(WINDOW_UNDERFLOW)
+    elif total_volume <= 0:
+        out["f4d_vol_share_30m"] = Value.missing(UNDEFINED_ZERO_VOLUME)
+    else:
+        inside = sum(view.day.volumes.get(minute, 0.0) for minute in window30)
+        out["f4d_vol_share_30m"] = Value(inside / total_volume)
+
+    numerator = denominator = 0.0
+    for minute in day_minutes:
+        volume = view.day.volumes.get(minute)
+        close = view.day.closes.get(minute)
+        bar_high, bar_low = view.day.highs.get(minute), view.day.lows.get(minute)
+        if volume is None or close is None or bar_high is None or bar_low is None:
+            continue
+        denominator += volume
+        if bar_high == bar_low:
+            continue  # a flat bar carries no direction; it is skipped, not zeroed
+        numerator += volume * (2 * close - bar_high - bar_low) / (bar_high - bar_low)
+    out["f4d_ofi_ohlc"] = (Value(numerator / denominator) if denominator > 0
+                           else Value.missing(UNDEFINED_ZERO_VOLUME))
+
+    past22 = [value for value in turnovers_past[-22:] if value is not None]
+    spread = _sd(past22)
+    if len(past22) < 22 or turnover_today is None:
+        out["f4d_turnover_z"] = Value.missing(WINDOW_UNDERFLOW, len(past22), 22)
+    elif not spread:
+        out["f4d_turnover_z"] = Value.missing(UNDEFINED_ZERO_DENOM)
+    else:
+        out["f4d_turnover_z"] = Value((turnover_today - sum(past22) / len(past22)) / spread)
+
+    # -- F4e: closing-pressure calendar, from trade_date alone
+    today = calendar[index]
+    following = calendar[index + 1] if index + 1 < len(calendar) else None
+    out["f4e_is_month_end"] = Value(float(following is None or following.month != today.month))
+    out["f4e_is_quarter_end"] = Value(float(
+        following is None or (following.month - 1) // 3 != (today.month - 1) // 3))
+    ahead = 0
+    for day in calendar[index + 1:]:
+        if day.month != today.month:
+            break
+        ahead += 1
+    out["f4e_days_to_month_end"] = Value(float(ahead))
+    return out
+
+
+def build_f4q(view: IntradayView) -> dict[str, Value]:
+    """The k=1 snap set: the same formulas, on a view that accepts a neighbour.
+
+    ``view`` must already carry ``snap=1``; the caller builds a second view so
+    the originals keep their own sampling and the two compete head to head. The
+    ratio divides the snapped hour by the snapped day, never by the original —
+    mixing the two would compare different samplings inside one number.
+    """
+    returns, pairs, n_sched = view.grid_returns()
+    out: dict[str, Value] = {}
+    if not returns:
+        day_snap = Value.missing(WINDOW_UNDERFLOW, 0, n_sched)
+    elif not view.covered(len(returns), n_sched, DAY_GRID):
+        day_snap = Value.missing(LOW_COVERAGE, len(returns), n_sched)
+    else:
+        day_snap = Value(math.sqrt(sum(r * r for r in returns) / len(returns)),
+                         None, len(returns), n_sched)
+    out["f4q_rms_intraday"] = day_snap
+
+    hour = _hour_rms(view, returns, pairs)
+    out["f4q_rms_60m"] = hour
+    if hour.value is None or day_snap.value is None:
+        out["f4q_rms_ratio"] = Value.missing(hour.reason or day_snap.reason or WINDOW_UNDERFLOW)
+    elif day_snap.value == 0.0:
+        out["f4q_rms_ratio"] = Value.missing(UNDEFINED_ZERO_DENOM)
+    else:
+        out["f4q_rms_ratio"] = Value(hour.value / day_snap.value)
+
+    for name, value in build_f3(view).items():
+        out[SNAP_REPLACES[name]] = value
+    return out
+
+
+def _hour_rms(view: IntradayView, returns: Sequence[float],
+              pairs: Sequence[tuple[int, int]]) -> Value:
+    """``f1_rms_60m`` on whatever grid ``view`` sampled — six 10-tm returns."""
+    if view.theta is None:
+        return Value.missing(WINDOW_UNDERFLOW, None, 6)
+    start = view.clock.at(view.theta, 60)
+    if start is None:
+        return Value.missing(WINDOW_UNDERFLOW, None, 6)
+    inside = [value for value, (left, _) in zip(returns, pairs) if left >= start]
+    if not view.covered(len(inside), 6, GRID_60M):
+        return Value.missing(LOW_COVERAGE, len(inside), 6)
+    return Value(math.sqrt(sum(r * r for r in inside) / 6), None, len(inside), 6)
 
 
 def impute(values: dict[str, Value]) -> tuple[dict[str, float], dict[str, str]]:

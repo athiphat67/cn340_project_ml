@@ -422,15 +422,18 @@ Manifest: `registries/snapshot_s1_dev_manifest.approved.json` (สืบทอ�
 | `pipeline/m2/config.py` | M2Config + loader; ปฏิเสธ config ที่มีค่าซึ่งต้องอยู่ใน registry |
 | `pipeline/m2/clock.py` | trading-minute clock, `at(k)`, grid 10 tm ต่อ segment (FR-01..FR-05) |
 | `pipeline/m2/frames.py` | bounded load → `IntradayDay` ต่อ (symbol, วัน) + labels + CA ledger |
-| `pipeline/m2/features.py` | สูตร F0/F0C/F1/F2/F3 ทั้ง 44 ตัว + reason code + imputation §9 |
+| `pipeline/m2/features.py` | สูตร F0/F0C/F1/F2/F3/F4 ทั้ง 72 ตัว + reason code + imputation §9 |
+| `pipeline/m2/test_f4.py` | self-check ค่าทดสอบ F4.6 และขอบของการรับแท่ง k=1 (14 ข้อ) |
+| `pipeline/m2/screen.py` | E8/E9 บนช่วงฝึกสอน — อ่าน feature matrix เท่านั้น ไม่แตะ `y` |
 | `pipeline/m2/dataset.py` | daily frame แบบ destructive, origin/target, build report |
 | `pipeline/m2/splits.py` | folds, fit blocks, fit-as-of, `12|F_s|` |
 | `pipeline/m2/models.py` | B0/B1/B2 + Ridge + ExtraTrees ห้า seeds |
 | `pipeline/m2/evaluate.py` | metric panel, slices, skill, paired block bootstrap |
 | `pipeline/m2/gates.py` | L-D01/L-D03/L-D04/L-D08 เป็น hard gate |
 | `pipeline/m2/diagnostics.py` | close-corroboration ที่ **วัดแล้วรายงาน ไม่เลือกประชากร** (ข้อ 11.7) |
-| `pipeline/m2/run.py`, `__main__.py` | orchestration + CLI `dataset` / `run` |
+| `pipeline/m2/run.py`, `__main__.py` | orchestration + CLI `dataset` / `run` / `close-check` / `screen` |
 | `configs/m2_reference.yaml` | wiring ของรอบอ้างอิง |
+| `configs/m4_feature_screen.yaml` | wiring ของ E8/E9 — ต่างจากรอบอ้างอิงแค่ `read_end` |
 
 ### 11.3 ลำดับที่บังคับไว้ในโค้ด
 
@@ -486,7 +489,12 @@ python3.11 -m src.task3.versions4.pipeline.snapshot build --input-manifest src/t
 python3.11 -m src.task3.versions4.pipeline.snapshot verify --snapshot data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
 python3.11 -m src.task3.versions4.pipeline.m2 dataset --config src/task3/versions4/configs/m2_reference.yaml
 python3.11 -m src.task3.versions4.pipeline.m2 run --config src/task3/versions4/configs/m2_reference.yaml
+python3.11 -m src.task3.versions4.pipeline.m2.test_f4
+python3.11 -m src.task3.versions4.pipeline.m2 screen --config src/task3/versions4/configs/m4_feature_screen.yaml
 ```
+
+ใช้ interpreter ของ venv ในโปรเจกต์ (`./.venv/bin/python`, Python 3.11.15) — `pywt` ติดตั้งอยู่ที่นั่น
+ไม่ได้อยู่ใน system python3
 
 Dependency: F3 ต้องใช้ `PyWavelets` ซึ่งประกาศไว้แล้วใน
 [`src/task3/requirements_task3.txt`](../requirements_task3.txt) (ไม่ได้เพิ่มใหม่ในรอบนี้)
@@ -511,8 +519,34 @@ scoring population เท่ากับให้ label และข้อมู
 | rule_id | ค่า | ใช้กับ |
 |---|---|---|
 | `reference_2026_09_07` | 0.7647 ค่าเดียวทุกหน้าต่าง | รอบอ้างอิง M2 ที่รันไปแล้ว — ไม่แก้ |
-| `calibrated_training_p05` | `day_grid` 0.5652 · `grid_60m` 0.50 · `bars_120m` 0.7521 | M3/M4 |
+| `calibrated_training_p05` | `day_grid` 0.5652 · `grid_60m` 0.50 · `bars_120m` 0.7521 | M3/M4 ตั้งแต่ P3 |
 
 `M2Config.coverage_thresholds` คืน mapping เมื่อ `coverage_rule_in_force` ตรงกับ `rule_id`
 ของกฎ per-window เท่านั้น มิฉะนั้นคืน `{}` แล้ว `IntradayView.covered` ตกกลับไปใช้ค่าเดี่ยว
 — config เลือกกฎ ไม่ใช่โค้ดเดา
+
+`coverage_rule_in_force` สลับเป็น `calibrated_training_p05` เมื่อ 2026-09-07 ตาม S31
+รอบที่รันไปแล้วไม่ถูกแตะ: `run_report.json` ของแต่ละรอบบันทึก `coverage_rule` และ
+`min_coverage_by_window` ที่บังคับใช้จริง และ registry เก็บ `coverage_rule_history` ไว้
+
+### 11.9 F4 และการรับแท่งใกล้เคียง
+
+20 สูตรของ FEATURES.md ภาค F4 กับชุด `f4q_*` อยู่ใน `features.py` ตัวเดียวกับ F0–F3
+
+- `IntradayDay` เก็บ `volumes`/`highs`/`lows` รายแท่งเพิ่ม เพราะ F4b/F4c/F4d อ่านทีละนาที
+  F0–F3 ต้องการแค่ค่าสูงสุด/ต่ำสุดของวัน จึงไม่เคยเก็บมาก่อน
+- `IntradayView(..., snap=k)` รับแท่งห่างไม่เกิน `k` นาทีซื้อขาย **ฝั่งเก่ากว่าก่อน
+  และไม่ข้าม segment** · `view.snapped` บันทึกทุกครั้งที่แทน
+- `dataset.py` สร้าง view สองตัวต่อวัน: `snap=0` ให้ F0–F3 และ `snap=1` ให้ `build_f4q`
+  ตัวเดิมกับตัวใหม่จึงแข่งกันตรง ๆ ไม่ใช่ตัวใหม่ทับตัวเดิมเงียบ ๆ
+- `turnover` ส่งเข้า `build_f4` สองชุด: ชุดที่ตัดตาม label สำหรับ Amihud ซึ่งต้องมีผลตอบแทน
+  และชุด intraday-only สำหรับ z-score ซึ่งไม่ต้องมี label
+
+### 11.10 `read_end` — หน้าต่างที่แคบกว่า bounds
+
+`plan_read` ถือว่าวันที่อยู่นอก `in_bounds` เป็น path ที่พิสูจน์ขอบไม่ได้ และปฏิเสธทั้งแผน
+config ที่ต้องการหน้าต่างแคบกว่า snapshot จึงให้ `dev_start`/`dev_end` เป็นช่วงของ snapshot
+แล้วใส่ `read_end` เพิ่ม — `frames._units` ตัด unit ที่อยู่นอก `in_scope` **ก่อน decode**
+เป็นรูปแบบเดียวกับ `m3/eda.prefix_units` · รอบที่ให้คะแนนไม่ใส่ `read_end` ทั้งสองประตูจึงทับกัน
+
+`run` ปฏิเสธ scope `S1_TRAINING_PREFIX` ตรง ๆ: หน้าต่างนั้นมีไว้ให้ `screen` ไม่ใช่ให้คะแนน

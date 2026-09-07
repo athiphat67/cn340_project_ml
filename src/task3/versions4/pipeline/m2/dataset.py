@@ -19,7 +19,7 @@ from typing import Any, Sequence
 from .clock import SessionClock
 from .config import M2Config
 from .features import (DailyRow, IntradayView, Value, build_f0, build_f0c, build_f1, build_f2,
-                       build_f3, impute, ALL_FEATURES)
+                       build_f3, build_f4, build_f4q, impute, ALL_FEATURES)
 from .frames import IntradayDay, load_ca, load_intraday, load_labels
 
 OK = "OK"
@@ -102,7 +102,7 @@ def build_dataset(cfg: M2Config) -> Dataset:
                               "peer_set": {key: list(value) for key, value in cfg.peer_sets.items()}}
 
     for symbol in cfg.label_symbols:
-        days = tuple(sorted(day for (sym, day) in gold if sym == symbol and cfg.in_bounds(day)))
+        days = tuple(sorted(day for (sym, day) in gold if sym == symbol and cfg.in_scope(day)))
         calendar[symbol] = days
         peers = cfg.peer_sets.get(symbol, ())
         frame = [
@@ -151,6 +151,11 @@ def _symbol_rows(cfg: M2Config, clock: SessionClock, symbol: str, days: tuple[da
     out: dict[tuple[str, date], Row] = {}
     counts = {"rows": 0, "scorable": 0, **{status: 0 for status in UNSCORABLE}}
 
+    # Turnover of each day over its at-or-before-cutoff bars (FEATURES.md §F4.4).
+    # It needs no label, so it is available on the day itself; what gates it is
+    # the same rule as any daily window — a past day is a closed day.
+    turnover_all: list[float | None] = [_turnover(intraday.get((symbol, day))) for day in days]
+
     # rho and g of past days: both need P_d, so both stop at the label cut.
     rho_all: list[float | None] = [None] * len(frame)
     gap_all: list[float | None] = [None] * len(frame)
@@ -192,7 +197,8 @@ def _symbol_rows(cfg: M2Config, clock: SessionClock, symbol: str, days: tuple[da
         if status == OK:
             values = _feature_values(cfg, clock, record, frame, index, label_cut, history,
                                      origin_history, rho_all, gap_all, peer_origin, intraday,
-                                     symbol, day)
+                                     symbol, day, days, turnover_all,
+                                     intraday.get((symbol, days[index - 1])) if index else None)
             row.features, row.reasons = impute(values)
             row.feature_edge_minute = record.theta
             row.feature_edge_date = history[-1].day if history else None
@@ -222,7 +228,9 @@ def _feature_values(cfg: M2Config, clock: SessionClock, record: IntradayDay,
                     rho_all: list[float | None], gap_all: list[float | None],
                     peer_origin: dict[str, list[float | None]],
                     intraday: dict[tuple[str, date], IntradayDay], symbol: str,
-                    day: date) -> dict[str, Value]:
+                    day: date, days: tuple[date, ...],
+                    turnover_all: list[float | None],
+                    previous_record: IntradayDay | None) -> dict[str, Value]:
     view = IntradayView(record, clock, cfg.min_coverage_ratio, cfg.coverage_thresholds)
     today = frame[index]
     # Every daily window is anchored at t-1. If the label of t-1 has not arrived
@@ -255,7 +263,26 @@ def _feature_values(cfg: M2Config, clock: SessionClock, record: IntradayDay,
             [row.origin for row in origin_history] + [record.origin],
         ))
     values.update(build_f3(view))
+    values.update(build_f4(
+        view, history,
+        previous_record.closes if previous_record else {},
+        previous_record.theta if previous_record else None,
+        turnover_all[:label_cut] if labels_current else [],
+        turnover_all[:index], turnover_all[index],
+        rho_history, days, index, labels_current))
+    # The snapped set gets its own view: the originals keep their sampling, and
+    # the two compete as separate IDs rather than one quietly replacing the other.
+    values.update(build_f4q(
+        IntradayView(record, clock, cfg.min_coverage_ratio, cfg.coverage_thresholds, snap=1)))
     return {name: values[name] for name in ALL_FEATURES if name in values}
+
+
+def _turnover(record: IntradayDay | None) -> float | None:
+    """``T_d`` in THB over the bars at or before the cutoff; ``None`` with no bars."""
+    if record is None or not record.volumes:
+        return None
+    return sum(record.closes[minute] * volume for minute, volume in record.volumes.items()
+               if minute in record.closes)
 
 
 def _summarise(report: dict[str, Any], rows: dict[tuple[str, date], Row]) -> None:

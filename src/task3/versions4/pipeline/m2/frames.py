@@ -34,6 +34,11 @@ class IntradayDay:
     day: date
     closes: dict[int, float] = field(default_factory=dict)
     opens: dict[int, float] = field(default_factory=dict)
+    #: Per-bar activity and range, which F4b/F4c/F4d read minute by minute.
+    #: F0..F3 need only the daily extremes, so these stayed unfilled until F4.
+    volumes: dict[int, float] = field(default_factory=dict)
+    highs: dict[int, float] = field(default_factory=dict)
+    lows: dict[int, float] = field(default_factory=dict)
     high: float | None = None
     low: float | None = None
     invalid_bars: int = 0
@@ -86,10 +91,17 @@ def _valid(row: dict[str, Any]) -> bool:
     return high >= low and high >= opens and high >= close and low <= opens and low <= close
 
 
-def _units(plan: ReadPlan | Any) -> Iterable[Any]:
+def _units(plan: ReadPlan | Any, cfg: Any) -> Iterable[Any]:
+    """Units of the plan that are also in scope, cut before anything decodes.
+
+    ``in_scope`` narrows the planner's snapshot span to the run's own window. It
+    is the same for a scoring run and only bites on the training-prefix scope,
+    where it is what stops E8/E9 from reaching fold F1.
+    """
     if not isinstance(plan, ReadPlan):
         raise SnapshotError("reader", "the read plan was refused", detail=str(plan))
-    return plan.units
+    return [unit for unit in plan.units
+            if unit.trade_date is None or cfg.in_scope(unit.trade_date)]
 
 
 def load_intraday(cfg: Any, clock: SessionClock) -> dict[tuple[str, date], IntradayDay]:
@@ -99,7 +111,7 @@ def load_intraday(cfg: Any, clock: SessionClock) -> dict[tuple[str, date], Intra
     plan = plan_read(cfg, "ORIGIN")
     scheduled = set(clock.minutes)
     days: dict[tuple[str, date], IntradayDay] = {}
-    for unit in _units(plan):
+    for unit in _units(plan, cfg):
         if unit.cutoff_partition != AT_OR_BEFORE:  # plan_read already guarantees this
             raise SnapshotError("reader", "a post-cutoff unit reached the feature loader")
         record = days.setdefault((unit.symbol, unit.trade_date),
@@ -123,6 +135,11 @@ def load_intraday(cfg: Any, clock: SessionClock) -> dict[tuple[str, date], Intra
             high, low = _float(row["high"]), _float(row["low"])
             record.closes[minute] = _float(row["close"])
             record.opens[minute] = _float(row["open"])
+            record.highs[minute] = high
+            record.lows[minute] = low
+            volume = _float(row.get("volume"))
+            if volume is not None and volume >= 0:
+                record.volumes[minute] = volume
             record.high = high if record.high is None else max(record.high, high)
             record.low = low if record.low is None else min(record.low, low)
     return days
@@ -139,13 +156,15 @@ def load_labels(cfg: Any, source: str) -> dict[tuple[str, date], float]:
     role = {"gold": "gold_labels", "silver": "silver_labels"}[source]
     plan = plan_read(cfg, "LABEL")
     labels: dict[tuple[str, date], float] = {}
-    for unit in _units(plan):
+    for unit in _units(plan, cfg):
         if unit.role != role:
             continue
         for row in open_unit(plan, unit.unit_id).to_pylist():
             day = row.get("trade_date") or unit.trade_date
             close = _float(row.get("close"))
-            if close is None or close <= 0:
+            # A label unit can carry rows for more than its own partition day,
+            # so the scope gate is re-applied per row and not only per unit.
+            if close is None or close <= 0 or (day is not None and not cfg.in_scope(day)):
                 continue
             key = (unit.symbol, day)
             if key in labels and labels[key] != close:
@@ -169,7 +188,7 @@ def load_ca(cfg: Any) -> dict[tuple[str, date], float]:
 
     plan = plan_read(cfg, "CA")
     ledger: dict[tuple[str, date], float] = {}
-    for unit in _units(plan):
+    for unit in _units(plan, cfg):
         if unit.role != "ca":
             continue
         for row in open_unit(plan, unit.unit_id).to_pylist():
