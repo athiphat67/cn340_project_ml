@@ -550,3 +550,111 @@ config ที่ต้องการหน้าต่างแคบกว่�
 เป็นรูปแบบเดียวกับ `m3/eda.prefix_units` · รอบที่ให้คะแนนไม่ใส่ `read_end` ทั้งสองประตูจึงทับกัน
 
 `run` ปฏิเสธ scope `S1_TRAINING_PREFIX` ตรง ๆ: หน้าต่างนั้นมีไว้ให้ `screen` ไม่ใช่ให้คะแนน
+
+## 12. M4 — การทดลองที่มีตัวควบคุม
+
+สถานะ: **เขียนแล้ว ซ้อมแล้ว 2026-09-07 · ยังไม่ได้รันจังหวะที่ 1**
+ขอบเขตตาม MILESTONES.md M4 และ HYPOTHESES.md revision 2
+ค่าที่ M3 เปิดค้างไว้สี่ข้อถูก pin ใน [`registries/m4_specs.json`](registries/m4_specs.json) **ก่อน** เขียนโค้ด
+
+สิ่งที่ส่งมอบใน M4 คือ **กระบวนการ ไม่ใช่ spec** ทุก fit block ผู้สมัครสิบหกตัวแข่งกันบน
+inner CV ที่ตัดจากกองข้อมูลฝึกสอนของ block นั้น ผู้ชนะถูก fit ใหม่บนกองทั้งกองแล้วทำนาย
+block — ไม่มีฟังก์ชันใดใน `pipeline/m4/select.py` มองเห็นวันที่กำลังจะทำนาย
+
+### 12.1 Input
+
+Snapshot และ dataset เดียวกับ M2 ทุกไฟล์ ไม่มีข้อมูลใหม่ **กติกาความครบถ้วนคือ
+`calibrated_training_p05`** ซึ่งต่างจากรอบอ้างอิงของ M2 (`reference_2026_09_07`) และเป็น
+กติกาที่ P3 รัน baseline ไว้แล้ว ประชากรไม่ขยับ — 510 วัน (KBANK) / 508 วัน (ADVANC)
+
+`pipeline/m2` ถูก import ไม่ถูกแก้ `m2.run.code_digest` ครอบทั้งแพ็กเกจ M2 การแก้ไบต์เดียว
+ที่นั่นจะทำให้ reproducibility ที่ S31 รับไว้พัง
+
+### 12.2 โครงไฟล์
+
+| Path ใต้ `src/task3/versions4/` | หน้าที่ |
+|---|---|
+| `pipeline/m4/config.py` | `M4Config` + ประตูลายเซ็น + ตรวจว่าค่าที่ mirror จาก m3 ยังไม่ drift |
+| `pipeline/m4/models.py` | V10–V16 + สามโหมด design matrix + Huber MLP ที่เขียนเอง |
+| `pipeline/m4/select.py` | inner CV, เพดาน D1, สมาชิก FS10, tie-break, V16 |
+| `pipeline/m4/stats.py` | moving-block bootstrap แบบซ้อนทับ + p ด้านเดียว + BH |
+| `pipeline/m4/run.py` | orchestration, refit ชั้นนอก, artifacts |
+| `pipeline/m4/__main__.py` | CLI `run` |
+| `configs/m4_rehearsal.yaml` | การซ้อมบนช่วงฝึกสอน — `read_end` เป็นประตูเชิงโครงสร้าง |
+| `configs/m4_stage1.yaml` | จังหวะที่ 1 (F1+F2) — `read_end` ปิด F3 ไว้ ต้องมีลายเซ็น |
+| `tests/test_task3_v4_m4.py` | ทะเบียนทดสอบ `M4-01`..`M4-08` |
+
+### 12.3 ลำดับที่บังคับไว้ในโค้ด
+
+ต่อหนึ่ง fit block ต่อหนึ่งหุ้น:
+
+1. `training_rows` → กองข้อมูลฝึกสอน · `inner_segments` → 3 ช่วง × 18 วัน ตัดจากท้ายกอง
+2. **เฟส A รอบที่ 1** — `FS1`, `FSQ`, `FS2`..`FS9` × คู่โมเดลอ้างอิง (RIDGE, ET_ENS5)
+3. **เฟส A รอบที่ 2** — สร้าง `FS10` จากผลรอบที่ 1 แล้วให้คะแนน · ได้ `S_b`
+4. baseline สามตัว เพื่อใช้ใน R1' และในตารางรายสเปก
+5. **เฟส B** ตามลำดับ `V10 → V11 → V12 → V13 → V14 → V15 → V16` บนสองชุด `S_b` และ `FS1`
+   V10–V12 มาก่อนเพราะ V13 ดึงตัวถดถอยขนาดจากพวกมัน · V16 มาท้ายสุดเพราะเฉลี่ยของที่ให้คะแนนแล้ว
+6. **เฟส C** — ผู้ชนะรวมต้องชนะ `B1_DRIFT` บน inner CV เดียวกัน ≥ 0.002 บาท มิฉะนั้น block ใช้ `B1_DRIFT`
+7. refit ผู้ชนะ **และผู้สมัครทุกตัว** บนกองทั้งกอง → ทำนาย block
+   (`every_spec_must_predict_every_day` — ตารางรายสเปกกับกระบวนการใช้ประชากรเดียวกัน L-D08)
+
+gate ของ M2 ทำงานครบใน M4: `L-D01` (feature edge, target isolated), `L-D03` (block split),
+`L-D04` (fit scope), `L-D08` (population)
+
+### 12.4 Output
+
+| ไฟล์ใน `<run_id>/` | เนื้อหา |
+|---|---|
+| `run_report.json` | digests, gates, ต่อ block: ผู้ชนะ · เพดาน · ขนาด `S_b`/`FS10` · ผ่าน R1' ไหม |
+| `predictions.parquet` | ทุกสเปก + `PROCEDURE` ต่อวัน — ราคาจริง ราคาทำนาย การปัด ความคลาดเคลื่อน |
+| `fits.parquet` | หนึ่งแถวต่อ (สเปก, block) — entry ที่ชนะ, ชุด feature, fallback ที่เกิด |
+| `inner_cv.parquet` | **ร่องรอยการเลือกทั้งหมด** ทุก entry ทุก block พร้อมคะแนนทั้งสองแบบการปัด |
+| `partial/*.jsonl` | ระเบียนดิบที่เขียนทีละ block ระหว่างรัน — ฐานของ `--resume` |
+
+`inner_cv.parquet` คือหลักฐานว่าการเลือกเกิดในกองข้อมูลฝึกสอน ไม่ใช่หลังเห็นผล
+
+**ความคืบหน้าและการรันต่อ** — ทุก block ที่เสร็จพิมพ์บรรทัดเดียวออกเทอร์มินัล
+(ก้อนที่เท่าไหร่ · เปอร์เซ็นต์ · pool · เพดาน · ผู้ชนะ · fallback · เวลาก้อนนี้ · เวลาสะสม · ETA)
+แล้วเขียนระเบียนลง `partial/` ทันที · `partial/blocks.jsonl` ถูกเขียน **หลังสุด**
+block จึงนับว่าเสร็จก็ต่อเมื่อระเบียนของมันลงดิสก์ครบแล้ว — หางที่ขาดจากการถูกฆ่ากลางคันถูกทิ้ง
+
+`--resume <run_dir>` อ่าน block ที่เสร็จแล้วกลับมาแทนการ fit ใหม่ และ **ปฏิเสธ**
+ถ้า config, ทะเบียน หรือโค้ดเปลี่ยนไปจากตอนที่รันครั้งแรก (`partial/run_key.json`)
+พิสูจน์แล้วว่าให้ผลเท่ากับรันรวดเดียวทุกค่า (792 คำทำนาย ต่างกัน 0)
+
+### 12.5 Test registry — prefix `M4-`
+
+| ID | สิ่งที่ตรวจ |
+|---|---|
+| `M4-01` | inner CV เรียงตามเวลา ไม่ทับกัน ฝึกก่อนวันที่ให้คะแนนเสมอ |
+| `M4-02` | เพดาน D1 ทำงานและถอยไป FS1 แทนที่จะเปลี่ยนประชากร |
+| `M4-03` | FS10 รับเฉพาะตระกูลที่ชนะ FS1 เกิน margin และหยุดที่เพดาน |
+| `M4-04` | tie-break ตัดสินตามลำดับที่จดทะเบียน |
+| `M4-05` | การปัดขั้นราคาลงบน lattice และไม่เก็บ negative zero |
+| `M4-06` | gradient ของ MLP ตรงกับ finite difference · δ→∞ ลดรูปเป็น squared error |
+| `M4-07` | การซ่อม ordinal คืนการแจกแจงที่ถูกต้องแม้ head ไขว้กัน |
+| `M4-08` | bootstrap ใช้บล็อกซ้อนทับ · BH เป็น monotone ใน q |
+| `M4-09` | resume อ่านเฉพาะ block ที่รอบก่อนทำเสร็จจริง หางที่ขาดถูกทิ้ง |
+
+### 12.6 คำสั่ง
+
+```bash
+.venv/bin/python -m pytest tests/test_task3_v4_m4.py -q
+.venv/bin/python -u -m src.task3.versions4.pipeline.m4 run --config src/task3/versions4/configs/m4_rehearsal.yaml
+.venv/bin/python -u -m src.task3.versions4.pipeline.m4 run --config src/task3/versions4/configs/m4_stage1.yaml
+.venv/bin/python -u -m src.task3.versions4.pipeline.m4 run --config src/task3/versions4/configs/m4_stage1.yaml --resume artifacts/task3/v4/m4/<run_id>
+```
+
+`-u` จำเป็น — ถ้าไม่ใส่ Python จะบัฟเฟอร์ output จนจบรัน แล้วจะแยกไม่ออกว่าค้างหรือกำลังทำงาน
+
+`configs/m4_stage1.yaml` มี `read_end: 2024-12-04` — F3 ไม่ถูกเปิดอ่านในจังหวะที่ 1
+จบจังหวะนี้ต้องเขียนรายงานและ freeze ก่อน แล้วจึงเขียน config ของ stage 2
+(`m3_hypotheses.json` `two_stage_run`) · scope เป็น `S1_GOLD_DEV` จึงต้องมีลายเซ็น
+
+### 12.7 สิ่งที่ implementation ตัดสินต่างจากทะเบียน
+
+| เรื่อง | ทะเบียนเขียนว่า | โค้ดทำ | เหตุผล |
+|---|---|---|---|
+| ประตูลายเซ็น | loader ปฏิเสธ registry ที่ไม่ `PINNED` | ยอมให้ scope `S1_TRAINING_PREFIX` รันบนร่างได้ | การซ้อมไม่ให้คะแนนวัน validation สักวัน ลายเซ็นยังบังคับเต็มกับ F1/F2 |
+| คอลัมน์ธง | หนึ่งคอลัมน์ต่อ feature ที่ถูก impute | เฉพาะ feature ที่ถูก impute **อย่างน้อยหนึ่งครั้งในกองฝึกสอนนั้น** | ธงที่คงที่ทั้งคอลัมน์ไม่มีข้อมูล และ StandardScaler แปลงเป็นศูนย์ · fit ในกองเหมือน transform อื่น (L-D04) |
+| self-check ของ V15 | ต้องตรงกับ `MLPRegressor` ที่ δ ใหญ่ | ตรวจ gradient กับ finite difference **และ** พิสูจน์ว่า δ→∞ ลดรูปเป็น squared error พอดี | คนละ optimizer ย่อมไม่ลงจุดเดียวกัน การตรวจที่ทำได้จริงและแรงกว่าคือสองข้อนี้ |

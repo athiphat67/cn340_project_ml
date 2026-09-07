@@ -1,0 +1,455 @@
+{
+  "registry_id": "m4_specs",
+  "protocol_revision": "v4-protocol-draft-24",
+  "status": "PINNED",
+  "scope": "M4 controlled experiments on S1_GOLD_DEV",
+  "decision": "D-1..D-4, the four values M3 left open. Drafted 2026-09-07 on the owner's instruction to take the recommended option in all four.",
+  "note": "Every value here is fixed before a single M4 prediction exists. Changing one after an M4 score is seen is a new revision, never an edit. This file holds only what M3 left open: everything already pinned in m1_accepted_values.json, m2_frozen_values.json and m3_hypotheses.json is referenced, never restated, so no value has two homes.",
+  "authorisation": {
+    "status": "SIGNED",
+    "by": "athiphat sunsit",
+    "date": "2026-09-07",
+    "instruction": "เอาตามที่แนะนำทั้ง 4 ข้อ / เซ็นให้เลย",
+    "applied_by": "Claude Opus 5, on the owner's instruction in the session of 2026-09-07; the decision is the owner's, the keystrokes were not",
+    "loader_rule": "pipeline.m4 refuses to run against a registry whose status is not PINNED, the same way pipeline.snapshot refuses a draft manifest.",
+    "scope_of_signature": "D-1 through D-4 as drafted. Any later change to a value in this file is a new revision with a new signature, never an edit."
+  },
+  "inherits": {
+    "m1_accepted_values.json": "staleness threshold, label_lag, min_coverage, unusable and no-prediction dates",
+    "m2_frozen_values.json": "D03 folds and fit-block length, D04 preprocessing order, D06 coverage rule in force, D07 the five M2 specs and their parameters, D08 primary metric, pooling, rounding, common population, eligibility and uncertainty",
+    "m3_hypotheses.json": "the inner-CV layout (3 segments x 18 trading days), R1' acceptance margin 0.002 THB, the small-pool fallback, the scoring population rule, the sixteen candidates, the two-stage F1+F2 then F3 run, the bootstrap and BH definitions, V14 lattice step and K per symbol"
+  },
+  "values_mirrored_from_m3": {
+    "note": "m3_hypotheses.json states these three in prose. They are mirrored here as numbers so that no code parses a sentence; pipeline.m4.config asserts at load time that each number still appears in the m3 sentence it came from, and refuses the run if a mirror has drifted. Everything else the selector needs (inner-CV segments and length, the small-pool threshold, the lattice step, K per symbol) is already machine-readable in m3 and is read from there.",
+    "acceptance_margin_thb": 0.002,
+    "acceptance_margin_source": "selection.acceptance_inside_a_block.rule",
+    "fs10_membership_margin_thb": 0.002,
+    "fs10_membership_margin_source": "candidates.V09.membership_rule",
+    "v13_min_non_zero_rows": 30,
+    "v13_min_non_zero_rows_source": "candidates.V13.fallback"
+  },
+  "D1_sample_size": {
+    "question": "FEATURES.md section 10 requires N_train >= 12|F_s| per fit and prescribes a drop order when it fails. Applying that drop order changes the scoring population.",
+    "conflict": "Step 1 of the drop order removes f1_dret_60d, f2_beta_60d, f2_corr_60d and f2_hedged_intraday and lowers warm-up from 61 to 23 trading days. m3_hypotheses.json scoring_population.never_determined_by forbids the population depending on the feature set. Two approved documents disagree.",
+    "decision": "The population rule wins. The drop order is NOT applied anywhere in M4. The 12|F_s| requirement is kept as a cap on the feature set, with a declared fallback.",
+    "rule": {
+      "cap": "floor(n_train / 12)",
+      "computed_per_fit": "the outer fit of a block and each of the three inner-CV segment fits, from that fit's own training row count",
+      "never_read_from_this_file": "the cap is computed at run time; the measured_impact numbers below are evidence, not inputs"
+    },
+    "fixed_sets": {
+      "behaviour": "a candidate whose |F_s| exceeds the cap for that fit predicts that fit with FS1 and the same model",
+      "fallback_reason_code": "SAMPLE_SIZE_CAP",
+      "why_not_skip": "m3_hypotheses.json scoring_population.every_spec_must_predict_every_day is true. Skipping a block would give that spec a different population and break every paired comparison.",
+      "fs1_always_fits": "FS1 is 32 features on both symbols and needs 384 rows; the smallest inner-CV training pool in the whole run is 489."
+    },
+    "FS10": {
+      "behaviour": "add qualifying families in inner-CV rank order and stop before the union would exceed the cap",
+      "empty_membership": "FS10 equals FS1 for that block, which HYPOTHESES.md section 7 already declares for the empty-set case"
+    },
+    "measured_impact": {
+      "source": "training row counts of run 20260907T091454Z-e3a636, the P3 baseline under calibrated_training_p05; the population and therefore these counts do not depend on the feature set",
+      "pool_rows_first_to_last_block": {
+        "KBANK": [
+          544,
+          1027
+        ],
+        "ADVANC": [
+          543,
+          1024
+        ]
+      },
+      "smallest_inner_segment": "pool minus the 54 trading days the inner CV holds out",
+      "blocks_that_hit_the_cap_out_of_27": {
+        "KBANK": {
+          "FS4": {
+            "outer": 0,
+            "inner": 3,
+            "inner_blocks": [
+              "F1-B01",
+              "F1-B02",
+              "F1-B03"
+            ],
+            "size": 44
+          },
+          "FS10_at_full_union": {
+            "outer": 12,
+            "inner": 15,
+            "last_inner_block": "F2-B06",
+            "size": 64
+          }
+        },
+        "ADVANC": {
+          "FS4": {
+            "outer": 0,
+            "inner": 0,
+            "size": 37,
+            "note": "F2 does not exist for ADVANC (FR-10), so FS4 is 37 features and never trips"
+          },
+          "FS10_at_full_union": {
+            "outer": 8,
+            "inner": 11,
+            "last_inner_block": "F2-B02",
+            "size": 57
+          }
+        }
+      },
+      "every_other_set": "FS1, FS2, FS3, FS5, FS6, FS7, FS8, FS9 and FSQ are 32-38 features and clear the cap in every fit of the run"
+    },
+    "must_report": "the number of fits each candidate fell back in, per symbol, next to its score. V09 on KBANK falls back in roughly 15 of 27 blocks; its verdict is 'tested over part of the horizon', never 'does not help'."
+  },
+  "D2_competition": {
+    "question": "HYPOTHESES.md section 1 has all sixteen competing at once; section 8 has the model candidates running on the feature set the inner CV picked. Read literally the two are circular. Section 7 says the feature candidates use the M2 reference model pair without saying whether that means both.",
+    "decision": "Two phases inside the inner CV of the same fit block. The reference pair means both models.",
+    "phase_A": {
+      "purpose": "choose the feature set S_b",
+      "models": [
+        "RIDGE",
+        "ET_ENS5"
+      ],
+      "models_basis": "the M2 reference pair of HYPOTHESES.md section 7, both of them; a candidate contributes two entries",
+      "order": {
+        "pass_1": [
+          "FS1",
+          "FSQ",
+          "FS2",
+          "FS3",
+          "FS4",
+          "FS5",
+          "FS6",
+          "FS7",
+          "FS8",
+          "FS9"
+        ],
+        "pass_2": [
+          "FS10"
+        ],
+        "why_two_passes": "FS10's membership is defined from the pass-1 result of the other sets, so it cannot be scored in the same pass"
+      },
+      "output": "S_b, the feature set of the best entry over both passes"
+    },
+    "FS10_membership": {
+      "units": {
+        "F2": "FS2",
+        "F3": "FS3",
+        "F4A": "FS5",
+        "F4B": "FS6",
+        "F4C": "FS7",
+        "F4D": "FS8",
+        "F4E": "FS9"
+      },
+      "not_units": {
+        "FS4": "adds two families at once, so it is a candidate but not a membership unit",
+        "FSQ": "replaces formulas rather than adding a family"
+      },
+      "qualifies": "best inner-CV RMSE of that unit's set over the reference pair beats FS1's best over the reference pair by more than 0.002 THB, the margin of R1'",
+      "assembly": "FS1 plus every qualifying family, in ascending inner-CV RMSE order, stopping before the D1 cap",
+      "always_built_on_FS1": "even when FSQ outranks FS1 in pass 1. Substituting the snapped IDs into FS10 would be a second hypothesis that nobody registered."
+    },
+    "phase_B": {
+      "purpose": "score the model candidates",
+      "candidates": [
+        "V10",
+        "V11",
+        "V12",
+        "V13",
+        "V14",
+        "V15",
+        "V16"
+      ],
+      "sets": [
+        "S_b",
+        "FS1"
+      ],
+      "fs1_basis": "HYPOTHESES.md section 8 puts the model candidates on the set the inner CV picked. FS1 is added as the control that m2_frozen_values.json already names, so a model that loses cannot be confounded with the set it ran on. It costs one extra fit per candidate per segment and adds no hypothesis.",
+      "V16_runs_last": "its members are the top three of everything already scored in this block"
+    },
+    "phase_C": {
+      "winner": "the best entry of phase A and phase B under R1'",
+      "acceptance": "inherited from m3_hypotheses.json selection.acceptance_inside_a_block: the winner must beat B1_DRIFT on the same inner CV by at least 0.002 THB, otherwise the block predicts with B1_DRIFT",
+      "refit": "the winning entry is refitted on the whole training pool of the block, then predicts the block"
+    },
+    "FSQ": {
+      "status": "entered as an eleventh set in phase A pass 1",
+      "basis": "m3_hypotheses.json gates E2_snap_tolerance registered the f4q_* IDs as 'competing head to head with the originals'. No V number covers them, so without this entry the competition E2 declared would never happen.",
+      "budget": "not charged. Same formulas at a different sampling tolerance, not a new hypothesis."
+    },
+    "budget": {
+      "registered_hypotheses": 16,
+      "unchanged": "the reference pair, the two phase-B sets, FSQ, the grids of D3 and the rounding variant are all parameter search or declared controls, none of them a seventeenth hypothesis",
+      "BH_family": "still the sixteen specs actually run for that symbol"
+    }
+  },
+  "D3_spec_parameters": {
+    "question": "m3_hypotheses.json records 'tuned_by: inner CV' for V10-V16 and names no grid. A grid chosen after a score is seen is the one thing the whole protocol exists to prevent.",
+    "selection_within_a_grid": "lowest inner-CV RMSE of the 2-decimal price pooled over the three segments, the same metric as everything else; ties broken by D4_decision_values.tie_break",
+    "preprocessing": {
+      "standardise_and_flag": {
+        "specs": [
+          "RIDGE",
+          "V11",
+          "V15"
+        ],
+        "policy": "impute the FEATURES.md section 9 constant, add one binary indicator column per imputed feature, then StandardScaler fitted on the training rows of that fit",
+        "indicator_source": "the reason ledger already carried on each row; a feature is flagged when it has a reason code"
+      },
+      "native_missing": {
+        "specs": [
+          "V10",
+          "V13",
+          "V14"
+        ],
+        "policy": "pass NaN through, no imputation, no indicator column"
+      },
+      "own_scaling": {
+        "specs": [
+          "V12"
+        ],
+        "policy": "PLSRegression(scale=True) centres and scales inside the fit"
+      },
+      "constant_imputation_only": {
+        "specs": [
+          "B2_OLS_F0",
+          "ET_ENS5"
+        ],
+        "policy": "unchanged from M2"
+      }
+    },
+    "V10": {
+      "estimator": "sklearn.ensemble.HistGradientBoostingRegressor",
+      "fixed": {
+        "max_iter": 300,
+        "min_samples_leaf": 20,
+        "early_stopping": false,
+        "random_state": 0
+      },
+      "early_stopping_basis": "sklearn's early stopping splits a random validation fraction, which is neither chronological nor inside a declared inner scope. Protocol section 4.3 and m2_frozen_values.json D07 both require it off.",
+      "grid": {
+        "learning_rate": [
+          0.03,
+          0.1
+        ],
+        "max_leaf_nodes": [
+          7,
+          15
+        ],
+        "l2_regularization": [
+          0.0,
+          1.0
+        ]
+      },
+      "configs": 8
+    },
+    "V11": {
+      "estimator": "sklearn.linear_model.ElasticNet",
+      "fixed": {
+        "max_iter": 10000,
+        "tol": 0.0001,
+        "selection": "cyclic",
+        "random_state": 0,
+        "fit_intercept": true
+      },
+      "grid": {
+        "alpha": [
+          0.001,
+          0.01,
+          0.1,
+          1.0
+        ],
+        "l1_ratio": [
+          0.1,
+          0.5,
+          0.9,
+          1.0
+        ]
+      },
+      "configs": 16
+    },
+    "V12": {
+      "estimator": "sklearn.cross_decomposition.PLSRegression",
+      "fixed": {
+        "scale": true,
+        "max_iter": 500,
+        "tol": 1e-06
+      },
+      "grid": {
+        "n_components": [
+          1,
+          2,
+          3,
+          5,
+          8,
+          12
+        ]
+      },
+      "n_components_bound": "a config whose n_components exceeds the number of columns of that fit is skipped, not clipped",
+      "configs": 6
+    },
+    "V13": {
+      "estimator": "two-part hurdle, defined in m3_hypotheses.json candidates.V13",
+      "classifier": {
+        "estimator": "sklearn.ensemble.HistGradientBoostingClassifier",
+        "fixed": {
+          "max_iter": 300,
+          "min_samples_leaf": 20,
+          "l2_regularization": 1.0,
+          "early_stopping": false,
+          "random_state": 0,
+          "class_weight": null
+        },
+        "class_weight_basis": "the combination step needs a calibrated probability, and reweighting classes moves it",
+        "grid": {
+          "learning_rate": [
+            0.03,
+            0.1
+          ],
+          "max_leaf_nodes": [
+            7,
+            15
+          ]
+        },
+        "configs": 4
+      },
+      "calibration": "CalibratedClassifierCV(method='isotonic', cv=TimeSeriesSplit(n_splits=3)) fitted inside the training pool only",
+      "magnitude_regressor": {
+        "candidates": [
+          "RIDGE",
+          "ET_ENS5",
+          "V10",
+          "V11",
+          "V12"
+        ],
+        "chosen_by": "the same inner CV, scored on the non-zero rows only",
+        "basis": "m3_hypotheses.json says 'the inner-CV-selected regressor'. Read against phase order that is circular, so the pool it selects from is named here instead of left to the implementer.",
+        "budget": "parameter search, not charged"
+      },
+      "fallback": "inherited: fewer than 30 non-zero rows in the pool means the block predicts with B1_DRIFT",
+      "min_non_zero_rows": 30
+    },
+    "V14": {
+      "estimator": "ordinal classifier on the tick lattice, cumulative encoding",
+      "encoding": "one binary classifier per threshold j for P(c > j), j from -K to K-1",
+      "binary_estimator": "sklearn.ensemble.HistGradientBoostingClassifier",
+      "fixed": {
+        "learning_rate": 0.05,
+        "max_leaf_nodes": 15,
+        "max_iter": 200,
+        "l2_regularization": 1.0,
+        "min_samples_leaf": 20,
+        "early_stopping": false,
+        "random_state": 0
+      },
+      "no_grid_basis": "the cumulative encoding already fits 2K classifiers per segment; a grid on top would multiply the most expensive candidate in the run for a hypothesis whose claim is about the lattice, not about the boosting parameters",
+      "monotonicity_repair": "the cumulative probabilities are forced non-increasing in class order by a running minimum, then differenced into class probabilities, then renormalised to sum to one",
+      "repair_basis": "independently fitted binary classifiers can cross; the repair is deterministic and declared here rather than chosen when a crossing is first seen",
+      "lattice_and_K": "inherited from m3_hypotheses.json candidates.V14"
+    },
+    "V15": {
+      "blocker_found": "sklearn 1.9.0 MLPRegressor accepts loss in {'squared_error', 'poisson'} only. Huber is not available, and AGENTS.md forbids adding an ANN framework before the team approves one.",
+      "decision": "implement the network on the installed stack rather than drop the loss or add a dependency",
+      "estimator": "three hidden layers, Huber loss, trained with scipy.optimize.minimize(method='L-BFGS-B')",
+      "architecture": {
+        "hidden_layer_sizes": [
+          64,
+          32,
+          16
+        ],
+        "activation": "tanh",
+        "output": "linear"
+      },
+      "huber_delta_thb": 0.25,
+      "huber_delta_basis": "half the measured tick of 0.50 THB (E7). It comes from the structure of the answer, not from any score.",
+      "optimiser": {
+        "method": "L-BFGS-B",
+        "maxiter": 500,
+        "gtol": 1e-06,
+        "deterministic": "given the initial weights, L-BFGS-B has no stochastic step"
+      },
+      "init": "Glorot uniform from numpy.random.default_rng(seed), biases zero",
+      "seeds": [
+        0,
+        1,
+        2,
+        3,
+        4
+      ],
+      "seeds_basis": "the same five ET_ENS5 declares, and declared here before the run; a seed is never dropped for scoring badly",
+      "combination": "arithmetic mean of the five seed predictions, per-seed spread reported",
+      "l2_penalty": 0.0001,
+      "self_check_required": "with delta raised to 1e6 the implementation must reproduce MLPRegressor(loss='squared_error') on the same fixture to a declared tolerance; a hand-written estimator without that check is not evidence",
+      "report_note": "the deviation from a stock library estimator must be stated in final_report_v4.md, together with the fact that H-Q4 is answered by this implementation and not by an independent one"
+    },
+    "V16": {
+      "estimator": "equal-weight mean of the top three entries by inner CV",
+      "member_pool": "every entry scored in phase A and phase B of that block, excluding B0_RW, B1_DRIFT, B2_OLS_F0 and V16 itself",
+      "k_locked": 3,
+      "fewer_than_three": "average whatever exists; with none, V16 equals FS1 with RIDGE. This cannot occur with the declared candidate list and is stated for completeness.",
+      "recomputed": "every fit block, from the training pool only"
+    }
+  },
+  "D4_decision_values": {
+    "tie_break": {
+      "keys": [
+        "pooled RMSE of the 2-decimal price, rounded to 12 decimals",
+        "MAE",
+        "fewer features",
+        "lower across-seed spread",
+        "registration order"
+      ],
+      "registration_order": [
+        "B0_RW",
+        "B1_DRIFT",
+        "B2_OLS_F0",
+        "RIDGE",
+        "ET_ENS5",
+        "V01",
+        "V02",
+        "V03",
+        "V04",
+        "V05",
+        "V06",
+        "V07",
+        "V08",
+        "V09",
+        "V10",
+        "V11",
+        "V12",
+        "V13",
+        "V14",
+        "V15",
+        "V16"
+      ],
+      "change_from_D08": "keys 1-4 are m2_frozen_values.json D08 unchanged. The fifth key there ranked five specs by simplicity, which does not extend to sixteen new ones. Registration order is deterministic, fixed before any result, and makes no claim about which spec is simpler.",
+      "applies_to": "the inner CV, the grid search inside a candidate, and the outer per-spec table"
+    },
+    "comparator": {
+      "family_gate": "B1_DRIFT, per symbol",
+      "basis": "m2_frozen_values.json D08 eligibility already requires beating B1_DRIFT on the same population, and R1' uses B1_DRIFT inside the inner CV. One comparator throughout keeps the inner rule, the eligibility rule and the p-value asking the same question.",
+      "BH_family": "the sixteen specs actually run for that symbol, at q = 0.10, inherited from m3_hypotheses.json statistics.champion_gate",
+      "the_procedure_itself": {
+        "tested_against": "B1_DRIFT",
+        "in_the_BH_family": false,
+        "basis": "the procedure is the deliverable and a single pre-declared primary comparison, not one of sixteen. Its p-value is reported unadjusted, with this reason stated next to it."
+      }
+    },
+    "tick_rounding": {
+      "applies_to": "the predicted gap, not the price",
+      "formula": "gap_rounded = 0.50 * round_half_even(gap_hat / 0.50); price = origin + gap_rounded; then the standard 2-decimal round-half-even for scoring",
+      "half_even_basis": "S25 uses round-half-even everywhere, so the .25 boundary follows the same rule as every other rounding in the run",
+      "negative_zero": "add 0.0 to the rounded gap before use; numpy returns -0.0 for a gap in (-0.25, 0] and a stored -0.0 makes two identical artifacts compare unequal by eye",
+      "chosen_by": "inner CV, per candidate, per fit block; the winning entry carries its own choice",
+      "cost": "no extra fit — both variants are computed from the same predictions",
+      "budget": "not charged, inherited from m3_hypotheses.json tick_rounding"
+    }
+  },
+  "estimated_fits_per_block_per_symbol": {
+    "phase_A": "11 sets x 2 reference models x (3 inner segments + 1 refit of the winner)",
+    "phase_B": "roughly 150-170 fits, dominated by the boosting families and V14's 2K cumulative classifiers",
+    "note": "advisory, for sizing a run. It gates nothing and no code reads it."
+  },
+  "not_in_this_file": [
+    "approval to run anything, including the rehearsal on the training prefix",
+    "any value already pinned in m1_accepted_values.json, m2_frozen_values.json or m3_hypotheses.json",
+    "the M4 output schema and test registry, which belong in IMPLEMENTATION.md"
+  ]
+}

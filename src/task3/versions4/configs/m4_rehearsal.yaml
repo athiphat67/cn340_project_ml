@@ -1,0 +1,50 @@
+# M4 rehearsal — MILESTONES.md M4, m4_specs.json.
+# The full selector on the training prefix: the same phases, the same registry,
+# the same gates, on days that are already spent. It proves the machinery runs
+# and the artifacts are shaped right. Its numbers decide nothing and are not
+# reported as evidence for or against any hypothesis.
+#
+# read_end stops the day before F1 opens and the loader drops every unit past it
+# before anything decodes, so this run cannot reach a validation day. That is
+# also why it may run against an unsigned m4_specs.json: it scores nothing.
+protocol_revision: v4-protocol-draft-24
+scope: S1_TRAINING_PREFIX
+
+snapshot: data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+manifest_path: src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json
+
+dev_start: 2021-01-04
+dev_end: 2025-08-25
+read_end: 2023-07-14         # the day before F1 opens on 2023-07-17
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"
+
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]
+label_symbols: [KBANK, ADVANC]
+
+peer_sets:
+  KBANK: [BBL, KTB]
+  ADVANC: []
+
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+frozen_values: src/task3/versions4/registries/m2_frozen_values.json
+m3_hypotheses: src/task3/versions4/registries/m3_hypotheses.json
+m4_specs: src/task3/versions4/registries/m4_specs.json
+
+arm: A1_S1
+label_source: gold
+
+feature_sets: [FS1]          # required by the loader; M4 decides its own sets
+specs: [B1_DRIFT]            # required by the loader; M4 decides its own specs
+
+# Pseudo-folds carved from the tail of the prefix, one block each. Nothing here
+# touches configs/m2_frozen_values.json D03 — the real folds are untouched.
+rehearsal_blocks: 2
+
+output_root: artifacts/task3/v4/m4
