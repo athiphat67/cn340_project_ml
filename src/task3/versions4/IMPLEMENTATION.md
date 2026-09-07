@@ -397,3 +397,122 @@ python3.11 -m src.task3.versions4.pipeline.audit run --config src/task3/versions
 **Deviation ที่ต้องรู้:** S20 ข้อ 2 กำหนดให้ผู้ดูแลข้อมูลเป็นผู้รัน แต่เจ้าของสั่งให้ agent รันเอง
 เมื่อ 2026-09-06 ("ปิดจบ M1 เลย") · agent ไม่พิมพ์ค่าแถวใด ๆ ออกมา มีแต่ bounded output
 และ aggregate evidence · บันทึกไว้ใน manifest `approval.granted.deviation`
+
+---
+
+## 11. M2 — pipeline และ baseline
+
+สถานะ: **เขียนและรันแล้ว 2026-09-07** · ขอบเขตตาม MILESTONES.md M2 และ protocol §5/§7/§8/§9
+ค่าที่ D04/D06/D07/D08 เปิดไว้ถูก pin ใน [`registries/m2_frozen_values.json`](registries/m2_frozen_values.json)
+**ก่อน** รันครั้งแรก · ค่าจาก M1 อ่านจาก `m1_accepted_values.json` เท่านั้น ไม่คัดลอกลง config
+
+### 11.1 Input และ read gate
+
+Snapshot ใหม่ `s1_dev_001` (bounds `2021-01-04`..`2025-08-25`) สร้างด้วย builder ตัวเดิมของ M1
+เปลี่ยนแค่ขอบท้าย — `S2_SEALED` เปิด `2025-08-26` และขอบนี้คือประตูที่กันไว้
+Manifest: `registries/snapshot_s1_dev_manifest.approved.json` (สืบทอด input/checksum ทุกตัวจากฉบับที่เจ้าของอนุมัติใน M1)
+
+การอ่านผ่าน `plan_read` ของ M1 เท่านั้น และ feature loader ใช้ purpose `ORIGIN`
+จึงเห็นเฉพาะ partition `AT_OR_BEFORE_15_59` — แท่งหลัง cutoff **ไม่ได้ถูกกรองทีหลัง แต่ไม่เคยถูกเปิด**
+
+### 11.2 โครงไฟล์
+
+| Path ใต้ `src/task3/versions4/` | หน้าที่ |
+|---|---|
+| `pipeline/m2/config.py` | M2Config + loader; ปฏิเสธ config ที่มีค่าซึ่งต้องอยู่ใน registry |
+| `pipeline/m2/clock.py` | trading-minute clock, `at(k)`, grid 10 tm ต่อ segment (FR-01..FR-05) |
+| `pipeline/m2/frames.py` | bounded load → `IntradayDay` ต่อ (symbol, วัน) + labels + CA ledger |
+| `pipeline/m2/features.py` | สูตร F0/F0C/F1/F2/F3 ทั้ง 44 ตัว + reason code + imputation §9 |
+| `pipeline/m2/dataset.py` | daily frame แบบ destructive, origin/target, build report |
+| `pipeline/m2/splits.py` | folds, fit blocks, fit-as-of, `12|F_s|` |
+| `pipeline/m2/models.py` | B0/B1/B2 + Ridge + ExtraTrees ห้า seeds |
+| `pipeline/m2/evaluate.py` | metric panel, slices, skill, paired block bootstrap |
+| `pipeline/m2/gates.py` | L-D01/L-D03/L-D04/L-D08 เป็น hard gate |
+| `pipeline/m2/diagnostics.py` | close-corroboration ที่ **วัดแล้วรายงาน ไม่เลือกประชากร** (ข้อ 11.7) |
+| `pipeline/m2/run.py`, `__main__.py` | orchestration + CLI `dataset` / `run` |
+| `configs/m2_reference.yaml` | wiring ของรอบอ้างอิง |
+
+### 11.3 ลำดับที่บังคับไว้ในโค้ด
+
+1. `require_ready(snapshot)` — snapshot ที่ไม่ `READY` อ่านไม่ได้
+2. โหลดแท่ง ≤ cutoff → `IntradayDay` (θ, `L_t`, `O_t`, `H_t`, `Λ_t`, coverage)
+3. daily frame ของหุ้น = `frame[:index]` — **ไม่มีแถววัน `t` อยู่จริง** (§3.6) ไม่ใช่ mask/shift
+4. คำนวณ feature → บันทึก reason code → impute ค่าคงที่ §9 → (Ridge เท่านั้น) scale
+5. อ่าน `P_t` **หลังจาก** feature ครบแล้ว เพื่อสร้าง target `y = P_t − L_t`
+6. gates → fit ต่อ block → predict → metrics
+
+`label_lag` ใช้สองที่: หน้าต่าง daily ทุกตัวยึด `t−1` ถ้า label ของ `t−1` ยังไม่มา
+ทั้งฝั่ง label เป็น `LABEL_UNAVAILABLE` ไม่ยืดหน้าต่างย้อนไปไกลขึ้น (§3.6)
+และ training pool ของ block ที่เริ่ม `s` จบที่ (วันทำการสุดท้ายก่อน `s`) − `label_lag`
+
+### 11.4 Output
+
+Run directory `artifacts/task3/v4/m2/<timestamp>-<code6>/`:
+
+| ไฟล์ | เนื้อหา |
+|---|---|
+| `run_report.json` | digests (config/registry/snapshot/code), values in force, build report, block registry, gate results, metric panel |
+| `predictions.parquet` | หนึ่งแถวต่อ (symbol, วัน, spec, feature set): origin, `y`, gap ที่ทำนาย, ราคา raw/2dp, error, seed spread |
+| `fits.parquet` | หนึ่งแถวต่อการ fit: จำนวนแถวที่ fit, fit-as-of, วันแรก/วันสุดท้ายของ training, digest ของลำดับ feature, พารามิเตอร์ที่ fit ได้ |
+| `close_corroboration.json` | ผล diagnostic ข้อ 11.7 — เขียนแยก ไม่มีใครอ่านกลับ |
+
+### 11.5 Test registry — prefix `M2-`
+
+`tests/test_task3_v4_m2_formulas.py` (T-01..T-13, T-20 ของ FEATURES.md §12)
+และ `tests/test_task3_v4_m2_leakage.py` (T-14..T-19 + gates) — **fixture สังเคราะห์ล้วน**
+
+| ID | สิ่งที่ต้องพัง | อ้าง |
+|---|---|---|
+| M2-01 | แท่งหลัง cutoff เปลี่ยนค่า feature (FULL vs TRUNCATED) | T-14 |
+| M2-02 | เปลี่ยน `P_t` แล้ว feature ของวันนั้นขยับ | T-15 |
+| M2-03 | `feature_edge` ของแถวใดเกิน cutoff หรือ daily edge ไม่ก่อนวัน `t` | T-16 |
+| M2-04 | peer ใช้แท่งหลัง own origin / peer ขาดแล้วยังคิด basket ต่อ | T-17 |
+| M2-05 | training pool เลย fit-as-of หรือทับ block ที่กำลังทำนาย | T-18 / L-D03 |
+| M2-06 | index set ของ training ไม่ตรงกับที่ enumerate อิสระ | T-19 |
+| M2-07 | spec สอง spec ถูกให้คะแนนบนประชากรคนละชุด | L-D08 |
+| M2-08 | `at(k)` ที่ติดลบ wrap ไปท้ายอาร์เรย์ | T-13 |
+| M2-09 | endpoint ที่ไม่มีแท่งถูกแทนด้วยแท่งใกล้เคียง | T-10 |
+| M2-10 | grid return คร่อมพักกลางวัน | T-11 |
+
+Negative control ของ M2-01/M2-02 อยู่ในไฟล์เดียวกัน: ใส่ input ต้องห้ามแล้ว assert ว่าค่า**ต้องเปลี่ยน**
+test ที่ไม่เคยพังไม่ใช่หลักฐาน (§10.2)
+
+### 11.6 คำสั่ง
+
+```bash
+python3.11 -m pytest tests/test_task3_v4_m2_formulas.py tests/test_task3_v4_m2_leakage.py -q
+python3.11 -m src.task3.versions4.pipeline.snapshot validate --input-manifest src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json --snapshot-config src/task3/versions4/configs/snapshot_s1_dev.yaml
+python3.11 -m src.task3.versions4.pipeline.snapshot build --input-manifest src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json --snapshot-config src/task3/versions4/configs/snapshot_s1_dev.yaml --output-root data/processed/task3_v4/s1_dev_snapshot
+python3.11 -m src.task3.versions4.pipeline.snapshot verify --snapshot data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+python3.11 -m src.task3.versions4.pipeline.m2 dataset --config src/task3/versions4/configs/m2_reference.yaml
+python3.11 -m src.task3.versions4.pipeline.m2 run --config src/task3/versions4/configs/m2_reference.yaml
+```
+
+Dependency: F3 ต้องใช้ `PyWavelets` ซึ่งประกาศไว้แล้วใน
+[`src/task3/requirements_task3.txt`](../requirements_task3.txt) (ไม่ได้เพิ่มใหม่ในรอบนี้)
+`pywt.__version__` ต้องเป็น `1.8.0` ตาม FEATURES.md §11.7 — pin จาก runtime ไม่ใช่ชื่อ dist-info
+`pipeline/m2/features.py` import `pywt` แบบ lazy ภายใน `build_f3` เท่านั้น
+
+
+### 11.7 Diagnostic ที่แยกออกจากท่อหลัก
+
+`close-check` ตอบคำถามเดียว: ในช่วง validation มีกี่วันที่ close ของแท่งสุดท้ายของวัน
+ต่างจากราคาปิดทางการเกิน `0.01` บาท (tolerance เดียวกับ S26 ข้อ 3)
+
+**ทำไมต้องแยก:** เกณฑ์นี้ต้องอ่านทั้งแท่งหลัง cutoff และตัว label ถ้าเอามาตัดวันออกจาก
+scoring population เท่ากับให้ label และข้อมูลหลัง cutoff เลือกว่าจะให้คะแนนวันไหน (§9, S25)
+จึงให้มันมี read plan ของตัวเอง เขียนไฟล์ของตัวเอง รันหลัง `run_report.json` ถูกเขียนแล้ว
+และไม่มี code path ใดอ่านผลของมันกลับเข้าไปใน feature/fit/metric
+
+**ผลรอบ 2026-09-07:** 1,022 symbol-days ใน F1–F3 · disagreed **0 วัน** ทั้งสองหุ้นทุก fold
+
+### 11.8 เกณฑ์ความครบถ้วน — สองกฎที่อยู่คนละที่
+
+| rule_id | ค่า | ใช้กับ |
+|---|---|---|
+| `reference_2026_09_07` | 0.7647 ค่าเดียวทุกหน้าต่าง | รอบอ้างอิง M2 ที่รันไปแล้ว — ไม่แก้ |
+| `calibrated_training_p05` | `day_grid` 0.5652 · `grid_60m` 0.50 · `bars_120m` 0.7521 | M3/M4 |
+
+`M2Config.coverage_thresholds` คืน mapping เมื่อ `coverage_rule_in_force` ตรงกับ `rule_id`
+ของกฎ per-window เท่านั้น มิฉะนั้นคืน `{}` แล้ว `IntradayView.covered` ตกกลับไปใช้ค่าเดี่ยว
+— config เลือกกฎ ไม่ใช่โค้ดเดา

@@ -6,13 +6,12 @@
 
 ## เริ่มอ่านตรงนี้
 
-- ขั้นปัจจุบัน: **M2 — Pipeline และ baseline** · M0 ปิดตาม S25, M1 ปิดตาม S28 (2026-09-07)
+- ขั้นปัจจุบัน: **M2 — รันครบแล้ว รอเจ้าของรับผล** · M0 ปิดตาม S25, M1 ปิดตาม S28 (2026-09-07)
   ขอบเขตที่รับรองคือ **`S1_READY / S0_BLOCKED`** — arm `A2_S0S1` ยังทำไม่ได้จนกว่าจะมี snapshot ของ S0
-- งานปัจจุบัน: **ปิด D06 → D04 → D07 → D08 ก่อนเขียนโค้ด M2**
-  D06 อนุมัติได้แล้ว เพราะสามค่าที่ FEATURES.md รออยู่ปิดครบตาม S26/S27
-  ค่าที่ M2 ต้องอ่านจาก [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json):
+- งานปัจจุบัน: **เจ้าของตัดสินสามข้อท้ายหัวข้อ M2** (ค่าที่ pin, กฎประชากร, การปิด M2 ด้วย arm เดียว)
+  D04/D06/D07/D08 ถูกเติมค่าไว้ครบใน [`registries/m2_frozen_values.json`](registries/m2_frozen_values.json)
+  ก่อนรันครั้งแรก และค่าจาก M1 อ่านจาก [`registries/m1_accepted_values.json`](registries/m1_accepted_values.json):
   staleness `120` s · `min_coverage` `208` แท่ง · `label_lag` `1` วันทำการ · unusable/no-prediction dates
-  ค่าที่รอ (`label_lag`, thresholds, calendar 2026, exact parameters/seed values, selection rules) เป็น exit gate ของ M1/M2 ไม่ขวางการอนุมัติขอบเขตนี้
 - ร่างสูตร feature ครบทั้ง F0–F3 (45 ตัว) อยู่ใน [FEATURES.md](FEATURES.md) เมื่อ 2026-09-06 — **รออนุมัติ D06**
   ยังเปิดอยู่: `min_coverage` (Q06), staleness threshold (S11), session schedule (Q03) · W5/`pywt` ปิดแล้ว 2026-09-06 (pin `1.8.0`)
 - Q10 corporate-action ledger: ตรวจ schema ของ raw sources เมื่อ 2026-09-06 พบ cash dividend ครบทั้ง S0/S1
@@ -84,7 +83,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 |---|---|---|---|
 | M0 — Protocol และขอบเขตข้อมูล | กติกาที่เจ้าของอนุมัติ | **DONE** | S25 (2026-09-06) ปิดห้าข้อเสนอ; เกณฑ์ครบตาม protocol §1.2 · `v4-protocol-draft-20` |
 | M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | **DONE** | S28 (2026-09-07) รับรอง **`S1_READY / S0_BLOCKED`** · Q01–Q10 PASS บน `s1_calib_004` · run `20260906T175319Z-dc3fb7` · `v4-protocol-draft-23` |
-| M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | NOT_STARTED | — |
+| M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | **AWAITING_DECISION** | รันครบสองหุ้น 540 fits · gates PASS · run `20260907T054524Z-3f6e04` · ค่าที่ pin อยู่ใน `m2_frozen_values.json` รอเจ้าของรับ |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | NOT_STARTED | — |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | NOT_STARTED | — |
 | M5 — Freeze และ final report | Candidate/config ที่ freeze และ `final_report_v4.md` | NOT_STARTED | — |
@@ -210,6 +209,105 @@ pre-open call รอบบ่าย 14:00–14:29) — รายละเอี�
 
 **หลักฐาน:** Config/run record, ผล checks, prediction/metric artifacts และคำสั่ง rerun
 เจ้าของรับผล M2 ก่อนเปิดชุดทดลองเพิ่มเติม; คะแนนไม่ดีไม่ใช่เหตุให้ข้าม leakage gate
+
+### สิ่งที่ทำไปแล้ว (2026-09-07) — รอเจ้าของรับผล
+
+**ค่าที่ D04/D06/D07/D08 เปิดไว้ ถูก pin ก่อนรันครั้งแรก** ใน
+[`registries/m2_frozen_values.json`](registries/m2_frozen_values.json) — เป็นค่าที่ agent เลือก
+ภายใต้คำสั่งของเจ้าของเมื่อ 2026-09-07 ยังไม่ใช่ decision record ที่เจ้าของเซ็น
+รายละเอียด implementation อยู่ใน [IMPLEMENTATION.md §11](IMPLEMENTATION.md)
+
+| รายการ | ค่า/ผล |
+|---|---|
+| Snapshot | `s1_dev_001` `2021-01-04`..`2025-08-25` · READY · 13,480 units · 1,176,863 rows · field-equality 40,438 rows PASS |
+| Arm | `A1_S1` เท่านั้น (A2 ติด S0, A3 เป็นงาน M4) · training label = Gold · scoring = Gold |
+| Feature sets ที่ให้คะแนน | `FS0` (11) และ `FS1` (32) · สูตรทั้ง 44 ตัวถูกสร้างและตรวจครบ |
+| Rows | หุ้นละ 1,124 วัน · scorable KBANK 1,055 / ADVANC 1,052 · first usable `2021-04-02` (warm-up 61 วัน) |
+| Blocks | หุ้นละ 27 fit blocks (18 วันทำการ) · training pool 543 → 1,027 แถว |
+| Fits | 540 · Gate L-D01/L-D01-target/L-D08 **PASS ทั้งหมด** |
+| Reproducibility | รันซ้ำทั้งชุด (`20260907T055540Z-3f6e04`) ได้ metric ทั้ง 1,960 ค่า **ตรงกันทุกบิต** (ต่างสุด `0.0`, tolerance `1e-9`) |
+| Coverage ต่อ fold | 0.988–1.000 · ตัดออก 4 วันรวมสองหุ้น ทั้งหมดเป็น `ORIGIN_STALE` และตัดพร้อมกันทุก spec |
+
+ผล validation (RMSE ราคา 2 ตำแหน่ง, pooled ทั้งสาม folds, ประชากรเดียวกันทุก spec):
+
+| หุ้น | Set | B0_RW | B1_DRIFT | B2_OLS_F0 | RIDGE | ET_ENS5 | ผู้ชนะตามกฎ D08 |
+|---|---|---:|---:|---:|---:|---:|---|
+| KBANK | FS0 | 0.4985 | 0.4984 | 0.4987 | 0.4987 | 0.5014 | **ไม่มีใครผ่าน** |
+| KBANK | FS1 | 0.4985 | 0.4984 | 0.4987 | 0.4779 | **0.4744** | ET_ENS5 |
+| ADVANC | FS0 | 1.1333 | 1.1346 | 1.1219 | 1.1251 | 1.1273 | B2_OLS_F0 |
+| ADVANC | FS1 | 1.1333 | 1.1346 | 1.1219 | 1.1065 | **1.1016** | ET_ENS5 |
+
+- Paired block bootstrap เทียบ B1 (block 18 วัน, 10,000 replicates, seed `20260907`):
+  KBANK/FS1 ET `-0.0234` CI `[-0.0366, -0.0085]` · ADVANC/FS1 ET `-0.0738` CI `[-0.1517, -0.0050]`
+  ทั้งสองไม่คร่อมศูนย์ ส่วน FS0 คร่อมศูนย์ทุกตัว
+- **Slice ที่ลงทะเบียนไว้ก่อนเห็นผลทำงานตามที่คาด:** วัน `y = 0` baseline ได้ RMSE `0.0000`
+  โดยนิยาม (B0 ทำนาย `L` พอดี) ส่วนโมเดลได้ `0.15`; วันที่ราคาขยับโมเดลชนะ
+  (KBANK `0.6087` เทียบ B1 `0.6542`) ตัวเลข pooled จึงเป็นค่าเฉลี่ยของสองสถานการณ์ที่ต่างกันมาก
+- ไม่มีผลที่ดีเกินคาดจนน่าสงสัย leak: skill สูงสุด 9.5% และชุดควบคุม `FS0` แพ้ baseline
+  ตามที่ชุดควบคุมควรเป็น
+
+**Data-quality findings (FEATURES.md §9 บังคับให้รายงานเมื่อ impute เกิน 20%):**
+
+| Feature | ADVANC | KBANK | เหตุ |
+|---|---:|---:|---|
+| `f1_rms_ratio` | 47.7% | 26.8% | `LOW_COVERAGE` |
+| `f0_rms_intraday` | 37.7% | — | `LOW_COVERAGE` |
+| `f1_rms_60m` | 34.3% | 21.0% | `LOW_COVERAGE` |
+| `f3_wav_*` (ห้าตัว) | 24.7% | — | `WINDOW_UNDERFLOW` |
+
+สาเหตุคือแท่ง 1min หายเป็นกลุ่มในช่วงเงียบ (11:20–12:15 และ 14:30–14:44) ซึ่งเป็นข้อมูลจริง
+ไม่ใช่บั๊กของนาฬิกา — grid 10 tm ต้องการนาทีเจาะจง จึงอ่อนไหวกว่าค่าเฉลี่ยทั้งวัน
+`f0c_ca_window_open` เป็น zero-variance ทั้ง split ตามที่ FEATURES.md คาดไว้ · เก็บคอลัมน์ไว้ตาม S25
+
+### สามข้อค้าง — ปิดแล้วตามคำสั่งเจ้าของ 2026-09-07
+
+**ข้อ 1 · เกณฑ์ความครบถ้วนต่อหน้าต่าง — ปิดแบบสองจังหวะ**
+
+วัดจาก **ช่วงฝึกสอนอย่างเดียว** (`2021-04-02`..`2023-07-13`, 1,100 symbol-days) ด้วย estimator
+เดียวกับที่ M1 ใช้หาค่า 208 แท่ง คือ p05 ของการแจกแจงในช่วงฝึกสอน:
+
+| หน้าต่าง | p05 ที่วัดได้ | เกณฑ์เดี่ยว 0.7647 ตัดไปกี่ % |
+|---|---:|---:|
+| กริดทั้งวัน (`f0_rms_intraday`) | 0.5652 | 21.45% |
+| กริด 60 นาที (`f1_rms_60m`) | 0.5000 | 22.64% |
+| แท่งในหน้าต่าง 120 นาที (`f1_slope/r2/z`) | 0.7521 | 5.91% |
+
+เกณฑ์เดี่ยวเหมาะกับหน้าต่างที่นับแท่งทุกนาที (ตัด 5.91% ≈ ตามเจตนา) แต่เข้มเกินไปสี่เท่า
+กับหน้าต่างกริดที่ต้องการนาทีเจาะจง 24 จุด เพราะนาทีที่หายกระจุกในช่วงตลาดเงียบ
+
+- **เลข M2 ที่รันไปแล้วไม่แก้** — ยังใช้ `reference_2026_09_07` (0.7647) ตามที่รันจริง
+  การย้อนไปเปลี่ยนเกณฑ์แล้วรันใหม่หลังเห็นคะแนน คือสิ่งที่ §6 ห้าม
+- **ค่าใหม่ `calibrated_training_p05` ล็อกไว้ใช้กับ M3/M4** อยู่ใน `m2_frozen_values.json`
+  ฟิลด์ `min_coverage_by_window` · config เลือกด้วย `coverage_rule_in_force`
+  · บันทึก prior visibility ไว้ในฟิลด์เดียวกันแล้ว
+
+**ข้อ 2 · กฎประชากร — ไม่ใช้ close-corroboration เลือกวัน แต่วัดแล้วรายงาน**
+
+เกณฑ์นั้นต้องใช้ทั้งแท่งหลัง cutoff และตัว label เอง การเอามาเลือกวันให้คะแนนเท่ากับ
+ให้คำตอบเลือกสนามสอบ · จึงแยกเป็น diagnostic ต่างหาก (`pipeline/m2/diagnostics.py`,
+คำสั่ง `close-check`) ที่มี read plan ของตัวเอง เขียนไฟล์ของตัวเอง และไม่มี code path ไหนอ่านผลมันกลับ
+
+**ผลที่วัดได้: 1,022 symbol-days ในช่วง validation ทั้งหมด ไม่มีวันไหนต่างจากราคาปิดทางการเกิน 0.01 บาท เลยแม้แต่วันเดียว**
+13 วันที่ M1 เจออยู่ในช่วง calibration ทั้งหมด ข้อกังวลนี้จึงว่างเปล่าในทางปฏิบัติ
+
+**ข้อ 3 · ปิด M2 ด้วย arm `A1_S1` และชุด `FS0`/`FS1` ตามที่รัน**
+
+ladder รอบ 1 (A–E × สาม arm) เป็นงาน M4 ที่ต้องลงทะเบียนใน M3 ก่อน
+การรันชุดที่เหลือตอนนี้จะทำให้การลงทะเบียนสมมติฐานอ่อนลง เพราะกลายเป็นการเขียนคำทำนายหลังรู้ผล
+**ต้องบันทึกใน M3 ว่าเห็นผลของ `FS0`/`FS1` บน `A1_S1` ไปแล้ว** ตาม §4.5/§6
+
+### ค่าที่ยังรอเจ้าของเซ็นรับ (ไม่ขวางการเดินต่อ)
+
+`mae_non_inferiority_tolerance = 0.02` บาท · ลำดับ tie-break · `fit_block_length = 18` วันทำการ
+ซึ่งอิงสมมติฐานวันหยุด SET 2026 (13 และ 23 ต.ค.) · seeds `[0,1,2,3,4]` และ parameters
+อ้างอิงของ v3 (Ridge `alpha=10`, ExtraTrees 500/1.0/5/ไม่ bootstrap)
+
+### สิ่งที่ M2 รอบนี้ไม่ครอบ
+
+- ไม่มี inner tuning และไม่มี search — เป็นทางเลือกที่ §4.3 อนุญาตและประกาศไว้ใน D07
+- ไม่แตะ S0 และไม่แตะ S2 · ขอบท้าย `2025-08-25` คือประตูที่กัน S2 ไว้
+- ผล M2 นับเป็น development evidence ที่เห็นแล้ว เมื่อนำไปตั้งสมมติฐานใน M3 ต้องบันทึก
+  prior visibility ตาม protocol §6 ข้อ 5
 
 ## M3 — EDA และทะเบียนสมมติฐาน
 

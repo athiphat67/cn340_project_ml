@@ -1,0 +1,40 @@
+# M2 reference run — protocol §8 (D07), MILESTONES.md M2.
+# Thresholds and parameters are NOT here: they live in the two registries below
+# and the loader refuses this file if one of them appears as a key.
+protocol_revision: v4-protocol-draft-22
+scope: S1_GOLD_DEV
+
+snapshot: data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+manifest_path: src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json
+
+dev_start: 2021-01-04
+dev_end: 2025-08-25          # S2_SEALED opens the next day and stays shut
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"           # S04
+
+# The schedule the owner approved in S26, by bar_end in Asia/Bangkok. An
+# approved input, never a schedule inferred from the last bar of the day (S14).
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]   # S08
+label_symbols: [KBANK, ADVANC]
+
+# F2 exists for KBANK only (FR-10); ADVANC has no telecom peer with history.
+peer_sets:
+  KBANK: [BBL, KTB]
+  ADVANC: []
+
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+frozen_values: src/task3/versions4/registries/m2_frozen_values.json
+
+arm: A1_S1                   # S07; A2 is blocked by S0, A3 is a ladder item for M4
+label_source: gold           # training labels; scoring is always Gold (§2.2)
+
+feature_sets: [FS0, FS1]
+specs: [B0_RW, B1_DRIFT, B2_OLS_F0, RIDGE, ET_ENS5]
+
+output_root: artifacts/task3/v4/m2
