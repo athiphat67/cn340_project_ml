@@ -90,7 +90,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | M1 — Data quality | Quality report และ disposition ของข้อผิดปกติ | **DONE** | S28 (2026-09-07) รับรอง **`S1_READY / S0_BLOCKED`** · Q01–Q10 PASS บน `s1_calib_004` · run `20260906T175319Z-dc3fb7` · `v4-protocol-draft-23` |
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | **DONE** | S31 (2026-09-07) รับผลตามที่รัน · 540 fits · gates PASS · run `20260907T054524Z-3f6e04` + รันซ้ำตรงทุกบิต · ค่าที่ pin อยู่ใน `m2_frozen_values.json` (S29) |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | **DONE** | S30 (2026-09-07) · `EDA_SCOPE.md` + `HYPOTHESES.md` รุ่น 2 + FEATURES.md ภาค F4 · EDA run `20260907T074427Z-485e9e` · ค่าที่ล็อกอยู่ใน `m3_hypotheses.json` |
-| M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | **READY_TO_START** | P1–P6 ปิดครบ 2026-09-07 · baseline ใต้กติกาใหม่ `20260907T091454Z-e3a636` · E8/E9 `20260907T093759Z` · F4 implement แล้ว |
+| M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | **STAGE_1_DONE** | จังหวะที่ 1 (F1+F2) run `20260907T152417Z-73054a` · gates PASS · R1' 36/36 · [รายงาน](M4_STAGE1_REPORT.md) · F3 ยังไม่ถูกอ่าน รอ freeze §7 |
 | M5 — Freeze และ final report | Candidate/config ที่ freeze และ `final_report_v4.md` | NOT_STARTED | — |
 
 ## M0 — Protocol และขอบเขตข้อมูล
@@ -409,6 +409,27 @@ fold เดิม ตัวเลขที่ได้จะเป็นค่�
 สมมติฐานใหม่หลังเห็นผลต้องผ่าน change control ก่อนรัน
 
 **หลักฐาน:** Experiment ledger ที่สร้างจาก run, ตารางเทียบกับ baseline และคำตัดสินของเจ้าของ
+
+### ผลจังหวะที่ 1 — F1 + F2 (2026-09-08)
+
+run `20260907T152417Z-73054a` · 36 blocks · 3h47m · scope `S1_GOLD_DEV` · registry `PINNED`
+**รายงานเต็มอยู่ที่ [`M4_STAGE1_REPORT.md`](M4_STAGE1_REPORT.md)** — ที่นี่เก็บเฉพาะข้อสรุป
+
+| หุ้น | N | PROCEDURE RMSE | B1_DRIFT | ΔMSE | p | R1' |
+|---|---:|---:|---:|---:|---:|---|
+| KBANK | 340 | **0.4418** | 0.4587 | −0.01524 | 0.0058 | 18/18 |
+| ADVANC | 339 | **0.9598** | 1.0282 | −0.13596 | 0.0003 | 18/18 |
+
+- gate ผ่านครบสี่ตัว · ไม่มี block ไหนถอยไปใช้ `B1_DRIFT`
+- BH q=0.10 reject 14/20 (KBANK) · 17/20 (ADVANC) · **V15 แพ้ B1 ทั้งสองหุ้น** เป็นผลลบที่รายงานไว้
+- **ข้อจำกัดที่ต้องอ่านคู่กัน:** ชนะ RMSE แต่แพ้ MAE ทั้งสองหุ้น กำไรอยู่ที่หางล้วน ๆ
+  วันที่ราคาไม่ขยับ (KBANK 34.1% · ADVANC 21.8%) B1 ทายถูกเป๊ะ ส่วนโมเดลจ่ายค่าปรับทุกวัน
+  บนวันที่ราคาขยับ กระบวนการดีกว่า MAE 7–9% — รายละเอียดใน §5 ของรายงาน
+- F3 (2024-12-06..2025-08-25) **ยังไม่ถูกเปิดอ่าน** — `read_end: 2024-12-04` ตัดทิ้งตั้งแต่ใน loader
+
+**ก่อนแตะ F3** ต้องปิดสามข้อที่ §7 ของรายงานเปิดค้างไว้: `configs/m4_stage2.yaml`,
+คำตัดสินเรื่อง `--resume`, และการเขียนล่วงหน้าว่าจะรายงาน F3 อย่างไรไม่ว่าผลออกทางไหน
+(`m3_hypotheses.json` `two_stage_run`)
 
 ## M5 — Freeze และ final report v4
 
