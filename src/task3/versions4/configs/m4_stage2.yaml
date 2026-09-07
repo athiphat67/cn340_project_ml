@@ -1,0 +1,52 @@
+# M4 จังหวะที่ 2 — F3 (MILESTONES.md M4, m3_hypotheses.json two_stage_run).
+# ต่างจาก m4_stage1.yaml บรรทัดเดียว: read_end เลื่อนไปปิดที่ปลาย F3
+#
+# กติกาของจังหวะนี้คือ **อ่านครั้งเดียว** — m3_hypotheses.json two_stage_run.stage_2:
+# "read once; nothing may be changed after the number is seen"
+# เห็นเลข F3 แล้วห้ามแก้ config, ทะเบียน, โค้ด หรือวิธีรายงาน อีกต่อไป
+# ถ้าจะแก้ ต้องแก้ให้เสร็จ **ก่อน** รันคำสั่งนี้
+#
+# --resume จาก run ของจังหวะที่หนึ่ง ใช้ไม่ได้ และไม่ใช่บั๊ก — run_key ผูก sha ของ config ไว้
+# (pipeline/m4/run.py _run_key) พอ read_end ขยับ sha ก็ขยับ resume จึงปฏิเสธตามที่ควร
+# จังหวะนี้จึง fit ครบ 54 block ใหม่ทั้งหมด (F1 18 + F2 18 + F3 18) ราว 6-7 ชม.
+# F1/F2 ต้องได้เลขเดิมเป๊ะกับ 20260907T152417Z-73054a — ถ้าไม่เท่า แปลว่ามีอะไรผิด
+#
+# scope เป็น S1_GOLD_DEV จึง **ต้องมีลายเซ็น** — m4_specs.json ที่ยัง DRAFT จะถูกปฏิเสธ
+protocol_revision: v4-protocol-draft-24
+scope: S1_GOLD_DEV
+
+snapshot: data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+manifest_path: src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json
+
+dev_start: 2021-01-04
+dev_end: 2025-08-25
+read_end: 2025-08-25         # F3 ปิดวันนี้ (m2_frozen_values D03) — เท่ากับ dev_end
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"
+
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]
+label_symbols: [KBANK, ADVANC]
+
+peer_sets:
+  KBANK: [BBL, KTB]
+  ADVANC: []
+
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+frozen_values: src/task3/versions4/registries/m2_frozen_values.json
+m3_hypotheses: src/task3/versions4/registries/m3_hypotheses.json
+m4_specs: src/task3/versions4/registries/m4_specs.json
+
+arm: A1_S1
+label_source: gold
+
+feature_sets: [FS1]          # required by the loader; M4 decides its own sets
+specs: [B1_DRIFT]            # required by the loader; M4 decides its own specs
+
+
+output_root: artifacts/task3/v4/m4
