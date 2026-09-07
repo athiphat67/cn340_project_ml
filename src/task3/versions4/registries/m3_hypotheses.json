@@ -4,7 +4,6 @@
   "decision": "S30 — owner approval of 2026-09-07 covering EDA_SCOPE.md and HYPOTHESES.md revision 2",
   "scope": "M4 controlled experiments on S1_GOLD_DEV",
   "note": "Every value here was fixed before a single M4 prediction existed, and every gate below was decided from the training prefix only. Changing one after an M4 score is seen is a new revision, never an edit.",
-
   "authorisation": {
     "by": "Big (owner)",
     "date": "2026-09-07",
@@ -17,15 +16,16 @@
     ],
     "standing": "Revision 1 of the registry selected feature sets on outer folds. The owner's reviewer flagged it as a blocker; revision 2 moves every selection inside the training pool of each fit block. This approval covers revision 2 only."
   },
-
   "evidence": {
     "eda_run": "20260907T074427Z-485e9e",
     "window": "2021-01-04..2023-07-14",
     "symbol_days_per_symbol": 612,
-    "units_withheld_outside_prefix": {"intraday": 2044, "labels": 2042},
+    "units_withheld_outside_prefix": {
+      "intraday": 2044,
+      "labels": 2042
+    },
     "m2_reference_run_seen_before_registration": "20260907T054524Z-3f6e04"
   },
-
   "prior_visibility": {
     "seen": [
       "M2 validation scores for FS0 and FS1 across five specs and both symbols",
@@ -35,7 +35,6 @@
     ],
     "consequence": "V13 and V14 descend directly from the last item. final_report_v4.md must state that they are not blind predictions."
   },
-
   "gates_decided_on_the_training_prefix": {
     "E2_snap_tolerance": {
       "value": 1,
@@ -54,17 +53,31 @@
       "consequence": "No v4 feature may read the spread column. V07 runs on the volume members only."
     },
     "E5_E6_peer_expansion": {
-      "verdict": "NO_APPROVED_DATA_SCOPE",
-      "symbols": {"SCB": false, "TTB": false, "TRUE": false},
-      "basis": "The approved snapshot carries ADVANC, BBL, KBANK and KTB. Naming a symbol in a registry does not grant a read scope (protocol section 7.2).",
-      "consequence": "Peer expansion is cancelled for v4. KBANK keeps BBL/KTB. ADVANC has no sector peer and the bank basket is declared a broad-market proxy. The TRUE 2023 merger identity question is moot."
+      "verdict": "NOT_IN_APPROVED_SNAPSHOT",
+      "symbols": {
+        "SCB": false,
+        "TTB": false,
+        "TRUE": false
+      },
+      "basis": "The approved snapshot s1_dev_001 was built from four files: ADVANC, KBANK, BBL and KTB. The three candidate peers exist in the raw store but were not included, so they are not readable through the approved read plan. This is a snapshot that would have to be rebuilt, not data that is absent.",
+      "consequence": "Peer expansion is not run in v4. KBANK keeps BBL/KTB. ADVANC has no sector peer and the bank basket is declared a broad-market proxy.",
+      "raw_data_exists": true,
+      "raw_location": "data/final_data/master_dataset_1min_&_5min/1m/ — SCB_1M_20220427_20260828, TTB_1M_20210512_20260904, TRUE_1M_20230303_20260904",
+      "decision": "The owner decided on 2026-09-07 not to expand. Rebuilding the snapshot and rerunning the M1 audit for the added symbols is not spent in v4.",
+      "supporting_reason": "Coverage would have argued the same way: SCB starts 2022-04-27 and TRUE 2023-03-03, both after the training prefix opens on 2021-01-04, so adding them would mix a shorter history into a peer result, which section 7.2 forbids. TRUE holds post-merger data only, so the identity question is moot in the other direction: there is no pre-2023 history to join."
     },
     "E7_tick_lattice": {
       "step_thb": 0.5,
       "verdict": "MEASURED_AND_CONSISTENT",
       "basis": "Every non-zero rounded gap on the training prefix is a multiple of 0.50 for both symbols.",
-      "k_covering_99pct": {"KBANK": 4, "ADVANC": 6},
-      "zero_share": {"KBANK": 0.39215686274509803, "ADVANC": 0.3480392156862745},
+      "k_covering_99pct": {
+        "KBANK": 4,
+        "ADVANC": 6
+      },
+      "zero_share": {
+        "KBANK": 0.39215686274509803,
+        "ADVANC": 0.3480392156862745
+      },
       "note": "ADVANC favours even classes because its price crosses the 200 THB band where the exchange tick changes from 0.50 to 1.00. Odd classes still occur below that band, so a fixed 0.50 lattice remains correct and complete.",
       "supersedes": "P6 — the exchange tick table is no longer needed as an approved input, because the lattice is measured with a passing consistency check."
     },
@@ -74,7 +87,6 @@
       "must_run": "on the training prefix, before the first M4 scoring run"
     }
   },
-
   "selection": {
     "structure": "nested — every choice is made inside the training pool of the fit block being predicted",
     "why": "Revision 1 chose the feature set from outer-fold scores and then reported those same folds. The reported number would have been the maximum of sixteen random variables, not the winner's performance. Declaring the order in advance fixes governance, not the bias.",
@@ -84,7 +96,11 @@
       "layout": "the last 54 trading days of the pool, as three consecutive non-overlapping blocks; each trains on everything before it",
       "chronological": true,
       "metric": "pooled RMSE of the 2-decimal price across the three segments, the same metric as the outer evaluation",
-      "small_pool_fallback": {"threshold_days": 200, "spec": "RIDGE", "feature_set": "FS1"}
+      "small_pool_fallback": {
+        "threshold_days": 200,
+        "spec": "RIDGE",
+        "feature_set": "FS1"
+      }
     },
     "acceptance_inside_a_block": {
       "rule": "the inner-CV winner must beat B1_DRIFT on the same inner CV by at least 0.002 THB",
@@ -93,28 +109,57 @@
     },
     "deliverable": "one procedure per symbol, not a hand-picked spec. The per-spec table is produced for reporting and is labelled selection-contaminated."
   },
-
   "two_stage_run": {
-    "stage_1": {"folds": ["F1", "F2"], "then": "write the report and freeze every remaining decision"},
-    "stage_2": {"folds": ["F3"], "rule": "read once; nothing may be changed after the number is seen"},
+    "stage_1": {
+      "folds": [
+        "F1",
+        "F2"
+      ],
+      "then": "write the report and freeze every remaining decision"
+    },
+    "stage_2": {
+      "folds": [
+        "F3"
+      ],
+      "rule": "read once; nothing may be changed after the number is seen"
+    },
     "basis": "Nested selection removes algorithmic selection bias but not the bias of a team that has already seen the M2 scores on all three folds. F3 is therefore the least contaminated figure v4 will have, not a clean one.",
     "reporting": "the F3 number leads the report; the pooled three-fold number is reported beside it as the estimate of the procedure"
   },
-
   "scoring_population": {
-    "determined_by": ["valid origin", "gold label present", "warm-up satisfied", "M1 disposition for that day"],
-    "never_determined_by": ["feature availability", "per-window coverage", "the feature set of any spec"],
+    "determined_by": [
+      "valid origin",
+      "gold label present",
+      "warm-up satisfied",
+      "M1 disposition for that day"
+    ],
+    "never_determined_by": [
+      "feature availability",
+      "per-window coverage",
+      "the feature set of any spec"
+    ],
     "every_spec_must_predict_every_day": true,
     "consequence": "N is identical across specs and across candidate feature sets; adding a sparse feature shrinks nobody's sample; and native missing-value handling in the trees becomes a measurable advantage rather than a capability the population rule erases."
   },
-
   "missing_values": {
-    "trees_with_native_support": {"models": ["HGB", "HGB_CLF"], "policy": "no imputation"},
-    "trees_without": {"models": ["ET_ENS5"], "policy": "impute the FEATURES.md class constant"},
-    "linear_and_neural": {"policy": "impute the class constant plus one binary indicator column per imputed feature"},
+    "trees_with_native_support": {
+      "models": [
+        "HGB",
+        "HGB_CLF"
+      ],
+      "policy": "no imputation"
+    },
+    "trees_without": {
+      "models": [
+        "ET_ENS5"
+      ],
+      "policy": "impute the FEATURES.md class constant"
+    },
+    "linear_and_neural": {
+      "policy": "impute the class constant plus one binary indicator column per imputed feature"
+    },
     "budget": "not a hypothesis and not charged against the sixteen; it is correct practice independent of any result"
   },
-
   "statistics": {
     "quantity": "per-day loss differential of the squared 2-decimal price error, candidate minus comparator",
     "resampling": "paired moving-block bootstrap, overlapping blocks, no circular wrap",
@@ -124,86 +169,186 @@
     "alternative": "one-sided, candidate better, E[d] < 0",
     "p_value": "(1 + #{b : mean(d*_b) >= 0}) / (B + 1)",
     "confidence_interval": "percentile 2.5/97.5 from the same resampling draws, so the interval and the p-value cannot disagree",
-    "family_gate": {"rule": "p < 0.05", "adjusted": false},
-    "champion_gate": {"rule": "Benjamini-Hochberg", "q": 0.10, "family": "the specs actually run for that symbol"},
+    "family_gate": {
+      "rule": "p < 0.05",
+      "adjusted": false
+    },
+    "champion_gate": {
+      "rule": "Benjamini-Hochberg",
+      "q": 0.1,
+      "family": "the specs actually run for that symbol"
+    },
     "pooling_across_symbols": false,
     "pooling_basis": "KBANK and ADVANC are separate decisions with separate champions; combining them would be a different question.",
     "must_report": "the number of specs actually tested, with the multiple-testing haircut discussed (Harvey-Liu-Zhu 2016)"
   },
-
   "tick_rounding": {
     "status": "a parameter, not a spec",
-    "options": ["no rounding", "round to the 0.50 lattice"],
+    "options": [
+      "no rounding",
+      "round to the 0.50 lattice"
+    ],
     "chosen_by": "inner CV, per fit block, like any other parameter",
     "budget": "not charged against the sixteen",
     "basis": "Rounding transforms the output of an existing spec; it is not a separate hypothesis. Declaring both variants here means it is not added after a result is seen."
   },
-
   "budget": {
     "candidates_per_symbol": 16,
-    "not_charged": ["the five baselines", "inner-CV parameter search", "the rounding variant", "missing-indicator columns"],
+    "not_charged": [
+      "the five baselines",
+      "inner-CV parameter search",
+      "the rounding variant",
+      "missing-indicator columns"
+    ],
     "unused_budget_is_not_reallocated": true,
     "unused_basis": "V07 does not run if its gate fails. If a failed gate freed budget for another family, the gate would become a way to add tests without counting them."
   },
-
   "candidates": {
-    "V01": {"kind": "features", "set": "FS2", "note": "KBANK peer basket; for ADVANC the bank basket is a broad-market proxy and a different hypothesis"},
-    "V02": {"kind": "features", "set": "FS3"},
-    "V03": {"kind": "features", "set": "FS4", "note": "KBANK only"},
-    "V04": {"kind": "features", "set": "FS5", "family": "F4a intraday momentum and reversal"},
-    "V05": {"kind": "features", "set": "FS6", "family": "F4b reference price and pull-back"},
-    "V06": {"kind": "features", "set": "FS7", "family": "F4c signed volatility and jumps"},
-    "V07": {"kind": "features", "set": "FS8", "family": "F4d liquidity and order-flow proxy",
-            "gate": "E3 passed, E4 failed — volume members only, no spread feature"},
-    "V08": {"kind": "features", "set": "FS9", "family": "F4e closing-pressure calendar",
-            "note": "index review dates are not registered; that calendar is not in the approved snapshot"},
-    "V09": {"kind": "features", "set": "FS10",
-            "membership_rule": "families whose inner-CV RMSE beats FS1 by more than 0.002 THB in that block; empty set falls back to FS1",
-            "recomputed": "every fit block, from the training pool only"},
-    "V10": {"kind": "model", "estimator": "HistGradientBoostingRegressor", "tuned_by": "inner CV",
-            "basis": "the histogram gradient boosting the field actually uses on tabular data of this size, with native missing-value handling, in the library already installed"},
-    "V11": {"kind": "model", "estimator": "ElasticNet", "tuned_by": "inner CV"},
-    "V12": {"kind": "model", "estimator": "PLSRegression", "tuned_by": "inner CV"},
-    "V13": {"kind": "model", "estimator": "two-part hurdle",
-            "label": "1[rounded gap != 0]",
-            "classifier": "HistGradientBoostingClassifier",
-            "calibration": "isotonic via CalibratedClassifierCV with a chronological splitter, inside the training pool only",
-            "magnitude": "the inner-CV-selected regressor fitted on the non-zero rows only",
-            "combination": "p_hat * E_hat[delta | delta != 0]",
-            "threshold": "none — the point forecast under squared loss is the expectation",
-            "fallback": "fewer than 30 non-zero rows in the pool means the block predicts with B1_DRIFT",
-            "secondary_metrics": ["AUC", "Brier score"],
-            "falsified_if": "AUC on inner CV <= 0.55, or the combined forecast does not beat the single regressor"},
-    "V14": {"kind": "model", "estimator": "ordinal classifier on the tick lattice",
-            "lattice_step_thb": 0.5,
-            "K": {"KBANK": 4, "ADVANC": 6},
-            "K_basis": "smallest K covering at least 99% of training-prefix days; measured before any model existed",
-            "absorbing_classes": "<= -K and >= +K; unseen values always land here",
-            "absorbing_value": "the conditional mean of that class over the training pool of the block, not +/-K itself",
-            "unseen_class_in_pool": "probability zero by construction; no prior is imposed",
-            "decoding": "sum_c p_c * v_c",
-            "secondary_metric": "ranked probability score"},
-    "V15": {"kind": "model", "estimator": "MLP, three hidden layers, seed ensemble, Huber loss"},
-    "V16": {"kind": "model", "estimator": "equal-weight average of the top three by inner CV",
-            "recomputed": "every fit block, from the training pool only",
-            "k_locked_here": 3}
+    "V01": {
+      "kind": "features",
+      "set": "FS2",
+      "note": "KBANK peer basket; for ADVANC the bank basket is a broad-market proxy and a different hypothesis"
+    },
+    "V02": {
+      "kind": "features",
+      "set": "FS3"
+    },
+    "V03": {
+      "kind": "features",
+      "set": "FS4",
+      "note": "KBANK only"
+    },
+    "V04": {
+      "kind": "features",
+      "set": "FS5",
+      "family": "F4a intraday momentum and reversal"
+    },
+    "V05": {
+      "kind": "features",
+      "set": "FS6",
+      "family": "F4b reference price and pull-back"
+    },
+    "V06": {
+      "kind": "features",
+      "set": "FS7",
+      "family": "F4c signed volatility and jumps"
+    },
+    "V07": {
+      "kind": "features",
+      "set": "FS8",
+      "family": "F4d liquidity and order-flow proxy",
+      "gate": "E3 passed, E4 failed — volume members only, no spread feature"
+    },
+    "V08": {
+      "kind": "features",
+      "set": "FS9",
+      "family": "F4e closing-pressure calendar",
+      "note": "index review dates are not registered; that calendar is not in the approved snapshot"
+    },
+    "V09": {
+      "kind": "features",
+      "set": "FS10",
+      "membership_rule": "families whose inner-CV RMSE beats FS1 by more than 0.002 THB in that block; empty set falls back to FS1",
+      "recomputed": "every fit block, from the training pool only"
+    },
+    "V10": {
+      "kind": "model",
+      "estimator": "HistGradientBoostingRegressor",
+      "tuned_by": "inner CV",
+      "basis": "the histogram gradient boosting the field actually uses on tabular data of this size, with native missing-value handling, in the library already installed"
+    },
+    "V11": {
+      "kind": "model",
+      "estimator": "ElasticNet",
+      "tuned_by": "inner CV"
+    },
+    "V12": {
+      "kind": "model",
+      "estimator": "PLSRegression",
+      "tuned_by": "inner CV"
+    },
+    "V13": {
+      "kind": "model",
+      "estimator": "two-part hurdle",
+      "label": "1[rounded gap != 0]",
+      "classifier": "HistGradientBoostingClassifier",
+      "calibration": "isotonic via CalibratedClassifierCV with a chronological splitter, inside the training pool only",
+      "magnitude": "the inner-CV-selected regressor fitted on the non-zero rows only",
+      "combination": "p_hat * E_hat[delta | delta != 0]",
+      "threshold": "none — the point forecast under squared loss is the expectation",
+      "fallback": "fewer than 30 non-zero rows in the pool means the block predicts with B1_DRIFT",
+      "secondary_metrics": [
+        "AUC",
+        "Brier score"
+      ],
+      "falsified_if": "AUC on inner CV <= 0.55, or the combined forecast does not beat the single regressor"
+    },
+    "V14": {
+      "kind": "model",
+      "estimator": "ordinal classifier on the tick lattice",
+      "lattice_step_thb": 0.5,
+      "K": {
+        "KBANK": 4,
+        "ADVANC": 6
+      },
+      "K_basis": "smallest K covering at least 99% of training-prefix days; measured before any model existed",
+      "absorbing_classes": "<= -K and >= +K; unseen values always land here",
+      "absorbing_value": "the conditional mean of that class over the training pool of the block, not +/-K itself",
+      "unseen_class_in_pool": "probability zero by construction; no prior is imposed",
+      "decoding": "sum_c p_c * v_c",
+      "secondary_metric": "ranked probability score"
+    },
+    "V15": {
+      "kind": "model",
+      "estimator": "MLP, three hidden layers, seed ensemble, Huber loss"
+    },
+    "V16": {
+      "kind": "model",
+      "estimator": "equal-weight average of the top three by inner CV",
+      "recomputed": "every fit block, from the training pool only",
+      "k_locked_here": 3
+    }
   },
-
   "off_budget_hypotheses": {
-    "H-Q1": {"question": "does the k=1 snap cut the imputation rate", "decided": "yes, see gates.E2_snap_tolerance", "cost": "training prefix only"},
-    "H-Q2": {"question": "does the Silver label change the answer", "method": "rerun the frozen procedure once", "role": "robustness, not a candidate"},
-    "H-Q3": {"question": "are volume and spread usable", "decided": "volume yes, spread no"},
-    "H-Q4": {"question": "does Huber loss change the champion", "method": "rerun the frozen procedure once", "role": "reporting only"}
+    "H-Q1": {
+      "question": "does the k=1 snap cut the imputation rate",
+      "decided": "yes, see gates.E2_snap_tolerance",
+      "cost": "training prefix only"
+    },
+    "H-Q2": {
+      "question": "does the Silver label change the answer",
+      "method": "rerun the frozen procedure once",
+      "role": "robustness, not a candidate"
+    },
+    "H-Q3": {
+      "question": "are volume and spread usable",
+      "decided": "volume yes, spread no"
+    },
+    "H-Q4": {
+      "question": "does Huber loss change the champion",
+      "method": "rerun the frozen procedure once",
+      "role": "reporting only"
+    }
   },
-
   "assumptions_carried": {
     "october_2026_holidays": {
-      "dates": ["2026-10-13", "2026-10-23"],
+      "dates": [
+        "2026-10-13",
+        "2026-10-23"
+      ],
       "effect": "fit_block_length = 18 trading days, and therefore the inner-CV segment length",
       "status": "owner-declared on 2026-09-07; not present in any approved input",
       "must_recheck": "before deployment, against the published SET calendar"
     },
-    "label_lag": {"value": 1, "unit": "trading day", "basis": "S27; an assumption under S10, not a measurement"},
-    "ca_ledger": {"sources": 1, "coverage": "cash dividends only", "must_report": true}
+    "label_lag": {
+      "value": 1,
+      "unit": "trading day",
+      "basis": "S27; an assumption under S10, not a measurement"
+    },
+    "ca_ledger": {
+      "sources": 1,
+      "coverage": "cash dividends only",
+      "must_report": true
+    }
   }
 }

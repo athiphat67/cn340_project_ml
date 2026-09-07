@@ -283,17 +283,18 @@ def _column_facts(values: list[float]) -> dict[str, Any]:
 # -- E5, E6 -------------------------------------------------------------------
 
 def e5_e6_peers(cfg: M3Config) -> dict[str, Any]:
-    """Are the candidate peers readable at all?
+    """Are the candidate peers readable through the approved snapshot?
 
-    Naming a symbol in a registry does not grant a read scope (§7.2). If the
-    approved snapshot does not carry it, the gate fails closed here rather than
-    later inside a feature.
+    Naming a symbol in a registry does not grant a read scope (§7.2), so the
+    gate fails closed here rather than later inside a feature. A ``False``
+    answer says the snapshot does not carry the symbol; it does not say the raw
+    data is absent, and the report has to keep those two apart.
     """
     present = set(cfg.intraday_symbols)
     return {
         symbol: {
             "in_approved_snapshot": symbol in present,
-            "verdict": "AVAILABLE" if symbol in present else "NO_APPROVED_DATA_SCOPE",
+            "verdict": "AVAILABLE" if symbol in present else "NOT_IN_APPROVED_SNAPSHOT",
         }
         for symbol in cfg.peer_candidates
     }
