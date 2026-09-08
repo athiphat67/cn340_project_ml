@@ -91,7 +91,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | **DONE** | S31 (2026-09-07) รับผลตามที่รัน · 540 fits · gates PASS · run `20260907T054524Z-3f6e04` + รันซ้ำตรงทุกบิต · ค่าที่ pin อยู่ใน `m2_frozen_values.json` (S29) |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | **DONE** | S30 (2026-09-07) · `EDA_SCOPE.md` + `HYPOTHESES.md` รุ่น 2 + FEATURES.md ภาค F4 · EDA run `20260907T074427Z-485e9e` · ค่าที่ล็อกอยู่ใน `m3_hypotheses.json` |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | **DONE** | อ่าน F3 แล้วครั้งเดียว run `20260907T193624Z-73054a` · **แพ้ `B1_DRIFT` ทั้งสองหุ้น** · BH reject 0/20 · [จังหวะที่ 1](M4_STAGE1_REPORT.md) · [จังหวะที่ 2](M4_STAGE2_REPORT.md) |
-| M5 — Freeze และ final report | Candidate/config ที่ freeze และ `final_report_v4.md` | **DONE** | S32 (2026-09-08) · [`final_report_v4.md`](final_report_v4.md) · freeze record [`m5_freeze.json`](registries/m5_freeze.json) · **ไม่มี candidate ผ่าน — `B1_DRIFT` ยืน** · final test ไม่เคยถูกเปิด |
+| M5 — Freeze และ final report | Candidate/config ที่ freeze และ `final_report_v4.md` | **DONE** | S32 (2026-09-08) · [`final_report_v4.md`](../final_report_v4.md) · freeze record [`m5_freeze.json`](registries/m5_freeze.json) · **ไม่มี candidate ผ่าน — `B1_DRIFT` ยืน** · final test ไม่เคยถูกเปิด |
 
 ## M0 — Protocol และขอบเขตข้อมูล
 
@@ -466,7 +466,7 @@ revision พร้อมคำตัดสินรายหุ้น แล้�
 
 | ผลส่งมอบ | ที่อยู่ |
 |---|---|
-| รายงานฉบับสมบูรณ์ | [`final_report_v4.md`](final_report_v4.md) |
+| รายงานฉบับสมบูรณ์ | [`final_report_v4.md`](../final_report_v4.md) |
 | Freeze record | [`registries/m5_freeze.json`](registries/m5_freeze.json) |
 
 **คำตัดสินรายหุ้น: ไม่มี candidate ผ่านทั้งสองหุ้น** `B1_DRIFT` ยังเป็นสเปกที่ยืนอยู่
