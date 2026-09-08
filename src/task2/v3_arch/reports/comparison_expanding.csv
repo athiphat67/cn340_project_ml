@@ -1,0 +1,7 @@
+symbol,model,mean_balanced_accuracy,std_balanced_accuracy,mean_accuracy,mean_f1_up,features
+ADVANC,logreg,0.8382224368138099,0.02762408498378128,0.8304093567251463,0.8143232089308512,"gap,r_open_to_cutoff,vwap_drift"
+ADVANC,mlp,0.8232390791510324,0.009108541377681082,0.8128654970760234,0.7984300304215558,"gap,r_open_to_cutoff,vwap_drift"
+ADVANC,histgb,0.7946817088285553,0.046360619493528384,0.7807017543859649,0.7801082042540576,"r1,rv5,gap,gap_atr,r_open_to_cutoff"
+KBANK,mlp,0.8320045208416432,0.046397109652036736,0.8304093567251463,0.8178503865064733,"r1,r2,r20,mom_diff_1_5,rsi14,gap,gap_atr,gap_rv_ratio,r_open_to_cutoff,vwap_drift"
+KBANK,histgb,0.8270204905882553,0.023061131690563185,0.8216374269005847,0.8173225404854044,"r2,r5,r20,mom_diff_1_5,rsi14,rv5,vol_z20,vol_trend5,gap,gap_atr,gap_rv_ratio,r_open_to_cutoff,vwap_drift"
+KBANK,logreg,0.6202589418777943,0.0937150934509978,0.5964912280701754,0.6862717633189074,"gap_rv_ratio,r_open_to_cutoff,vwap_drift"

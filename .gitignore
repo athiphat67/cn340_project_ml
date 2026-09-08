@@ -67,3 +67,12 @@ experiments/
 # v3 generated build output and predictions (produced by build_splits_30m and runs)
 src/task2/v3_arch/data-30m-splits/
 src/task2/v3_arch/predictions/
+
+# Keep the small, reviewable Task 2 comparison summaries while leaving model
+# records and generated artifacts local.
+!src/task2/v3_arch/reports/
+src/task2/v3_arch/reports/*
+!src/task2/v3_arch/reports/comparison_expanding.md
+!src/task2/v3_arch/reports/comparison_expanding.csv
+!src/task2/v3_arch/reports/leakage_audit_KBANK.md
+!src/task2/v3_arch/reports/leakage_audit_ADVANC.md

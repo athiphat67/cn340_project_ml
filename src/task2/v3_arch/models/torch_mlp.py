@@ -76,8 +76,54 @@ def train_mlp(
         "config_hash": config_hash(cfg),
         "best_val_loss": result["best_val_loss"],
         "epochs_trained": result["epochs_trained"],
+        "best_epoch": result["best_epoch"],
         "history": result["history"],
         "n_features": n_features,
+        "dropout": dropout,
+        "hidden_units": units,
+        "focal_gamma": result["focal_gamma"],
+    }
+    return model, bundle
+
+
+def train_mlp_fixed_epochs(
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    w_train: np.ndarray | None,
+    cfg: dict,
+    seed: int,
+    epochs: int,
+    feature_names: list[str] | None = None,
+    device: str | None = None,
+) -> tuple[TorchMLP, dict]:
+    """Refit a fresh MLP on all supplied rows for a selected epoch count."""
+    from v3_arch.config import config_hash
+
+    tt.set_all_seeds(seed)
+    training_cfg = cfg["training"]
+    units = int(cfg.get("hidden_units", 64))
+    dropout = float(cfg.get("dropout", 0.2))
+    resolved = tt.resolve_device(device)
+    scaler = tt.QuantileScaler().fit(np.asarray(X_train, dtype="float64"))
+    Xtr = scaler.transform(np.asarray(X_train, dtype="float64"))
+    model = TorchMLP(Xtr.shape[1], units=units, dropout=dropout)
+    result = tt.train_torch_fixed_epochs(
+        model, Xtr.astype("float32"), np.asarray(y_train, dtype="float32"),
+        None if w_train is None else np.asarray(w_train, dtype="float32"),
+        training_cfg, seed, resolved, epochs,
+    )
+    model.load_state_dict({key: value.to(resolved) for key, value in result["state"].items()})
+    bundle = {
+        "model_name": "torch_mlp",
+        "state_dict": result["state"],
+        "scaler": scaler.state(),
+        "feature_names": feature_names or [f"f{i}" for i in range(Xtr.shape[1])],
+        "seed": seed,
+        "device": str(resolved),
+        "config_hash": config_hash(cfg),
+        "epochs_trained": int(epochs),
+        "history": result["history"],
+        "n_features": int(Xtr.shape[1]),
         "dropout": dropout,
         "hidden_units": units,
         "focal_gamma": result["focal_gamma"],

@@ -180,6 +180,7 @@ def train_torch_classifier(
 
     best_state: dict | None = None
     best_val_loss = float("inf")
+    best_epoch = 1
     epochs_since_best = 0
     history: list[dict[str, float]] = []
 
@@ -208,6 +209,7 @@ def train_torch_classifier(
         if val_loss < best_val_loss - 1e-9:
             best_val_loss = val_loss
             best_state = copy.deepcopy(model.state_dict())
+            best_epoch = epoch + 1
             epochs_since_best = 0
         else:
             epochs_since_best += 1
@@ -221,6 +223,69 @@ def train_torch_classifier(
         "best_state": cpu_state,
         "best_val_loss": best_val_loss,
         "epochs_trained": len(history),
+        "best_epoch": best_epoch,
+        "history": history,
+        "focal_gamma": gamma,
+        "scheduler_enabled": sched_cfg.get("enabled", True),
+    }
+
+
+def train_torch_fixed_epochs(
+    model: nn.Module,
+    X_train: np.ndarray,
+    y_train: np.ndarray,
+    w_train: np.ndarray | None,
+    training_cfg: dict,
+    seed: int,
+    device: torch.device,
+    epochs: int,
+) -> dict:
+    """Fit fresh model state for an inner-selected fixed epoch count."""
+    if epochs < 1:
+        raise ValueError("epochs must be at least one")
+    set_all_seeds(seed)
+    model = model.to(device)
+    gamma = float(training_cfg.get("focal_gamma", 0.0))
+    loss_fn = WeightedBinaryFocalLoss(gamma=gamma).to(device)
+    optimizer = torch.optim.AdamW(
+        model.parameters(),
+        lr=float(training_cfg["lr"]),
+        weight_decay=float(training_cfg["weight_decay"]),
+    )
+    sched_cfg = training_cfg.get("scheduler", {})
+    scheduler = None
+    if sched_cfg.get("enabled", True):
+        scheduler = torch.optim.lr_scheduler.CosineAnnealingWarmRestarts(
+            optimizer,
+            T_0=int(sched_cfg.get("t_0", 10)),
+            T_mult=int(sched_cfg.get("t_mult", 2)),
+            eta_min=float(sched_cfg.get("eta_min", 0.0)),
+        )
+    loader = _loader(
+        X_train, y_train, w_train, int(training_cfg["batch_size"]),
+        shuffle=True, seed=seed,
+    )
+    history = []
+    for epoch in range(int(epochs)):
+        model.train()
+        total = 0.0
+        batches = 0
+        for batch in loader:
+            X_batch, y_batch = batch[0].to(device), batch[1].to(device)
+            w_batch = batch[2].to(device) if len(batch) > 2 else None
+            optimizer.zero_grad()
+            loss = loss_fn(model(X_batch), y_batch, w_batch)
+            loss.backward()
+            optimizer.step()
+            if scheduler is not None:
+                scheduler.step(epoch + batches / max(len(loader), 1))
+            total += float(loss.item())
+            batches += 1
+        history.append({"epoch": epoch + 1, "train_loss": total / max(batches, 1)})
+    state = {key: value.detach().to("cpu") for key, value in model.state_dict().items()}
+    return {
+        "state": state,
+        "epochs_trained": int(epochs),
         "history": history,
         "focal_gamma": gamma,
         "scheduler_enabled": sched_cfg.get("enabled", True),
