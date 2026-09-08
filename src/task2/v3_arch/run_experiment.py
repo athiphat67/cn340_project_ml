@@ -21,12 +21,13 @@ from pathlib import Path
 
 import numpy as np
 
+from v3_arch import feature_selection as fsel
 from v3_arch.config import config_hash, get_section, load_config
 from v3_arch.evaluate import evaluate, select_threshold
 from v3_arch.models import torch_training as tt
 from v3_arch.models.torch_gru import build_gru_from_bundle, train_gru
 from v3_arch.models.torch_mlp import build_mlp_from_bundle, train_mlp
-from v3_arch.pipeline import assemble_symbol_dataset, gru_window_dataset
+from v3_arch.pipeline import assemble_symbol_dataset, gru_window_dataset, restrict_feature_subset
 
 LEADERBOARD_COLUMNS = [
     "run_ts",
@@ -44,6 +45,8 @@ LEADERBOARD_COLUMNS = [
     "seed",
     "config_hash",
     "commit",
+    "n_features",
+    "selection_method",
 ]
 MODEL_CHOICES = ["mlp", "gru"]
 IMPLY_MODELS = ("mlp", "gru")
@@ -78,6 +81,34 @@ def _choose_threshold(cfg: dict, y_true, proba) -> tuple[float, dict]:
         return float(selected["threshold"]), selected["metrics"]
     threshold = float(eval_cfg.get("threshold", 0.5))
     return threshold, evaluate(y_true, proba, threshold=threshold)
+
+
+def _resolve_selection(cfg: dict, symbol: str, model: str, ds: dict, device: str | None) -> dict:
+    """Run (or load a scoped cache of) backward feature selection.
+
+    The cached record is reused only when its embedded scoped key still matches
+    the current config; otherwise selection is re-run and the cache refreshed.
+    """
+    sel = fsel.selection_config(cfg)
+    cache_enabled = bool(sel.get("cache", True))
+    key = fsel.scoped_cache_key(cfg, symbol, model, device=device)
+    path = fsel.selection_cache_path(cfg, symbol, model)
+    if cache_enabled:
+        cached = fsel.load_selection_cache(path, expected_key=key)
+        if cached is not None:
+            cached = dict(cached)
+            cached["cache_hit"] = True
+            return cached
+    record = fsel.run_selection(cfg, ds, symbol, model, device=device)
+    record["cache_hit"] = False
+    if cache_enabled:
+        fsel.write_selection_cache(path, key, record)
+    return record
+
+
+def _selection_method(record: dict) -> str:
+    sel = record.get("feature_selection")
+    return sel.get("method", "none") if sel else "none"
 
 
 def _train_members(model_name: str, ds: dict, model_cfg: dict, training_cfg: dict, seeds: list[int], device: str | None, report_step=None):
@@ -146,6 +177,12 @@ def run_experiment(
     reports_dir = Path(paths["reports_dir"])
 
     ds = assemble_symbol_dataset(cfg, symbol)
+
+    selection_record = None
+    if bool(fsel.selection_config(cfg).get("enabled", False)):
+        selection_record = _resolve_selection(cfg, symbol, model, ds, device)
+        ds = restrict_feature_subset(ds, selection_record["selected_features"])
+
     training_cfg = dict(get_section(cfg, "training"))
     model_cfg = dict(get_section(get_section(cfg, "models"), model))
 
@@ -190,6 +227,7 @@ def run_experiment(
         cfg, symbol, model, seeds, version, ds, train_metrics, val_metrics,
         threshold, resolved, bundle_path, model_cfg, bundles,
     )
+    record["feature_selection"] = selection_record
     experiments_dir.mkdir(parents=True, exist_ok=True)
     json_path = experiments_dir / f"{stamp}_{symbol}_{model}_{version}.json"
     json_path.write_text(json.dumps(record, indent=2, sort_keys=True), encoding="utf-8")
@@ -265,6 +303,8 @@ def _leaderboard_row(record, train_metrics, val_metrics, threshold, seeds):
         "seed": seeds[0],
         "config_hash": record["config_hash"],
         "commit": record["git_commit"],
+        "n_features": int(len(record["feature_names"])),
+        "selection_method": _selection_method(record),
     }
 
 

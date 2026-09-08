@@ -32,6 +32,21 @@ features:
   cutoff: "16:00"
   include_vwap: true
   include_zone_b: true
+  # Backward feature selection (RFE): starting from all features above, drop one
+  # lowest-ranked feature per iteration (ranked by a train-only weighted
+  # LogisticRegression |coef_|), judge each candidate with the real model
+  # (single-seed, unweighted) on validation balanced_accuracy @ threshold, and
+  # adopt a subset whenever its score is >= the best so far. Per (symbol, model).
+  selection:
+    enabled: false            # when false the run uses the full feature set
+    proxy: "logistic"         # ranking estimator; config-blocked for future proxies
+    proxy_params: {C: 1.0, max_iter: 1000, solver: "lbfgs"}
+    step: 1                   # features removed per iteration
+    min_features: 3           # selection stops when this many remain
+    threshold: 0.5            # fixed threshold used to score candidate subsets
+    seed: 42                  # seed for the single-seed judges
+    weighted_ranking: true    # proxy fit uses the dataset sample_weight
+    cache: true               # reuse feature_selection_{symbol}_{model}.json when still valid
 
 preprocessing:
   scaler: "quantile"

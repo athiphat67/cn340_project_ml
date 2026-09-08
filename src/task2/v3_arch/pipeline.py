@@ -64,6 +64,28 @@ def pull_split(built: dict, split: str) -> tuple[np.ndarray, np.ndarray, np.ndar
     )
 
 
+def restrict_feature_subset(built: dict, selected: list[str]) -> dict:
+    """Restrict an assembled dataset to ``selected`` feature columns (in order).
+
+    Replaces the combined dataset's feature matrix so the scaler, MLP/GRU input
+    width, split views and ``feature_names`` all reflect only the selected
+    subset. Unknown column names raise ``ValueError`` before any mutation.
+    """
+    dataset = built["combine"]
+    known = set(dataset.X.columns)
+    unknown = [name for name in selected if name not in known]
+    if unknown:
+        raise ValueError(f"unknown features in subset: {unknown}")
+    ordered = list(selected)
+    dataset.X = dataset.X[ordered]
+    built["X"] = dataset.X
+    built["feature_names"] = ordered
+    for split in built["splits"]:
+        X, y, w = pull_split(built, split)
+        built[split] = {"X": X, "y": y, "weight": w}
+    return built
+
+
 def gru_window_dataset(built: dict, seq_len: int) -> dict:
     """Build Zone-A-safe windows for train/valid with per-target weights."""
     result = {}
