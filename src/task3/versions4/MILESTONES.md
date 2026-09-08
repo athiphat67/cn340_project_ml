@@ -91,7 +91,7 @@ validation และเขียน `final_report_v4.md` คำว่า validat
 | M2 — Pipeline และ baseline | Pipeline ที่รันครบและผ่าน leakage checks | **DONE** | S31 (2026-09-07) รับผลตามที่รัน · 540 fits · gates PASS · run `20260907T054524Z-3f6e04` + รันซ้ำตรงทุกบิต · ค่าที่ pin อยู่ใน `m2_frozen_values.json` (S29) |
 | M3 — EDA และทะเบียนสมมติฐาน | ชุดทดลองและงบที่อนุมัติก่อนรัน | **DONE** | S30 (2026-09-07) · `EDA_SCOPE.md` + `HYPOTHESES.md` รุ่น 2 + FEATURES.md ภาค F4 · EDA run `20260907T074427Z-485e9e` · ค่าที่ล็อกอยู่ใน `m3_hypotheses.json` |
 | M4 — Controlled experiments | ผล validation และข้อสรุปแต่ละสมมติฐาน | **DONE** | อ่าน F3 แล้วครั้งเดียว run `20260907T193624Z-73054a` · **แพ้ `B1_DRIFT` ทั้งสองหุ้น** · BH reject 0/20 · [จังหวะที่ 1](M4_STAGE1_REPORT.md) · [จังหวะที่ 2](M4_STAGE2_REPORT.md) |
-| M5 — Freeze และ final report | Candidate/config ที่ freeze และ `final_report_v4.md` | NOT_STARTED | — |
+| M5 — Freeze และ final report | Candidate/config ที่ freeze และ `final_report_v4.md` | **DONE** | S32 (2026-09-08) · [`final_report_v4.md`](final_report_v4.md) · freeze record [`m5_freeze.json`](registries/m5_freeze.json) · **ไม่มี candidate ผ่าน — `B1_DRIFT` ยืน** · final test ไม่เคยถูกเปิด |
 
 ## M0 — Protocol และขอบเขตข้อมูล
 
@@ -461,6 +461,23 @@ revision พร้อมคำตัดสินรายหุ้น แล้�
 รายการ trial/ข้อยกเว้น, leakage checks, ข้อจำกัด และวิธีทำซ้ำ ระบุชัดว่า validation
 ถูกใช้เลือกแบบและยังไม่มี final-test evidence; หากไม่มี candidate ผ่าน ให้รายงานตามกฎ M0
 ตรวจ access evidence ว่า pipeline ใช้เฉพาะช่วงที่อนุญาต โดยไม่เปิด final test เพื่อตรวจยืนยัน
+
+### สิ่งที่ทำไปแล้ว (2026-09-08) — S32
+
+| ผลส่งมอบ | ที่อยู่ |
+|---|---|
+| รายงานฉบับสมบูรณ์ | [`final_report_v4.md`](final_report_v4.md) |
+| Freeze record | [`registries/m5_freeze.json`](registries/m5_freeze.json) |
+
+**คำตัดสินรายหุ้น: ไม่มี candidate ผ่านทั้งสองหุ้น** `B1_DRIFT` ยังเป็นสเปกที่ยืนอยู่
+เป็นคำตอบที่ทะเบียนอนุญาตไว้ล่วงหน้า (`m3_hypotheses.json`
+`selection.acceptance_inside_a_block.basis`) ไม่ใช่ความล้มเหลวของงาน
+
+- freeze โค้ด กระบวนการ ชุด feature การเตรียมข้อมูล กติกาการประเมิน และ run reference ทั้งสองรอบ
+  ไว้เพื่อให้**ผลลบทำซ้ำได้** ไม่ใช่เพราะจะเอาไป deploy
+- ข้อบกพร่อง F4e ถูกบันทึกไว้ใน freeze record ว่าเป็นข้อบกพร่องที่ยกยอดไป พร้อมวิธีแก้ที่ควรทำ
+- **final test ไม่เคยถูกเปิด** — วันที่ทำนายสูงสุดในไฟล์ผลคือ 2025-08-25 = `dev_end` พอดี
+  งานประเมินในอนาคตต้องเป็นขอบเขตใหม่ที่เจ้าของอนุมัติแยก
 
 **หลักฐาน:** Freeze record, config/run references และ final report ที่เจ้าของรับรอง
 จบ v4 ตรงนี้ งานประเมิน final test ในอนาคตต้องเป็นขอบเขตใหม่ที่เจ้าของอนุมัติแยกต่างหาก
