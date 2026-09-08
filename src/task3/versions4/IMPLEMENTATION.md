@@ -553,8 +553,9 @@ config ที่ต้องการหน้าต่างแคบกว่�
 
 ## 12. M4 — การทดลองที่มีตัวควบคุม
 
-สถานะ: **จังหวะที่ 1 รันจบแล้ว 2026-09-07 · รับผลแล้ว · F3 ยังไม่ถูกอ่าน**
-run `20260907T152417Z-73054a` · รายงานและรายการที่ต้อง freeze อยู่ที่ [`M4_STAGE1_REPORT.md`](M4_STAGE1_REPORT.md)
+สถานะ: **จบทั้งสองจังหวะ 2026-09-08 · F3 ถูกอ่านแล้วครั้งเดียว · แพ้ `B1_DRIFT` ทั้งสองหุ้น**
+run `20260907T152417Z-73054a` (F1+F2) และ `20260907T193624Z-73054a` (54 blocks) ·
+รายงาน [`M4_STAGE1_REPORT.md`](M4_STAGE1_REPORT.md) · [`M4_STAGE2_REPORT.md`](M4_STAGE2_REPORT.md)
 ขอบเขตตาม MILESTONES.md M4 และ HYPOTHESES.md revision 2
 ค่าที่ M3 เปิดค้างไว้สี่ข้อถูก pin ใน [`registries/m4_specs.json`](registries/m4_specs.json) **ก่อน** เขียนโค้ด
 
