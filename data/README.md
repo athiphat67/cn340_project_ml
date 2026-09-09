@@ -9,7 +9,7 @@
 - [`docs/SETSMART_SOURCE_EVALUATION.md`](docs/SETSMART_SOURCE_EVALUATION.md) — ผลประเมิน SETSMART และ Hybrid source plan ที่รอ approval
 - [`docs/MASTER_DATASET_V1_1_PLAN.md`](docs/MASTER_DATASET_V1_1_PLAN.md) — แผนสร้าง master dataset v1.1 แยกตาม 10 Data Phase
 - [`docs/DATA_DICTIONARY.md`](docs/DATA_DICTIONARY.md) — master-dataset contract และความหมายของฟิลด์ที่อนุมัติใน Phase 1
-- [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset V1
+- [`docs/REPRODUCIBILITY.md`](docs/REPRODUCIBILITY.md) — วิธี rebuild และตรวจ checksum ของ Final Master Dataset ปัจจุบัน
 - [`docs/MONITORING.md`](docs/MONITORING.md) — วิธีรัน Phase 10 refresh monitor และ change-control policy
 - [`docs/KNOWLEDGE.md`](docs/KNOWLEDGE.md) — ความรู้ขั้นต่ำและหลักปฏิบัติที่ทีมใช้ร่วมกัน
 
@@ -124,6 +124,17 @@ Final V1 ปิดสถานะ `PASS` เมื่อ `2026-08-25` หลั�
 ส่งมอบ 4,721 แถวใน `data/processed/master/master-prices-v1/`, ตัด OHLC-invalid 4 แถวและ
 zero-volume 145 แถวโดยเก็บ ledger ครบ และตัด `adjusted_close` ออกจาก final schema
 ข้อมูลจึงมีช่องว่างที่ยอมรับและบันทึกไว้โดยไม่มี imputation/forward-fill ส่วน `30m` ยัง deferred
+
+Final `master-prices-v1-2` ปิดสถานะ `PASS` เมื่อ `2026-09-10` เป็น immutable refresh ที่
+supersede v1.1 โดยไม่เขียนทับ release เดิม ตารางหลักมี 4,874 แถว (2,437 ต่อหุ้น), ใช้
+SETSMART raw-unadjusted เป็น authoritative source ตั้งแต่ `2021-01-01`, ผ่าน N/Y parity และ
+acceptance gates 14 ข้อ และครอบคลุม official close ถึง `2026-09-04` SHA-256 ของ Parquet คือ
+`2dd3e9a087145acd9ffcabaca225c2e7fb6a441d76f987afdde4e54b52fba4e5`
+
+Task 3 v5 ใช้ release นี้เป็น label/daily history และสร้าง physical PIT snapshot แยก
+`development/` (ถึง `2025-08-25`) ออกจาก `sealed/` (`2025-08-26`–`2026-09-04`)
+ภายใต้ `data/final_data/task3-v5-pit-snapshot/`; development loader ปฏิเสธ sealed path
+และ experiment ห้ามเปิด final test จนกว่าจะผ่าน final freeze
 
 ## 30m acceptance (v1.1)
 

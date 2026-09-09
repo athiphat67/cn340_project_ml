@@ -1,0 +1,34 @@
+{
+  "protocol_revision": "5.0-phase0",
+  "approved_by": "big",
+  "approved_on": "2026-09-10",
+  "decision_status": "TARGET_RECOMMENDATION_AWAITING_OWNER_FREEZE",
+  "hard_gates": {
+    "PRICE_BASIS": "RESOLVED_BY_MASTER_PRICES_V1_2",
+    "TIMESTAMP_SEMANTICS": "PASS",
+    "SCORABLE_START": "PASS_2021-01-04",
+    "EXACT_FOLD_MANIFEST": "PASS_FROZEN",
+    "FINAL_TEST_ISOLATION": "PASS_PHYSICALLY_SEPARATED",
+    "RIDGE_TRAIN_ONLY_SCALING": "RESOLVED_BY_TEST"
+  },
+  "resolved_design_questions": {
+    "t1_justification": "engineering_reference_not_literature_claim",
+    "purge_days": 0,
+    "price_basis": "raw_unadjusted",
+    "supplementary_adjusted_data_role": "phase2_only_not_label",
+    "primary_benchmark": "B0_NO_CHANGE",
+    "diagnostic_baselines": ["B1_TRAIN_MEAN", "B2_OLS_F0"],
+    "target_selection_anchors": ["A0_RIDGE", "A1_EXTRATREES"]
+  },
+  "final_test": {
+    "start": "2025-08-26",
+    "end": "2026-09-04",
+    "status": "LOCKED"
+  },
+  "target_screen": {
+    "run_id": "phase0-target-screen-20260910T0030",
+    "KBANK": "RECOMMEND_T1_GAP",
+    "ADVANC": "RECOMMEND_T1_GAP",
+    "owner_freeze": "PENDING"
+  }
+}

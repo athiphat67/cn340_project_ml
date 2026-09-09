@@ -1,0 +1,45 @@
+{
+  "fold_manifest_id": "task3-v5-phase0-folds",
+  "status": "FROZEN",
+  "eligible_dates": {
+    "path": "data/final_data/task3-v5-pit-snapshot/development/eligible_dates.parquet",
+    "sha256": "e05b23bea8c3fa8e94cdd8ce8e014a96cca4e84a5dc8f70481c762b0433ead39",
+    "row_count": 1123,
+    "start": "2021-01-04",
+    "end": "2025-08-25",
+    "row_key": "row_id",
+    "row_order": "trade_date_ascending"
+  },
+  "split_type": "expanding",
+  "purge_days": 0,
+  "folds": [
+    {
+      "fold_id": 1,
+      "train_row_ids_inclusive": [0, 377],
+      "train_dates": ["2021-01-04", "2022-08-01"],
+      "validation_row_ids_inclusive": [378, 564],
+      "validation_dates": ["2022-08-02", "2023-05-09"]
+    },
+    {
+      "fold_id": 2,
+      "train_row_ids_inclusive": [0, 564],
+      "train_dates": ["2021-01-04", "2023-05-09"],
+      "validation_row_ids_inclusive": [565, 750],
+      "validation_dates": ["2023-05-10", "2024-02-07"]
+    },
+    {
+      "fold_id": 3,
+      "train_row_ids_inclusive": [0, 750],
+      "train_dates": ["2021-01-04", "2024-02-07"],
+      "validation_row_ids_inclusive": [751, 936],
+      "validation_dates": ["2024-02-08", "2024-11-13"]
+    },
+    {
+      "fold_id": 4,
+      "train_row_ids_inclusive": [0, 936],
+      "train_dates": ["2021-01-04", "2024-11-13"],
+      "validation_row_ids_inclusive": [937, 1122],
+      "validation_dates": ["2024-11-14", "2025-08-25"]
+    }
+  ]
+}

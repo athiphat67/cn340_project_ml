@@ -118,7 +118,7 @@ evaluate และบันทึก evidence โดย config เป็นต�
 
 | Phase | สถานะ |
 |---|---|
-| Phase 0 — Protocol + Target Freeze | `NOT_STARTED` |
+| Phase 0 — Protocol + Target Freeze | `AWAITING_TARGET_FREEZE` |
 | Phase 1 — Baseline | `NOT_STARTED` |
 | Phase 2 — Data / Information | `NOT_STARTED` |
 | Phase 3 — Feature Family | `NOT_STARTED` |
@@ -126,7 +126,8 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase 5 — Tuning | `NOT_STARTED` |
 | Phase 6 — Ablation / Robustness | `NOT_STARTED` |
 | Freeze checkpoint | `NOT_READY` |
-| Phase 7 — Final Test | `LOCKED` |
+| Phase 7 — Final Test | `LOCKED_NOT_READ` |
 
-การมีเอกสารไม่ได้แปลว่า Phase พร้อมรัน แต่ละ Phase เริ่มได้ต่อเมื่อ entry gate
-ผ่านและเจ้าของโครงการอนุมัติ experiment specs ที่เกี่ยวข้องแล้ว
+Phase 0 protocol, data gates และ development target screen รันแล้ว โดย recommendation คือ
+`T1_GAP` สำหรับทั้งสองหุ้น แต่ยังรอ owner freeze ก่อนเปิด Phase 1 ส่วน final test ยังล็อกและ
+ไม่ถูก experiment loader อ่าน

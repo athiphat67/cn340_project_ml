@@ -1,0 +1,48 @@
+{
+  "run_id": "phase0-target-screen-20260910T0030",
+  "status": "PASS_AWAITING_OWNER_TARGET_FREEZE",
+  "development_only": true,
+  "final_test_status": "LOCKED_NOT_READ",
+  "hard_gates": {
+    "PRICE_BASIS": "PASS",
+    "TIMESTAMP_SEMANTICS": "PASS",
+    "SCORABLE_START": "PASS",
+    "EXACT_FOLD_MANIFEST": "PASS",
+    "FINAL_TEST_ISOLATION": "PASS",
+    "RIDGE_TRAIN_ONLY_SCALING": "PASS"
+  },
+  "scorable_start": "2021-01-04",
+  "eligible_dates": 1123,
+  "target_recommendations": {
+    "KBANK": "T1_GAP",
+    "ADVANC": "T1_GAP"
+  },
+  "artifacts": {
+    "run_manifest": {
+      "path": "artifacts/task3/v5/phase0/phase0-target-screen-20260910T0030/run_manifest.json",
+      "sha256": "a4288f4cbab5a8e64c49df8841543f49409aade44b5ea12abfae65f7f8499e69"
+    },
+    "predictions": {
+      "path": "artifacts/task3/v5/phase0/phase0-target-screen-20260910T0030/predictions.parquet",
+      "sha256": "0a9bc58fbaff886a3ea62691c811e80b9f5f61a684a3573ca683f7bfc264f965"
+    },
+    "metrics": {
+      "path": "artifacts/task3/v5/phase0/phase0-target-screen-20260910T0030/metrics.json",
+      "sha256": "ec53f2d29b3f2b200148d8c9d15b705b504ffd728cec762776fa81b7b0be8da0"
+    },
+    "recommendations": {
+      "path": "artifacts/task3/v5/phase0/phase0-target-screen-20260910T0030/target_recommendations.json",
+      "sha256": "eafbf8d27d4753ea6ebeca5252e4765b187fb6b15b95991340135194d8efd515"
+    },
+    "verification": {
+      "path": "artifacts/task3/v5/phase0/phase0-target-screen-20260910T0030/verification.json",
+      "sha256": "1789527a5e4e01560e00a9a75c60679be6f1abcb94cd03715438cef587e1e53e"
+    }
+  },
+  "superseded_runs": [
+    {
+      "run_id": "phase0-target-screen-20260910T0015",
+      "reason": "Runner manifest path was hard-coded; results were deterministically reproduced after moving the path into the frozen config."
+    }
+  ]
+}

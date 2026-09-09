@@ -145,8 +145,8 @@ Current champion
 
 Phase 2–3 ใช้ anchor models ที่ config คงที่สองประเภท:
 
-1. Regularized linear model เช่น Ridge หรือ Elastic Net
-2. Nonlinear tabular model เช่น XGBoost หรือ LightGBM แบบ fixed configuration
+1. `A0_RIDGE`: StandardScaler ที่ fit เฉพาะ training fold ตามด้วย Ridge config คงที่
+2. `A1_EXTRATREES`: ExtraTrees แบบ fixed configuration และ frozen seed ต่อ fold
 
 การใช้สอง anchor ลดความเสี่ยงที่ information/feature screening จะคัดเฉพาะสิ่งที่เหมาะกับ
 model family เดียว ทั้งสองยังไม่ทำ heavy tuning ในช่วง screening
@@ -193,7 +193,7 @@ predeclared additional evidence; ห้ามใช้ final test เป็น�
 
 - สร้าง no-change/persistence baseline จาก cutoff price
 - สร้าง historical-mean baseline ตาม target ที่ freeze โดย fit ต่อ training fold
-- สร้าง simple linear/regularized model ด้วย target-stock data และ minimal features
+- สร้าง `B2_OLS_F0` แบบ OLS + intercept + pseudoinverse โดยไม่ scaling/regularization
 - รัน end-to-end: load → target → features → split → fit → predict → inverse → evaluate → record
 - บันทึก per-fold predictions, RMSE, OOS R², secondary metrics, coverage และ timing
 - ตรวจ reproducibility, input/config/code digests และ failure paths

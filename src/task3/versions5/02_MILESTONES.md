@@ -71,7 +71,7 @@ M7  One Untouched Final Test
 
 | Milestone | Work status | Readiness | Decision | Evidence |
 |---|---|---|---|---|
-| `M0` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
+| `M0` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | Protocol, gates, folds และ target recommendation พร้อม; รอ owner freeze |
 | `M1` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M2` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M3` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
@@ -145,7 +145,7 @@ M7  One Untouched Final Test
 
 - Implement no-change/persistence baseline
 - Implement training-fold historical-mean baseline
-- Implement simple regularized linear baseline ด้วย target-stock data และ minimal features
+- Implement `B2_OLS_F0` แบบ OLS + intercept + pseudoinverse โดยไม่ scaling/regularization
 - รัน end-to-end สำหรับทั้งสองหุ้นบน development folds
 - เก็บ predictions, price RMSE, OOS R², MAE, coverage, timing และ diagnostics
 - ตรวจ deterministic replay, serialization, missing/fallback และ error handling
