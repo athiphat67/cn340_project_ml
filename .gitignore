@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+.live_fetcher_secret
 
 # Python environments
 !.python-version

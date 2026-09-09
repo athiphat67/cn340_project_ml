@@ -1,0 +1,467 @@
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+import hashlib
+import json
+import unittest
+from urllib.error import HTTPError, URLError
+from urllib.parse import parse_qs, urlparse
+from zoneinfo import ZoneInfo
+
+from src.live_fetcher.fetch_once import build_closed_candles, fetch_once, recalculate_volume_deltas
+from src.live_fetcher.oanor_client import (
+    FetchResult,
+    OanorClient,
+    OanorEntitlementError,
+    OanorTransientError,
+    normalize_response,
+)
+from src.live_fetcher.server import Application, build_health, main
+from src.live_fetcher.supabase_storage import StorageError, SupabaseStorage
+
+
+THAI = ZoneInfo("Asia/Bangkok")
+
+
+class FakeResponse:
+    def __init__(self, payload: dict | bytes) -> None:
+        self.body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+
+    def __enter__(self) -> "FakeResponse":
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        return None
+
+    def read(self) -> bytes:
+        return self.body
+
+
+class MemoryStorage:
+    service_role_key = "supabase-secret"
+
+    def __init__(self) -> None:
+        self.observations: list[dict] = []
+        self.candles: list[dict] = []
+        self.candles_5m: list[dict] = []
+        self.candles_30m: list[dict] = []
+
+    def upsert_observations(self, rows: list[dict]) -> None:
+        for row in rows:
+            match = next(
+                (
+                    old
+                    for old in self.observations
+                    if row.get("observation_time") is not None
+                    and old.get("symbol") == row.get("symbol")
+                    and old.get("observation_time") == row.get("observation_time")
+                ),
+                None,
+            )
+            if match:
+                match.clear()
+                match.update(row.copy())
+            else:
+                self.observations.append(row.copy())
+
+    def upsert_candles(self, rows: list[dict], *, table: str = "candles_10m") -> None:
+        target = {
+            "candles_5m": self.candles_5m,
+            "candles_10m": self.candles,
+            "candles_30m": self.candles_30m,
+        }[table]
+        for row in rows:
+            key = (row["symbol"], row["interval"], row["timestamp"])
+            target[:] = [
+                old
+                for old in target
+                if (old["symbol"], old["interval"], old["timestamp"]) != key
+            ]
+            target.append(row.copy())
+
+    def observation_at(self, symbol: str, observation_time: str) -> dict | None:
+        return next(
+            (
+                row.copy()
+                for row in self.observations
+                if row["symbol"] == symbol and row.get("observation_time") == observation_time
+            ),
+            None,
+        )
+
+    def observations_between(self, symbol: str, start: str, end: str) -> list[dict]:
+        left = datetime.fromisoformat(start)
+        right = datetime.fromisoformat(end)
+        return [
+            row.copy()
+            for row in self.observations
+            if row["symbol"] == symbol
+            and row["status"] == "OK"
+            and left <= datetime.fromisoformat(row["observation_time"]) < right
+        ]
+
+    def previous_observation(self, symbol: str, start: str, day_start: str) -> dict | None:
+        left = datetime.fromisoformat(day_start)
+        right = datetime.fromisoformat(start)
+        rows = [
+            row
+            for row in self.observations
+            if row["symbol"] == symbol
+            and row["status"] == "OK"
+            and left <= datetime.fromisoformat(row["observation_time"]) < right
+        ]
+        return max(rows, key=lambda row: row["observation_time"]).copy() if rows else None
+
+    def health_rows(self) -> tuple[list[dict], dict[str, list[dict]]]:
+        return self.observations.copy(), {
+            "5m": self.candles_5m.copy(),
+            "10m": self.candles.copy(),
+            "30m": self.candles_30m.copy(),
+        }
+
+    def candle_rows(self, symbol: str, interval: str, limit: int = 120) -> list[dict]:
+        source = {
+            "5m": self.candles_5m,
+            "10m": self.candles,
+            "30m": self.candles_30m,
+        }[interval]
+        rows = [row.copy() for row in source if row["symbol"] == symbol]
+        return sorted(rows, key=lambda row: row["timestamp"], reverse=True)[:limit]
+
+
+class ScriptedClient:
+    api_key = "oanor-secret"
+
+    def __init__(self, results: list[FetchResult]) -> None:
+        self.results = iter(results)
+
+    def fetch_quotes(self, symbols: tuple[str, ...]) -> FetchResult:
+        self.symbols = symbols
+        return next(self.results)
+
+
+def result_at(minute: int, *, hash_suffix: str = "", include_kbank: bool = True) -> FetchResult:
+    source_time = datetime(2026, 9, 2, 9, 30, 3, tzinfo=THAI) + timedelta(minutes=minute)
+    digest = hashlib.sha256(f"{minute}{hash_suffix}".encode()).hexdigest()
+    quotes = {
+        "ADVANC": {
+            "symbol": "ADVANC",
+            "source_symbol": "ADVANC",
+            "price": 200 + minute,
+            "source_volume": 100 + minute * 10,
+        }
+    }
+    if include_kbank:
+        quotes["KBANK"] = {
+            "symbol": "KBANK",
+            "source_symbol": "KBANK",
+            "price": 120 + minute,
+            "source_volume": 200 + minute * 5,
+        }
+    return FetchResult(
+        request_time=source_time.astimezone(UTC) - timedelta(milliseconds=500),
+        received_time=source_time.astimezone(UTC) + timedelta(milliseconds=500),
+        latency_ms=1000,
+        response_hash=digest,
+        source_data_time=source_time,
+        quotes=quotes,
+    )
+
+
+def candle_rows(count: int, *, missing: int | None = None) -> list[dict]:
+    rows = []
+    for minute in range(count):
+        actual_minute = minute + 1 if missing is not None and minute >= missing else minute
+        observed = datetime(2026, 9, 2, 10, actual_minute, tzinfo=THAI)
+        rows.append(
+            {
+                "symbol": "ADVANC",
+                "observation_time": observed.isoformat(),
+                "price": 200 + actual_minute,
+                "source_volume": 1000 + actual_minute,
+                "volume_delta": 1,
+                "response_hash": hashlib.sha256(str(actual_minute).encode()).hexdigest(),
+            }
+        )
+    return rows
+
+
+class OanorTests(unittest.TestCase):
+    def test_response_normalization_preserves_source_and_floors_later(self) -> None:
+        source_time, quotes = normalize_response(
+            {
+                "meta": {"timestamp": "2026-09-02T10:05:42+07:00"},
+                "data": {"quotes": [{"ticker": "ADVANC", "price": 200, "volume": 123}]},
+            }
+        )
+        self.assertEqual(source_time.isoformat(), "2026-09-02T10:05:42+07:00")
+        self.assertEqual(quotes["ADVANC"]["source_volume"], 123)
+        storage = MemoryStorage()
+        fetch_once(ScriptedClient([result_at(0)]), storage)
+        row = next(row for row in storage.observations if row["symbol"] == "ADVANC")
+        self.assertEqual(row["source_data_time"], "2026-09-02T09:30:03+07:00")
+        self.assertEqual(row["observation_time"], "2026-09-02T09:30:00+07:00")
+
+    def test_client_requests_both_symbols_once_and_retries_network_error(self) -> None:
+        requests = []
+        sleeps = []
+        payload = {
+            "success": True,
+            "meta": {"timestamp": "2026-09-02T03:00:00Z"},
+            "data": {"quotes": [{"ticker": "ADVANC", "price": 200, "volume": 123}]},
+        }
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            if len(requests) == 1:
+                raise URLError("temporary")
+            return FakeResponse(payload)
+
+        client = OanorClient("secret", opener=opener, sleep=sleeps.append, clock=lambda: datetime.now(UTC))
+        client.fetch_quotes(("ADVANC", "KBANK"))
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(parse_qs(urlparse(requests[-1].full_url).query)["codes"], ["ADVANC,KBANK"])
+        self.assertEqual(sleeps, [2])
+        self.assertNotIn("secret", requests[-1].full_url)
+
+    def test_invalid_json_retries_but_entitlement_does_not(self) -> None:
+        calls = []
+        client = OanorClient(
+            "secret",
+            opener=lambda *_args, **_kwargs: (calls.append(1) or FakeResponse(b"{")),
+            sleep=lambda _seconds: None,
+        )
+        with self.assertRaises(OanorTransientError):
+            client.fetch_quotes(("ADVANC", "KBANK"))
+        self.assertEqual(len(calls), 2)
+
+        denied_calls = []
+
+        def denied(*_args, **_kwargs):
+            denied_calls.append(1)
+            raise HTTPError("https://example.invalid", 403, "denied", {}, None)
+
+        with self.assertRaises(OanorEntitlementError):
+            OanorClient("secret", opener=denied, sleep=lambda _seconds: None).fetch_quotes(("ADVANC",))
+        self.assertEqual(len(denied_calls), 1)
+
+
+class SupabaseStorageTests(unittest.TestCase):
+    def test_upsert_uses_unique_key_and_keeps_service_key_out_of_url(self) -> None:
+        requests = []
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            return FakeResponse(b"")
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        storage.upsert_observations([{"symbol": "ADVANC", "observation_time": "2026-09-02T03:00:00Z"}])
+        request = requests[0]
+        self.assertEqual(
+            parse_qs(urlparse(request.full_url).query)["on_conflict"],
+            ["symbol,observation_time"],
+        )
+        headers = {key.lower(): value for key, value in request.header_items()}
+        self.assertEqual(headers["authorization"], "Bearer db-secret")
+        self.assertIn("resolution=merge-duplicates", headers["prefer"])
+        self.assertNotIn("db-secret", request.full_url)
+
+
+class AggregationTests(unittest.TestCase):
+    def test_volume_delta_and_provider_reset(self) -> None:
+        rows = [
+            {"observation_time": str(index), "source_volume": volume}
+            for index, volume in enumerate((100, 103, 101))
+        ]
+        recalculate_volume_deltas(rows, None)
+        self.assertEqual([row["volume_delta"] for row in rows], [100, 3, 101])
+
+    def test_complete_closed_candle(self) -> None:
+        candles = build_closed_candles(
+            candle_rows(10),
+            symbol="ADVANC",
+            now=datetime(2026, 9, 2, 10, 10, 1, tzinfo=THAI),
+        )
+        self.assertEqual(len(candles), 1)
+        self.assertEqual((candles[0]["open"], candles[0]["high"], candles[0]["low"], candles[0]["close"]), (200, 209, 200, 209))
+        self.assertEqual(candles[0]["volume"], 10)
+        self.assertTrue(candles[0]["is_complete"])
+
+    def test_complete_closed_five_minute_candle(self) -> None:
+        candles = build_closed_candles(
+            candle_rows(5),
+            symbol="ADVANC",
+            now=datetime(2026, 9, 2, 10, 5, 1, tzinfo=THAI),
+            candle_minutes=5,
+        )
+        self.assertEqual(len(candles), 1)
+        self.assertEqual(candles[0]["interval"], "5m")
+        self.assertEqual(candles[0]["volume"], 5)
+
+    def test_complete_closed_thirty_minute_candle(self) -> None:
+        candles = build_closed_candles(
+            candle_rows(30),
+            symbol="ADVANC",
+            now=datetime(2026, 9, 2, 10, 30, 1, tzinfo=THAI),
+            candle_minutes=30,
+        )
+        self.assertEqual(len(candles), 1)
+        self.assertEqual(candles[0]["interval"], "30m")
+        self.assertEqual(candles[0]["volume"], 30)
+
+    def test_partial_missing_and_not_yet_closed_candles_are_rejected(self) -> None:
+        after_close = datetime(2026, 9, 2, 10, 10, 1, tzinfo=THAI)
+        self.assertEqual(build_closed_candles(candle_rows(9), symbol="ADVANC", now=after_close), [])
+        self.assertEqual(build_closed_candles(candle_rows(10, missing=5), symbol="ADVANC", now=after_close), [])
+        self.assertEqual(
+            build_closed_candles(
+                candle_rows(10),
+                symbol="ADVANC",
+                now=datetime(2026, 9, 2, 10, 10, tzinfo=THAI),
+            ),
+            [],
+        )
+        self.assertEqual(
+            build_closed_candles(candle_rows(5, missing=2), symbol="ADVANC", now=after_close, candle_minutes=5),
+            [],
+        )
+
+    def test_persisted_rows_build_separate_symbol_candles_after_restart(self) -> None:
+        storage = MemoryStorage()
+        for minute in range(31):
+            fetch_once(ScriptedClient([result_at(minute)]), storage)
+        self.assertEqual({row["symbol"] for row in storage.candles}, {"ADVANC", "KBANK"})
+        self.assertEqual(len(storage.candles), 6)
+        self.assertEqual(len(storage.candles_5m), 12)
+        self.assertEqual(len(storage.candles_30m), 2)
+        self.assertTrue(all(row["interval"] == "5m" for row in storage.candles_5m))
+        self.assertTrue(all(row["interval"] == "30m" for row in storage.candles_30m))
+        advanc = next(row for row in storage.candles if row["symbol"] == "ADVANC")
+        self.assertEqual(advanc["volume"], 190)
+
+    def test_duplicate_minute_is_upserted_and_hash_change_marks_revision(self) -> None:
+        storage = MemoryStorage()
+        first = result_at(0)
+        fetch_once(ScriptedClient([first]), storage)
+        repeated = fetch_once(ScriptedClient([first]), storage)
+        successful = [row for row in storage.observations if row["status"] == "OK"]
+        self.assertEqual(len(successful), 2)
+        self.assertFalse(repeated["symbols"]["ADVANC"]["revision_detected"])
+
+        revised = fetch_once(ScriptedClient([result_at(0, hash_suffix="revision")]), storage)
+        successful = [row for row in storage.observations if row["status"] == "OK"]
+        self.assertEqual(len(successful), 2)
+        self.assertTrue(revised["symbols"]["ADVANC"]["revision_detected"])
+
+    def test_missing_symbol_is_recorded_without_blocking_other_symbol(self) -> None:
+        storage = MemoryStorage()
+        response = fetch_once(ScriptedClient([result_at(0, include_kbank=False)]), storage)
+        self.assertEqual(response["status"], "partial")
+        self.assertEqual(response["symbols"]["ADVANC"]["status"], "OK")
+        self.assertEqual(response["symbols"]["KBANK"]["status"], "NO_DATA")
+
+
+class ServerTests(unittest.TestCase):
+    def test_candle_api_returns_selected_symbol_and_interval(self) -> None:
+        storage = MemoryStorage()
+        storage.candles_5m.append({
+            "symbol": "ADVANC",
+            "timestamp": "2026-09-02T10:00:00+07:00",
+            "bar_end": "2026-09-02T10:05:00+07:00",
+            "open": 200,
+            "high": 201,
+            "low": 199,
+            "close": 200.5,
+            "volume": 10,
+        })
+        app = Application(storage, lambda: {"status": "ok"}, "fetch-secret")
+        status, _, body = app.handle("GET", "/api/candles?symbol=ADVANC&interval=5m&limit=10", {})
+        payload = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["symbol"], "ADVANC")
+        self.assertEqual(payload["interval"], "5m")
+        self.assertEqual(len(payload["candles"]), 1)
+
+    def test_candle_api_rejects_unknown_interval(self) -> None:
+        app = Application(MemoryStorage(), lambda: {"status": "ok"}, "fetch-secret")
+        status, _, body = app.handle("GET", "/api/candles?symbol=ADVANC&interval=1h", {})
+        self.assertEqual(status, 400)
+        self.assertIn("Invalid candle query", body.decode())
+
+    def test_runtime_configuration_rejects_non_ascii_secret(self) -> None:
+        import os
+
+        names = (
+            "OANOR_SET_API_KEY",
+            "SUPABASE_URL",
+            "SUPABASE_SERVICE_ROLE_KEY",
+            "FETCH_ENDPOINT_SECRET",
+        )
+        old = {name: os.environ.get(name) for name in names}
+        try:
+            os.environ.update({name: "ascii-value" for name in names})
+            os.environ["SUPABASE_SERVICE_ROLE_KEY"] = "ภาษาไทย"
+            with self.assertRaises(SystemExit) as raised:
+                main()
+            self.assertIn("SUPABASE_SERVICE_ROLE_KEY must contain ASCII characters only", str(raised.exception))
+        finally:
+            for name, value in old.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
+    def test_fetch_endpoint_requires_secret(self) -> None:
+        called = []
+        app = Application(MemoryStorage(), lambda: (called.append(True) or {"status": "ok"}), "fetch-secret")
+        status, _, _ = app.handle("POST", "/fetch", {})
+        self.assertEqual(status, 401)
+        self.assertFalse(called)
+        status, _, _ = app.handle("POST", "/fetch", {"x-fetch-secret": "fetch-secret"})
+        self.assertEqual(status, 200)
+        self.assertTrue(called)
+
+    def test_health_is_separate_per_symbol(self) -> None:
+        storage = MemoryStorage()
+        now = datetime(2026, 9, 2, 10, 6, tzinfo=THAI)
+        success = {
+            "batch_id": "batch",
+            "symbol": "ADVANC",
+            "status": "OK",
+            "error_message": None,
+            "request_time": (now - timedelta(seconds=61)).isoformat(),
+            "received_time": (now - timedelta(seconds=60)).isoformat(),
+            "source_data_time": (now - timedelta(seconds=61)).isoformat(),
+            "observation_time": datetime(2026, 9, 2, 10, 5, tzinfo=THAI).isoformat(),
+            "latency_ms": 500,
+            "data_delay_seconds": 1,
+        }
+        storage.observations.append(success)
+        storage.candles.append({"symbol": "ADVANC", "bar_end": datetime(2026, 9, 2, 10, 0, tzinfo=THAI).isoformat()})
+        health = build_health(storage, now=now)
+        self.assertEqual(health["symbols"]["ADVANC"]["status"], "HEALTHY")
+        self.assertTrue(health["symbols"]["ADVANC"]["candle_ready"])
+        self.assertTrue(health["symbols"]["ADVANC"]["candles"]["10m"]["available"])
+        self.assertFalse(health["symbols"]["ADVANC"]["candles"]["30m"]["available"])
+        self.assertEqual(health["symbols"]["KBANK"]["status"], "NO_DATA")
+        self.assertEqual(health["database"], "ok")
+
+        weekend = build_health(storage, now=datetime(2026, 9, 5, 10, 6, tzinfo=THAI))
+        self.assertEqual(weekend["symbols"]["ADVANC"]["status"], "MARKET_CLOSED")
+
+    def test_database_failure_never_returns_secret(self) -> None:
+        class BrokenStorage(MemoryStorage):
+            def health_rows(self):
+                raise StorageError("failed with supabase-secret")
+
+        app = Application(BrokenStorage(), lambda: (_ for _ in ()).throw(StorageError("supabase-secret")), "fetch-secret")
+        status, _, body = app.handle("POST", "/fetch", {"x-fetch-secret": "fetch-secret"})
+        self.assertEqual(status, 503)
+        self.assertNotIn(b"supabase-secret", body)
+        health = build_health(BrokenStorage())
+        self.assertNotIn("supabase-secret", json.dumps(health))
+        self.assertEqual(health["database"], "error")
+
+
+if __name__ == "__main__":
+    unittest.main()

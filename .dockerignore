@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!src/
+src/*
+!src/live_fetcher/
+!src/live_fetcher/**
