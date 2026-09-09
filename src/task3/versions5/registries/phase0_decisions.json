@@ -6,9 +6,11 @@
   "hard_gates": {
     "PRICE_BASIS": "RESOLVED_BY_MASTER_PRICES_V1_2",
     "TIMESTAMP_SEMANTICS": "PASS",
+    "DATA_READINESS": "PASS_DQ01_TO_DQ10",
     "SCORABLE_START": "PASS_2021-01-04",
-    "EXACT_FOLD_MANIFEST": "PASS_FROZEN",
-    "FINAL_TEST_ISOLATION": "PASS_PHYSICALLY_SEPARATED",
+    "EXACT_FOLD_MANIFEST": "PASS_VERIFIED_AGAINST_FROZEN_MANIFEST",
+    "FINAL_TEST_ISOLATION": "PASS_PHYSICALLY_SEPARATED_NO_SEALED_PATH_LOADED",
+    "COMPARISON_POPULATION": "PASS_IDENTICAL_ACROSS_4_TARGETS_X_5_MODELS_X_2_SYMBOLS",
     "RIDGE_TRAIN_ONLY_SCALING": "RESOLVED_BY_TEST"
   },
   "resolved_design_questions": {
@@ -17,8 +19,16 @@
     "price_basis": "raw_unadjusted",
     "supplementary_adjusted_data_role": "phase2_only_not_label",
     "primary_benchmark": "B0_NO_CHANGE",
-    "diagnostic_baselines": ["B1_TRAIN_MEAN", "B2_OLS_F0"],
-    "target_selection_anchors": ["A0_RIDGE", "A1_EXTRATREES"]
+    "diagnostic_baselines": [
+      "B1_TRAIN_MEAN",
+      "B2_OLS_F0"
+    ],
+    "target_selection_anchors": [
+      "A0_RIDGE",
+      "A1_EXTRATREES"
+    ],
+    "eligibility_rules_are_point_in_time_only": true,
+    "retrospective_quality_metrics_role": "report_only_never_drop_a_session"
   },
   "final_test": {
     "start": "2025-08-26",
@@ -26,9 +36,25 @@
     "status": "LOCKED"
   },
   "target_screen": {
-    "run_id": "phase0-target-screen-20260910T0030",
+    "run_id": "phase0-target-screen-20260910T0215",
     "KBANK": "RECOMMEND_T1_GAP",
     "ADVANC": "RECOMMEND_T1_GAP",
+    "unchanged_after_data_readiness": true,
     "owner_freeze": "PENDING"
-  }
+  },
+  "data_readiness": {
+    "run_id": "dq-20260910T0215",
+    "status": "PASS",
+    "official_sessions": 1124,
+    "eligible_dates": 1119,
+    "excluded": [
+      "2021-03-31",
+      "2021-04-01",
+      "2021-04-02",
+      "2022-04-18",
+      "2025-03-28"
+    ],
+    "owner_accept": "PENDING"
+  },
+  "code_sha256": "9a0c509d7e06d6289c14cb6054bc3fde78801902096d5bb2cc6cd6f5ee668cca"
 }

@@ -3,43 +3,98 @@
   "status": "FROZEN",
   "eligible_dates": {
     "path": "data/final_data/task3-v5-pit-snapshot/development/eligible_dates.parquet",
-    "sha256": "e05b23bea8c3fa8e94cdd8ce8e014a96cca4e84a5dc8f70481c762b0433ead39",
-    "row_count": 1123,
+    "sha256": "78df150041424d8c9e7f18451c8457a09c732534963de1493df378b0e6891bdb",
+    "row_count": 1119,
     "start": "2021-01-04",
     "end": "2025-08-25",
     "row_key": "row_id",
-    "row_order": "trade_date_ascending"
+    "row_order": "trade_date_ascending",
+    "eligible_dates_sha256": "b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477"
   },
   "split_type": "expanding",
   "purge_days": 0,
   "folds": [
     {
       "fold_id": 1,
-      "train_row_ids_inclusive": [0, 377],
-      "train_dates": ["2021-01-04", "2022-08-01"],
-      "validation_row_ids_inclusive": [378, 564],
-      "validation_dates": ["2022-08-02", "2023-05-09"]
+      "train_row_ids_inclusive": [
+        0,
+        377
+      ],
+      "train_dates": [
+        "2021-01-04",
+        "2022-08-04"
+      ],
+      "validation_row_ids_inclusive": [
+        378,
+        563
+      ],
+      "validation_dates": [
+        "2022-08-05",
+        "2023-05-11"
+      ]
     },
     {
       "fold_id": 2,
-      "train_row_ids_inclusive": [0, 564],
-      "train_dates": ["2021-01-04", "2023-05-09"],
-      "validation_row_ids_inclusive": [565, 750],
-      "validation_dates": ["2023-05-10", "2024-02-07"]
+      "train_row_ids_inclusive": [
+        0,
+        563
+      ],
+      "train_dates": [
+        "2021-01-04",
+        "2023-05-11"
+      ],
+      "validation_row_ids_inclusive": [
+        564,
+        748
+      ],
+      "validation_dates": [
+        "2023-05-12",
+        "2024-02-08"
+      ]
     },
     {
       "fold_id": 3,
-      "train_row_ids_inclusive": [0, 750],
-      "train_dates": ["2021-01-04", "2024-02-07"],
-      "validation_row_ids_inclusive": [751, 936],
-      "validation_dates": ["2024-02-08", "2024-11-13"]
+      "train_row_ids_inclusive": [
+        0,
+        748
+      ],
+      "train_dates": [
+        "2021-01-04",
+        "2024-02-08"
+      ],
+      "validation_row_ids_inclusive": [
+        749,
+        933
+      ],
+      "validation_dates": [
+        "2024-02-09",
+        "2024-11-13"
+      ]
     },
     {
       "fold_id": 4,
-      "train_row_ids_inclusive": [0, 936],
-      "train_dates": ["2021-01-04", "2024-11-13"],
-      "validation_row_ids_inclusive": [937, 1122],
-      "validation_dates": ["2024-11-14", "2025-08-25"]
+      "train_row_ids_inclusive": [
+        0,
+        933
+      ],
+      "train_dates": [
+        "2021-01-04",
+        "2024-11-13"
+      ],
+      "validation_row_ids_inclusive": [
+        934,
+        1118
+      ],
+      "validation_dates": [
+        "2024-11-14",
+        "2025-08-25"
+      ]
     }
-  ]
+  ],
+  "supersedes": {
+    "eligible_dates": 1123,
+    "reason": "DATA READINESS (DQ01-DQ10) removed 4 sessions whose point-in-time intraday quality fails the frozen rules; 2021-04-01 was already ineligible."
+  },
+  "scoring_manifest": "src/task3/versions5/registries/scoring_manifest.json",
+  "code_sha256": "9a0c509d7e06d6289c14cb6054bc3fde78801902096d5bb2cc6cd6f5ee668cca"
 }

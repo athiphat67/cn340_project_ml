@@ -52,6 +52,8 @@ Phase อาจจบแบบ `DONE + READY + REJECT` เมื่อหลั�
 ```text
 M0  Protocol + Target Freeze
  ↓
+MD  Data Readiness (DQ01-DQ10) + Scoring Manifest Freeze
+ ↓
 M1  Baseline Pipeline
  ↓
 M2  Data / Information Screening
@@ -72,6 +74,7 @@ M7  One Untouched Final Test
 | Milestone | Work status | Readiness | Decision | Evidence |
 |---|---|---|---|---|
 | `M0` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | Protocol, gates, folds และ target recommendation พร้อม; รอ owner freeze |
+| `MD` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | `DQ01`-`DQ10` PASS, scoring manifest + folds freeze; รอ owner accept |
 | `M1` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M2` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M3` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
@@ -129,6 +132,38 @@ M7  One Untouched Final Test
 ห้ามเลือกจาก final test หากพบ leakage/metric defect ให้ `REOPENED` และ rerun เฉพาะขอบเขต
 ที่ impact analysis ระบุ
 
+## 4.5 MD — Data Readiness and Scoring Manifest Freeze
+
+### Objective
+
+ทำให้ dataset และ cleaning convention คงที่ก่อนเปรียบเทียบ method ใด ๆ เพื่อไม่ให้
+ranking ปนกับ preprocessing choice
+
+### Entry gate
+
+- `03_PROTOCOL.md` §2.1-§2.3 อนุมัติแล้ว
+- PIT snapshot สร้างแล้วและ sealed partition ยังไม่ถูกอ่าน
+
+### Required work
+
+- รัน `python -m src.task3.versions5.pipeline.dataquality`
+- ผ่าน `DQ01`-`DQ10` ทั้งหมด
+- Freeze `registries/scoring_manifest.json` และ `registries/development_folds.json`
+- รายงาน distribution: price, volume, gap target, origin staleness, coverage ต่อปี/หุ้น/fold
+
+### Deliverables
+
+- `artifacts/task3/v5/data_readiness/<run-id>/data_quality_report.json`
+- `artifacts/task3/v5/data_readiness/<run-id>/session_facts.parquet` (per symbol-day facts)
+- `scoring_manifest.json` พร้อม `eligible_dates_sha256`
+- รายการ session ที่ถูกตัดพร้อม class และเหตุผล
+
+### Exit gate
+
+- ทุก gate PASS
+- ทุก runner ถัดไป re-derive population แล้ว digest ตรงกับ manifest
+- เกณฑ์ที่ตัดวันทั้งหมดเป็น point-in-time; เกณฑ์ retrospective เป็น report เท่านั้น
+
 ## 5. M1 — Baseline Pipeline
 
 ### Objective
@@ -137,7 +172,7 @@ M7  One Untouched Final Test
 
 ### Entry gate
 
-- `M0 = DONE + READY`
+- `M0 = DONE + READY` และ `MD = DONE + READY`
 - Target, folds, metrics, leakage rules และ test lock freeze แล้ว
 - Baseline specs/configs และ pass criteria ได้รับอนุมัติก่อนรัน
 

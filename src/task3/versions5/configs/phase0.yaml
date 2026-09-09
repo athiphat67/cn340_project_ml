@@ -39,8 +39,22 @@ eligibility:
   comparison_dates: "intersection_across_symbols"
   missing_policy: "complete_case_before_split"
 
+# DATA READINESS gates run before any baseline. Every threshold used for
+# eligibility is computable from information that exists at the 15:59 cutoff.
+data_quality:
+  scoring_manifest: "src/task3/versions5/registries/scoring_manifest.json"
+  # point-in-time eligibility rules (may drop a session)
+  max_origin_staleness_minutes: 15
+  max_first_bar_lateness_minutes: 30
+  max_internal_gap_minutes: 30
+  min_bars_pre_cutoff: 30
+  # retrospective diagnostics (report only, never drop a session)
+  min_volume_reconciliation_ratio: 0.90
+  volume_field_broken_below: 0.01
+
 folds:
   type: "expanding"
+  manifest_path: "src/task3/versions5/registries/development_folds.json"
   initial_train_sessions: 378
   validation_fold_count: 4
   remainder_allocation: "earliest_folds_first"

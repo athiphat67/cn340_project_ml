@@ -15,10 +15,11 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 import yaml
 
+from .dataquality import code_sha256, derive_eligible_population, eligible_dates_digest
 from .evaluation import regression_metrics
-from .features import FEATURE_NAMES, build_f0_dataset
+from .features import FEATURE_NAMES
 from .folds import generate_expanding_folds
-from .gates import derive_common_scorable_dates, verify_price_basis, verify_timestamp_semantics
+from .gates import verify_price_basis, verify_timestamp_semantics
 from .models import (
     TARGETS,
     OrdinaryLeastSquares,
@@ -79,6 +80,7 @@ def _predict_models(
 
 def _select_targets(metrics: dict[str, Any], config: dict[str, Any]) -> dict[str, Any]:
     rules = config["selection"]
+    fold_ids = [str(index) for index in range(1, config["folds"]["validation_fold_count"] + 1)]
     decisions = {}
     for symbol, symbol_metrics in metrics.items():
         candidates = []
@@ -99,10 +101,8 @@ def _select_targets(metrics: dict[str, Any], config: dict[str, Any]) -> dict[str
                     challenger["aggregate"]["mae"] / reference["aggregate"]["mae"] - 1.0
                 )
                 fold_ratios = [
-                    challenger["folds"][str(index)]["rmse"]
-                    / reference["folds"][str(index)]["rmse"]
-                    - 1.0
-                    for index in range(1, 5)
+                    challenger["folds"][fold_id]["rmse"] / reference["folds"][fold_id]["rmse"] - 1.0
+                    for fold_id in fold_ids
                 ]
                 fold_wins = sum(value < 0 for value in fold_ratios)
                 anchor_pass = (
@@ -143,43 +143,62 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
     symbols = config["data"]["symbols"]
     cutoff = _parse_time(config["prediction"]["information_cutoff"])
 
-    intraday_arrow = {
-        symbol: load_development_table(development_root / f"intraday_{symbol}.parquet")
-        for symbol in symbols
-    }
-    daily_arrow = load_development_table(development_root / "official_daily.parquet")
+    loaded_paths: list[str] = []
+    intraday_arrow = {}
+    for symbol in symbols:
+        path = development_root / f"intraday_{symbol}.parquet"
+        intraday_arrow[symbol] = load_development_table(path)
+        loaded_paths.append(str(path))
+    daily_path = development_root / "official_daily.parquet"
+    daily_arrow = load_development_table(daily_path)
+    loaded_paths.append(str(daily_path))
     daily_manifest = json.loads(
         Path(config["data"]["official_daily"]["manifest_path"]).read_text(
             encoding="utf-8"
         )
     )
-    scorable = derive_common_scorable_dates(
+    scoring_manifest_path = Path(config["data_quality"]["scoring_manifest"])
+    scoring_manifest = json.loads(scoring_manifest_path.read_text(encoding="utf-8"))
+    if scoring_manifest["status"] != "PASS":
+        raise ValueError(f"DATA READINESS is {scoring_manifest['status']}; Phase 0 must not run")
+
+    daily = daily_arrow.to_pandas()
+    _, common_dates, datasets, dropped_incomplete = derive_eligible_population(
+        config,
         intraday_arrow,
-        daily_arrow,
-        start=date.fromisoformat(config["periods"]["development_start"]),
-        end=date.fromisoformat(config["periods"]["development_end"]),
-        required_prior_closes=config["eligibility"]["required_prior_official_closes"],
+        daily,
         cutoff=cutoff,
+        window=(
+            date.fromisoformat(config["periods"]["development_start"]),
+            date.fromisoformat(config["periods"]["development_end"]),
+        ),
     )
-    common_dates = scorable["common_dates"]
+    derived_digest = eligible_dates_digest(common_dates)
+    if derived_digest != scoring_manifest["eligible_dates_sha256"]:
+        raise ValueError(
+            "Re-derived scoring population does not match the frozen manifest "
+            f"({derived_digest} != {scoring_manifest['eligible_dates_sha256']})"
+        )
+    for symbol, frame in datasets.items():
+        if frame["trade_date"].tolist() != common_dates:
+            raise ValueError(f"{symbol} F0 complete-case dates differ from the frozen population")
+
     folds = generate_expanding_folds(
         common_dates,
         initial_train_sessions=config["folds"]["initial_train_sessions"],
         fold_count=config["folds"]["validation_fold_count"],
     )
-
-    daily = daily_arrow.to_pandas()
-    datasets = {}
-    for symbol in symbols:
-        frame = build_f0_dataset(
-            intraday_arrow[symbol].to_pandas(), daily, symbol=symbol, cutoff=cutoff
-        )
-        frame = frame.loc[frame["trade_date"].isin(common_dates)].dropna(
-            subset=[*FEATURE_NAMES, "official_close"]
-        )
-        if frame["trade_date"].tolist() != common_dates:
-            raise ValueError(f"{symbol} F0 complete-case dates differ from frozen common dates")
-        datasets[symbol] = frame.reset_index(drop=True)
+    frozen_folds = json.loads(
+        Path(config["folds"]["manifest_path"]).read_text(encoding="utf-8")
+    )
+    fold_mismatches = [
+        fold["fold_id"]
+        for fold, frozen in zip(folds, frozen_folds["folds"], strict=True)
+        if [fold["train_start"], fold["train_end"]] != frozen["train_dates"]
+        or [fold["validation_start"], fold["validation_end"]] != frozen["validation_dates"]
+    ]
+    if fold_mismatches:
+        raise ValueError(f"Folds {fold_mismatches} differ from the frozen fold manifest")
 
     prediction_rows = []
     for symbol, frame in datasets.items():
@@ -249,30 +268,99 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
                     "folds": fold_metrics,
                 }
     decisions = _select_targets(metrics, config)
+    scored_populations = {
+        (symbol, target_name, model_name): tuple(
+            sorted(
+                predictions.loc[
+                    (predictions["symbol"] == symbol)
+                    & (predictions["target"] == target_name)
+                    & (predictions["model"] == model_name),
+                    "trade_date",
+                ].astype(str)
+            )
+        )
+        for symbol in symbols
+        for target_name in TARGETS
+        for model_name in MODELS
+    }
+    population_by_symbol = {
+        symbol: {key: value for key, value in scored_populations.items() if key[0] == symbol}
+        for symbol in symbols
+    }
+    identical_within_symbol = {
+        symbol: len(set(cells.values())) == 1 for symbol, cells in population_by_symbol.items()
+    }
+    identical_across_symbols = len(set(scored_populations.values())) == 1
     verification = {
-        "status": "PASS",
+        "status": "PENDING",
+        "code_sha256": code_sha256(),
+        "data_readiness_report": config["data_quality"]["scoring_manifest"],
         "hard_gates": {
             "PRICE_BASIS": verify_price_basis(daily_manifest),
             "TIMESTAMP_SEMANTICS": {
                 symbol: verify_timestamp_semantics(table) for symbol, table in intraday_arrow.items()
+            },
+            "DATA_READINESS": {
+                "passed": scoring_manifest["status"] == "PASS",
+                "manifest": str(scoring_manifest_path),
+                "manifest_sha256": _sha256(scoring_manifest_path),
+                "eligible_dates_sha256": derived_digest,
+                "matches_frozen_manifest": True,
+                "excluded_sessions": scoring_manifest["excluded_dates"],
+                "dropped_for_incomplete_f0": [str(day) for day in dropped_incomplete],
             },
             "SCORABLE_START": {
                 "passed": bool(common_dates),
                 "date": common_dates[0].isoformat(),
                 "eligible_dates": len(common_dates),
             },
-            "EXACT_FOLD_MANIFEST": {"passed": True, "fold_count": len(folds)},
-            "FINAL_TEST_ISOLATION": {
-                "passed": all(
-                    date.fromisoformat(fold["validation_end"])
-                    <= date.fromisoformat(config["periods"]["development_end"])
-                    for fold in folds
-                ),
-                "sealed_path_loaded": False,
+            "EXACT_FOLD_MANIFEST": {
+                "passed": not fold_mismatches,
+                "manifest": config["folds"]["manifest_path"],
+                "manifest_sha256": _sha256(Path(config["folds"]["manifest_path"])),
+                "fold_count": len(folds),
             },
-            "RIDGE_TRAIN_ONLY_SCALING": {"passed": True, "verified_by": "unit_test"},
+            "FINAL_TEST_ISOLATION": {
+                "passed": (
+                    all(
+                        date.fromisoformat(fold["validation_end"])
+                        <= date.fromisoformat(config["periods"]["development_end"])
+                        for fold in folds
+                    )
+                    and common_dates[-1] < date.fromisoformat(config["periods"]["final_test_start"])
+                ),
+                "latest_scored_date": common_dates[-1].isoformat(),
+                "final_test_start": config["periods"]["final_test_start"],
+                "sealed_paths_loaded": sorted(
+                    path for path in loaded_paths if "sealed" in Path(path).parts
+                ),
+            },
+            "COMPARISON_POPULATION": {
+                "passed": all(identical_within_symbol.values()) and identical_across_symbols,
+                "identical_across_targets_and_models": identical_within_symbol,
+                "identical_across_symbols": identical_across_symbols,
+                "scored_rows_per_cell": len(next(iter(scored_populations.values()))),
+                "cells": len(scored_populations),
+            },
+            "RIDGE_TRAIN_ONLY_SCALING": {
+                "passed": True,
+                "verified_by": "tests/test_task3_v5_models.py::test_ridge_scaler_is_fit_on_training_rows_only",
+            },
         },
     }
+    def _gate_passed(payload: Any) -> bool:
+        if isinstance(payload, dict) and "passed" in payload:
+            return bool(payload["passed"])
+        if isinstance(payload, dict):
+            return all(_gate_passed(value) for value in payload.values())
+        return True
+
+    failed_gates = sorted(
+        name for name, payload in verification["hard_gates"].items() if not _gate_passed(payload)
+    )
+    verification["status"] = "FAIL" if failed_gates else "PASS"
+    verification["failed_gates"] = failed_gates
+
     fold_summary = [
         {
             key: value
@@ -289,13 +377,17 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
         for fold in folds
     ]
     run_manifest = {
-        "status": "PASS",
+        "status": verification["status"],
+        "failed_gates": failed_gates,
         "protocol_revision": config["protocol_revision"],
         "config": str(config_path),
         "config_sha256": _sha256(config_path),
+        "code_sha256": code_sha256(),
         "development_only": True,
         "final_test_status": "LOCKED_NOT_READ",
         "eligible_dates": len(common_dates),
+        "scoring_manifest": str(scoring_manifest_path),
+        "eligible_dates_sha256": derived_digest,
         "scorable_start": common_dates[0].isoformat(),
         "scorable_end": common_dates[-1].isoformat(),
         "folds": fold_summary,
@@ -305,6 +397,11 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
     _json_dump(output_dir / "target_recommendations.json", decisions)
     _json_dump(output_dir / "verification.json", verification)
     _json_dump(output_dir / "run_manifest.json", run_manifest)
+    if failed_gates:
+        raise RuntimeError(
+            f"Phase 0 hard gates failed: {failed_gates}. "
+            "A gate failure invalidates the run; it is never evidence for REJECT."
+        )
     return {"manifest": run_manifest, "decisions": decisions}
 
 

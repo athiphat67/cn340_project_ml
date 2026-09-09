@@ -3,7 +3,7 @@
 - Status: `APPROVED_FOR_DEVELOPMENT_RUN`
 - Approved by: `big`
 - Approval date: `2026-09-10`
-- Protocol revision: `5.0-phase0`
+- Protocol revision: `5.1-phase0` (adds the DATA READINESS phase; supersedes `5.0-phase0`)
 
 ## 1. Research question and prediction contract
 
@@ -39,6 +39,64 @@ must never be used as the v5 label or official-close history.
 - All normal development loaders reject any path containing a `sealed` component.
 - The final test remains locked until the complete Phase 6 freeze and explicit owner authorization.
 
+## 2.1 DATA READINESS gates (DQ01-DQ10)
+
+No baseline, target screen or later experiment may run until every gate below passes. The run
+that produces them is `pipeline.dataquality`; its frozen output is
+`registries/scoring_manifest.json`, and every downstream runner must re-derive the population
+and compare `eligible_dates_sha256` against that manifest before doing any work.
+
+| Gate | Verifies | Type |
+|---|---|---|
+| `DQ01` Source contract | pinned path, sha256, symbol, interval, timezone, market, currency, price basis, timestamp semantics, date coverage | HARD |
+| `DQ02` Schema and invariants | required columns, nulls, duplicates on `(symbol, bar_start)` and `(symbol, bar_end)`, whole-row duplicates, finiteness, `low <= open,close <= high`, positive prices, non-negative volume | HARD |
+| `DQ03` Calendar and session | official calendar identical across symbols, every official session has intraday facts, each session classified | HARD |
+| `DQ04` Intraday completeness | bars before the cutoff, longest internal gap, minute fill ratio, whether an outage hits every symbol at once | HARD |
+| `DQ05` Cutoff origin quality | `Age_t = 15:59 - bar_end(L_t)` distribution and the eligibility threshold | HARD |
+| `DQ06` Label quality | coverage, uniqueness, positivity, tick grid, close inside its own daily range, at-the-close audit sample | HARD |
+| `DQ07` Point-in-time | FULL-vs-TRUNCATED equality, future-bar perturbation, same-day label perturbation, rolling windows exclude `t`, no eligible bar after the cutoff | HARD |
+| `DQ08` Cross-source alignment | symbol, date, timezone, currency, unit and price basis between the 1-minute feed and the daily label | HARD |
+| `DQ09` Feature-history readiness | per-session warm-up flags and `ScorableStart = FirstDate(AllRequiredInputsAvailable)` | HARD |
+| `DQ10` Split and population integrity | fold overlap, chronology, containment in development, no final-test date, identical rows across symbols | HARD |
+
+### 2.2 Point-in-time rule for eligibility
+
+A rule may remove a session from the scoring population only when it is computable from
+information that exists at 15:59. Anything that needs the official close or the official daily
+volume is a diagnostic and never removes a session, because selecting the population with
+future information is itself look-ahead.
+
+Point-in-time eligibility rules, frozen:
+
+```yaml
+max_origin_staleness_minutes: 15   # Age_t of the cutoff anchor
+max_first_bar_lateness_minutes: 30 # first eligible bar_end after 10:01
+max_internal_gap_minutes: 30       # longest hole in the continuous session before the cutoff
+min_bars_pre_cutoff: 30            # guards degenerate realized volatility and intraday range
+```
+
+`max_origin_staleness_minutes` is set from the contract, not from the data: 15:59 -> official
+close is roughly a 36-minute horizon, so an anchor more than a quarter of an hour old is a
+materially different forecasting problem. Observed staleness is 0-5 minutes on every session
+except two, so any threshold from 6 to 25 minutes selects the identical population.
+
+Retrospective diagnostics, report only:
+
+```yaml
+min_volume_reconciliation_ratio: 0.90  # intraday volume sum vs official daily volume
+volume_field_broken_below: 0.01        # MetaTrader real-volume dropout, not missing trading
+```
+
+### 2.3 Session classification
+
+Each symbol-day carries a point-in-time class (`OK`, `STALE_ORIGIN`, `LATE_START`,
+`INTERNAL_OUTAGE`, `TOO_FEW_BARS`, `NO_ORIGIN`) and a retrospective class (`NORMAL`,
+`SHORT_SESSION_OR_HALT`, `DATA_FAILURE`, `LOW_VOLUME_RECONCILIATION`,
+`VOLUME_FIELD_UNRELIABLE`, `NO_INTRADAY`). The project has no point-in-time SET half-day or
+halt calendar, so a halt is separated from a feed outage by volume reconciliation: a halted
+session still delivers essentially all of the day's official volume before it stops, while an
+outage loses volume the official tape recorded. Detection classifies; it never deletes.
+
 ## 3. Eligibility and exact folds
 
 A symbol-day is scorable only when all of the following hold:
@@ -46,10 +104,27 @@ A symbol-day is scorable only when all of the following hold:
 1. it is inside the development scoring window;
 2. an official raw close exists for that symbol-day;
 3. at least one complete 1-minute bar has `bar_end <= 15:59:00`;
-4. at least 20 strictly prior official raw closes exist.
+4. at least 20 strictly prior official raw closes exist;
+5. its point-in-time session class is `OK` under the §2.2 rules;
+6. every `F0_V5_MINIMAL` feature is present without imputation.
 
 The comparison population is the intersection of scorable dates for both symbols. The first date
-and all exact eligible dates are generated from pinned data and frozen in the fold manifest.
+and all exact eligible dates are generated from pinned data and frozen in
+`registries/scoring_manifest.json`, and the fold manifest is derived from it.
+
+Five of the 1,124 official development sessions fail rule 5 and are excluded:
+
+| Session | Point-in-time class | Retrospective class | What happened |
+|---|---|---|---|
+| `2021-03-31` | `STALE_ORIGIN` (26 min) | `DATA_FAILURE` | feed stops at 15:33; only 34% (KBANK) of the day's official volume arrives |
+| `2021-04-01` | `NO_ORIGIN` | `DATA_FAILURE` | 4 bars all day, none before the cutoff |
+| `2021-04-02` | `LATE_START+INTERNAL_OUTAGE` | `DATA_FAILURE` | feed resumes at 10:37; the session open is missing |
+| `2022-04-18` | `LATE_START+INTERNAL_OUTAGE` | `DATA_FAILURE` | feed starts at 11:25; 44-62% of official volume |
+| `2025-03-28` | `STALE_ORIGIN+INTERNAL_OUTAGE` (112 min) | `SHORT_SESSION_OR_HALT` | trading halted at 14:07; 99.96% of official volume already recorded |
+
+The 2025-03-28 exclusion is the only one that changes the scored rows: a halted session sets the
+official close at 14:07, so its gap is zero by construction and would flatter `B0_NO_CHANGE`
+on a horizon the contract does not describe.
 
 - Split family: expanding-window development folds.
 - Initial training size: 378 eligible SET sessions.
@@ -166,6 +241,24 @@ If no challenger passes, freeze `T1_GAP`. If more than one passes, choose the la
 RMSE improvement across the two anchors; ties within 0.1 percentage point go to the simpler inverse
 in order `T1`, `T2`, `T3`, `T0`. Decisions remain per symbol unless both symbols choose the same target.
 
-Phase 0 cannot close until `PRICE_BASIS`, `TIMESTAMP_SEMANTICS`, `SCORABLE_START`,
-`EXACT_FOLD_MANIFEST`, `FINAL_TEST_ISOLATION`, and `RIDGE_TRAIN_ONLY_SCALING` all pass. Any gate
-failure invalidates the target-selection run; it is never evidence for `REJECT`.
+Phase 0 cannot close until `PRICE_BASIS`, `TIMESTAMP_SEMANTICS`, `DATA_READINESS`,
+`SCORABLE_START`, `EXACT_FOLD_MANIFEST`, `FINAL_TEST_ISOLATION`, `COMPARISON_POPULATION` and
+`RIDGE_TRAIN_ONLY_SCALING` all pass. The runner derives `status` from the gates and raises on
+any failure, so a run that reports `PASS` has actually evaluated every gate. Any gate failure
+invalidates the target-selection run; it is never evidence for `REJECT`.
+
+## 9. Known limitations carried into Phase 1
+
+1. `realized_volatility` is an unnormalised sum of squared 1-minute log returns, so it scales
+   with the number of eligible bars, which ranges from 120 to 279 across sessions. Phase 3 must
+   decide whether to normalise it before treating it as a volatility feature.
+2. The MetaTrader real-volume field is all zero on 13 symbol-days and implausibly small on 28
+   more, all in 2021-2022. `F0_V5_MINIMAL` uses no volume feature, so Phase 0 is unaffected, but
+   the `F3` liquidity family in Phase 3 must gate on this field before using it.
+3. Daily history before the 2021-01-01 seam comes from `yahoo_chart` rather than SETSMART. The
+   seam is continuous in level and on the SET tick grid, so the raw-unadjusted basis holds
+   across it, but the earliest 2021 sessions build `volatility_20d` and `return_5d` from
+   pre-seam rows.
+4. `zero_move_accuracy` requires a prediction to equal the cutoff price exactly, which a
+   continuous model never does. It is meaningful only after tick rounding and is reported as a
+   diagnostic, not used in any gate.

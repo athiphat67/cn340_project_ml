@@ -27,6 +27,31 @@ Research question
   → one final test
 ```
 
+ลำดับ phase ที่บังคับใช้:
+
+```text
+PROTOCOL
+   ↓
+DATA READINESS / QUALITY GATES   (DQ01-DQ10)
+   ↓
+SPLIT + SCORING MANIFEST FREEZE
+   ↓
+BASELINE
+   ↓
+TARGET SELECTION
+   ↓
+DATA / INFORMATION EXPERIMENTS
+   ↓
+FEATURE EXPERIMENTS
+   ↓
+MODEL EXPERIMENTS
+```
+
+Dataset และ cleaning convention ต้องถูก fix ก่อนเปรียบเทียบ method ใด ๆ มิฉะนั้นสิ่งที่ดูเหมือน
+model improvement อาจเป็นผลของ preprocessing/data difference แทน ดังนั้น DATA READINESS
+เป็น phase ของตัวเองและแยกขาดจาก Phase 2 (`Data / Information Screening`) ซึ่งเป็นการ
+*ทดลองเพิ่ม* SET index, sector และ peers ในภายหลัง
+
 ## 2. Restart boundary
 
 - ทุก experiment, prediction, metric, decision และ freeze ของ v5 ต้องสร้างใหม่ภายใต้ v5
@@ -82,6 +107,16 @@ OOS R² ใช้ตอบว่า candidate สร้าง squared-error gain
 - Final test เป็น future holdout ที่ล็อกไว้ ห้ามใช้เลือก target, data, feature, model,
   hyperparameter, threshold, pass criteria หรือ robustness rule
 - ห้ามเปิด test contents แม้เพื่อ EDA, calibration, debugging หรือเช็กว่าระบบน่าจะผ่านหรือไม่
+
+### 3.3.1 Data readiness
+
+ก่อน baseline ใด ๆ ข้อมูลต้องผ่าน hard gates `DQ01`-`DQ10` (ดู `03_PROTOCOL.md` §2.1)
+และผลลัพธ์ต้องถูก freeze เป็น `registries/scoring_manifest.json`
+
+กฎเหล็กของ phase นี้: **เกณฑ์ที่ตัดวันออกจาก scoring population ต้องคำนวณได้จากข้อมูลที่มี
+จริง ณ cutoff เท่านั้น** ตัวชี้วัดที่ต้องรอ official close หรือ official daily volume
+(เช่น volume reconciliation) เป็น diagnostic เท่านั้น ห้ามใช้ตัดวัน เพราะการเลือก population
+ด้วยข้อมูลอนาคตคือ look-ahead ในตัวมันเอง
 
 ### 3.4 Point-in-time และ leakage
 
@@ -158,6 +193,25 @@ model family เดียว ทั้งสองยังไม่ทำ heavy
 - เปลี่ยนหนึ่ง major hypothesis ต่อ confirmatory experiment
 - จำกัด interaction experiments เฉพาะ PARK families ที่มีเหตุผลและ budget ล่วงหน้า
 - ห้ามสร้าง descendants จากผลที่ไม่มีสิทธิ์เดินต่อ
+
+## 4.5 DATA READINESS phase
+
+### Question
+
+ข้อมูลที่จะใช้เปรียบเทียบทุก method ถูกต้อง ครบ และเป็น point-in-time จริงหรือไม่?
+
+### Work
+
+1. รัน `pipeline.dataquality` บน PIT snapshot ของ v5
+2. ผ่าน `DQ01`-`DQ10` ทั้งหมดเป็น HARD
+3. Freeze `registries/scoring_manifest.json` และ `registries/development_folds.json`
+4. รายงาน distribution ของ price, volume, gap target, origin staleness และ coverage
+
+### Gate
+
+Baseline, target selection และทุก experiment ถัดไปต้องอ่าน population จาก scoring manifest
+เดียวกัน และ runner ต้อง re-derive population ใหม่แล้วเทียบ digest กับ manifest ทุกครั้ง
+ถ้าไม่ตรงให้หยุดรัน
 
 ## 5. PHASE 0 — Research Protocol + Target Freeze
 

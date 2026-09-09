@@ -22,6 +22,9 @@ version ก่อนหน้ามาใช้เป็นหลักฐาน
 03_PROTOCOL.md
 "ค่าจริง สูตร split กติกา leakage และเกณฑ์ตัดสินคืออะไร?"
         ↓
+04_DATA_READINESS_REPORT.md
+"ข้อมูลผ่าน DQ01-DQ10 อย่างไร ตัดวันไหนออกเพราะอะไร และ Phase 0 run ใหม่ได้ผลอะไร?"
+        ↓
 registries/ + experiment_specs/ + configs/
 "อะไรได้รับอนุมัติก่อนรัน และ experiment เปลี่ยนอะไร?"
         ↓
@@ -48,6 +51,8 @@ config หรือ experiment spec ห้าม override protocol โดยเ�
 
 ```text
 PHASE 0  Protocol + Target Freeze
+   ↓
+DATA READINESS  DQ01-DQ10 + Scoring Manifest Freeze
    ↓
 PHASE 1  Baseline Pipeline
    ↓
@@ -96,10 +101,14 @@ src/task3/versions5/
 │   ├── exp_001.yaml
 │   └── ...
 └── pipeline/
-    ├── data/
-    ├── features/
-    ├── models/
-    └── evaluation/
+    ├── dayfacts.py      per symbol-day quality facts
+    ├── dataquality.py   DQ01-DQ10 gates + scoring manifest
+    ├── snapshot.py      development/sealed PIT split
+    ├── features.py      F0_V5_MINIMAL
+    ├── folds.py         expanding-window folds
+    ├── models.py        targets, baselines, anchors
+    ├── evaluation.py    price-space metrics
+    └── phase0.py        target-selection runner
 
 artifacts/task3/v5/
 └── <experiment-id>/<run-id>/
@@ -119,6 +128,7 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase | สถานะ |
 |---|---|
 | Phase 0 — Protocol + Target Freeze | `AWAITING_TARGET_FREEZE` |
+| Data Readiness — DQ01-DQ10 | `PASS_AWAITING_OWNER_ACCEPT` |
 | Phase 1 — Baseline | `NOT_STARTED` |
 | Phase 2 — Data / Information | `NOT_STARTED` |
 | Phase 3 — Feature Family | `NOT_STARTED` |
@@ -128,6 +138,15 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Freeze checkpoint | `NOT_READY` |
 | Phase 7 — Final Test | `LOCKED_NOT_READ` |
 
-Phase 0 protocol, data gates และ development target screen รันแล้ว โดย recommendation คือ
-`T1_GAP` สำหรับทั้งสองหุ้น แต่ยังรอ owner freeze ก่อนเปิด Phase 1 ส่วน final test ยังล็อกและ
-ไม่ถูก experiment loader อ่าน
+Phase 0 protocol, DATA READINESS gates (`DQ01`-`DQ10`) และ development target screen รันแล้ว
+DQ ตัด 5 session ที่คุณภาพ point-in-time ไม่ผ่าน เหลือ eligible 1,119 จาก 1,124 session
+Target recommendation ยังเป็น `T1_GAP` สำหรับทั้งสองหุ้น (ไม่เปลี่ยนจากก่อนทำ DQ)
+แต่ยังรอ owner freeze ก่อนเปิด Phase 1 ส่วน final test ยังล็อกและไม่ถูก experiment loader อ่าน
+
+| เรื่อง | Source of truth |
+|---|---|
+| Data readiness gates และ session classification | `03_PROTOCOL.md` §2.1-§2.3 |
+| ผล DQ, distribution และ audit ย้อนกลับ | `04_DATA_READINESS_REPORT.md` |
+| Scoring population ที่ freeze แล้ว | `registries/scoring_manifest.json` |
+| Folds ที่ derive จาก population นั้น | `registries/development_folds.json` |
+| หลักฐาน DQ ของ run | `artifacts/task3/v5/data_readiness/<run-id>/` |
