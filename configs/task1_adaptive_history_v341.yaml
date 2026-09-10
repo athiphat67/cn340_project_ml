@@ -1,0 +1,33 @@
+schema_version: 1
+run_id: task1-adaptive-history-v341
+seed: 340
+primary_symbols: [ADVANC, KBANK]
+sealed_start: '2026-06-12'
+cutoff: '15:45'
+timezone: Asia/Bangkok
+threshold: 0.5
+dataset: data/processed/task1-pooled-flip-v3
+features_sha256: 8d93c32aaad2a0fad715af6e69ee106d35406f26f1d8cac57907bf29b229f633
+daily_dataset: data/processed/task1-pooled-flip-v31
+daily_sha256: bdd44f628d325e81dcffbe469418e429c56112fa4b08c36a2858e80839383d2b
+official_primary_daily: data/processed/task1-provisional/master_prices_v1_1.parquet
+official_primary_daily_sha256: 2f463c6e5abecde07f248a366e4f4ea73637721f549c2a4dfdbbeba0df5a79a7
+reference_v3_run: result/task1/task1-pooled-flip-v3
+reference_v3_oof_sha256: 8a25def0ece8bec0bfaa9da70a619c6c70aae3764119c65f28927f85cba07aba
+reference_v3_selections_sha256: 479605ee7a5df8d3b182b2d30c07a0737aa2072ce3d116dd7434a0b41c8a9760
+reference_v3_dates_sha256: 1add8fde67229c924b24c6f0daf5c4ed9db2ee13766c82de22b1490ed80fde08
+reference_v3_folds_sha256: 228c813c3783ffe60ffad1ee404785f81916264541db708997207df3dbaa1387
+run_output: result/task1/task1-adaptive-history-v341
+policy_order: [control, rolling_120, rolling_250, rolling_500, decay_120, decay_250]
+policies:
+  control: {kind: control}
+  rolling_120: {kind: rolling, trading_days: 120}
+  rolling_250: {kind: rolling, trading_days: 250}
+  rolling_500: {kind: rolling, trading_days: 500}
+  decay_120: {kind: exponential, half_life_trading_days: 120}
+  decay_250: {kind: exponential, half_life_trading_days: 250}
+bootstrap_repeats: 2000
+bootstrap_block_rows: 10
+minimum_paired_ba_gain: 0.01
+minimum_positive_folds: 4
+maximum_holm_p: 0.05

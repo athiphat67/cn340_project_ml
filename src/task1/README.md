@@ -1,5 +1,119 @@
 # Task 1 — Even/Odd Stock Price Classification
 
+## Coursework handoff — selected per symbol, 2026-09-10
+
+Start with [submission/README.md](submission/README.md) for the frozen selection,
+model refit command, 1m input contract, prediction API, and GitHub handoff.
+ADVANC uses V3.4.1 history selection (historical workflow Accuracy 57.33%);
+KBANK uses V3.10 soft-gated forests (57.00%), each on 300 Development dates.
+The final refit produces Extra Trees for ADVANC and two forests with a soft gate
+for KBANK, trained only through 2026-06-11. These are coursework choices from
+repeated Development research, not statistically promoted models or sealed Test
+results. The original NO-GO decisions remain valid. Both require the existing
+47-feature profile with seven-symbol 1m context; daily-only input is insufficient.
+The historical sections below are retained for reproducibility.
+
+## Current research decision — V3.12–V3.15, 70% not reached
+
+The latest consolidated status is in the
+[Thai report](TASK1_STATUS_2026-09-09_V4_TH.md). V3.12 added 322 eligible early
+official-label examples while preserving all 7,560 original feature rows,
+then tested matched history extension and six-model chronological stacking.
+Primary accuracies were 50.00%/52.67% and 53.33%/52.67% (ADVANC/KBANK).
+V3.13 tested context-dependent weights against a matched intercept-only gate;
+its accuracy was 52.67%/53.67%. V3.14 tested daily online expert updates
+(best 51.67%/52.33%); V3.15 tested nearest historical analogues using aggregate
+and ordered-minute paths (joint 46.33%/53.33%). V3 remains the reference at
+54.67%/54.67%.
+No model is promoted; these runs do not score sealed Test beginning 2026-06-12.
+These are exploratory results after repeated development research, not a proof
+that no other model could improve on the existing data.
+
+Data-access correction: legacy V3 `_label_audit` full-reads the official master
+before filtering dates, so earlier blanket claims that sealed rows were never
+materialized are not supported by that code. This is distinct from a sealed
+score being used in selection. V3.12 uses Arrow predicates before pandas and
+does not call that legacy function. See the latest report for the audit trail.
+
+V6 historical order-book research needs additional eligible data. Its parser,
+recorder, intake gate, and verifier are ready, but the public sample has only
+3 of the configured 500 dates. The 15:45 task admits only information available
+by 15:45; same-day closing-auction fields belong to the separate later-cutoff
+contract. See the [cutoff-specific data requirements](DATA_REQUIREMENTS_1545_TH.md).
+
+## V6 in progress — SET Tick order-book microstructure
+
+V6 now supports both historical EMAPI TagWire and current ITCH schemas, with
+isolated 15:45, 16:00, and pre-close contracts. The official public sample
+passes state-reconstruction checks, but training remains correctly blocked at
+3/500 required dates. See [`orderbook_v6/README.md`](orderbook_v6/README.md).
+
+## Previous decision: V5 complete — blocked on order-book data
+
+V3–V5 have now tested parity-flip pooling, one-minute closing dynamics, and
+10m/30m SET/SET50/sector context on the same locked 300 Development dates per
+symbol. The best honest nested result remains V3 at **54.67% Accuracy for both
+ADVANC and KBANK**. V4 scored 52.33%/53.00%; V5 scored 48.00%/47.33%.
+The 70% target was not reached, the sealed Test beginning 2026-06-12 remains
+untouched, and no model was promoted. Further OHLCV/context tuning on this
+reused cohort is stopped. See the [Thai current-status report](TASK1_STATUS_2026-09-08_TH.md),
+the [V5 experiment](context_fusion_v5/README.md), and the registered
+order-book acquisition contract in `configs/task1_orderbook_v6_contract.yaml`.
+
+## Latest research: pooled parity-flip V3 — no promotion
+
+The newest controlled run is in [`pooled_flip_v3/`](pooled_flip_v3/README.md).
+It uses seven-symbol one-minute data, predicts the parity flip from the 15:45
+state, and performs scenario/model selection only inside chronological inner
+folds. On the original locked 300 Development dates, the honest `nested_joint`
+Accuracy is **54.67% for ADVANC and 54.67% for KBANK**. The 80% gate was not
+reached; confidence intervals include zero and the sealed Test beginning
+2026-06-12 remains untouched. See the [Thai results](pooled_flip_v3/RESULTS_TH.md)
+and [historical order-book data status](pooled_flip_v3/HISTORICAL_DATA_STATUS.md).
+
+## Latest research: controlled 1m/5m/10m — not promoted
+
+งานล่าสุดแยกอยู่ใน [`minute_research/`](minute_research/README.md):
+ใช้ข้อมูล 1m แหล่งเดียวสร้างทุกความละเอียด ล็อกวัน outer evaluation เดิม
+และเลือก model/profile/history ภายใน training folds เท่านั้น โดยไม่เปิด sealed Test
+ผลหลักได้ Accuracy ADVANC **48.00%**, KBANK **50.00%** ยังไม่เหนือ baseline
+อย่างน่าเชื่อถือ จึงไม่แทนที่โมเดลเดิม ดู [สรุปผลภาษาไทย](minute_research/RESULTS_TH.md)
+และ [ข้อมูลภายนอกที่ยังต้องได้มา](minute_research/EXTERNAL_DATA_REQUIREMENTS.md)
+หัวข้อ V2 และ canonical run ด้านล่างเป็นประวัติของ pipeline เดิม ไม่ใช่ผลรอบนี้
+
+## Current implementation: V2
+
+Task 1 รุ่นที่ใช้สำหรับงานใหม่อยู่ใน [`v2/`](v2/) และออกแบบใหม่แยกจาก
+legacy pipeline เดิม โดยมีจุดสำคัญดังนี้:
+
+- ใช้ target เดิมตาม official SET tick parity แต่สร้าง feature บน continuous
+  tick lattice, intraday activity, Bayesian transition, volume proxy และ
+  cutoff-safe market context
+- ใช้ Development `2021-01-04..<2026-06-12` จาก `setsmart_eod` แหล่งเดียว
+- ใช้ nested expanding walk-forward, block bootstrap, paired block
+  randomization และ Holm multiple-testing correction
+- ลด feature ภายในทุก training fold ด้วย ANOVA F, mutual information หรือ
+  L1 ranking โดยให้โมเดลรับเพียง 4–16 feature จาก candidate pool 74 ตัว
+- รองรับการ blend probability กับ Poisson-parity baseline โดยเลือกน้ำหนักจาก
+  inner folds เท่านั้น
+- ตัด iterative candidate ที่ไม่ converge ออกจาก champion ranking
+- ไม่มี code path สำหรับประเมิน sealed Test ใน training command
+- มี prediction command ที่สร้าง feature ได้โดยไม่มี target-day close
+
+เอกสารหลัก:
+
+- [`TASK1_V2_DESIGN.md`](TASK1_V2_DESIGN.md) — สมการ เหตุผลของ feature และ protocol
+- [`FINAL_REPORT_V2.md`](FINAL_REPORT_V2.md) — ผล canonical Development run
+- [`v2/experiment.yaml`](v2/experiment.yaml) — original V3 contract
+- [`v2/experiment_reduced.yaml`](v2/experiment_reduced.yaml) — fold-local feature reduction
+- [`v2/experiment_reduced_blend.yaml`](v2/experiment_reduced_blend.yaml) — canonical reduced/blended contract
+
+Canonical run ปัจจุบันคือ `task1-v2-feature-reduced-blend-nested-v2` ผล outer OOF ยังไม่พบ
+ML candidate ที่เหนือ probabilistic parity baseline อย่างมีนัยสำคัญ และ
+Test/Holdout ยังคงไม่ถูกเปิดประเมิน ส่วนหัวข้อด้านล่างเก็บ legacy workflow และ
+ประวัติการทดลองเดิมไว้เพื่อ audit/reproduction ไม่ควรตีความเป็น V2 protocol
+เว้นแต่ระบุไว้ชัดเจน
+
 ## 1. ภาพรวม
 
 Task 1 คือการสร้างระบบ Machine Learning สำหรับจำแนกว่าราคาปิดของหุ้นมีลำดับตาม tick ของ SET เป็นเลขคู่หรือเลขคี่
@@ -1241,7 +1355,10 @@ The recorded Validation results are in
 `validation_metrics.csv`, `validation_error_analysis.csv`, and
 `validation_regime_summary.csv`. Test/Holdout remains unevaluated.
 
-## GitHub release guide for the current Task 1 model
+## Historical GitHub release guide — legacy 30m provisional model
+
+This older guide is preserved for audit. For the selected coursework handoff,
+use [submission/README.md](submission/README.md).
 
 This section describes the reproducible source release. The trained `.joblib`
 files, generated `result/` files, and processed datasets remain local artifacts

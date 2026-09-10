@@ -1,0 +1,196 @@
+{
+  "schema_version": 1,
+  "release_id": "task1-coursework-v1",
+  "status": "COURSEWORK_DEVELOPMENT_SELECTED_NOT_TEST_VALIDATED",
+  "seed": 340,
+  "cutoff": "15:45",
+  "timezone": "Asia/Bangkok",
+  "sealed_start": "2026-06-12",
+  "threshold": 0.5,
+  "symbols": [
+    "ADVANC",
+    "KBANK"
+  ],
+  "features_sha256": "8d93c32aaad2a0fad715af6e69ee106d35406f26f1d8cac57907bf29b229f633",
+  "daily_sha256": "fec5d116f5530fb983e579be8750f4dc4f77f6fc85b637165270854e25d1e1ff",
+  "training_protocol": {
+    "seed": 340,
+    "inner_splits": 3,
+    "gap_rows": 1,
+    "history_starts": {
+      "short": "2024-03-18",
+      "long": "2021-09-06"
+    },
+    "threshold": 0.5
+  },
+  "advanc": {
+    "workflow": "V3.4.1 history_gate",
+    "selection": {
+      "symbol": "ADVANC",
+      "fold": -1,
+      "scenario": "self_flip_pooled",
+      "scope": "self",
+      "target_type": "flip",
+      "profile": "pooled",
+      "history": "long",
+      "model": "extra_trees",
+      "feature_count": 47,
+      "order": 12,
+      "inner_balanced_accuracy": 0.5381466917747304,
+      "inner_accuracy": 0.5621890547263683,
+      "inner_auc": 0.5479078634261592,
+      "inner_brier": 0.2469711571980153,
+      "converged": true,
+      "train_rows": 1154,
+      "train_symbols": 1,
+      "train_start": "2021-09-06",
+      "train_end": "2026-06-11",
+      "selection": "nested_joint"
+    },
+    "model": {
+      "name": "extra_trees",
+      "kind": "extra_trees",
+      "n_estimators": 192,
+      "max_depth": 8,
+      "min_samples_leaf": 12
+    },
+    "policy_order": [
+      "control",
+      "rolling_120",
+      "rolling_250",
+      "rolling_500",
+      "decay_120",
+      "decay_250"
+    ],
+    "policies": {
+      "control": {
+        "kind": "control"
+      },
+      "rolling_120": {
+        "kind": "rolling",
+        "trading_days": 120
+      },
+      "rolling_250": {
+        "kind": "rolling",
+        "trading_days": 250
+      },
+      "rolling_500": {
+        "kind": "rolling",
+        "trading_days": 500
+      },
+      "decay_120": {
+        "kind": "exponential",
+        "half_life_trading_days": 120
+      },
+      "decay_250": {
+        "kind": "exponential",
+        "half_life_trading_days": 250
+      }
+    }
+  },
+  "kbank": {
+    "scenario": {
+      "name": "fixed_pooled_flip",
+      "scope": "pooled",
+      "history": "long",
+      "profile": "pooled",
+      "target_type": "flip"
+    },
+    "model": {
+      "name": "forest_shallow",
+      "kind": "forest",
+      "n_estimators": 192,
+      "max_depth": 5,
+      "min_samples_leaf": 20
+    },
+    "components": [
+      "control",
+      "absolute_movement"
+    ],
+    "gate_state": [
+      "log1p_variation_30",
+      "coverage_30"
+    ],
+    "gate_shrinkage": 0.01,
+    "minimum_component_weight": 0.1,
+    "gate_max_iter": 500
+  },
+  "evidence": {
+    "ADVANC": {
+      "run": "task1-adaptive-history-v341",
+      "scenario": "history_gate",
+      "metrics": {
+        "symbol": "ADVANC",
+        "scenario": "history_gate",
+        "rows": 300,
+        "accuracy": 0.5733333333333334,
+        "balanced_accuracy": 0.5705348764466688,
+        "f1": 0.5362318840579711,
+        "precision": 0.5401459854014599,
+        "recall": 0.5323741007194245,
+        "mcc": 0.1412212846950442,
+        "roc_auc": 0.5834934536842575,
+        "log_loss": 0.6990071473886765,
+        "brier_score": 0.2494879392488336
+      },
+      "correct": 172,
+      "development_start": "2025-03-07",
+      "development_end": "2026-06-11",
+      "fold_accuracy": [
+        0.5333333333333333,
+        0.6166666666666667,
+        0.5166666666666667,
+        0.6166666666666667,
+        0.5833333333333334
+      ],
+      "oof_sha256": "2fa6ee80814e1dc5cf8443a13eca16df4a9cf1d9c627aacbb013de7a435b0618",
+      "metrics_sha256": "a6cb6494f70e3815f8b767a6a1a6a9a77cb8b145dba00746c88b26a105916f91",
+      "historical_decision": {
+        "status": "NO_GO_V34",
+        "accuracy_80_reached_both_symbols": false,
+        "history_gate_statistically_better_both_symbols": false,
+        "sealed_test_scored": false,
+        "model_promoted": false,
+        "recommended_model": "frozen_v3"
+      }
+    },
+    "KBANK": {
+      "run": "task1-soft-regime-v310",
+      "scenario": "soft_gate",
+      "metrics": {
+        "symbol": "KBANK",
+        "scenario": "soft_gate",
+        "rows": 300,
+        "accuracy": 0.57,
+        "balanced_accuracy": 0.570857041251778,
+        "f1": 0.5441696113074205,
+        "precision": 0.5877862595419847,
+        "recall": 0.506578947368421,
+        "mcc": 0.1428521104597983,
+        "roc_auc": 0.5722350640113797,
+        "log_loss": 0.6911102943902534,
+        "brier_score": 0.2489814305128752
+      },
+      "correct": 171,
+      "development_start": "2025-03-05",
+      "development_end": "2026-06-11",
+      "fold_accuracy": [
+        0.4833333333333333,
+        0.6833333333333333,
+        0.5333333333333333,
+        0.5666666666666667,
+        0.5833333333333334
+      ],
+      "oof_sha256": "68a0fe5657e8e7590ddb5030e77428fb1f979a06567124e552055a813ad74359",
+      "metrics_sha256": "8f6c2d73648aadcca72e82c06e0cad6d1c8519d31803d556add56865d7888181",
+      "historical_decision": {
+        "status": "NO_GO_V310",
+        "accuracy_70_reached_both_symbols": false,
+        "paired_gate_passed": false,
+        "sealed_test_scored": false,
+        "model_promoted": false
+      }
+    }
+  },
+  "reference_selection_sha256": "479605ee7a5df8d3b182b2d30c07a0737aa2072ce3d116dd7434a0b41c8a9760"
+}
