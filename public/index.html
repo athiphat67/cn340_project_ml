@@ -6,14 +6,14 @@
   <title>SET Live Fetcher</title>
   <style>
     :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background:#080d1b; color:#eef3ff; }
-    * { box-sizing:border-box; } body { max-width:1240px; margin:auto; padding:30px 20px 42px; }
+    * { box-sizing:border-box; } body { width:100%; max-width:1680px; margin:auto; padding:30px clamp(16px,3vw,48px) 42px; }
     header { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; flex-wrap:wrap; }
     h1 { margin:0; font-size:clamp(1.8rem,4vw,3rem); letter-spacing:-.04em; } h2 { margin:0; font-size:1.25rem; }
     .muted, dt, .note { color:#9aa8c2; } .subtitle { margin-top:5px; color:#9aa8c2; font-size:.95rem; }
     #overall { font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#70e2ac; }
     .toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:26px 0 18px; }
     select { background:#121b31; color:inherit; border:1px solid #425276; border-radius:9px; padding:9px 13px; font:inherit; }
-    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(440px,1fr)); gap:18px; }
+    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; }
     .card { background:linear-gradient(145deg,#141e35,#10182b); border:1px solid #2b3a5b; border-radius:18px; padding:20px; box-shadow:0 14px 36px #0003; }
     .card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
     .symbol-label { color:#9aa8c2; font-size:.76rem; letter-spacing:.12em; text-transform:uppercase; }
@@ -25,7 +25,7 @@
     .quote-time { text-align:right; font-size:.78rem; color:#a9b5ca; }
     .chart-wrap { margin-top:16px; border:1px solid #273653; border-radius:13px; overflow:hidden; background:#0c1426; }
     .chart-title { display:flex; justify-content:space-between; gap:10px; padding:11px 13px 0; font-size:.82rem; color:#c9d4e9; }
-    .chart { min-height:238px; padding:8px 10px 10px; } svg { width:100%; height:220px; display:block; }
+    .chart { min-height:340px; padding:8px 10px 12px; } svg { width:100%; height:320px; display:block; }
     .ohlc { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px; }
     .metric { background:#101a2d; border:1px solid #273653; border-radius:10px; padding:9px 10px; }
     .metric span { display:block; color:#92a1bd; font-size:.7rem; text-transform:uppercase; letter-spacing:.07em; }
@@ -36,12 +36,13 @@
     .row { display:flex; justify-content:space-between; gap:14px; padding:3px 0; font-size:.82rem; } .ready { color:#70e2ac; } .missing { color:#ffd477; }
     footer { margin-top:22px; padding-top:16px; border-top:1px solid #2a3855; display:flex; gap:24px; flex-wrap:wrap; color:#aab7ce; font-size:.88rem; }
     .empty { display:grid; place-items:center; min-height:220px; color:#9aa8c2; font-size:.9rem; text-align:center; }
-    @media (max-width:600px) { body{padding:22px 13px 34px}.grid{grid-template-columns:1fr}.card{padding:15px}.ohlc{grid-template-columns:repeat(2,1fr)}.quote{align-items:flex-start;flex-direction:column}.quote-time{text-align:left} }
+    @media (max-width:900px) { .grid{grid-template-columns:1fr} }
+    @media (max-width:600px) { body{padding:22px 13px 34px}.card{padding:15px}.ohlc{grid-template-columns:repeat(2,1fr)}.quote{align-items:flex-start;flex-direction:column}.quote-time{text-align:left}.chart{min-height:285px;padding:6px}.chart svg{height:265px} }
   </style>
 </head>
 <body>
   <header><div><h1>SET Live Fetcher</h1><div class="subtitle">Oanor polling-derived data · not official minute OHLCV</div></div><div id="overall">Loading…</div></header>
-  <div class="toolbar"><label for="interval">Chart timeframe</label><select id="interval"><option>5m</option><option selected>10m</option><option>30m</option></select><span class="muted">Auto-refresh every 45 seconds</span></div>
+  <div class="toolbar"><label for="interval">Chart timeframe</label><select id="interval"><option selected>1m</option><option>5m</option><option>10m</option><option>30m</option></select><span class="muted">Auto-refresh every 45 seconds · X = time · Y = price</span></div>
   <main class="grid" id="cards"></main>
   <footer><span>Database: <strong id="database">—</strong></span><span>Updated: <strong id="updated">—</strong></span></footer>
   <script>
@@ -51,18 +52,22 @@
     const num=value=>value==null||value===''?'—':Number(value).toFixed(2);
     function drawChart(node,rows){
       node.replaceChildren(); if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='No complete candles yet';node.append(empty);return;}
-      const w=820,h=220,p={l:8,r:8,t:12,b:16}, prices=rows.flatMap(c=>[+c.high,+c.low]), max=Math.max(...prices),min=Math.min(...prices),span=max-min||1;
+      const w=1000,h=320,p={l:62,r:20,t:22,b:44}, prices=rows.flatMap(c=>[+c.high,+c.low]), rawMax=Math.max(...prices),rawMin=Math.min(...prices),rawSpan=rawMax-rawMin||Math.max(rawMax*.01,1), min=rawMin-rawSpan*.08,max=rawMax+rawSpan*.08,span=max-min;
       const y=v=>h-p.b-((v-min)/span)*(h-p.t-p.b), step=(w-p.l-p.r)/rows.length, ns='http://www.w3.org/2000/svg';
       const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','OHLC candle chart');
-      [0,.5,1].forEach(r=>{const line=document.createElementNS(ns,'line');line.setAttribute('x1',p.l);line.setAttribute('x2',w-p.r);line.setAttribute('y1',p.t+r*(h-p.t-p.b));line.setAttribute('y2',p.t+r*(h-p.t-p.b));line.setAttribute('stroke','#233452');line.setAttribute('stroke-dasharray','3 5');svg.append(line);});
-      rows.forEach((c,i)=>{const x=p.l+step*i+step/2,up=+c.close>=+c.open,color=up?'#63dfa5':'#ff7189',wick=document.createElementNS(ns,'line');wick.setAttribute('x1',x);wick.setAttribute('x2',x);wick.setAttribute('y1',y(+c.high));wick.setAttribute('y2',y(+c.low));wick.setAttribute('stroke',color);wick.setAttribute('stroke-width','1.4');svg.append(wick);const body=document.createElementNS(ns,'rect'),top=y(Math.max(+c.open,+c.close)),bottom=y(Math.min(+c.open,+c.close));body.setAttribute('x',x-Math.max(2,step*.27));body.setAttribute('y',top);body.setAttribute('width',Math.max(4,step*.54));body.setAttribute('height',Math.max(2,bottom-top));body.setAttribute('fill',color);body.setAttribute('rx','2');svg.append(body);});node.append(svg);
+      const add=(tag,attrs,textValue)=>{const el=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));if(textValue!=null)el.textContent=textValue;svg.append(el);return el;};
+      const ticks=4;
+      for(let i=0;i<=ticks;i++){const r=i/ticks,yy=p.t+r*(h-p.t-p.b),value=max-r*span;add('line',{x1:p.l,x2:w-p.r,y1:yy,y2:yy,stroke:'#233452','stroke-dasharray':'3 5'});add('text',{x:p.l-9,y:yy+4,fill:'#93a3c1','font-size':'12','text-anchor':'end'},value.toFixed(2));}
+      add('line',{x1:p.l,x2:p.l,y1:p.t,y2:h-p.b,stroke:'#61708b'});add('line',{x1:p.l,x2:w-p.r,y1:h-p.b,y2:h-p.b,stroke:'#61708b'});
+      const labelEvery=Math.max(1,Math.ceil(rows.length/6));
+      rows.forEach((c,i)=>{const x=p.l+step*i+step/2,up=+c.close>=+c.open,color=up?'#63dfa5':'#ff7189',wick=document.createElementNS(ns,'line');wick.setAttribute('x1',x);wick.setAttribute('x2',x);wick.setAttribute('y1',y(+c.high));wick.setAttribute('y2',y(+c.low));wick.setAttribute('stroke',color);wick.setAttribute('stroke-width','1.4');svg.append(wick);const body=document.createElementNS(ns,'rect'),top=y(Math.max(+c.open,+c.close)),bottom=y(Math.min(+c.open,+c.close));body.setAttribute('x',x-Math.max(2,step*.27));body.setAttribute('y',top);body.setAttribute('width',Math.max(4,step*.54));body.setAttribute('height',Math.max(2,bottom-top));body.setAttribute('fill',color);body.setAttribute('rx','2');svg.append(body);if(i%labelEvery===0||i===rows.length-1){const raw=c.timestamp||c.observation_time;const label=raw?new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'}).format(new Date(raw)):'';add('text',{x,y:h-p.b+22,fill:'#93a3c1','font-size':'11','text-anchor':'middle'},label);}});add('text',{x:12,y:p.t-6,fill:'#aebbd1','font-size':'11'},'ราคา');add('text',{x:w-p.r,y:h-8,fill:'#aebbd1','font-size':'11','text-anchor':'end'},'เวลา');node.append(svg);
     }
-    async function getCandles(symbol,interval){const r=await fetch(`/api/candles?symbol=${symbol}&interval=${interval}&limit=120`,{cache:'no-store'});if(!r.ok)throw Error();return (await r.json()).candles||[];}
+    async function getCandles(symbol,interval){const r=await fetch(`/api/candles?symbol=${symbol}&interval=${interval}&limit=120`,{cache:'no-store'});if(!r.ok)throw Error();const rows=(await r.json()).candles||[];return interval==='1m'?rows.map(c=>({...c,open:c.price,high:c.price,low:c.price,close:c.price,timestamp:c.observation_time})):rows;}
     function metric(label,value){const box=document.createElement('div');box.className='metric';box.innerHTML=`<span>${label}</span><strong>${value}</strong>`;return box;}
     async function buildCard(symbol,health,interval){
       const card=document.createElement('section');card.className='card';
       const head=document.createElement('div');head.className='card-head';head.innerHTML=`<div><div class="symbol-label">SET equity</div><h2>${symbol}</h2></div><span class="badge ${health.status||'ERROR'}">${health.status||'ERROR'}</span>`;card.append(head);
-      const wrap=document.createElement('div');wrap.className='chart-wrap';const title=document.createElement('div');title.className='chart-title';title.innerHTML=`<strong>OHLC · ${interval}</strong><span class="muted">latest 120 bars</span>`;wrap.append(title);const chart=document.createElement('div');chart.className='chart';wrap.append(chart);card.append(wrap);
+      const wrap=document.createElement('div');wrap.className='chart-wrap';const title=document.createElement('div');title.className='chart-title';title.innerHTML=`<strong>${interval==='1m'?'Price · 1m observations':`OHLC · ${interval}`}</strong><span class="muted">latest 120 bars</span>`;wrap.append(title);const chart=document.createElement('div');chart.className='chart';wrap.append(chart);card.append(wrap);
       let candles=[];try{candles=await getCandles(symbol,interval);drawChart(chart,candles);}catch(_){chart.className='chart empty';chart.textContent='Chart unavailable';}
       const latest=candles[candles.length-1];const quote=document.createElement('div');quote.className='quote';quote.innerHTML=`<div class="price">${num(latest?.close)}</div><div class="quote-time">Latest observation<br>${text(health.last_observation_time,true)}</div>`;card.insertBefore(quote,wrap);
       const ohlc=document.createElement('div');ohlc.className='ohlc';[['Open',latest?.open],['High',latest?.high],['Low',latest?.low],['Close',latest?.close]].forEach(([label,value])=>ohlc.append(metric(label,num(value))));card.append(ohlc);

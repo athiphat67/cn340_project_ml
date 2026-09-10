@@ -160,9 +160,21 @@ class SupabaseStorage:
         return observations, candles
 
     def candle_rows(self, symbol: str, interval: str, limit: int = 120) -> list[dict[str, Any]]:
-        if symbol not in {"ADVANC", "KBANK"} or interval not in {"5m", "10m", "30m"}:
+        if symbol not in {"ADVANC", "KBANK"} or interval not in {"1m", "5m", "10m", "30m"}:
             raise ValueError("unsupported candle query")
         limit = max(1, min(int(limit), 500))
+        if interval == "1m":
+            return self._request(
+                "GET",
+                "observations",
+                query=[
+                    ("select", "observation_time,source_data_time,price,volume_delta"),
+                    ("symbol", f"eq.{symbol}"),
+                    ("status", "eq.OK"),
+                    ("order", "observation_time.desc"),
+                    ("limit", str(limit)),
+                ],
+            ) or []
         return self._request(
             "GET",
             f"candles_{interval}",
