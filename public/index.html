@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>SET Live Fetcher</title>
+  <style>
+    :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #0b1020; color: #e8ecf4; }
+    body { max-width: 1100px; margin: auto; padding: 28px 18px; }
+    header, .toolbar, .card-head, .row { display: flex; align-items: center; justify-content: space-between; gap: 14px; }
+    header { align-items: end; flex-wrap: wrap; } h1 { margin: 0; font-size: clamp(1.7rem, 4vw, 2.6rem); }
+    .muted, dt, .note { color: #9da8bd; } .toolbar { margin: 24px 0 0; justify-content: flex-start; flex-wrap: wrap; }
+    select { background: #151c2f; color: inherit; border: 1px solid #3b4968; border-radius: 8px; padding: 8px 12px; font: inherit; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; margin-top: 20px; }
+    .card { background: #151c2f; border: 1px solid #28324a; border-radius: 14px; padding: 20px; }
+    h2 { margin: 0; } dl { display: grid; grid-template-columns: 1fr 1.2fr; gap: 9px 14px; margin: 20px 0 0; }
+    dd { margin: 0; text-align: right; overflow-wrap: anywhere; } .badge { border-radius: 999px; padding: 5px 10px; font-size: .78rem; font-weight: 750; }
+    .HEALTHY { background: #123d2b; color: #6ee7a8; } .MARKET_CLOSED { background: #26334d; color: #b9c7e5; }
+    .STALE, .NO_DATA { background: #4a3613; color: #f9cb72; } .ERROR { background: #4a1e27; color: #ff9cae; }
+    .candles { margin-top: 18px; border-top: 1px solid #28324a; padding-top: 14px; } .row { padding: 4px 0; }
+    .ready { color: #6ee7a8; } .missing { color: #f9cb72; } .chart { margin-top: 20px; overflow: hidden; }
+    svg { width: 100%; height: 220px; display: block; background: #10172a; border-radius: 10px; }
+    footer { margin-top: 22px; padding-top: 16px; border-top: 1px solid #28324a; display: flex; gap: 20px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <header><div><h1>SET Live Fetcher</h1><div class="muted">Oanor polling-derived data · not official minute OHLCV</div></div><div id="overall">Loading…</div></header>
+  <div class="toolbar"><label for="interval">Chart timeframe</label><select id="interval"><option>5m</option><option selected>10m</option><option>30m</option></select><span class="muted">Refreshes every 45 seconds</span></div>
+  <main class="grid" id="cards"></main>
+  <footer><span>Database: <strong id="database">—</strong></span><span>Updated: <strong id="updated">—</strong></span></footer>
+  <script>
+    const symbols = ['ADVANC', 'KBANK'];
+    const fields = [['Last source data','last_source_data_time',true],['Observation minute','last_observation_time',true],['Last received','last_successful_received_time',true],['Latency','latency_ms',false,' ms'],['Data delay','data_delay_seconds',false,' s'],['Last complete 10m bar','last_complete_bar_end',true],['Candle ready','candle_ready'],['Last error','error']];
+    const text = (value, date, suffix='') => value == null || value === '' ? '—' : date ? new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Bangkok'}).format(new Date(value)) : `${value}${suffix}`;
+    function chart(node, rows) {
+      node.replaceChildren(); if (!rows.length) { node.textContent = 'No complete candles yet'; node.className = 'note'; return; }
+      const w=760,h=220,p=18, prices=rows.flatMap(c=>[+c.high,+c.low]), max=Math.max(...prices), min=Math.min(...prices), span=max-min||1, y=v=>h-p-((v-min)/span)*(h-p*2), step=(w-p*2)/rows.length;
+      const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'); svg.setAttribute('viewBox',`0 0 ${w} ${h}`);
+      rows.forEach((c,i)=>{const x=p+step*i+step/2, up=+c.close>=+c.open, color=up?'#6ee7a8':'#ff9cae', line=document.createElementNS(svg.namespaceURI,'line'); line.setAttribute('x1',x);line.setAttribute('x2',x);line.setAttribute('y1',y(+c.high));line.setAttribute('y2',y(+c.low));line.setAttribute('stroke',color);line.setAttribute('stroke-width','1.2');svg.append(line);const body=document.createElementNS(svg.namespaceURI,'rect'), top=y(Math.max(+c.open,+c.close)), bottom=y(Math.min(+c.open,+c.close));body.setAttribute('x',x-Math.max(2,step*.28));body.setAttribute('y',top);body.setAttribute('width',Math.max(4,step*.56));body.setAttribute('height',Math.max(1.5,bottom-top));body.setAttribute('fill',up?'#36c98f':'#f06d83');body.setAttribute('rx','1');svg.append(body);}); node.append(svg);
+    }
+    async function loadChart(symbol, card, interval) { const node=document.createElement('div');node.className='chart';card.append(node);try{const r=await fetch(`/api/candles?symbol=${symbol}&interval=${interval}&limit=120`,{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error();chart(node,d.candles||[]);}catch(_){node.textContent='Chart unavailable';node.className='note';} }
+    async function refresh(){try{const r=await fetch('/api/health',{cache:'no-store'}),data=await r.json();document.querySelector('#overall').textContent=`Overall: ${data.status}`;document.querySelector('#database').textContent=data.database||'—';document.querySelector('#updated').textContent=text(data.checked_at,true);const cards=document.querySelector('#cards');cards.replaceChildren();const interval=document.querySelector('#interval').value;for(const symbol of symbols){const health=data.symbols?.[symbol]||{};const card=document.createElement('section');card.className='card';const head=document.createElement('div');head.className='card-head';const title=document.createElement('h2');title.textContent=symbol;const badge=document.createElement('span');badge.className=`badge ${health.status||'ERROR'}`;badge.textContent=health.status||'ERROR';head.append(title,badge);card.append(head);const list=document.createElement('dl');for(const [label,key,date,suffix] of fields){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text(health[key],date,suffix);list.append(dt,dd);}card.append(list);const box=document.createElement('div');box.className='candles';const title2=document.createElement('strong');title2.textContent='Latest complete candles';box.append(title2);for(const item of ['5m','10m','30m']){const row=document.createElement('div');row.className='row';const info=health.candles?.[item]||{};row.innerHTML=`<span>${item}</span><span class="${info.available?'ready':'missing'}">${info.available?text(info.last_complete_bar_end,true):'not ready'}</span>`;box.append(row);}card.append(box);cards.append(card);await loadChart(symbol,card,interval);}}catch(_){document.querySelector('#overall').textContent='Overall: unavailable';}}
+    document.querySelector('#interval').addEventListener('change',refresh);refresh();setInterval(refresh,45000);
+  </script>
+</body>
+</html>

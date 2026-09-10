@@ -1,9 +1,3 @@
----
-title: CN340 Live Fetcher
-sdk: docker
-app_port: 7860
----
-
 # Thai Stock Machine Learning Project
 
 โปรเจกต์นี้เป็นงาน Machine Learning สำหรับทำนายหุ้นไทย 2 ตัว ได้แก่ **KBANK** และ **ADVANC** โดยออกแบบให้สามารถทดลองหลาย dataset, feature และ algorithm แล้วคัดเลือกโมเดลที่เหมาะสมที่สุดสำหรับการทำนายจริง

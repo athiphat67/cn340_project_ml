@@ -5,7 +5,7 @@ observations in Supabase, derives only complete polling-based 5-minute, 10-minut
 and exposes a small health dashboard. The candles are approximations from quote
 snapshots, not official SET minute OHLCV.
 
-No deployment, database migration, Space, or scheduler is created by the files
+No deployment, database migration, hosting project, or scheduler is created by the files
 in this repository. Apply each external step only after review.
 
 ## 1. Prepare Supabase
@@ -78,47 +78,29 @@ curl --fail -X POST \
 `GET /` and `GET /health` never contact Oanor. Only authenticated `POST /fetch`
 fetches and writes data.
 
-## 3. Prepare a Hugging Face Docker Space
+## 3. Deploy the generic HTTP service
 
-Create the Space with the Docker SDK, or ensure its Space `README.md` starts with
-equivalent metadata:
-
-```yaml
----
-title: SET Live Fetcher
-sdk: docker
-app_port: 7860
----
-```
-
-Push the reviewed repository contents to the Space only after separate approval.
 The root `Dockerfile` runs the standard-library HTTP server on port `7860` and
-does not install the project's ML dependencies.
-
-In Space Settings, add these as secrets:
+is suitable for any Docker web-service host, including Render. Configure the
+host with these runtime secrets:
 
 - `OANOR_SET_API_KEY`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `FETCH_ENDPOINT_SECRET`
+- `SUPABASE_URL`
+- `PORT=7860`
 
-Add `SUPABASE_URL` and optional `PORT=7860` as variables. A private Space is
-recommended because the dashboard contains operational timing information.
-Hugging Face disk is not used for persistence.
+The host must expose `/health`, `/fetch`, and `/api/candles`. Supabase remains
+the only persistent store; the host filesystem is not used for data.
 
-After the build is healthy, verify:
+For Vercel, use the Python functions under `api/` and the static dashboard under
+`public/`: `/api/health`, `/api/fetch`, and `/api/candles`.
 
-```bash
-curl --fail https://YOUR-SPACE.hf.space/health
-curl --fail -X POST \
-  -H "X-Fetch-Secret: $FETCH_ENDPOINT_SECRET" \
-  https://YOUR-SPACE.hf.space/fetch
-```
-
-## 4. Configure cron-job.org
+## 4. Configure an external scheduler
 
 Create one job with:
 
-- URL: `https://YOUR-SPACE.hf.space/fetch`
+- URL: `https://YOUR-HOST/fetch` (or `https://YOUR-VERCEL-DOMAIN/api/fetch`)
 - Method: `POST`
 - Schedule: every minute during the SET sessions, timezone `Asia/Bangkok`
 - Header: `X-Fetch-Secret: <the same FETCH_ENDPOINT_SECRET>`
@@ -129,15 +111,14 @@ Create one job with:
 Do not place the secret in the URL or request body. Test one manual execution and
 confirm that both symbols return `OK` before enabling the schedule.
 
-The 1-minute job is the data collection clock: the container does not fetch on
+The 1-minute job is the data collection clock: the service does not fetch on
 its own. A separate 12-hour health ping is optional, but it cannot replace the
-1-minute job and cannot preserve every observation. A free Space may sleep;
-each scheduled `/fetch` request wakes it, with any cold-start minute treated as
-missing data.
+1-minute job and cannot preserve every observation. Free hosts may sleep or
+cold-start, so the first minute after a restart can be missing.
 
 ## 5. Monitor
 
-`GET /health` reports database state and one of these states per symbol:
+`GET /health` (or Vercel's `/api/health`) reports database state and one of these states per symbol:
 
 - `HEALTHY` — latest successful observation is no more than 180 seconds old
 - `STALE` — observation is older during a configured SET session
@@ -147,5 +128,5 @@ missing data.
 
 The session check handles weekends and the configured broad SET hours. It does
 not yet contain an authoritative future SET holiday calendar. Supabase remains
-the source of truth across Space restarts; any minute missed during restart stays
+the source of truth across host restarts; any minute missed during restart stays
 missing and therefore cannot produce a complete candle.

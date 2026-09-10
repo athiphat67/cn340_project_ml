@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 
 from . import SESSIONS, SYMBOLS, TIMEZONE
 from .fetch_once import fetch_once, floor_candle
-from .oanor_client import OanorClient
+from .runtime import make_client, make_storage, missing_environment
 from .supabase_storage import StorageError, SupabaseStorage
 
 
@@ -342,23 +342,11 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main() -> None:
-    required = (
-        "OANOR_SET_API_KEY",
-        "SUPABASE_URL",
-        "SUPABASE_SERVICE_ROLE_KEY",
-        "FETCH_ENDPOINT_SECRET",
-    )
-    invalid = []
-    for name in required:
-        value = os.environ.get(name, "")
-        if not value:
-            invalid.append(f"{name} is missing")
-        elif not value.isascii():
-            invalid.append(f"{name} must contain ASCII characters only")
+    invalid = missing_environment()
     if invalid:
         raise SystemExit("Invalid environment: " + "; ".join(invalid))
-    storage = SupabaseStorage(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-    client = OanorClient(os.environ["OANOR_SET_API_KEY"])
+    storage = make_storage()
+    client = make_client()
     Handler.app = Application(
         storage,
         lambda: fetch_once(client, storage),
