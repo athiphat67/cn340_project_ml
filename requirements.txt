@@ -1,9 +1,4 @@
-# Shared dependencies for every prediction task.
-numpy>=1.26,<3.0
-pandas>=2.2,<4.0
-pyarrow>=15.0,<24.0
-scikit-learn>=1.5,<2.0
-PyYAML>=6.0,<7.0
-python-dotenv>=1.0,<2.0
-matplotlib>=3.8,<4.0
-joblib>=1.4,<2.0
+# The live fetcher and Vercel functions use only the Python standard library.
+#
+# Prediction-task dependencies live in requirements.tasks.txt so Vercel does
+# not bundle large numerical wheels into every live-fetcher function.

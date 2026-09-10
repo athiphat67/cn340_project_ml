@@ -21,7 +21,7 @@ cd cn340_project_ml
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.tasks.txt
 ```
 
 ### Windows PowerShell
@@ -33,7 +33,7 @@ cd cn340_project_ml
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.tasks.txt
 ```
 
 หากทำงานเฉพาะ task สามารถติดตั้งผ่าน requirements ของ task นั้นแทนไฟล์กลางได้ โดยไฟล์เหล่านี้จะติดตั้ง shared dependencies ให้โดยอัตโนมัติ:

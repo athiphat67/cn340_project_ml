@@ -46,7 +46,7 @@ RUN_ID_FORMAT = "%Y%m%dT%H%M%S%fZ"
 LOGGER_NAME = "src.task3"
 SPLITS = ("train", "valid", "test")
 INTERVAL = "1d"
-SHARED_REQUIREMENTS_LINE = "-r ../../../requirements.txt"
+SHARED_REQUIREMENTS_LINE = "-r ../../../requirements.tasks.txt"
 SCAFFOLD_PHASE = "scaffold"
 DESIGN_PHASE = "design"
 

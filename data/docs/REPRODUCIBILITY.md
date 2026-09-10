@@ -39,7 +39,7 @@ Superseded release `master-prices-v1` (4,721 แถว, Yahoo อย่างเ
 ติดตั้ง shared dependencies:
 
 ```bash
-python3.11 -m venv .venv && source .venv/bin/activate && python -m pip install -r requirements.txt
+python3.11 -m venv .venv && source .venv/bin/activate && python -m pip install -r requirements.tasks.txt
 ```
 
 ### 1. Parse Historical Trading (Data Phase 1)
