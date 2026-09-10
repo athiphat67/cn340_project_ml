@@ -271,3 +271,71 @@ invalidates the target-selection run; it is never evidence for `REJECT`.
 4. `zero_move_accuracy` requires a prediction to equal the cutoff price exactly, which a
    continuous model never does. It is meaningful only after tick rounding and is reported as a
    diagnostic, not used in any gate.
+
+## 10. M4 amendment — model comparison (revision 5.2)
+
+Added 2026-09-10, before the first M4 fit, under the approval recorded in
+`experiment_specs/EXP_M4_MODEL_COMPARISON_V52.md`. It amends nothing that an earlier
+accepted run relied on; Phase 0, M1, M2 and M3 keep the text they were run against.
+
+### 10.1 Anchors may be candidates in M4
+
+§6 says Ridge and ExtraTrees are "target-selection anchors, not candidates in the later
+model-family decision". For M4 that restriction is lifted with one separation kept: the
+frozen anchor procedures `A0_RIDGE` and `A1_EXTRATREES` continue to run unchanged as
+references (`ANCHOR_A0_RIDGE`, `ANCHOR_A1_EXTRATREES`) and cannot be finalists, while
+`A01_RIDGE`, `A03_ET` and `A04_RF` are separately registered M4 candidates fitted on
+standardized targets. A reference and a candidate that share an estimator are two
+different procedures and are reported as such.
+
+### 10.2 Target standardization for candidates
+
+Every M4 candidate regressor learns `y_std = (r - mu_train) / sd_train` where `r` is
+`T3_LOG_RETURN` and both statistics come from permitted training rows only, using the
+population standard deviation. The transform is undone before the §4 price inverse.
+A zero training standard deviation is a technical failure, not a result. Reference and
+anchor reproduction keep their original, unstandardized procedure.
+
+### 10.3 Track B lagged representation
+
+Track B candidates read the last 20 **eligible sessions** of the same 11 point-in-time
+features, in date order, as a `(20, 11)` window ending on the scored session. A timestep
+is an eligible session, not a calendar day, and no padded, imputed or newly acquired
+pre-development row is introduced. The first 19 sessions are context-only and cannot be
+supervised endpoints, so Track B trains on 359/545/730/915 endpoints against Track A's
+378/564/749/934 rows. All 741 scoring rows keep a full window, so the scoring population
+is unchanged. This is a representation and training-procedure change; an A-versus-B score
+difference is a difference between complete procedures, not an architecture effect.
+
+Track B feature statistics are fitted from each distinct training context row once, never
+from repeated overlapping windows and never from validation context. Target statistics
+use supervised training endpoints only.
+
+### 10.4 Hurdle auxiliary label
+
+`A10_HURDLE` adds the auxiliary label `z_t = 1[C_t != L_t]`, taken from raw prices with
+no rounding and no tuned near-zero band. It is a training label for the classifier stage
+only. It never selects a validation route, never filters scoring rows and never enters a
+gate. The procedure needs both classes and at least 32 moving training rows in a fold; if
+that preflight fails the procedure is ineligible for that cell and the counts are
+reported, with no silent substitution of a one-stage model. Inference undoes target
+scaling before mixing: `r_hat = sigmoid(logit) * unscaled(m_hat)`.
+
+### 10.5 M4 finalist rule
+
+The Phase 0 and M3 gates do not carry into M4. A candidate is eligible only if, against
+`B0_NO_CHANGE` on identical rows, it has strictly lower pooled price RMSE, strictly lower
+fold RMSE in at least 3 of 4 folds, no fold RMSE degradation above 5%, and pooled MAE
+degradation no greater than 1%. Sequence candidates additionally require pooled RMSE
+strictly below the matched flattened-history MLP. Ties within `0.001 * r_min` break by the
+predeclared simplicity order in `configs/phase4_v52.yaml`; a second finalist must come
+from a different registered family and satisfy `RMSE <= 1.01 * r_min`. At most two
+finalists per symbol in total. No eligible candidate means no advancement to M5.
+
+### 10.6 Execution environment
+
+All M4 fits run on CPU with one execution thread. `OMP_NUM_THREADS=1` is set before any
+OpenMP-linked import, both because the plan asks for single-threaded execution and
+because this environment cannot hold two OpenMP runtimes in one process without a
+segfault or a deadlock. Torch runs with deterministic algorithms enabled and one thread.
+Reproducibility is claimed only within the pinned environment recorded in each run manifest.

@@ -43,6 +43,9 @@ version ก่อนหน้ามาใช้เป็นหลักฐาน
 10_M3_FEATURE_PLAN.md → 11_M3_FEATURE_SCREEN_REPORT.md
 "M3 ล็อกสมมติฐานอะไร และ feature family ใดผ่าน gate?"
         ↓
+12_M4_MODEL_PLAN.md (APPROVED) → 13_M4_MODEL_COMPARISON_REPORT.md
+"M4 เทียบโมเดลอะไร ด้วยกฎใด และผลออกมาอย่างไร?"
+        ↓
 registries/ + experiment_specs/ + configs/
 "อะไรได้รับอนุมัติก่อนรัน และ experiment เปลี่ยนอะไร?"
         ↓
@@ -79,7 +82,7 @@ PHASE 2  Data / Information Screening      DONE  ทุก family REJECT; champi
    ↓
 PHASE 3  Feature Family Screening          DONE  F0+F1 frozen for both symbols
    ↓
-PHASE 4  Model Comparison                  READY_TO_START
+PHASE 4  Model Comparison                  DONE_AWAITING_ACCEPTANCE  ไม่มี finalist
    ↓
 PHASE 5  Finalist Tuning
    ↓
@@ -127,6 +130,8 @@ src/task3/versions5/
     ├── folds.py         expanding-window folds
     ├── models.py        targets, baselines, anchors
     ├── evaluation.py    price-space metrics
+    ├── models_m4.py     M4 candidate procedures (Track A + Track B)
+    ├── phase4_v52.py    M4 model-comparison runner
     └── phase0.py        target-selection runner
 
 artifacts/task3/v5/
@@ -151,7 +156,7 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase 1 — Baseline | `DONE` — accepted 2026-09-10, B0 is the reference champion |
 | Phase 2 — Data / Information | `DONE` — accepted 2026-09-10; D0 frozen |
 | Phase 3 — Feature Family | `DONE` — accepted 2026-09-10; F0+F1 frozen for both symbols |
-| Phase 4 — Model | `READY_TO_START` |
+| Phase 4 — Model | `AWAITING_OWNER_ACCEPTANCE` — รันครบ 13 candidate สองรอบ ผล PASS ทุก gate แต่ไม่มี candidate ใดผ่านกฎ finalist |
 | Phase 5 — Tuning | `NOT_STARTED` |
 | Phase 6 — Ablation / Robustness | `NOT_STARTED` |
 | Freeze checkpoint | `NOT_READY` |
@@ -164,7 +169,14 @@ intraday peer DQ รับ 11 จาก 16 source; ทุก branch ที่ท
 ของ ADVANC เป็น `DATA_UNAVAILABLE` จึงเสนอให้ freeze `D0_TARGET_STOCK_ONLY` สำหรับ M3
 owner รับผลใน `08_M2_INTRADAY_SCREEN_REPORT.md` แล้ว M3 จึงรันสาม family ที่อนุมัติบน D0;
 `F1_MOMENTUM_REVERSAL` ผ่าน gate ทั้งสองหุ้น และ owner รับผลพร้อม freeze F0+F1
-เมื่อ 2026-09-10 ตาม `11_M3_FEATURE_SCREEN_REPORT.md` M4 จึงเปิดให้วางแผนได้
+เมื่อ 2026-09-10 ตาม `11_M3_FEATURE_SCREEN_REPORT.md`
+
+M4 ได้รับอนุมัติเต็ม scope เมื่อ 2026-09-10 (Track A 10 ตัว + Track B 3 ตัว, optional ปิดทั้งคู่)
+รันสองรอบและได้ผลเหมือนกันทุกแถว ทุก verification gate ผ่าน แต่ **ไม่มี candidate ใดผ่านกฎ finalist**
+ทุกตัวตกที่ gate เดียวกันคือ MAE ห้ามแย่ลงเกิน 1% ซึ่งตัวที่ดีที่สุดยังแย่ลง 5.00%
+เหตุผลเชิงโครงสร้างอยู่ใน `13_M4_MODEL_COMPARISON_REPORT.md` §4 (วันที่ราคาปิดเท่ากับราคา ณ cutoff
+มีราว 40% ของ population และ B0 ได้ error ศูนย์บนวันเหล่านั้น) การตัดสินใจว่าจะรับผลตามกฎเดิม
+หรือแก้กฎแล้ว re-run เป็นของ owner และต้อง preregister ก่อนอ่านคะแนนใหม่
 ส่วน final test ยังล็อกและไม่ถูกอ่าน
 
 | เรื่อง | Source of truth |
@@ -174,6 +186,10 @@ owner รับผลใน `08_M2_INTRADAY_SCREEN_REPORT.md` แล้ว M3 �
 | ผล peer intraday DQ | `07_M2_INTRADAY_DATA_READINESS.md` |
 | ผล M2 intraday screen | `08_M2_INTRADAY_SCREEN_REPORT.md` |
 | แผนและผล M3 feature screen | `10_M3_FEATURE_PLAN.md`; `11_M3_FEATURE_SCREEN_REPORT.md` |
+| แผน M4 ที่อนุมัติแล้ว | [12_M4_MODEL_PLAN.md](12_M4_MODEL_PLAN.md) |
+| Preregistration ของ M4 | `experiment_specs/EXP_M4_MODEL_COMPARISON_V52.md` |
+| กฎ M4 ที่บังคับใช้ (anchors เป็น candidate ได้, Track B, Hurdle, finalist rule, thread) | `03_PROTOCOL.md` §10 |
+| ผลและคำตัดสิน M4 | [13_M4_MODEL_COMPARISON_REPORT.md](13_M4_MODEL_COMPARISON_REPORT.md) |
 | Frozen feature pool สำหรับ M4 | `registries/feature_registry_v52.json` |
 | Scoring population ที่ freeze แล้ว | `registries/scoring_manifest_v52.json` |
 | Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest_v52.json` |
