@@ -1,0 +1,61 @@
+{
+  "status": "ACCEPTED",
+  "milestone": "M3",
+  "revision": "m3-feature-v52",
+  "target": "T3_LOG_RETURN",
+  "information_set": "D0_TARGET_STOCK_ONLY",
+  "parent_feature_set": "F0_V52_SCALE_FREE",
+  "accepted_feature_pool": {
+    "KBANK": [
+      "F0_V52_SCALE_FREE",
+      "F1_MOMENTUM_REVERSAL"
+    ],
+    "ADVANC": [
+      "F0_V52_SCALE_FREE",
+      "F1_MOMENTUM_REVERSAL"
+    ]
+  },
+  "promoted_family": {
+    "name": "F1_MOMENTUM_REVERSAL",
+    "features": [
+      "opening30_return",
+      "last30m_return",
+      "close_position_20d",
+      "cutoff_position_in_session_range"
+    ],
+    "scope": "The family is promoted jointly. Individual feature selection is not permitted before the predeclared M6 ablation."
+  },
+  "rejected_families": {
+    "F2_VOLATILITY_STRUCTURE": [
+      "rv_ratio_20d",
+      "late_vol_share",
+      "session_move_z"
+    ],
+    "F3_ACTIVITY_MICROSTRUCTURE": [
+      "price_signed_tick_volume_imbalance",
+      "zero_tick_share",
+      "origin_staleness_minutes"
+    ]
+  },
+  "report_only": {
+    "EXP_M3_FX_ALL": "The ten-feature union cannot select or promote a feature set."
+  },
+  "scored_rows_per_cell": 741,
+  "eligible_dates_sha256": "b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477",
+  "owner_acceptance": {
+    "status": "ACCEPTED",
+    "accepted_by": "big",
+    "accepted_on": "2026-09-10",
+    "decision": "Accept the M3 result and freeze F0_V52_SCALE_FREE + F1_MOMENTUM_REVERSAL for both KBANK and ADVANC."
+  },
+  "evidence": {
+    "primary_run": "m3-feature-run-a-20260910",
+    "replicate_run": "m3-feature-run-b-20260910",
+    "predictions_sha256": "2a671a31b7fa1741de80c606fd95b874cab3c4da649bdade5675147f23b4d036",
+    "metrics_sha256": "c3122029b01ac020ad320cf6092e6418b16b5fcf76e42192b564f8043549172f",
+    "comparisons_sha256": "f13e379d42b4df6ad522f0788896fdc07efe04a4cfd897f2e567f4bbad525426",
+    "verification_sha256": "9b1814a0242041bd0bf0674312ecb955e2387a28e044b97e59b7db978a82c77b",
+    "report": "11_M3_FEATURE_SCREEN_REPORT.md"
+  },
+  "final_test_status": "LOCKED_NOT_READ"
+}

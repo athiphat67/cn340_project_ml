@@ -197,7 +197,9 @@ baselines:
       scaling: none
       regularization: none
       feature_selection: none
-    features: F0_V5_MINIMAL
+    features: F0_V5_MINIMAL          # revision 5.2 runs this on F0_V52_SCALE_FREE;
+                                    # the config is the machine-read source of truth
+                                    # (configs/phase0_v52.yaml), see 06_V52_REVISION.md §1.1
     fit_scope: training_fold_only
     role: classical_linear_baseline
 anchor_models:

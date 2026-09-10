@@ -1,0 +1,141 @@
+# Symbol mappings for Task 3 v5 M2 information sources only.
+# Kept out of configs/symbols.yaml on purpose: src/task3/versions1/p00_config.py
+# requires that file to list exactly the prediction targets, so widening it breaks
+# the Task 3 v1 phase contract. None of these symbols is ever a prediction target.
+symbols:
+  BBL:
+    canonical_symbol: BBL
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: BBL
+      yahoo_chart: BBL.BK
+  KTB:
+    canonical_symbol: KTB
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: KTB
+      yahoo_chart: KTB.BK
+  KKP:
+    canonical_symbol: KKP
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: KKP
+      yahoo_chart: KKP.BK
+  TISCO:
+    canonical_symbol: TISCO
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: TISCO
+      yahoo_chart: TISCO.BK
+  BAY:
+    canonical_symbol: BAY
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: BAY
+      yahoo_chart: BAY.BK
+  JAS:
+    canonical_symbol: JAS
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: JAS
+      yahoo_chart: JAS.BK
+  THCOM:
+    canonical_symbol: THCOM
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: THCOM
+      yahoo_chart: THCOM.BK
+  PTT:
+    canonical_symbol: PTT
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: PTT
+      yahoo_chart: PTT.BK
+  PTTEP:
+    canonical_symbol: PTTEP
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: PTTEP
+      yahoo_chart: PTTEP.BK
+  AOT:
+    canonical_symbol: AOT
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: AOT
+      yahoo_chart: AOT.BK
+  CPALL:
+    canonical_symbol: CPALL
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: CPALL
+      yahoo_chart: CPALL.BK
+  SCC:
+    canonical_symbol: SCC
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: SCC
+      yahoo_chart: SCC.BK
+  BDMS:
+    canonical_symbol: BDMS
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: BDMS
+      yahoo_chart: BDMS.BK
+  CPN:
+    canonical_symbol: CPN
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: CPN
+      yahoo_chart: CPN.BK
+  MINT:
+    canonical_symbol: MINT
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: MINT
+      yahoo_chart: MINT.BK
+  TU:
+    canonical_symbol: TU
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: TU
+      yahoo_chart: TU.BK
+  IVL:
+    canonical_symbol: IVL
+    market: SET
+    currency: THB
+    timezone: Asia/Bangkok
+    source_symbols:
+      setsmart_eod: IVL
+      yahoo_chart: IVL.BK

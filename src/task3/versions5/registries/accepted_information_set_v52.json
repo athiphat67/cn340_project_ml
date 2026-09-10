@@ -1,0 +1,102 @@
+{
+  "status": "ACCEPTED",
+  "milestone": "M2",
+  "revision": "5.2-scale-free",
+  "accepted_information_set": "D0_TARGET_STOCK_ONLY",
+  "target": "T3_LOG_RETURN",
+  "feature_set": "F0_V52_SCALE_FREE",
+  "eligible_dates_sha256": "b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477",
+  "scored_rows_per_cell": 741,
+  "final_test_status": "LOCKED_NOT_READ",
+  "owner_acceptance": {
+    "status": "ACCEPTED",
+    "accepted_by": "big",
+    "accepted_on": "2026-09-10",
+    "decision": "REJECT every tested information family; D0_TARGET_STOCK_ONLY is the information set entering M3.",
+    "scope": "No family reached the 2% incremental gate against its adjacent parent and no fitted cell beat B0_NO_CHANGE. E03_MARKET_SECTOR was explicitly NOT promoted: its edge is visible only in a post-hoc decomposition of already-spent validation predictions, which is not admissible evidence under the preregistered gate.",
+    "no_park_candidate": true
+  },
+  "rejected_families": {
+    "daily": [
+      "EXP_V52_M2_D1D_MKT_DAILY",
+      "EXP_V52_M2_D2D_SECTOR_DAILY",
+      "EXP_V52_M2_D3_LIQ"
+    ],
+    "intraday": [
+      "EXP_V52_M2_E02_MARKET",
+      "EXP_V52_M2_E03_SECTOR",
+      "EXP_V52_M2_E04_PEERS"
+    ],
+    "data_unavailable": {
+      "ADVANC": [
+        "E03_MARKET_SECTOR",
+        "E04_MARKET_SECTOR_PEERS"
+      ]
+    }
+  },
+  "reference_rmse": {
+    "KBANK": {
+      "B0_NO_CHANGE": 0.493206,
+      "A0_RIDGE": 0.502515,
+      "A1_EXTRATREES": 0.504754
+    },
+    "ADVANC": {
+      "B0_NO_CHANGE": 1.029589,
+      "A0_RIDGE": 1.033758,
+      "A1_EXTRATREES": 1.050271
+    }
+  },
+  "best_rejected_cell": {
+    "cell": "KBANK/E03_MARKET_SECTOR/A1_EXTRATREES",
+    "rmse": 0.499909,
+    "rmse_pct_worse_than_b0": 1.359
+  },
+  "evidence": {
+    "intraday_screen": {
+      "run_id": "m2-intraday-run-c-20260910",
+      "replicate": "m2-intraday-run-d-20260910",
+      "metrics_sha256": "1914351771f7ed1865b9ebf26d8802b8ef92b05f5140132a5fb1b34ebe027ff4",
+      "comparisons_sha256": "87151a2b7f84545baa1cb177afaad1e423265d57fdc31329b17e1854cd5e9f5e",
+      "verification_sha256": "dab7259e18cfe00bba550e79cb01611e29f649c6bdeeef99eca85d52612ef5e6",
+      "predictions_sha256": "4ce5a1aa39239d3134d04948161f5b0ae3440ac7b1939d7243274a7f679a93c0"
+    },
+    "daily_screen": {
+      "run_id": "v52-20260910",
+      "metrics_sha256": "6e9fa7609e1ef2d6506b7049aec9761127b4893803e0f8e51c9611fe3b38fe76",
+      "comparisons_sha256": "1bc3b1666d47ef24d4b687ca7d33966df4344f95d1a7f6b4976dc0b3ae10600f"
+    },
+    "peer_readiness": {
+      "run_id": "m2-intraday-readiness-20260910",
+      "contracts_sha256": "3a173d382da242d0403a3d545be9d6c55c11291539be33d939e87a3046932493"
+    },
+    "reports": [
+      "07_M2_INTRADAY_DATA_READINESS.md",
+      "08_M2_INTRADAY_SCREEN_REPORT.md"
+    ]
+  },
+  "open_items_recorded_at_acceptance": [
+    "The M2 REJECT was measured under the owner-declared T3_LOG_RETURN while the frozen selection rule of 06_V52_REVISION.md §3.2 recommends T1_GAP. Run v52-t1-20260910 re-measured M1 and the daily M2 ladder under T1_GAP and reached the same REJECT for every family; see target_sensitivity_check. The intraday ladder was not re-run under T1.",
+    "KTB passes 1,119/1,119 development sessions but its delivered file ends 2026-08-28, five trading days short of the final-test contract. It is excluded from both the market basket and KBANK's sector composite on availability, not on data quality. Re-acquiring that tail would change M2's eligible membership.",
+    "116 fitted cells have now been scored on the same 741 validation rows across revisions 5.1 and 5.2. Nothing came close to the 2% gate, but the count belongs in the final report."
+  ],
+  "target_sensitivity_check": {
+    "run_id": "v52-t1-20260910",
+    "config": "src/task3/versions5/configs/phase0_v52_t1.yaml",
+    "declared_target": "T1_GAP",
+    "why": "The M2 decision was measured under the owner-declared T3_LOG_RETURN while the frozen selection rule recommends T1_GAP. This run re-measures M1 and the daily M2 ladder under T1_GAP so the acceptance does not depend on that divergence.",
+    "result": "Every daily M2 family is REJECT under T1_GAP as well; the accepted information set is unchanged.",
+    "m0_rule_still_recommends": {
+      "KBANK": "T1_GAP",
+      "ADVANC": "T1_GAP"
+    },
+    "best_incremental_under_t1": {
+      "cell": "ADVANC/EXP_M2_D1D_MKT_DAILY/A1_EXTRATREES",
+      "rmse_improvement_pct": 0.4,
+      "fold_wins": "3/4",
+      "gate": "fails the 2% threshold and fails the B0 gate"
+    },
+    "notable": "ADVANC B1_TRAIN_MEAN — the only comparator in the project that ever beat B0 — loses that win under T1_GAP: 1.0285 (+0.11% vs B0) under T3, 1.0296 (-0.01% vs B0) under T1. Under the protocol's own recommended target, nothing in this project beats B0.",
+    "reproduction": "M0 target screen and the readiness stage reproduce byte-for-byte against run v52-20260910 (readiness differs only in created_at), an independent determinism check of the whole v5.2 pipeline.",
+    "not_covered": "The intraday ladder (E02/E03/E04) is not re-run under T1: phase2_v52.py pins its PARENT_REPRODUCTION_1E12 reference to the T3 daily screen, so a T1 intraday run needs that reference to become config-driven. Editing phase2_v52.py would break the recorded code digest of runs C/D, so this would have to be a fork."
+  }
+}

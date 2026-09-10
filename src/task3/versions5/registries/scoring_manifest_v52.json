@@ -1,0 +1,32 @@
+{
+  "status": "PASS",
+  "milestone": "MD",
+  "protocol_revision": "5.2-scale-free",
+  "created_at": "2026-09-10T08:50:24.207764+00:00",
+  "feature_set": "F0_V52_SCALE_FREE",
+  "feature_names": [
+    "overnight_gap",
+    "previous_day_return",
+    "return_5d",
+    "volatility_20d",
+    "open_to_cutoff_return",
+    "intraday_range",
+    "realized_volatility_per_bar"
+  ],
+  "feature_revision_notes": {
+    "overnight_gap": "replaces the two raw levels `cutoff_price` and `previous_official_close`. L_t / C_(t-1) - 1 keeps what those levels jointly encoded, where today's price sits against yesterday's close, without carrying the level itself.",
+    "realized_volatility_per_bar": "replaces the unnormalised sum of squared 1-minute log returns. The old form grew with the number of eligible bars, which ranges from 120 to 279 across sessions, so it mixed session length into a volatility feature (03_PROTOCOL.md §9 limitation 1). Dividing by the count fixes the units."
+  },
+  "eligible_dates": 1119,
+  "eligible_dates_sha256": "b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477",
+  "reference_eligible_dates_sha256": "b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477",
+  "population_unchanged_from_revision_5_1": true,
+  "dropped_for_incomplete_features": [],
+  "scorable_start": "2021-01-04",
+  "scorable_end": "2025-08-25",
+  "interpretation": "an unchanged population means revision 5.1 and 5.2 score the same rows, so their price RMSE values are directly comparable",
+  "frozen_on": "2026-09-10",
+  "owner_accept": "big — accepted for M2 on 2026-09-10",
+  "run_id": "v52-20260910",
+  "note": "Rule 6 of 03_PROTOCOL.md §3 now refers to F0_V52_SCALE_FREE. Rules 1-5 are untouched and the resulting population is byte-identical to revision 5.1, so price RMSE is comparable across the two revisions."
+}

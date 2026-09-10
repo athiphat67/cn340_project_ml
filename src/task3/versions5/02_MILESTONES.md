@@ -73,12 +73,12 @@ M7  One Untouched Final Test
 
 | Milestone | Work status | Readiness | Decision | Evidence |
 |---|---|---|---|---|
-| `M0` | `DONE` | `READY` | `FREEZE` | Target `T1_GAP` freeze 2026-09-10; `registries/target_manifest.json` |
+| `M0` | `DONE` (rev 5.2) | `READY` | `FREEZE` | Target `T3_LOG_RETURN` freeze 2026-09-10 บน `F0_V52_SCALE_FREE`; `registries/target_manifest_v52.json`; รุ่น 5.1 (`T1_GAP`) SUPERSEDED |
 | `MD` | `DONE` | `READY` | `FREEZE` | `DQ01`-`DQ10` PASS; accept 2026-09-10; 1,119 sessions |
-| `M1` | `DONE` | `READY` | `FREEZE` | ทุก gate PASS, coverage 100%, byte-reproducible; accept 2026-09-10 |
-| `M2` | `NOT_STARTED` | `READY` | `PENDING` | Entry gate เปิดแล้ว; parent = `registries/baseline_reference_manifest.json` |
-| `M3` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
-| `M4` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
+| `M1` | `DONE` (rev 5.2) | `READY` | `FREEZE` | rerun บน T3 + scale-free; ADVANC `B1_TRAIN_MEAN` ชนะ `B0` 0.11% ตัวเดียวในโปรเจกต์ **แต่ชัยชนะนี้หายไปภายใต้ T1** (run `v52-t1-20260910`) ใต้ T1 ไม่มีอะไรชนะ `B0`; run `v52-20260910` |
+| `M2` | `DONE` (rev 5.2) | `READY` | `REJECT` | ทุก information family = `REJECT`, ADVANC sector/peer = `DATA_UNAVAILABLE`; accept 2026-09-10; champion `D0_TARGET_STOCK_ONLY`; ยืนยันซ้ำใต้ T1 (`v52-t1-20260910`); `registries/accepted_information_set_v52.json`; runs `m2-intraday-run-c/d-20260910` |
+| `M3` | `DONE` | `READY` | `FREEZE` | owner accepted 2026-09-10; F0+F1 frozen for both symbols; F2/F3 REJECT; `registries/feature_registry_v52.json` |
+| `M4` | `NOT_STARTED` | `READY` | `PENDING` | Entry gate opened by accepted M3 feature freeze |
 | `M5` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M6` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `MF` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |

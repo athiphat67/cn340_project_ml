@@ -25,6 +25,24 @@ version ก่อนหน้ามาใช้เป็นหลักฐาน
 04_DATA_READINESS_REPORT.md
 "ข้อมูลผ่าน DQ01-DQ10 อย่างไร ตัดวันไหนออกเพราะอะไร และ Phase 0 run ใหม่ได้ผลอะไร?"
         ↓
+05_M2_DATA_ACQUISITION.md
+"M2 ต้องการข้อมูลอะไร มีอะไรใช้ได้จริง และควรหาอะไรเพิ่ม?"
+        ↓
+06_V52_REVISION.md
+"revision 5.2 เปลี่ยน target และ feature อะไร ด้วยหลักฐานอะไร และหลักฐานเดิมอันไหนยังใช้ได้?"
+        ↓
+07_M2_INTRADAY_DATA_READINESS.md
+"peer 1m/5m ที่ส่งมา ตัวไหนผ่าน gate และเข้าใช้ใน M2 ได้บ้าง?"
+        ↓
+08_M2_INTRADAY_SCREEN_REPORT.md
+"ข้อมูล intraday ของตลาดและกลุ่ม เพิ่ม signal หรือไม่?"
+        ↓
+09_TARGET_POLICY.md
+"T0-T3 ตัวไหนดีเสียอย่างไร และทำไมต้องเก็บไว้ทั้งสี่ตัว?"
+        ↓
+10_M3_FEATURE_PLAN.md → 11_M3_FEATURE_SCREEN_REPORT.md
+"M3 ล็อกสมมติฐานอะไร และ feature family ใดผ่าน gate?"
+        ↓
 registries/ + experiment_specs/ + configs/
 "อะไรได้รับอนุมัติก่อนรัน และ experiment เปลี่ยนอะไร?"
         ↓
@@ -39,6 +57,7 @@ artifacts/task3/v5/
 | ลำดับ Phase และกติกาการเดินงาน | `01_WORKFLOW.md` |
 | Objective, entry/exit gate และ deliverables | `02_MILESTONES.md` |
 | Target, cutoff, split, metrics, leakage และ test policy ที่อนุมัติแล้ว | `03_PROTOCOL.md` |
+| ข้อดีข้อเสียของ target แต่ละตัว และกติกาว่าห้ามลบตัวไหน | `09_TARGET_POLICY.md` |
 | รายการ experiment และคำตัดสิน | `registries/experiment_registry.csv` |
 | Hypothesis, parent, change และ pass criteria ก่อนรัน | `experiment_specs/EXP_*.md` |
 | ค่าที่เครื่องอ่านเพื่อรัน | `configs/exp_*.yaml` |
@@ -50,17 +69,17 @@ config หรือ experiment spec ห้าม override protocol โดยเ�
 ## Workflow ย่อ
 
 ```text
-PHASE 0  Protocol + Target Freeze          DONE  T1_GAP
+PHASE 0  Protocol + Target Freeze          DONE  T3_LOG_RETURN (rev 5.2; 5.1 was T1_GAP)
    ↓
 DATA READINESS  DQ01-DQ10 + Manifest Freeze  DONE  1,119 sessions
    ↓
-PHASE 1  Baseline Pipeline                 DONE  champion = B0_NO_CHANGE
+PHASE 1  Baseline Pipeline                 DONE  champion = B0_NO_CHANGE (rev 5.2)
    ↓
-PHASE 2  Data / Information Screening
+PHASE 2  Data / Information Screening      DONE  ทุก family REJECT; champion = D0_TARGET_STOCK_ONLY
    ↓
-PHASE 3  Feature Family Screening
+PHASE 3  Feature Family Screening          DONE  F0+F1 frozen for both symbols
    ↓
-PHASE 4  Model Comparison
+PHASE 4  Model Comparison                  READY_TO_START
    ↓
 PHASE 5  Finalist Tuning
    ↓
@@ -123,34 +142,41 @@ experiment specification และ summary ขนาดเล็กที่จ�
 evaluate และบันทึก evidence โดย config เป็นตัวเลือกพฤติกรรม ไม่สร้างสคริปต์เฉพาะกิจซ้ำ
 หนึ่งชุดต่อ experiment
 
-## สถานะเริ่มต้น
+## สถานะปัจจุบัน
 
 | Phase | สถานะ |
 |---|---|
-| Phase 0 — Protocol + Target Freeze | `DONE` — target `T1_GAP` frozen 2026-09-10 |
-| Data Readiness — DQ01-DQ10 | `DONE` — accepted 2026-09-10, 1,119 sessions |
-| Phase 1 — Baseline | `DONE` — accept 2026-09-10, B0 เป็น champion ตั้งต้น |
-| Phase 2 — Data / Information | `READY_TO_START` |
-| Phase 3 — Feature Family | `NOT_STARTED` |
-| Phase 4 — Model | `NOT_STARTED` |
+| Phase 0 — Protocol + Target Freeze | `DONE` — v5.2 target `T3_LOG_RETURN` owner accepted 2026-09-10 as a structural choice |
+| Data Readiness — DQ01-DQ10 | `DONE` — accepted 2026-09-10, 1,119 sessions unchanged in v5.2 |
+| Phase 1 — Baseline | `DONE` — accepted 2026-09-10, B0 is the reference champion |
+| Phase 2 — Data / Information | `DONE` — accepted 2026-09-10; D0 frozen |
+| Phase 3 — Feature Family | `DONE` — accepted 2026-09-10; F0+F1 frozen for both symbols |
+| Phase 4 — Model | `READY_TO_START` |
 | Phase 5 — Tuning | `NOT_STARTED` |
 | Phase 6 — Ablation / Robustness | `NOT_STARTED` |
 | Freeze checkpoint | `NOT_READY` |
 | Phase 7 — Final Test | `LOCKED_NOT_READ` |
 
-Phase 0 protocol, DATA READINESS gates (`DQ01`-`DQ10`) และ development target screen รันแล้ว
-DQ ตัด 5 session ที่คุณภาพ point-in-time ไม่ผ่าน เหลือ eligible 1,119 จาก 1,124 session
-Owner accept DATA READINESS และ freeze target `T1_GAP` ทั้งสองหุ้นแล้วเมื่อ 2026-09-10
-โดยใช้ tie-break §8 เพราะไม่มี challenger ผ่านเกณฑ์ 2% และ T1/T2/T3 ทำนายตรงกันจนแยกไม่ออก
-(r = 1.00000, ต่างกันเฉลี่ย < 1/25 tick) — บันทึกไว้ว่า T2/T3 ไม่ได้แพ้ทางหลักฐาน
-Phase 1 เปิดได้แล้ว ส่วน final test ยังล็อกและไม่ถูก experiment loader อ่าน
+Phase 0, DATA READINESS และ Phase 1 ของ revision 5.2 ได้รับการยืนยันเมื่อ 2026-09-10
+โดย owner เลือก `T3_LOG_RETURN` เป็น structural choice แม้กฎ target screen ยังแนะนำ `T1_GAP`
+ตามที่เปิดเผยใน `06_V52_REVISION.md` M2 ตรวจ daily families และ intraday ladder แล้ว
+intraday peer DQ รับ 11 จาก 16 source; ทุก branch ที่ทดสอบได้เป็น `REJECT` และ branch sector/peer
+ของ ADVANC เป็น `DATA_UNAVAILABLE` จึงเสนอให้ freeze `D0_TARGET_STOCK_ONLY` สำหรับ M3
+owner รับผลใน `08_M2_INTRADAY_SCREEN_REPORT.md` แล้ว M3 จึงรันสาม family ที่อนุมัติบน D0;
+`F1_MOMENTUM_REVERSAL` ผ่าน gate ทั้งสองหุ้น และ owner รับผลพร้อม freeze F0+F1
+เมื่อ 2026-09-10 ตาม `11_M3_FEATURE_SCREEN_REPORT.md` M4 จึงเปิดให้วางแผนได้
+ส่วน final test ยังล็อกและไม่ถูกอ่าน
 
 | เรื่อง | Source of truth |
 |---|---|
 | Data readiness gates และ session classification | `03_PROTOCOL.md` §2.1-§2.3 |
-| ผล DQ, distribution และ audit ย้อนกลับ | `04_DATA_READINESS_REPORT.md` |
-| Scoring population ที่ freeze แล้ว | `registries/scoring_manifest.json` |
-| Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest.json` |
+| ผล target-stock DQ | `04_DATA_READINESS_REPORT.md` |
+| ผล peer intraday DQ | `07_M2_INTRADAY_DATA_READINESS.md` |
+| ผล M2 intraday screen | `08_M2_INTRADAY_SCREEN_REPORT.md` |
+| แผนและผล M3 feature screen | `10_M3_FEATURE_PLAN.md`; `11_M3_FEATURE_SCREEN_REPORT.md` |
+| Frozen feature pool สำหรับ M4 | `registries/feature_registry_v52.json` |
+| Scoring population ที่ freeze แล้ว | `registries/scoring_manifest_v52.json` |
+| Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest_v52.json` |
 | Reference baseline ที่ M2 ต้องเทียบด้วย | `registries/baseline_reference_manifest.json` |
 | ทะเบียน experiment และคำตัดสิน | `registries/experiment_registry.csv` |
 | Folds ที่ derive จาก population นั้น | `registries/development_folds.json` |
