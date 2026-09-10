@@ -75,8 +75,8 @@ M7  One Untouched Final Test
 |---|---|---|---|---|
 | `M0` | `DONE` | `READY` | `FREEZE` | Target `T1_GAP` freeze 2026-09-10; `registries/target_manifest.json` |
 | `MD` | `DONE` | `READY` | `FREEZE` | `DQ01`-`DQ10` PASS; accept 2026-09-10; 1,119 sessions |
-| `M1` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | ทุก gate PASS, coverage 100%, byte-reproducible; รอ owner รับรอง reference baseline |
-| `M2` | `NOT_STARTED` | `NOT_READY` | `PENDING` | รอ `M1` acceptance |
+| `M1` | `DONE` | `READY` | `FREEZE` | ทุก gate PASS, coverage 100%, byte-reproducible; accept 2026-09-10 |
+| `M2` | `NOT_STARTED` | `READY` | `PENDING` | Entry gate เปิดแล้ว; parent = `registries/baseline_reference_manifest.json` |
 | `M3` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M4` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M5` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |

@@ -325,5 +325,11 @@
       "path": "artifacts/task3/v5/phase1/m1-baseline-20260910T0300/verification.json",
       "sha256": "586ef2529c80bd5d887f83ae73ab88c2256c6b08f8ba6878f1762d66b8b77862"
     }
+  },
+  "owner_acceptance": {
+    "status": "ACCEPTED",
+    "accepted_by": "big",
+    "accepted_on": "2026-09-10",
+    "scope": "B0_NO_CHANGE is the starting champion and the primary comparator for M2. The frozen configuration in this manifest — target T1_GAP, information set D0_TARGET_STOCK_ONLY, F0_V5_MINIMAL, 1,119 sessions, 741 scored rows per cell, expanding folds with purge 0 — is the parent every M2 challenger changes exactly one axis away from."
   }
 }

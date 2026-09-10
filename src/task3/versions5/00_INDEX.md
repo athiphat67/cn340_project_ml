@@ -54,7 +54,7 @@ PHASE 0  Protocol + Target Freeze          DONE  T1_GAP
    ↓
 DATA READINESS  DQ01-DQ10 + Manifest Freeze  DONE  1,119 sessions
    ↓
-PHASE 1  Baseline Pipeline                 AWAITING_ACCEPTANCE
+PHASE 1  Baseline Pipeline                 DONE  champion = B0_NO_CHANGE
    ↓
 PHASE 2  Data / Information Screening
    ↓
@@ -129,8 +129,8 @@ evaluate และบันทึก evidence โดย config เป็นต�
 |---|---|
 | Phase 0 — Protocol + Target Freeze | `DONE` — target `T1_GAP` frozen 2026-09-10 |
 | Data Readiness — DQ01-DQ10 | `DONE` — accepted 2026-09-10, 1,119 sessions |
-| Phase 1 — Baseline | `AWAITING_ACCEPTANCE` — รันแล้ว ทุก gate PASS |
-| Phase 2 — Data / Information | `NOT_STARTED` |
+| Phase 1 — Baseline | `DONE` — accept 2026-09-10, B0 เป็น champion ตั้งต้น |
+| Phase 2 — Data / Information | `READY_TO_START` |
 | Phase 3 — Feature Family | `NOT_STARTED` |
 | Phase 4 — Model | `NOT_STARTED` |
 | Phase 5 — Tuning | `NOT_STARTED` |
