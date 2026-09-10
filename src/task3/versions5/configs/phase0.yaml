@@ -1,4 +1,7 @@
-protocol_revision: "5.0-phase0"
+# Frozen protocol config shared by every v5 phase runner. The file name is historical:
+# Phase 0 created it, but Phase 1 onward read the same frozen values from here so that
+# no phase can quietly score a different population, target or fold set.
+protocol_revision: "5.1-phase0"
 approved_by: "big"
 approved_on: "2026-09-10"
 
@@ -75,6 +78,9 @@ features:
 targets:
   reference: "T1_GAP"
   candidates: ["T0_RAW_CLOSE", "T1_GAP", "T2_SIMPLE_RETURN", "T3_LOG_RETURN"]
+
+target:
+  manifest_path: "src/task3/versions5/registries/target_manifest.json"
 
 baselines:
   B0_NO_CHANGE:

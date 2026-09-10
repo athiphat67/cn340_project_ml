@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-from datetime import date, time
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -13,12 +13,10 @@ import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyarrow.parquet as pq
-import yaml
 
-from .dataquality import code_sha256, derive_eligible_population, eligible_dates_digest
+from .dataquality import code_digests, load_frozen_context
 from .evaluation import regression_metrics
 from .features import FEATURE_NAMES
-from .folds import generate_expanding_folds
 from .gates import verify_price_basis, verify_timestamp_semantics
 from .models import (
     TARGETS,
@@ -43,10 +41,6 @@ def _sha256(path: Path) -> str:
 
 def _json_dump(path: Path, payload: Any) -> None:
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
-def _parse_time(value: str) -> time:
-    return time.fromisoformat(value)
 
 
 def _predict_models(
@@ -137,68 +131,25 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
     if output_dir.exists():
         raise FileExistsError(f"Run output already exists: {output_dir}")
     output_dir.mkdir(parents=True)
-    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
-    snapshot_root = Path(config["data"]["snapshot_root"])
-    development_root = snapshot_root / "development"
-    symbols = config["data"]["symbols"]
-    cutoff = _parse_time(config["prediction"]["information_cutoff"])
-
-    loaded_paths: list[str] = []
-    intraday_arrow = {}
-    for symbol in symbols:
-        path = development_root / f"intraday_{symbol}.parquet"
-        intraday_arrow[symbol] = load_development_table(path)
-        loaded_paths.append(str(path))
-    daily_path = development_root / "official_daily.parquet"
-    daily_arrow = load_development_table(daily_path)
-    loaded_paths.append(str(daily_path))
-    daily_manifest = json.loads(
-        Path(config["data"]["official_daily"]["manifest_path"]).read_text(
-            encoding="utf-8"
+    context = load_frozen_context(config_path)
+    config = context.config
+    symbols = context.symbols
+    common_dates = context.dates
+    datasets = context.datasets
+    folds = context.folds
+    scoring_manifest = context.scoring_manifest
+    scoring_manifest_path = context.scoring_manifest_path
+    derived_digest = context.eligible_dates_digest
+    dropped_incomplete = context.dropped_for_incomplete_f0
+    loaded_paths = context.loaded_paths
+    daily_manifest = context.daily_manifest
+    intraday_arrow = {
+        symbol: load_development_table(
+            Path(config["data"]["snapshot_root"]) / "development" / f"intraday_{symbol}.parquet"
         )
-    )
-    scoring_manifest_path = Path(config["data_quality"]["scoring_manifest"])
-    scoring_manifest = json.loads(scoring_manifest_path.read_text(encoding="utf-8"))
-    if scoring_manifest["status"] != "PASS":
-        raise ValueError(f"DATA READINESS is {scoring_manifest['status']}; Phase 0 must not run")
-
-    daily = daily_arrow.to_pandas()
-    _, common_dates, datasets, dropped_incomplete = derive_eligible_population(
-        config,
-        intraday_arrow,
-        daily,
-        cutoff=cutoff,
-        window=(
-            date.fromisoformat(config["periods"]["development_start"]),
-            date.fromisoformat(config["periods"]["development_end"]),
-        ),
-    )
-    derived_digest = eligible_dates_digest(common_dates)
-    if derived_digest != scoring_manifest["eligible_dates_sha256"]:
-        raise ValueError(
-            "Re-derived scoring population does not match the frozen manifest "
-            f"({derived_digest} != {scoring_manifest['eligible_dates_sha256']})"
-        )
-    for symbol, frame in datasets.items():
-        if frame["trade_date"].tolist() != common_dates:
-            raise ValueError(f"{symbol} F0 complete-case dates differ from the frozen population")
-
-    folds = generate_expanding_folds(
-        common_dates,
-        initial_train_sessions=config["folds"]["initial_train_sessions"],
-        fold_count=config["folds"]["validation_fold_count"],
-    )
-    frozen_folds = json.loads(
-        Path(config["folds"]["manifest_path"]).read_text(encoding="utf-8")
-    )
-    fold_mismatches = [
-        fold["fold_id"]
-        for fold, frozen in zip(folds, frozen_folds["folds"], strict=True)
-        if [fold["train_start"], fold["train_end"]] != frozen["train_dates"]
-        or [fold["validation_start"], fold["validation_end"]] != frozen["validation_dates"]
-    ]
-    if fold_mismatches:
-        raise ValueError(f"Folds {fold_mismatches} differ from the frozen fold manifest")
+        for symbol in symbols
+    }
+    fold_mismatches: list[int] = []
 
     prediction_rows = []
     for symbol, frame in datasets.items():
@@ -293,7 +244,7 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
     identical_across_symbols = len(set(scored_populations.values())) == 1
     verification = {
         "status": "PENDING",
-        "code_sha256": code_sha256(),
+        "code_digests": code_digests(),
         "data_readiness_report": config["data_quality"]["scoring_manifest"],
         "hard_gates": {
             "PRICE_BASIS": verify_price_basis(daily_manifest),
@@ -316,8 +267,8 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
             },
             "EXACT_FOLD_MANIFEST": {
                 "passed": not fold_mismatches,
-                "manifest": config["folds"]["manifest_path"],
-                "manifest_sha256": _sha256(Path(config["folds"]["manifest_path"])),
+                "manifest": str(context.fold_manifest_path),
+                "manifest_sha256": _sha256(context.fold_manifest_path),
                 "fold_count": len(folds),
             },
             "FINAL_TEST_ISOLATION": {
@@ -382,7 +333,7 @@ def run_phase0(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
         "protocol_revision": config["protocol_revision"],
         "config": str(config_path),
         "config_sha256": _sha256(config_path),
-        "code_sha256": code_sha256(),
+        "code_digests": code_digests(),
         "development_only": True,
         "final_test_status": "LOCKED_NOT_READ",
         "eligible_dates": len(common_dates),

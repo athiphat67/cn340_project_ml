@@ -1,0 +1,4 @@
+experiment_id,milestone,phase,parent,run_id,changed_axis,target,information_set,models,scored_rows_per_cell,primary_result,decision,decided_by,decided_on,spec,evidence
+EXP_M0_TARGET_SCREEN,M0,0,none,phase0-target-screen-20260910T0300,target_representation,T0/T1/T2/T3,D0_TARGET_STOCK_ONLY,B0;B1;B2;A0_RIDGE;A1_EXTRATREES,741,No challenger reached the 2% gate; T1/T2/T3 inside the 0.1pp tie band,FREEZE,big,2026-09-10,03_PROTOCOL.md#8,registries/target_manifest.json
+EXP_MD_DATA_READINESS,MD,data,none,dq-20260910T0300,none,n/a,n/a,none,n/a,DQ01-DQ10 PASS; 1119 of 1124 sessions eligible,FREEZE,big,2026-09-10,03_PROTOCOL.md#2.1,registries/scoring_manifest.json
+EXP_M1_BASELINE,M1,1,none,m1-baseline-20260910T0300,none,T1_GAP,D0_TARGET_STOCK_ONLY,B0;B1;B2,741,B0 RMSE 0.4932 KBANK / 1.0296 ADVANC; no fitted baseline beats it,FREEZE,PENDING,PENDING,experiment_specs/EXP_M1_BASELINE.md,registries/baseline_reference_manifest.json

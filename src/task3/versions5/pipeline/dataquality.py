@@ -10,6 +10,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+from dataclasses import dataclass
 from datetime import date, datetime, time, timezone
 from pathlib import Path
 from typing import Any
@@ -47,13 +48,16 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def code_sha256() -> str:
-    """Digest of every module in the frozen v5 pipeline package."""
-    digest = hashlib.sha256()
-    for module in sorted(Path(__file__).parent.glob("*.py")):
-        digest.update(module.name.encode())
-        digest.update(module.read_bytes())
-    return digest.hexdigest()
+def code_digests() -> dict[str, str]:
+    """Per-module digests of the v5 pipeline package.
+
+    Recorded per module rather than as one rollup so that adding a later phase's
+    runner does not invalidate the provenance of a run that never imported it.
+    """
+    return {
+        module.name: hashlib.sha256(module.read_bytes()).hexdigest()
+        for module in sorted(Path(__file__).parent.glob("*.py"))
+    }
 
 
 def _floats(frame: pd.DataFrame, columns) -> pd.DataFrame:
@@ -120,6 +124,95 @@ def derive_eligible_population(
     datasets = {symbol: frame[frame["trade_date"].isin(complete)].reset_index(drop=True)
                 for symbol, frame in datasets.items()}
     return facts, complete, datasets, dropped_incomplete
+
+
+@dataclass(frozen=True)
+class FrozenContext:
+    """Everything a phase runner may read, already checked against the frozen manifests."""
+
+    config: dict[str, Any]
+    config_path: Path
+    cutoff: time
+    symbols: list[str]
+    dates: list[date]
+    datasets: dict[str, pd.DataFrame]
+    facts: pd.DataFrame
+    folds: list[dict[str, Any]]
+    daily_manifest: dict[str, Any]
+    scoring_manifest: dict[str, Any]
+    scoring_manifest_path: Path
+    fold_manifest_path: Path
+    eligible_dates_digest: str
+    loaded_paths: list[str]
+    dropped_for_incomplete_f0: list[date]
+
+
+def load_frozen_context(config_path: Path) -> FrozenContext:
+    """Load development data and refuse to continue unless it matches every frozen manifest.
+
+    Phase 0 and Phase 1 share this so the population, folds and digests they act on
+    cannot drift apart, and so a runner can never quietly score a different set of rows.
+    """
+    config = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    development_root = Path(config["data"]["snapshot_root"]) / "development"
+    symbols = list(config["data"]["symbols"])
+    cutoff = time.fromisoformat(config["prediction"]["information_cutoff"])
+
+    loaded_paths: list[str] = []
+    intraday = {}
+    for symbol in symbols:
+        path = development_root / f"intraday_{symbol}.parquet"
+        intraday[symbol] = load_development_table(path)
+        loaded_paths.append(str(path))
+    daily_path = development_root / "official_daily.parquet"
+    daily_table = load_development_table(daily_path)
+    loaded_paths.append(str(daily_path))
+
+    scoring_manifest_path = Path(config["data_quality"]["scoring_manifest"])
+    scoring_manifest = json.loads(scoring_manifest_path.read_text(encoding="utf-8"))
+    if scoring_manifest["status"] != "PASS":
+        raise ValueError(f"DATA READINESS is {scoring_manifest['status']}; no phase may run")
+
+    facts, dates, datasets, dropped = derive_eligible_population(
+        config, intraday, daily_table.to_pandas(), cutoff=cutoff,
+        window=(date.fromisoformat(config["periods"]["development_start"]),
+                date.fromisoformat(config["periods"]["development_end"])),
+    )
+    digest = eligible_dates_digest(dates)
+    if digest != scoring_manifest["eligible_dates_sha256"]:
+        raise ValueError(
+            "Re-derived scoring population does not match the frozen manifest "
+            f"({digest} != {scoring_manifest['eligible_dates_sha256']})"
+        )
+    for symbol, frame in datasets.items():
+        if frame["trade_date"].tolist() != dates:
+            raise ValueError(f"{symbol} F0 complete-case dates differ from the frozen population")
+
+    folds = generate_expanding_folds(
+        dates,
+        initial_train_sessions=config["folds"]["initial_train_sessions"],
+        fold_count=config["folds"]["validation_fold_count"],
+    )
+    fold_manifest_path = Path(config["folds"]["manifest_path"])
+    frozen = json.loads(fold_manifest_path.read_text(encoding="utf-8"))["folds"]
+    mismatched = [
+        fold["fold_id"] for fold, reference in zip(folds, frozen, strict=True)
+        if [fold["train_start"], fold["train_end"]] != reference["train_dates"]
+        or [fold["validation_start"], fold["validation_end"]] != reference["validation_dates"]
+    ]
+    if mismatched:
+        raise ValueError(f"Folds {mismatched} differ from the frozen fold manifest")
+
+    return FrozenContext(
+        config=config, config_path=config_path, cutoff=cutoff, symbols=symbols,
+        dates=dates, datasets=datasets, facts=facts, folds=folds,
+        daily_manifest=json.loads(
+            Path(config["data"]["official_daily"]["manifest_path"]).read_text(encoding="utf-8")
+        ),
+        scoring_manifest=scoring_manifest, scoring_manifest_path=scoring_manifest_path,
+        fold_manifest_path=fold_manifest_path, eligible_dates_digest=digest,
+        loaded_paths=loaded_paths, dropped_for_incomplete_f0=dropped,
+    )
 
 
 # --------------------------------------------------------------------------- DQ01
@@ -745,7 +838,7 @@ def run_data_quality(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
         "config": str(config_path),
         "config_sha256": _sha256(config_path),
         "protocol_revision": config["protocol_revision"],
-        "code_sha256": code_sha256(),
+        "code_digests": code_digests(),
         "eligibility_rules": {
             "point_in_time_only": True,
             "required_prior_official_closes": config["eligibility"]["required_prior_official_closes"],
@@ -783,9 +876,13 @@ def run_data_quality(config_path: Path, *, output_dir: Path) -> dict[str, Any]:
         "status": status,
         "created_at": manifest["created_at"],
         "protocol_revision": config["protocol_revision"],
-        "code_sha256": code_sha256(),
+        "code_digests": code_digests(),
         "config_sha256": manifest["config_sha256"],
         "gate_status": {gate["gate"]: ("PASS" if gate["passed"] else "FAIL") for gate in gates},
+        "fact_taxonomy": {
+            "point_in_time_may_gate_eligibility": list(PIT_FACTS),
+            "retrospective_report_only": list(RETROSPECTIVE_FACTS),
+        },
         "gates": gates,
         "distributions": distributions(facts, datasets, folds, eligible),
     }

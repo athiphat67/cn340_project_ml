@@ -50,11 +50,11 @@ config หรือ experiment spec ห้าม override protocol โดยเ�
 ## Workflow ย่อ
 
 ```text
-PHASE 0  Protocol + Target Freeze
+PHASE 0  Protocol + Target Freeze          DONE  T1_GAP
    ↓
-DATA READINESS  DQ01-DQ10 + Scoring Manifest Freeze
+DATA READINESS  DQ01-DQ10 + Manifest Freeze  DONE  1,119 sessions
    ↓
-PHASE 1  Baseline Pipeline
+PHASE 1  Baseline Pipeline                 AWAITING_ACCEPTANCE
    ↓
 PHASE 2  Data / Information Screening
    ↓
@@ -129,7 +129,7 @@ evaluate และบันทึก evidence โดย config เป็นต�
 |---|---|
 | Phase 0 — Protocol + Target Freeze | `DONE` — target `T1_GAP` frozen 2026-09-10 |
 | Data Readiness — DQ01-DQ10 | `DONE` — accepted 2026-09-10, 1,119 sessions |
-| Phase 1 — Baseline | `READY_TO_START` |
+| Phase 1 — Baseline | `AWAITING_ACCEPTANCE` — รันแล้ว ทุก gate PASS |
 | Phase 2 — Data / Information | `NOT_STARTED` |
 | Phase 3 — Feature Family | `NOT_STARTED` |
 | Phase 4 — Model | `NOT_STARTED` |
@@ -151,5 +151,7 @@ Phase 1 เปิดได้แล้ว ส่วน final test ยังล�
 | ผล DQ, distribution และ audit ย้อนกลับ | `04_DATA_READINESS_REPORT.md` |
 | Scoring population ที่ freeze แล้ว | `registries/scoring_manifest.json` |
 | Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest.json` |
+| Reference baseline ที่ M2 ต้องเทียบด้วย | `registries/baseline_reference_manifest.json` |
+| ทะเบียน experiment และคำตัดสิน | `registries/experiment_registry.csv` |
 | Folds ที่ derive จาก population นั้น | `registries/development_folds.json` |
 | หลักฐาน DQ ของ run | `artifacts/task3/v5/data_readiness/<run-id>/` |
