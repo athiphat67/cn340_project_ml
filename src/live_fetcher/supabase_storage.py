@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import json
+from datetime import date, datetime, time
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
 
 
 class StorageError(RuntimeError):
@@ -159,29 +161,49 @@ class SupabaseStorage:
             ) or []
         return observations, candles
 
-    def candle_rows(self, symbol: str, interval: str, limit: int = 120) -> list[dict[str, Any]]:
+    def candle_rows(
+        self,
+        symbol: str,
+        interval: str,
+        limit: int = 120,
+        trade_date: str | None = None,
+    ) -> list[dict[str, Any]]:
         if symbol not in {"ADVANC", "KBANK"} or interval not in {"1m", "5m", "10m", "30m"}:
             raise ValueError("unsupported candle query")
         limit = max(1, min(int(limit), 500))
+        selected_date = date.fromisoformat(trade_date) if trade_date else None
         if interval == "1m":
+            query = [
+                ("select", "observation_time,source_data_time,price,volume_delta"),
+                ("symbol", f"eq.{symbol}"),
+                ("status", "eq.OK"),
+            ]
+            if selected_date:
+                start = datetime.combine(selected_date, time.min, tzinfo=ZoneInfo("Asia/Bangkok"))
+                end = datetime.combine(
+                    selected_date.fromordinal(selected_date.toordinal() + 1),
+                    time.min,
+                    tzinfo=ZoneInfo("Asia/Bangkok"),
+                )
+                query.extend([
+                    ("observation_time", f"gte.{start.isoformat()}"),
+                    ("observation_time", f"lt.{end.isoformat()}"),
+                ])
+            query.extend([("order", "observation_time.desc"), ("limit", str(limit))])
             return self._request(
                 "GET",
                 "observations",
-                query=[
-                    ("select", "observation_time,source_data_time,price,volume_delta"),
-                    ("symbol", f"eq.{symbol}"),
-                    ("status", "eq.OK"),
-                    ("order", "observation_time.desc"),
-                    ("limit", str(limit)),
-                ],
+                query=query,
             ) or []
+        query = [
+            ("select", "timestamp,bar_end,open,high,low,close,volume"),
+            ("symbol", f"eq.{symbol}"),
+        ]
+        if selected_date:
+            query.append(("trade_date", f"eq.{selected_date.isoformat()}"))
+        query.extend([("order", "timestamp.desc"), ("limit", str(limit))])
         return self._request(
             "GET",
             f"candles_{interval}",
-            query=[
-                ("select", "timestamp,bar_end,open,high,low,close,volume"),
-                ("symbol", f"eq.{symbol}"),
-                ("order", "timestamp.desc"),
-                ("limit", str(limit)),
-            ],
+            query=query,
         ) or []

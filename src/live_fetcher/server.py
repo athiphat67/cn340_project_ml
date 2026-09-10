@@ -177,6 +177,16 @@ def market_is_open(now: datetime) -> bool:
     )
 
 
+def market_session(now: datetime) -> str:
+    local = now.astimezone(THAI_TIMEZONE)
+    if local.weekday() >= 5:
+        return "closed"
+    for session, start, end in SESSIONS:
+        if time.fromisoformat(start) <= local.time() < time.fromisoformat(end):
+            return session
+    return "closed"
+
+
 def build_health(storage: SupabaseStorage, *, now: datetime | None = None) -> dict[str, Any]:
     checked_at = now or utc_now()
     try:
@@ -263,6 +273,8 @@ def build_health(storage: SupabaseStorage, *, now: datetime | None = None) -> di
     return {
         "status": overall,
         "checked_at": checked_at.isoformat(),
+        "market_open": market_is_open(checked_at),
+        "market_session": market_session(checked_at),
         "symbols": health,
         "database": "ok",
         "source": "oanor_set",
@@ -297,9 +309,14 @@ class Application:
         if method == "GET" and route == "/api/candles":
             symbol = query.get("symbol", [""])[0].upper()
             interval = query.get("interval", [""])[0]
+            trade_date = query.get("date", [None])[0]
             try:
                 limit = int(query.get("limit", ["120"])[0])
-                rows = self.storage.candle_rows(symbol, interval, limit)
+                rows = (
+                    self.storage.candle_rows(symbol, interval, limit, trade_date)
+                    if trade_date
+                    else self.storage.candle_rows(symbol, interval, limit)
+                )
             except (KeyError, ValueError, TypeError):
                 return self._json(400, {"status": "error", "error": "Invalid candle query"})
             except StorageError:

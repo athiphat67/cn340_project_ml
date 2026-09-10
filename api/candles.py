@@ -16,9 +16,10 @@ class handler(BaseHTTPRequestHandler):
         query = parse_qs(urlsplit(self.path).query)
         symbol = query.get("symbol", [""])[0].upper()
         interval = query.get("interval", [""])[0]
+        trade_date = query.get("date", [None])[0]
         try:
             limit = int(query.get("limit", ["120"])[0])
-            rows = make_storage().candle_rows(symbol, interval, limit)
+            rows = make_storage().candle_rows(symbol, interval, limit, trade_date)
         except (KeyError, ValueError, TypeError):
             send_json(self, 400, {"status": "error", "error": "Invalid candle query"})
             return
