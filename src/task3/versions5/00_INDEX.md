@@ -127,9 +127,9 @@ evaluate และบันทึก evidence โดย config เป็นต�
 
 | Phase | สถานะ |
 |---|---|
-| Phase 0 — Protocol + Target Freeze | `AWAITING_TARGET_FREEZE` |
-| Data Readiness — DQ01-DQ10 | `PASS_AWAITING_OWNER_ACCEPT` |
-| Phase 1 — Baseline | `NOT_STARTED` |
+| Phase 0 — Protocol + Target Freeze | `DONE` — target `T1_GAP` frozen 2026-09-10 |
+| Data Readiness — DQ01-DQ10 | `DONE` — accepted 2026-09-10, 1,119 sessions |
+| Phase 1 — Baseline | `READY_TO_START` |
 | Phase 2 — Data / Information | `NOT_STARTED` |
 | Phase 3 — Feature Family | `NOT_STARTED` |
 | Phase 4 — Model | `NOT_STARTED` |
@@ -140,13 +140,16 @@ evaluate และบันทึก evidence โดย config เป็นต�
 
 Phase 0 protocol, DATA READINESS gates (`DQ01`-`DQ10`) และ development target screen รันแล้ว
 DQ ตัด 5 session ที่คุณภาพ point-in-time ไม่ผ่าน เหลือ eligible 1,119 จาก 1,124 session
-Target recommendation ยังเป็น `T1_GAP` สำหรับทั้งสองหุ้น (ไม่เปลี่ยนจากก่อนทำ DQ)
-แต่ยังรอ owner freeze ก่อนเปิด Phase 1 ส่วน final test ยังล็อกและไม่ถูก experiment loader อ่าน
+Owner accept DATA READINESS และ freeze target `T1_GAP` ทั้งสองหุ้นแล้วเมื่อ 2026-09-10
+โดยใช้ tie-break §8 เพราะไม่มี challenger ผ่านเกณฑ์ 2% และ T1/T2/T3 ทำนายตรงกันจนแยกไม่ออก
+(r = 1.00000, ต่างกันเฉลี่ย < 1/25 tick) — บันทึกไว้ว่า T2/T3 ไม่ได้แพ้ทางหลักฐาน
+Phase 1 เปิดได้แล้ว ส่วน final test ยังล็อกและไม่ถูก experiment loader อ่าน
 
 | เรื่อง | Source of truth |
 |---|---|
 | Data readiness gates และ session classification | `03_PROTOCOL.md` §2.1-§2.3 |
 | ผล DQ, distribution และ audit ย้อนกลับ | `04_DATA_READINESS_REPORT.md` |
 | Scoring population ที่ freeze แล้ว | `registries/scoring_manifest.json` |
+| Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest.json` |
 | Folds ที่ derive จาก population นั้น | `registries/development_folds.json` |
 | หลักฐาน DQ ของ run | `artifacts/task3/v5/data_readiness/<run-id>/` |

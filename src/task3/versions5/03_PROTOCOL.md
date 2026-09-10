@@ -145,6 +145,13 @@ Let `C_t` be the official same-day raw close and `L_t` the last eligible 1-minut
 | `T2_SIMPLE_RETURN` | `C_t / L_t - 1` | `ŷ_price = L_t(1 + ŷ)` |
 | `T3_LOG_RETURN` | `log(C_t / L_t)` | `ŷ_price = L_t exp(ŷ)` |
 
+**Frozen 2026-09-10: `T1_GAP` for both symbols** (`registries/target_manifest.json`). No
+challenger passed the 2% gate; `T1`, `T2` and `T3` fell inside the 0.1 percentage point tie
+band, so the pre-registered tie-break took the simplest inverse. Their price predictions agree
+at `r = 1.00000` with a mean absolute difference under one twenty-fifth of a tick, so `T2` and
+`T3` are recorded as indistinguishable rather than beaten. `T0_RAW_CLOSE` is rejected on merit:
+a level target on a trending series costs 5% (Ridge) to 868% (ExtraTrees, ADVANC) in pooled RMSE.
+
 `T1_GAP` is the engineering reference because zero means no change and the inverse is additive; it
 is not claimed to be a literature standard. `T3_LOG_RETURN` is the research-motivated challenger.
 All four candidates use identical dates, folds, features and anchors. Primary scoring is always in

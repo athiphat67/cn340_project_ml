@@ -73,9 +73,9 @@ M7  One Untouched Final Test
 
 | Milestone | Work status | Readiness | Decision | Evidence |
 |---|---|---|---|---|
-| `M0` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | Protocol, gates, folds และ target recommendation พร้อม; รอ owner freeze |
-| `MD` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | `DQ01`-`DQ10` PASS, scoring manifest + folds freeze; รอ owner accept |
-| `M1` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
+| `M0` | `DONE` | `READY` | `FREEZE` | Target `T1_GAP` freeze 2026-09-10; `registries/target_manifest.json` |
+| `MD` | `DONE` | `READY` | `FREEZE` | `DQ01`-`DQ10` PASS; accept 2026-09-10; 1,119 sessions |
+| `M1` | `NOT_STARTED` | `READY` | `PENDING` | Entry gate เปิดแล้ว |
 | `M2` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M3` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M4` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |

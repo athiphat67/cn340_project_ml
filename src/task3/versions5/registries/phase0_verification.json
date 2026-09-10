@@ -1,6 +1,6 @@
 {
   "run_id": "phase0-target-screen-20260910T0215",
-  "status": "PASS_AWAITING_OWNER_TARGET_FREEZE",
+  "status": "PASS_TARGET_FROZEN",
   "protocol_revision": "5.0-phase0",
   "development_only": true,
   "final_test_status": "LOCKED_NOT_READ",
@@ -82,7 +82,8 @@
           "SHORT_SESSION_OR_HALT"
         ]
       }
-    ]
+    ],
+    "owner_accept": "ACCEPTED_2026-09-10_BY_big"
   },
   "hard_gates": {
     "PRICE_BASIS": "PASS",
@@ -140,5 +141,9 @@
       "run_id": "phase0-target-screen-20260910T0030",
       "reason": "Ran before the DATA READINESS phase existed. Its 1,123-session population included 4 sessions whose point-in-time intraday quality fails DQ03/DQ04/DQ05, and EXACT_FOLD_MANIFEST, FINAL_TEST_ISOLATION and the run status were hard-coded literals rather than evaluated checks."
     }
-  ]
+  ],
+  "frozen_target": {
+    "KBANK": "T1_GAP",
+    "ADVANC": "T1_GAP"
+  }
 }

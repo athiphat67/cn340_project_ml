@@ -2,7 +2,7 @@
   "protocol_revision": "5.0-phase0",
   "approved_by": "big",
   "approved_on": "2026-09-10",
-  "decision_status": "TARGET_RECOMMENDATION_AWAITING_OWNER_FREEZE",
+  "decision_status": "PHASE0_CLOSED_TARGET_FROZEN",
   "hard_gates": {
     "PRICE_BASIS": "RESOLVED_BY_MASTER_PRICES_V1_2",
     "TIMESTAMP_SEMANTICS": "PASS",
@@ -40,7 +40,10 @@
     "KBANK": "RECOMMEND_T1_GAP",
     "ADVANC": "RECOMMEND_T1_GAP",
     "unchanged_after_data_readiness": true,
-    "owner_freeze": "PENDING"
+    "owner_freeze": "FROZEN_T1_GAP_BOTH_SYMBOLS",
+    "frozen_on": "2026-09-10",
+    "freeze_basis": "section 8 tie-break; no challenger passed the 2% gate",
+    "target_manifest": "src/task3/versions5/registries/target_manifest.json"
   },
   "data_readiness": {
     "run_id": "dq-20260910T0215",
@@ -54,7 +57,10 @@
       "2022-04-18",
       "2025-03-28"
     ],
-    "owner_accept": "PENDING"
+    "owner_accept": "ACCEPTED",
+    "accepted_by": "big",
+    "accepted_on": "2026-09-10",
+    "accepted_scope": "The 5 excluded sessions are correct and scoring_manifest.json (1,119 sessions, eligible_dates_sha256 b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477) is the frozen population for every phase through Phase 7."
   },
   "code_sha256": "9a0c509d7e06d6289c14cb6054bc3fde78801902096d5bb2cc6cd6f5ee668cca"
 }
