@@ -1,8 +1,9 @@
 # Task 3 v5.2 — MF final-freeze and one-test plan
 
-- Status: `DRAFT_FOR_OWNER_REVIEW`; written `2026-09-11`; **not authorized to implement or open the final test**.
+- Status: `APPROVED_FOR_IMPLEMENTATION`; written and approved by `big` on `2026-09-11`;
+  **not authorized to open the final test**.
 - Parent: accepted [M6 robustness result](17_M6_ROBUSTNESS_REPORT.md).
-- Proposed milestone: `MF`; no experiment-registry entry exists yet.
+- Milestone: `MF`; implementation and development-only verification authorized.
 - Candidate: accepted static `M5_RIDGE` procedure for KBANK and ADVANC.
 - Final test: `LOCKED_NOT_READ`.
 
@@ -191,7 +192,7 @@ seen, this holdout becomes development information and a new future holdout is r
 
 ## 10. Approval boundary
 
-Approval of this plan would authorize MF implementation, development/fixture tests and
-commits only. It would not authorize reading, hashing, decoding or evaluating the sealed
+Approval of this plan authorizes MF implementation, development/fixture tests and
+commits only. It does not authorize reading, hashing, decoding or evaluating the sealed
 files. After implementation, the owner reviews the concrete manifest and separately
 decides whether to freeze it. Opening M7 then requires another explicit authorization.

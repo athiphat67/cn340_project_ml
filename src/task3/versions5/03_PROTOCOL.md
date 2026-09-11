@@ -443,3 +443,24 @@ fail closed and cannot silently use B0.
 The maximum is 1,424 physical fits per pass and 2,848 across primary plus reproduction.
 No adaptive retry or extension is permitted. Passing M6 creates a freeze-eligible
 candidate only; MF approval and the single final-test opening remain separate decisions.
+
+## 13. MF implementation contract — final freeze (revision 5.2)
+
+Approved for implementation and development-only verification on 2026-09-11. The
+plan of record is `18_MF_FINAL_FREEZE_PLAN.md`; sealed access remains prohibited.
+
+The proposed final system loads the exact M5 full-development calibrated Ridge states:
+KBANK alpha 10 and ADVANC alpha 100, both with price-space lambda 0.10. It uses T3,
+D0 and the registered F0+F1 order. The fitted state, scalers and settings remain static
+through the final period. Earlier final-period observations may enter later dates'
+point-in-time feature history, but no final label may refit or alter the model.
+
+Prediction and evaluation are separate stages. Predictions for the complete frozen
+population are persisted and hashed before official-close labels are joined. The final
+report uses the metrics and slices frozen in the MF plan, has no performance pass gate,
+and cannot initiate tuning or a retry. A technical failure is retained and reported;
+there is no silent B0 fallback.
+
+MF implementation and dry runs must reject sealed paths. M7 additionally requires a
+`FROZEN` final-system manifest and a single-use authorization whose run ID and manifest
+SHA-256 match the exact command. MF acceptance and M7 opening are separate owner actions.
