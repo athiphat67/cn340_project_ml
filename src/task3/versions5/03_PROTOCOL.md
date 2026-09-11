@@ -395,3 +395,51 @@ advance that symbol to M6. If full-development calibration selects B0, record
 
 The final test remains locked. Trial history, selection records, predictions,
 fit counts, failures and deterministic reproduction are mandatory evidence.
+
+## 12. M6 amendment — ablation, sensitivity and robustness (revision 5.2)
+
+Approved by the owner on 2026-09-11 before the first M6 fit. The plan of record is
+`16_M6_ROBUSTNESS_PLAN.md`, with preregistration
+`experiment_specs/EXP_M6_ROBUSTNESS_V52.md` and machine values in
+`configs/phase6_v52.yaml`.
+
+### 12.1 Complete-procedure variations
+
+M6 evaluates the accepted nested `M5_RIDGE` procedure, separately per symbol. Eight
+variations rerun the entire inner-selection and outer-refit procedure: T0, T1 and T2
+with full F0+F1, plus T3 with all F1 removed and with each of the four F1 variables
+removed individually. Pinned M5 T3/F0+F1 predictions remain the reference. Full-
+development calibration values may not be used to reconstruct historical outer
+predictions.
+
+Four local policies perturb each outer fold's inner-selected setting by one registered
+alpha or lambda grid step. Alpha policies refit on that fold's outer training prefix;
+lambda policies reuse its base prediction. They are diagnostics and cannot be promoted.
+
+### 12.2 Freeze gates
+
+The pinned candidate must retain all four M5 B0 gates. It must beat the F0-only
+procedure in pooled RMSE and in at least three of four outer folds. Freeze is withheld
+when any individual feature removal, alternate target, or local hyperparameter policy
+both passes the four B0 gates and improves pooled RMSE by at least 1% over pinned M5.
+This is a project materiality threshold, not a literature constant.
+
+Volatility regimes use Q25/Q75 learned only from each outer training prefix. The
+cutoff-price regimes are below 200 THB and at least 200 THB. A point-in-time regime
+with at least 50 pooled validation rows blocks freeze when candidate RMSE exceeds B0
+by more than 5%. Calendar-year and label-defined zero/move-direction slices are report
+only. Slice definitions and support rules cannot change after results are read.
+
+### 12.3 Technical and operational gates
+
+Every variation must cover the same 741 outer rows per symbol with finite predictions.
+All target inverses, train-only scaling, label/feature perturbation boundaries,
+chronology, pinned inputs, serialization within `1e-12`, fit accounting, provenance,
+final-test isolation and deterministic reproduction must pass. Thirty evenly spaced
+local two-symbol replays must each complete feature-to-prediction work within five
+seconds; provider network arrival is outside this local gate. Operational failures
+fail closed and cannot silently use B0.
+
+The maximum is 1,424 physical fits per pass and 2,848 across primary plus reproduction.
+No adaptive retry or extension is permitted. Passing M6 creates a freeze-eligible
+candidate only; MF approval and the single final-test opening remain separate decisions.
