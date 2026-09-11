@@ -79,7 +79,7 @@ M7  One Untouched Final Test
 | `M2` | `DONE` (rev 5.2) | `READY` | `REJECT` | ทุก information family = `REJECT`, ADVANC sector/peer = `DATA_UNAVAILABLE`; accept 2026-09-10; champion `D0_TARGET_STOCK_ONLY`; ยืนยันซ้ำใต้ T1 (`v52-t1-20260910`); `registries/accepted_information_set_v52.json`; runs `m2-intraday-run-c/d-20260910` |
 | `M3` | `DONE` | `READY` | `FREEZE` | owner accepted 2026-09-10; F0+F1 frozen for both symbols; F2/F3 REJECT; `registries/feature_registry_v52.json` |
 | `M4` | `DONE` | `NOT_READY` | `REJECT` | Owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้นตามกฎเดิม; `13_M4_MODEL_COMPARISON_REPORT.md` §7; no advancement to M5 |
-| `M5` | `IN_PROGRESS` | `READY` | `PENDING` | Owner approved bounded M5-R exception 2026-09-11 for nested Ridge/ExtraTrees tuning; no M4 finalist relabeling; run pending |
+| `M5` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | Runs `m5-tuning-run-a/b-20260911` PASS and reproduce exactly; Ridge proposed for both symbols; owner decision pending |
 | `M6` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `MF` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M7` | `NOT_STARTED` | `LOCKED` | `PENDING` | Final test ยังห้ามอ่าน |

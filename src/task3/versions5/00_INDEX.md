@@ -46,6 +46,9 @@ version ก่อนหน้ามาใช้เป็นหลักฐาน
 12_M4_MODEL_PLAN.md (APPROVED) → 13_M4_MODEL_COMPARISON_REPORT.md
 "M4 เทียบโมเดลอะไร ด้วยกฎใด และผลออกมาอย่างไร?"
         ↓
+14_M5_TUNING_PLAN.md (APPROVED) → 15_M5_TUNING_REPORT.md
+"M5-R tune และ shrink provisional procedures อย่างไร และตัวใดผ่าน outer gates?"
+        ↓
 registries/ + experiment_specs/ + configs/
 "อะไรได้รับอนุมัติก่อนรัน และ experiment เปลี่ยนอะไร?"
         ↓
@@ -157,7 +160,7 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase 2 — Data / Information | `DONE` — accepted 2026-09-10; D0 frozen |
 | Phase 3 — Feature Family | `DONE` — accepted 2026-09-10; F0+F1 frozen for both symbols |
 | Phase 4 — Model | `DONE` — owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้น; `NOT_READY` for M5 |
-| Phase 5 — Tuning | `IN_PROGRESS / READY` — owner approved bounded M5-R exception 2026-09-11; run pending |
+| Phase 5 — Tuning | `AWAITING_OWNER_ACCEPTANCE / NOT_READY` — two valid runs propose Ridge for both symbols |
 | Phase 6 — Ablation / Robustness | `NOT_STARTED` |
 | Freeze checkpoint | `NOT_READY` |
 | Phase 7 — Final Test | `LOCKED_NOT_READ` |
