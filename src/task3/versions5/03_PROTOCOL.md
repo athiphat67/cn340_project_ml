@@ -339,3 +339,59 @@ OpenMP-linked import, both because the plan asks for single-threaded execution a
 because this environment cannot hold two OpenMP runtimes in one process without a
 segfault or a deadlock. Torch runs with deterministic algorithms enabled and one thread.
 Reproducibility is claimed only within the pinned environment recorded in each run manifest.
+
+## 11. M5 amendment — constrained tuning after no finalists (revision 5.2)
+
+Approved by the owner on 2026-09-11 before the first M5 fit. The plan of record is
+`14_M5_TUNING_PLAN.md`, with preregistration
+`experiment_specs/EXP_M5_CONSTRAINED_TUNING_V52.md` and machine values in
+`configs/phase5_v52.yaml`.
+
+### 11.1 Provisional research entrants
+
+M4 remains closed with no finalists. For this bounded continuation only,
+`A01_RIDGE` and `A03_ET` enter as provisional research procedures for each symbol;
+they are not retrospectively relabelled M4 finalists. This is an explicit exception
+to the ordinary M5 entry gate and was motivated by already-observed development
+results. M5 evidence is therefore adaptive development evidence, not a fresh
+confirmation of the family choice.
+
+### 11.2 Tuned procedure and search
+
+The complete prediction procedure is
+`p_final = L_t + lambda * (p_base - L_t)`, where `p_base` is the price reconstructed
+from the fitted T3 model. `lambda` is selected from
+`[0, 0.05, 0.10, 0.25, 0.50, 0.75, 1.00]`. Zero is an explicit B0-only selection
+outcome rather than a fallback for a technical failure.
+
+Ridge searches seven fixed alpha values; ExtraTrees searches the twelve fixed
+combinations of leaf size, depth and feature fraction recorded in the config.
+No feature, target, scoring row, imputation, rounding, clipping, sample weight,
+new model family or adaptive trial extension is permitted.
+
+### 11.3 Nested chronological selection
+
+Each original outer training prefix receives three expanding inner validation
+blocks after an initial 189-session training prefix. Hyperparameters and lambda
+are selected using inner OOF predictions only. The selected base model is refit on
+the full outer training prefix and evaluated once on that fold's outer validation
+block. Outer labels cannot change the fold's selected settings or predictions.
+
+A nonzero inner setting is feasible only when it beats inner B0 in pooled price
+RMSE, wins at least two of three inner blocks, has no inner-block RMSE degradation
+above 5%, and has pooled MAE degradation no greater than 1%. If none is feasible,
+the outer fold selects B0. Full-development calibration applies the identical
+selection algorithm after outer eligibility is established.
+
+### 11.4 Outer decision and terminal outcomes
+
+The four M4 outer gates remain unchanged: strict pooled price-RMSE improvement
+against B0, wins in at least three of four folds, no fold degradation above 5%,
+and pooled price-MAE degradation no greater than 1%. An eligible procedure may
+be proposed as champion per symbol, with a 0.1% practical tie and Ridge before
+ExtraTrees. If neither procedure passes, record `NO_ELIGIBLE_CHAMPION` and do not
+advance that symbol to M6. If full-development calibration selects B0, record
+`NO_NONZERO_CALIBRATED_MODEL` and withhold M6 readiness.
+
+The final test remains locked. Trial history, selection records, predictions,
+fit counts, failures and deterministic reproduction are mandatory evidence.

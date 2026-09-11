@@ -1,24 +1,24 @@
 # Task 3 v5.2 — M5 Finalist Tuning: proposed research continuation
 
-- Status: `DRAFT_FOR_OWNER_REVIEW`, written `2026-09-11`; **not authorized to run**.
-- M4 remains `DONE`, no finalists, and M5 remains `NOT_STARTED / NOT_READY`.
-- Proposed revision ID: `m5-constrained-tuning-v52`; not yet a registered experiment.
+- Status: `APPROVED_FOR_RUN`, written and approved by the owner `big` on `2026-09-11`.
+- M4 remains `DONE`, no finalists; M5-R opens through the explicit exception below.
+- Revision ID: `m5-constrained-tuning-v52`; registered before the first fit.
 - Scope: two existing model families, nested chronological tuning, and benchmark shrinkage.
 - Final test: `LOCKED_NOT_READ`. No test data or v1–v3 embargoed results were used for this plan.
 - Literature review: [M5 methods research](studies/M5_METHODS_RESEARCH.md).
 
-## 1. Decision needed before implementation or fitting
+## 1. Approval and protocol path
 
 The [M4 closure](13_M4_MODEL_COMPARISON_REPORT.md) found no finalist under
 [protocol §10.5](03_PROTOCOL.md). The [M5 entry gate](02_MILESTONES.md) therefore
 does not permit tuning today. Approval of this document's drafting is not experiment approval.
 
-Proposed explicit amendment: admit `A01_RIDGE` and `A03_ET`, for each symbol, as
+The approved explicit amendment admits `A01_RIDGE` and `A03_ET`, for each symbol, as
 **provisional research entrants** to a bounded M5 follow-up. They are not retrospectively
 made M4 finalists. Their admission uses observed development evidence and is disclosed
 as such. No claim of fresh confirmatory model selection is made.
 
-The amendment must authorize these three changes together before a run:
+The owner authorized these three changes together before the run:
 
 1. An exception to the M4-finalist prerequisite for these two families only.
 2. Three inner chronological folds for hyperparameter selection inside each existing outer fold.
@@ -29,9 +29,9 @@ not approved, M5 stays blocked; the same proposal can instead be registered as a
 separate follow-up before considering a later M5. Do not run both routes on the same
 evidence and describe them as independent confirmations.
 
-Before execution, update `01_WORKFLOW.md`, `02_MILESTONES.md`, `03_PROTOCOL.md` and
-the experiment registry consistently, and create a preregistration and machine config.
-Those are proposed implementation deliverables, not files changed by this draft.
+Before execution, `02_MILESTONES.md`, `03_PROTOCOL.md` and the experiment registry
+are updated consistently, with a preregistration and machine config. The workflow
+sequence is unchanged; the exception is recorded at the affected M4/M5 boundary.
 
 ## 2. Research question and hypotheses
 
@@ -292,13 +292,12 @@ outer predictions, selection records, scalers, full estimator parameters, refere
 metrics, diagnostics, coverage, verification, environment/code/input digests and fit counts.
 The report must distinguish `RUN_VALID` from `CHAMPION_ELIGIBLE`.
 
-## 12. Reviewable approval scope
+## 12. Approved scope
 
-Approve or revise this bounded design before implementation: provisional Ridge/ExtraTrees
-admission for both symbols; the price-mixture prediction policy; exact search and inner
-folds; unchanged outer gates; maximum 1,092 fits including reproduction/calibration;
-and terminal outcomes when no model qualifies. Protocol and preregistration must be
-consistent before the first fit. This draft itself changes none of the approved contracts.
+The owner approved this bounded design before implementation and fitting: provisional
+Ridge/ExtraTrees admission for both symbols; the price-mixture prediction policy;
+exact search and inner folds; unchanged outer gates; maximum 1,092 fits including
+reproduction/calibration; and terminal outcomes when no model qualifies.
 
 M6 then examines approved proposed champions, including target sensitivity and seed
 robustness. Final freeze and the one final-test opening remain later, separate decisions.
