@@ -1,6 +1,7 @@
 # Task 3 v5.2 — M5 constrained tuning report
 
-- Status: `AWAITING_OWNER_ACCEPTANCE`; report date `2026-09-11`.
+- Status: `ACCEPTED` — owner accepted `M5_RIDGE` for both symbols on `2026-09-11`.
+  Report date `2026-09-11`.
 - Plan: [14_M5_TUNING_PLAN.md](14_M5_TUNING_PLAN.md).
 - Preregistration: [EXP_M5_CONSTRAINED_TUNING_V52.md](experiment_specs/EXP_M5_CONSTRAINED_TUNING_V52.md).
 - Runs: primary `m5-tuning-run-a-20260911`, reproduction `m5-tuning-run-b-20260911`.
@@ -17,7 +18,8 @@ for bringing pooled MAE harm below the original 1% limit.
 This is adaptive development evidence. M4 results motivated both the provisional
 families and benchmark shrinkage; nested inner selection prevents outer labels from
 selecting each outer fold's settings, but it does not erase the earlier use of these
-development dates. Owner acceptance is required before either symbol enters M6.
+development dates. The owner accepted both proposed champions on 2026-09-11.
+M6 may be planned, but its scope and gates require approval before any robustness fit.
 
 ## 2. Outer results and gates
 
@@ -131,21 +133,22 @@ Both runs pass every registered verification gate:
 - Loaded paths contain only the three physically separated development snapshot files.
 
 Same-seed reproduction establishes determinism in the pinned environment. It is
-not independent evidence of seed robustness; that check remains in M6.
+not independent evidence of statistical stability. M6 reviews local alpha/lambda
+sensitivity; a multi-seed sweep is inapplicable to deterministic Ridge `solver="svd"`.
 
-## 8. Proposed owner decision
+## 8. Owner decision — accepted 2026-09-11
 
-Accept `M5_RIDGE` as the proposed champion for KBANK and ADVANC and open M6 for
-robustness, target sensitivity and ablation under a separately approved plan.
-Preserve the following qualifications in the M6 entry record:
+The owner accepted `M5_RIDGE` as the proposed champion for KBANK and ADVANC and
+authorized preparation of an M6 robustness, target-sensitivity and ablation plan.
+The M6 entry record preserves these qualifications:
 
 1. Family admission and the shrinkage question were informed by M4 development results.
 2. Gains over B0 are positive and consistent by fold, but small: 0.33% and 0.54% RMSE.
 3. The procedure deliberately accepts a measured MAE harm below the frozen 1% limit.
 4. ADVANC's inner-selected hyperparameters vary across outer folds.
 
-If the owner does not accept the proposal, M5 closes without an M6-ready champion;
-the test remains locked in either case until M6 and final freeze are complete.
+M5 is `DONE + READY + PROMOTE`. This acceptance does not approve M6 experiment
+values or open the final test; both remain later decisions.
 
 ## 9. Artifacts
 

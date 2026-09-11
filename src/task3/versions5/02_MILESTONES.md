@@ -78,9 +78,9 @@ M7  One Untouched Final Test
 | `M1` | `DONE` (rev 5.2) | `READY` | `FREEZE` | rerun บน T3 + scale-free; ADVANC `B1_TRAIN_MEAN` ชนะ `B0` 0.11% ตัวเดียวในโปรเจกต์ **แต่ชัยชนะนี้หายไปภายใต้ T1** (run `v52-t1-20260910`) ใต้ T1 ไม่มีอะไรชนะ `B0`; run `v52-20260910` |
 | `M2` | `DONE` (rev 5.2) | `READY` | `REJECT` | ทุก information family = `REJECT`, ADVANC sector/peer = `DATA_UNAVAILABLE`; accept 2026-09-10; champion `D0_TARGET_STOCK_ONLY`; ยืนยันซ้ำใต้ T1 (`v52-t1-20260910`); `registries/accepted_information_set_v52.json`; runs `m2-intraday-run-c/d-20260910` |
 | `M3` | `DONE` | `READY` | `FREEZE` | owner accepted 2026-09-10; F0+F1 frozen for both symbols; F2/F3 REJECT; `registries/feature_registry_v52.json` |
-| `M4` | `DONE` | `NOT_READY` | `REJECT` | Owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้นตามกฎเดิม; `13_M4_MODEL_COMPARISON_REPORT.md` §7; no advancement to M5 |
-| `M5` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | Runs `m5-tuning-run-a/b-20260911` PASS and reproduce exactly; Ridge proposed for both symbols; owner decision pending |
-| `M6` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
+| `M4` | `DONE` | `NOT_READY` | `REJECT` | Owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้นตามกฎเดิม; bounded M5-R exception was approved and recorded separately; `13_M4_MODEL_COMPARISON_REPORT.md` §7 |
+| `M5` | `DONE` | `READY` | `PROMOTE` | Owner accepted nested/shrunk Ridge for both symbols 2026-09-11; runs `m5-tuning-run-a/b-20260911` PASS and reproduce exactly |
+| `M6` | `NOT_STARTED` | `NOT_READY` | `PENDING` | `16_M6_ROBUSTNESS_PLAN.md` drafted; exact scope/gates/budget await approval |
 | `MF` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M7` | `NOT_STARTED` | `LOCKED` | `PENDING` | Final test ยังห้ามอ่าน |
 

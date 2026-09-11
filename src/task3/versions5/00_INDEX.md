@@ -49,6 +49,9 @@ version ก่อนหน้ามาใช้เป็นหลักฐาน
 14_M5_TUNING_PLAN.md (APPROVED) → 15_M5_TUNING_REPORT.md
 "M5-R tune และ shrink provisional procedures อย่างไร และตัวใดผ่าน outer gates?"
         ↓
+16_M6_ROBUSTNESS_PLAN.md (DRAFT)
+"M6 จะทดสอบ ablation, target sensitivity, regime harm และ operational robustness ด้วย gate ใด?"
+        ↓
 registries/ + experiment_specs/ + configs/
 "อะไรได้รับอนุมัติก่อนรัน และ experiment เปลี่ยนอะไร?"
         ↓
@@ -159,9 +162,9 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase 1 — Baseline | `DONE` — accepted 2026-09-10, B0 is the reference champion |
 | Phase 2 — Data / Information | `DONE` — accepted 2026-09-10; D0 frozen |
 | Phase 3 — Feature Family | `DONE` — accepted 2026-09-10; F0+F1 frozen for both symbols |
-| Phase 4 — Model | `DONE` — owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้น; `NOT_READY` for M5 |
-| Phase 5 — Tuning | `AWAITING_OWNER_ACCEPTANCE / NOT_READY` — two valid runs propose Ridge for both symbols |
-| Phase 6 — Ablation / Robustness | `NOT_STARTED` |
+| Phase 4 — Model | `DONE` — owner accepted 2026-09-11; no finalist under the original rule; bounded M5-R exception recorded separately |
+| Phase 5 — Tuning | `DONE / READY` — owner accepted nested/shrunk Ridge for both symbols 2026-09-11 |
+| Phase 6 — Ablation / Robustness | `NOT_STARTED / NOT_READY` — plan drafted; approval pending |
 | Freeze checkpoint | `NOT_READY` |
 | Phase 7 — Final Test | `LOCKED_NOT_READ` |
 
@@ -178,9 +181,11 @@ M4 ได้รับอนุมัติเต็ม scope เมื่อ 202
 รันสองรอบและได้ผลเหมือนกันทุกแถว ทุก verification gate ผ่าน แต่ **ไม่มี candidate ใดผ่านกฎ finalist**
 ทุกตัวตกที่ gate เดียวกันคือ MAE ห้ามแย่ลงเกิน 1% ซึ่งตัวที่ดีที่สุดยังแย่ลง 5.00%
 owner รับผลและปิด M4 ตามกฎเดิมเมื่อ 2026-09-11: ไม่มี finalist ทั้งสองหุ้น และ B0 ยังคงเป็น
-reference champion จึงยังไม่เปิด M5 การปิด milestone ไม่ได้แปลว่าผ่าน gate เพื่อส่งต่อ
-คำอธิบาย error decomposition และข้อจำกัดอยู่ใน `13_M4_MODEL_COMPARISON_REPORT.md` §4/§7
-การทดลองต่อหรือการแก้ protocol ต้องได้รับอนุมัติแยกต่างหาก; final test ยังล็อกและไม่ถูกอ่าน
+reference champion จากนั้น owner อนุมัติ bounded M5-R exception แยกต่างหากเพื่อทดสอบ nested
+Ridge/ExtraTrees tuning กับ price-space shrinkage โดยไม่ย้อนแก้คำตัดสิน M4 M5-R รันสองรอบ
+ผ่าน verification และ reproduce ตรงกัน แล้ว owner รับ `M5_RIDGE` สำหรับทั้งสองหุ้นเมื่อ
+2026-09-11 ตาม `15_M5_TUNING_REPORT.md` ขณะนี้มีเพียงร่าง M6 สำหรับพิจารณา;
+final test ยังล็อกและไม่ถูกอ่าน
 
 | เรื่อง | Source of truth |
 |---|---|
@@ -193,6 +198,8 @@ reference champion จึงยังไม่เปิด M5 การปิด
 | Preregistration ของ M4 | `experiment_specs/EXP_M4_MODEL_COMPARISON_V52.md` |
 | กฎ M4 ที่บังคับใช้ (anchors เป็น candidate ได้, Track B, Hurdle, finalist rule, thread) | `03_PROTOCOL.md` §10 |
 | ผลและคำตัดสิน M4 | [13_M4_MODEL_COMPARISON_REPORT.md](13_M4_MODEL_COMPARISON_REPORT.md) |
+| แผนและผล M5 constrained tuning | [14_M5_TUNING_PLAN.md](14_M5_TUNING_PLAN.md); [15_M5_TUNING_REPORT.md](15_M5_TUNING_REPORT.md) |
+| ร่างแผน M6 robustness | [16_M6_ROBUSTNESS_PLAN.md](16_M6_ROBUSTNESS_PLAN.md) |
 | Frozen feature pool สำหรับ M4 | `registries/feature_registry_v52.json` |
 | Scoring population ที่ freeze แล้ว | `registries/scoring_manifest_v52.json` |
 | Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest_v52.json` |
