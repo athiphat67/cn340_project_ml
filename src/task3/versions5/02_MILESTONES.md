@@ -81,7 +81,7 @@ M7  One Untouched Final Test
 | `M4` | `DONE` | `NOT_READY` | `REJECT` | Owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้นตามกฎเดิม; bounded M5-R exception was approved and recorded separately; `13_M4_MODEL_COMPARISON_REPORT.md` §7 |
 | `M5` | `DONE` | `READY` | `PROMOTE` | Owner accepted nested/shrunk Ridge for both symbols 2026-09-11; runs `m5-tuning-run-a/b-20260911` PASS and reproduce exactly |
 | `M6` | `DONE` | `READY` | `PROMOTE` | Owner accepted both `FREEZE_ELIGIBLE` candidates 2026-09-11; runs `m6-robustness-run-a/b-20260911` PASS and reproduce exactly |
-| `MF` | `NOT_STARTED` | `NOT_READY` | `PENDING` | `18_MF_FINAL_FREEZE_PLAN.md` drafted; implementation and immutable-manifest approval pending |
+| `MF` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | Implementation committed; two development-only dry runs PASS 17/17 gates and reproduce; `final_system_manifest_v52.json` awaits owner freeze |
 | `M7` | `NOT_STARTED` | `LOCKED` | `PENDING` | Final test ยังห้ามอ่าน |
 
 ## 4. M0 — Research Protocol and Target Freeze

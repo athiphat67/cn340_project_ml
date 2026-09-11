@@ -52,8 +52,8 @@ version ก่อนหน้ามาใช้เป็นหลักฐาน
 16_M6_ROBUSTNESS_PLAN.md (APPROVED) → 17_M6_ROBUSTNESS_REPORT.md
 "M6 ทดสอบ ablation, target sensitivity, regime harm และ operational robustness แล้วได้ผลอะไร?"
         ↓
-18_MF_FINAL_FREEZE_PLAN.md (DRAFT)
-"ระบบ final จะตรึงอะไร และเปิด untouched test อย่างไรโดยไม่เหลือ decision เชิงพัฒนา?"
+18_MF_FINAL_FREEZE_PLAN.md (APPROVED) → 19_MF_FINAL_FREEZE_REPORT.md
+"ระบบ final ตรึงอะไร dry-run ผ่านหรือไม่ และมีหลักฐานอะไรให้ owner ตรวจรับ?"
         ↓
 registries/ + experiment_specs/ + configs/
 "อะไรได้รับอนุมัติก่อนรัน และ experiment เปลี่ยนอะไร?"
@@ -93,11 +93,11 @@ PHASE 3  Feature Family Screening          DONE  F0+F1 frozen for both symbols
    ↓
 PHASE 4  Model Comparison                  DONE  ไม่มี finalist; NOT_READY for M5
    ↓
-PHASE 5  Finalist Tuning
+PHASE 5  Finalist Tuning                 DONE  M5_RIDGE for both symbols
    ↓
-PHASE 6  Ablation / Interaction / Robustness
+PHASE 6  Ablation / Interaction / Robustness  DONE  both FREEZE_ELIGIBLE
    ↓
-FREEZE    Target + Data + Features + Model + Hyperparameters + Procedure
+FREEZE    Target + Data + Features + Model + Hyperparameters + Procedure  AWAITING OWNER
    ↓
 PHASE 7  One Untouched Final Test
    ↓
@@ -168,7 +168,7 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase 4 — Model | `DONE` — owner accepted 2026-09-11; no finalist under the original rule; bounded M5-R exception recorded separately |
 | Phase 5 — Tuning | `DONE / READY` — owner accepted nested/shrunk Ridge for both symbols 2026-09-11 |
 | Phase 6 — Ablation / Robustness | `DONE / READY` — owner accepted both freeze-eligible candidates 2026-09-11 |
-| Freeze checkpoint | `NOT_STARTED / NOT_READY` — plan drafted; implementation and immutable manifest not approved |
+| Freeze checkpoint | `AWAITING_ACCEPTANCE / NOT_READY` — implementation and two development dry runs PASS; candidate manifest awaits owner freeze |
 | Phase 7 — Final Test | `LOCKED_NOT_READ` |
 
 Phase 0, DATA READINESS และ Phase 1 ของ revision 5.2 ได้รับการยืนยันเมื่อ 2026-09-10
@@ -187,8 +187,10 @@ owner รับผลและปิด M4 ตามกฎเดิมเมื�
 reference champion จากนั้น owner อนุมัติ bounded M5-R exception แยกต่างหากเพื่อทดสอบ nested
 Ridge/ExtraTrees tuning กับ price-space shrinkage โดยไม่ย้อนแก้คำตัดสิน M4 M5-R รันสองรอบ
 ผ่าน verification และ reproduce ตรงกัน แล้ว owner รับ `M5_RIDGE` สำหรับทั้งสองหุ้นเมื่อ
-2026-09-11 ตาม `15_M5_TUNING_REPORT.md` ขณะนี้มีเพียงร่าง M6 สำหรับพิจารณา;
-final test ยังล็อกและไม่ถูกอ่าน
+2026-09-11 ตาม `15_M5_TUNING_REPORT.md` M6 ผ่าน robustness gates และ owner รับ candidate
+ทั้งสองตัวเข้าสู่ MF จากนั้น MF implementation และ development dry run สองรอบผ่านแล้ว;
+candidate manifest รอ owner freeze ตาม `19_MF_FINAL_FREEZE_REPORT.md` และ final test ยังล็อก
+ไม่ถูกอ่าน
 
 | เรื่อง | Source of truth |
 |---|---|
@@ -203,7 +205,7 @@ final test ยังล็อกและไม่ถูกอ่าน
 | ผลและคำตัดสิน M4 | [13_M4_MODEL_COMPARISON_REPORT.md](13_M4_MODEL_COMPARISON_REPORT.md) |
 | แผนและผล M5 constrained tuning | [14_M5_TUNING_PLAN.md](14_M5_TUNING_PLAN.md); [15_M5_TUNING_REPORT.md](15_M5_TUNING_REPORT.md) |
 | แผนและผล M6 robustness | [16_M6_ROBUSTNESS_PLAN.md](16_M6_ROBUSTNESS_PLAN.md); [17_M6_ROBUSTNESS_REPORT.md](17_M6_ROBUSTNESS_REPORT.md) |
-| ร่างแผน MF final freeze | [18_MF_FINAL_FREEZE_PLAN.md](18_MF_FINAL_FREEZE_PLAN.md) |
+| แผนและ readiness report ของ MF final freeze | [18_MF_FINAL_FREEZE_PLAN.md](18_MF_FINAL_FREEZE_PLAN.md); [19_MF_FINAL_FREEZE_REPORT.md](19_MF_FINAL_FREEZE_REPORT.md) |
 | Frozen feature pool สำหรับ M4 | `registries/feature_registry_v52.json` |
 | Scoring population ที่ freeze แล้ว | `registries/scoring_manifest_v52.json` |
 | Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest_v52.json` |

@@ -27,6 +27,7 @@ def frozen_paths(config_path: Path, config: dict[str, Any]) -> list[Path]:
     return [
         config_path,
         Path(config["plan"]),
+        Path("src/task3/versions5/03_PROTOCOL.md"),
         Path(config["base_config"]),
         Path(config["model_bundle"]),
         Path(config["calibration"]),
@@ -45,6 +46,7 @@ def frozen_paths(config_path: Path, config: dict[str, Any]) -> list[Path]:
         Path("src/task3/versions5/pipeline/evaluation.py"),
         Path("src/task3/versions5/pipeline/peer_snapshot.py"),
         Path(config["output"]["report_template"]),
+        Path("src/task3/versions5/registries/final_test_authorization_v52.json.example"),
         Path("src/task3/versions5/17_M6_ROBUSTNESS_REPORT.md"),
     ]
 
@@ -85,7 +87,8 @@ def build_manifest(config_path: Path, implementation_commit: str) -> dict[str, A
         "source_hashes": source_hashes,
         "frozen_files": [{"path": str(path), "sha256": sha256(path)} for path in paths],
         "exact_final_command": (
-            "python -m src.task3.versions5.pipeline.phase7_v52 "
+            ".venv/bin/python -m src.task3.versions5.pipeline.phase7_v52 "
+            "--mode final "
             "--manifest src/task3/versions5/registries/final_system_manifest_v52.json "
             "--authorization src/task3/versions5/registries/final_test_authorization_v52.json "
             f"--output-dir artifacts/task3/v5_2/{config['output']['final_run_id']}"
