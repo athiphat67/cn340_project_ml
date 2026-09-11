@@ -78,8 +78,8 @@ M7  One Untouched Final Test
 | `M1` | `DONE` (rev 5.2) | `READY` | `FREEZE` | rerun บน T3 + scale-free; ADVANC `B1_TRAIN_MEAN` ชนะ `B0` 0.11% ตัวเดียวในโปรเจกต์ **แต่ชัยชนะนี้หายไปภายใต้ T1** (run `v52-t1-20260910`) ใต้ T1 ไม่มีอะไรชนะ `B0`; run `v52-20260910` |
 | `M2` | `DONE` (rev 5.2) | `READY` | `REJECT` | ทุก information family = `REJECT`, ADVANC sector/peer = `DATA_UNAVAILABLE`; accept 2026-09-10; champion `D0_TARGET_STOCK_ONLY`; ยืนยันซ้ำใต้ T1 (`v52-t1-20260910`); `registries/accepted_information_set_v52.json`; runs `m2-intraday-run-c/d-20260910` |
 | `M3` | `DONE` | `READY` | `FREEZE` | owner accepted 2026-09-10; F0+F1 frozen for both symbols; F2/F3 REJECT; `registries/feature_registry_v52.json` |
-| `M4` | `NOT_STARTED` | `READY` | `PENDING` | Entry gate opened by accepted M3 feature freeze |
-| `M5` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
+| `M4` | `DONE` | `NOT_READY` | `REJECT` | Owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้นตามกฎเดิม; `13_M4_MODEL_COMPARISON_REPORT.md` §7; no advancement to M5 |
+| `M5` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี finalist จาก M4; tuning ยังเริ่มไม่ได้ |
 | `M6` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `MF` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M7` | `NOT_STARTED` | `LOCKED` | `PENDING` | Final test ยังห้ามอ่าน |
@@ -326,6 +326,10 @@ Model family และค่าตั้งต้นแบบ fixed/reasonable �
 
 Candidate ที่ลงทะเบียนและ eligible มีผลครบ, ANN ถูกประเมิน, comparison ยุติธรรม
 และ Human อนุมัติ finalists ตาม primary RMSE/stability rules
+
+สถานะที่รับรองเมื่อ 2026-09-11: งานเปรียบเทียบ M4 ปิดแบบ `DONE + NOT_READY + REJECT`
+เพราะไม่มี finalist ทั้งสองหุ้น ตาม `03_PROTOCOL.md` §10.5 จึงไม่ผ่าน gate ส่งต่อ M5
+owner acceptance นี้คงกฎและผลเดิม และไม่ได้อนุมัติ tuning หรือเปิด final test
 
 ## 9. M5 — Finalist Tuning
 

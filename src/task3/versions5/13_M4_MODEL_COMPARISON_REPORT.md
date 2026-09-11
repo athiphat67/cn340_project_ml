@@ -1,6 +1,8 @@
 # Task 3 v5.2 — M4 Model Comparison Report
 
-- Status: `AWAITING_OWNER_ACCEPTANCE`. Report date `2026-09-10`.
+- Status: `DONE` — owner accepted the no-finalist result on `2026-09-11`.
+  Report date `2026-09-10`; acceptance and interpretation clarification `2026-09-11`.
+- Readiness: `NOT_READY` for M5. All candidates remain `REJECT`; no advancement.
 - Preregistration: [EXP_M4_MODEL_COMPARISON_V52.md](experiment_specs/EXP_M4_MODEL_COMPARISON_V52.md);
   plan [12_M4_MODEL_PLAN.md](12_M4_MODEL_PLAN.md); rule [03_PROTOCOL.md §10](03_PROTOCOL.md).
 - Runs: primary `m4-model-run-a-20260910`, replicate `m4-model-run-b-20260910`. Both `PASS`.
@@ -13,12 +15,12 @@ procedures fail the predeclared eligibility rule, and every one of them fails on
 same gate: pooled price MAE may degrade by at most 1% against `B0_NO_CHANGE`, and the
 smallest degradation any candidate achieved is **+5.00%**.
 
-This is not a near miss on a close call. It is a structural property of the target,
-explained in §4, and it applies to the models that clearly *improve* the primary metric
-as much as to the ones that do not.
+The MAE gate rejects even the tested procedures that improve the primary metric.
+The error decomposition in §4 explains the observed trade-off; it does not prove
+that every continuous predictor must fail this gate.
 
 Under the rule as written, M4 does not advance to M5. The rule is not relaxed here.
-What to do about it is §7, and it is the owner's decision, not this report's.
+The owner accepted this outcome on 2026-09-11; the closure record is in §7.
 
 ## 2. What ran
 
@@ -97,9 +99,9 @@ typical days, it is **exactly right** on a large share of them:
 | KBANK | 741 | 43.2% | 0.50 |
 | ADVANC | 741 | 39.3% | 1.00 |
 
-`B0`'s absolute error on those ~40% of days is zero. Any continuous predictor moves off
-the cutoff price and books a positive absolute error there, and no amount of skill
-recovers it. Decomposing MAE for the leading procedure on each symbol:
+`B0`'s absolute error on those ~40% of days is zero. Any prediction that moves off
+the cutoff price incurs positive absolute error on those days; its aggregate benefit
+depends on error reductions elsewhere. Decomposing MAE for the leading procedure on each symbol:
 
 | Symbol / procedure | MAE on zero-gap days | `B0` | MAE on moving days | `B0` |
 |---|---:|---:|---:|---:|
@@ -109,8 +111,9 @@ recovers it. Decomposing MAE for the leading procedure on each symbol:
 The models genuinely win the moving days — 6.3% better MAE for KBANK `A03_ET`, 8.1% for
 ADVANC `A01_RIDGE` — and lose the whole gain and more on the days that never moved.
 Squared error weights the large moving-day errors heavily, so RMSE improves while MAE
-degrades. A 1% MAE tolerance is therefore not a quality bar that these models narrowly
-missed; on a target with a ~40% exact-zero mass, no continuous predictor can meet it.
+degrades. None of the tested procedures meets the 1% MAE tolerance. The exact-zero
+share alone does not make the gate impossible for every continuous predictor:
+sufficient error reductions on moving days could offset added error on zero-gap days.
 
 This is the same mechanism recorded earlier in the project: the zero-gap third is a
 variance problem, and the gain lives on the moving days.
@@ -161,30 +164,24 @@ gate actually ran.
   pipeline is deterministic in the pinned environment; it is not evidence of seed
   stability, which stays in M6.
 
-## 7. What this leaves for the owner
+## 7. Owner acceptance and closure — 2026-09-11
 
-The rule was preregistered and it was applied. Three options, and only the first two
-keep the evidence clean:
+The owner accepted closing M4 with no finalist for either symbol under the original
+rule. Work status is `DONE`, readiness for M5 is `NOT_READY`, and the candidate
+decision is `REJECT`. `B0_NO_CHANGE` remains the reference champion, not an M4 finalist.
+Both run artifacts, scores, candidate decisions and all thresholds remain unchanged.
+The registry retains the original `NO_ADVANCE` decision and adds a separate owner
+acceptance record, `EXP_V52_M4_OWNER_ACCEPTANCE`.
 
-1. **Accept the result as it stands.** M4 finds no finalist, M5 does not open, and the
-   project's answer remains that nothing beats `B0` under the full v5.2 rule.
-2. **Amend the finalist rule as a new preregistered decision, then re-run M4 unchanged.**
-   The MAE guard was written as a stability guard against procedures that win RMSE by
-   trading away typical-day accuracy. On a target with a ~40% exact-zero mass it instead
-   rejects every continuous procedure regardless of skill, which is a different thing
-   from what it was meant to catch. A replacement guard would have to be chosen on the
-   argument in §4 and fixed **before** re-reading any score — for example an MAE
-   tolerance derived from the zero-gap share, or a moving-day MAE guard, or dropping G4
-   and keeping G1–G3. Whatever is chosen, the amendment must name why, and the re-run
-   must be registered as a new experiment, not as a re-decision of this one.
-3. Not an option: relaxing G4 after seeing these numbers and calling the survivors
-   finalists. That is the post-result threshold relaxation the plan forbids, and this
-   report does not do it.
+M5 is finalist hyperparameter tuning and requires eligible finalists from M4. Closing
+M4 does not satisfy that entry gate. No follow-up experiment, tuning, protocol change,
+final freeze or final-test access is authorized by this closure.
 
-If option 2 is taken, §3 already shows what it would produce: on ADVANC, four procedures
-clear G1–G3, `A01_RIDGE` most cleanly at +2.06% RMSE with 4/4 fold wins; on KBANK only
-`A03_ET` clears G1–G3, at +1.02%. Those figures are stated so the decision is informed,
-not to pre-empt it — they carry no finalist status under the rule in force.
+Any proposed follow-up needs its own approved scope, hypothesis, budget and selection
+procedure. A rule changed after these development scores were observed must disclose
+that dependence: rerunning the same data cannot make the change preregistered relative
+to M4 or provide independent confirmation. Final test stays `LOCKED_NOT_READ` until
+the protocol's freeze and explicit authorization requirements are satisfied.
 
 ## 8. Artifacts
 

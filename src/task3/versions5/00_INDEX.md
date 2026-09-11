@@ -82,7 +82,7 @@ PHASE 2  Data / Information Screening      DONE  ทุก family REJECT; champi
    ↓
 PHASE 3  Feature Family Screening          DONE  F0+F1 frozen for both symbols
    ↓
-PHASE 4  Model Comparison                  DONE_AWAITING_ACCEPTANCE  ไม่มี finalist
+PHASE 4  Model Comparison                  DONE  ไม่มี finalist; NOT_READY for M5
    ↓
 PHASE 5  Finalist Tuning
    ↓
@@ -156,8 +156,8 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase 1 — Baseline | `DONE` — accepted 2026-09-10, B0 is the reference champion |
 | Phase 2 — Data / Information | `DONE` — accepted 2026-09-10; D0 frozen |
 | Phase 3 — Feature Family | `DONE` — accepted 2026-09-10; F0+F1 frozen for both symbols |
-| Phase 4 — Model | `AWAITING_OWNER_ACCEPTANCE` — รันครบ 13 candidate สองรอบ ผล PASS ทุก gate แต่ไม่มี candidate ใดผ่านกฎ finalist |
-| Phase 5 — Tuning | `NOT_STARTED` |
+| Phase 4 — Model | `DONE` — owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้น; `NOT_READY` for M5 |
+| Phase 5 — Tuning | `NOT_STARTED / NOT_READY` — ไม่มี finalist จาก M4 |
 | Phase 6 — Ablation / Robustness | `NOT_STARTED` |
 | Freeze checkpoint | `NOT_READY` |
 | Phase 7 — Final Test | `LOCKED_NOT_READ` |
@@ -174,10 +174,10 @@ owner รับผลใน `08_M2_INTRADAY_SCREEN_REPORT.md` แล้ว M3 �
 M4 ได้รับอนุมัติเต็ม scope เมื่อ 2026-09-10 (Track A 10 ตัว + Track B 3 ตัว, optional ปิดทั้งคู่)
 รันสองรอบและได้ผลเหมือนกันทุกแถว ทุก verification gate ผ่าน แต่ **ไม่มี candidate ใดผ่านกฎ finalist**
 ทุกตัวตกที่ gate เดียวกันคือ MAE ห้ามแย่ลงเกิน 1% ซึ่งตัวที่ดีที่สุดยังแย่ลง 5.00%
-เหตุผลเชิงโครงสร้างอยู่ใน `13_M4_MODEL_COMPARISON_REPORT.md` §4 (วันที่ราคาปิดเท่ากับราคา ณ cutoff
-มีราว 40% ของ population และ B0 ได้ error ศูนย์บนวันเหล่านั้น) การตัดสินใจว่าจะรับผลตามกฎเดิม
-หรือแก้กฎแล้ว re-run เป็นของ owner และต้อง preregister ก่อนอ่านคะแนนใหม่
-ส่วน final test ยังล็อกและไม่ถูกอ่าน
+owner รับผลและปิด M4 ตามกฎเดิมเมื่อ 2026-09-11: ไม่มี finalist ทั้งสองหุ้น และ B0 ยังคงเป็น
+reference champion จึงยังไม่เปิด M5 การปิด milestone ไม่ได้แปลว่าผ่าน gate เพื่อส่งต่อ
+คำอธิบาย error decomposition และข้อจำกัดอยู่ใน `13_M4_MODEL_COMPARISON_REPORT.md` §4/§7
+การทดลองต่อหรือการแก้ protocol ต้องได้รับอนุมัติแยกต่างหาก; final test ยังล็อกและไม่ถูกอ่าน
 
 | เรื่อง | Source of truth |
 |---|---|
