@@ -1,6 +1,7 @@
 # Task 3 v5.2 — M6 robustness report
 
-- Status: `AWAITING_OWNER_ACCEPTANCE`; report date `2026-09-11`.
+- Status: `ACCEPTED` — owner accepted both freeze-eligible candidates on `2026-09-11`.
+  Report date `2026-09-11`.
 - Plan: [16_M6_ROBUSTNESS_PLAN.md](16_M6_ROBUSTNESS_PLAN.md).
 - Preregistration: [EXP_M6_ROBUSTNESS_V52.md](experiment_specs/EXP_M6_ROBUSTNESS_V52.md).
 - Runs: primary `m6-robustness-run-a-20260911`, reproduction
@@ -19,8 +20,8 @@ No supported point-in-time regime exceeds the 5% B0-harm limit.
 
 This remains adaptive development evidence. M6 establishes robustness under a bounded,
 predeclared audit; it does not provide an independent estimate of future performance.
-Owner acceptance is required before either symbol enters the separate final-freeze
-checkpoint.
+The owner accepted both symbols for the separate final-freeze checkpoint on
+2026-09-11. This acceptance does not freeze a system or authorize final-test access.
 
 ## 2. Primary freeze gates
 
@@ -121,9 +122,10 @@ Both runs pass all 25 technical gates:
 The Arrow cache-size `sysctlbyname` warnings printed by the sandbox do not affect
 the run: both processes exited zero, all artifacts were written, and every gate passed.
 
-## 8. Proposed owner decision
+## 8. Owner decision — accepted 2026-09-11
 
-Accept KBANK and ADVANC as `M6 DONE + READY + PROMOTE_TO_MF`, preserving the following:
+The owner accepted KBANK and ADVANC as `M6 DONE + READY + PROMOTE_TO_MF`, preserving
+the following:
 
 1. Gains over B0 remain small and come from reused development history.
 2. F1 is supported as a family; individual leave-one-out results are predictive
@@ -132,10 +134,10 @@ Accept KBANK and ADVANC as `M6 DONE + READY + PROMOTE_TO_MF`, preserving the fol
 4. Higher lambda lowers RMSE but violates the frozen MAE gate, so calibration is not changed.
 5. Passing M6 does not authorize final freeze or reading the final test.
 
-If accepted, the next work is MF: pin the existing M5 full-development calibration,
+The next work is MF: pin the existing M5 full-development calibration,
 code/config/data/environment digests, execution command, failure policy and final-test
-report template. Only after owner approval of that immutable manifest may the one final
-test be opened.
+report template under a separately approved plan. Only after owner approval of that
+immutable manifest and a separate opening authorization may the one final test be read.
 
 ## 9. Artifacts
 
