@@ -1,0 +1,222 @@
+{
+  "manifest_id": "task3-v52-final-system",
+  "status": "AWAITING_OWNER_FREEZE",
+  "created_at": "2026-09-11T06:38:05.549299+00:00",
+  "implementation_commit": "b5d709e1665be7155438b512789d350d2fe59c56",
+  "implementation_worktree_was_clean": true,
+  "config": {
+    "path": "src/task3/versions5/configs/final_freeze_v52.yaml",
+    "sha256": "a1fd1058289020abb7ca21bbbdc3c3ed2c564599e86750d363fec1315fb582dc"
+  },
+  "environment": {
+    "python": "3.11.15",
+    "platform": "macOS-26.6.2-arm64-arm-64bit",
+    "numpy": "2.4.6",
+    "pandas": "3.0.5",
+    "scikit_learn": "1.9.0",
+    "pyarrow": "23.0.1"
+  },
+  "candidate": {
+    "target": "T3_LOG_RETURN",
+    "information_set": "D0_TARGET_STOCK_ONLY",
+    "features": [
+      "overnight_gap",
+      "previous_day_return",
+      "return_5d",
+      "volatility_20d",
+      "open_to_cutoff_return",
+      "intraday_range",
+      "realized_volatility_per_bar",
+      "opening30_return",
+      "last30m_return",
+      "close_position_20d",
+      "cutoff_position_in_session_range"
+    ],
+    "symbols": {
+      "KBANK": {
+        "family": "RIDGE",
+        "alpha": 10.0,
+        "lambda": 0.1,
+        "fit_intercept": true,
+        "solver": "svd"
+      },
+      "ADVANC": {
+        "family": "RIDGE",
+        "alpha": 100.0,
+        "lambda": 0.1,
+        "fit_intercept": true,
+        "solver": "svd"
+      }
+    },
+    "refit_policy": "static_full_development_model_no_final_label_updates",
+    "missing_policy": "fail_closed_no_imputation_no_population_change",
+    "rounding": "none",
+    "clipping": "none",
+    "technical_fallback": "none"
+  },
+  "periods": {
+    "development_start": "2021-01-04",
+    "development_end": "2025-08-25",
+    "dry_run_start": "2025-07-01",
+    "dry_run_end": "2025-08-25",
+    "final_test_start": "2025-08-26",
+    "final_test_end": "2026-09-04"
+  },
+  "prediction": {
+    "timezone": "Asia/Bangkok",
+    "cutoff_inclusive": "15:59:00",
+    "deadline_exclusive": "16:00:00",
+    "label_join": "after_prediction_artifact_hash",
+    "dtype": "float64"
+  },
+  "metrics": {
+    "primary": "price_rmse_per_symbol",
+    "comparator": "B0_NO_CHANGE",
+    "secondary": [
+      "mae",
+      "oos_r2_vs_b0",
+      "median_absolute_error",
+      "p95_absolute_error",
+      "mean_signed_error",
+      "directional_accuracy",
+      "zero_move_accuracy",
+      "mean_absolute_error_in_cutoff_ticks"
+    ],
+    "cross_symbol_pooling": "diagnostic_only",
+    "performance_gate": "none_report_as_observed"
+  },
+  "slices": {
+    "calendar_year": "report_only",
+    "cutoff_price_boundary": 200.0,
+    "volatility_feature": "volatility_20d",
+    "volatility_thresholds": {
+      "KBANK": {
+        "q25": 0.0099387329019376,
+        "q75": 0.016593564971262607
+      },
+      "ADVANC": {
+        "q25": 0.008917263053718451,
+        "q75": 0.014459998659416131
+      }
+    },
+    "zero_move": "report_only",
+    "move_direction": "report_only",
+    "minimum_support_gate": "none_report_counts"
+  },
+  "source_hashes": {
+    "intraday_KBANK": {
+      "path": "data/final_data/task3-v5-pit-snapshot/sealed/intraday_KBANK.parquet",
+      "sha256": "9ea23fb847cd1fe3862178b2116feb840a79fc5e20cc239ec902503685200fbf"
+    },
+    "intraday_ADVANC": {
+      "path": "data/final_data/task3-v5-pit-snapshot/sealed/intraday_ADVANC.parquet",
+      "sha256": "4705f82ebc1dfec2dabfdd1a7f2fba531d5231edbb6e5ebd52684e6c9939804e"
+    },
+    "official_daily": {
+      "path": "data/final_data/task3-v5-pit-snapshot/sealed/official_daily.parquet",
+      "sha256": "b0479b8b129d5f1b262d77ac72d072afa2078889943d0685aaa91bf43e261f31"
+    }
+  },
+  "frozen_files": [
+    {
+      "path": "src/task3/versions5/configs/final_freeze_v52.yaml",
+      "sha256": "a1fd1058289020abb7ca21bbbdc3c3ed2c564599e86750d363fec1315fb582dc"
+    },
+    {
+      "path": "src/task3/versions5/18_MF_FINAL_FREEZE_PLAN.md",
+      "sha256": "2901eb2aeedbd2f7d2822ea98cc2f1fc6447387273a271f4b98d2f4fdc0d9d6a"
+    },
+    {
+      "path": "src/task3/versions5/03_PROTOCOL.md",
+      "sha256": "b07fa3e27a3fd59be2436de1cec51975cadb5556e0c85ba7bd3ee1868e0823b3"
+    },
+    {
+      "path": "src/task3/versions5/configs/phase0_v52.yaml",
+      "sha256": "f8271e3e4ae58131a5b42e144c8a10018952d4c64a0182009642fabe92d98971"
+    },
+    {
+      "path": "artifacts/task3/v5_2/m5-tuning-run-a-20260911/calibrated_models.joblib",
+      "sha256": "1e06d2912fd769c7f82c981d38e3063866f23f82688e40c448e6c553e8ecc728"
+    },
+    {
+      "path": "artifacts/task3/v5_2/m5-tuning-run-a-20260911/calibration.json",
+      "sha256": "6dfd263bf63ce02015ae30e8b60e9daa2d4762541f39e64d2f8c8262e25276f8"
+    },
+    {
+      "path": "src/task3/versions5/registries/pit_snapshot_manifest.json",
+      "sha256": "664ca06f8fe30beef8bf84c4ee849b5e2102a4c91301126912945c691ea97812"
+    },
+    {
+      "path": "src/task3/versions5/registries/target_manifest_v52.json",
+      "sha256": "d5c3b54a74980e2a89cdaf14254d8fb3465bbbbe115f93988e445057ce08d6a5"
+    },
+    {
+      "path": "src/task3/versions5/registries/feature_registry_v52.json",
+      "sha256": "8c2eff19f59ff6f6bebf4c32edac0b50dba81965e91c66d9333c8099701a17b1"
+    },
+    {
+      "path": "src/task3/versions5/registries/accepted_information_set_v52.json",
+      "sha256": "672b0cf9ff363b271abccd795c99d677ff668e666cff4a38e1c1cafea21476ff"
+    },
+    {
+      "path": "src/task3/versions5/registries/scoring_manifest_v52.json",
+      "sha256": "ffcbe56baf740be7742134112a6fa2d39016a6beaa50c3846157c86ad57a57e0"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/phase7_v52.py",
+      "sha256": "f208daf1185360312463e76b44755a7ba3da652d7c774bd1afd56256620b192e"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/final_freeze.py",
+      "sha256": "fd192fa1dc057054231af1c810a10175d644a9078b3fba47edac8b5bd6a98be7"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/features_v52.py",
+      "sha256": "92bd15850527dbf0db657dd6f471b9ff340362d8b4c19f9eecff27199dcb818f"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/features_m3.py",
+      "sha256": "abdc9dc03bc37b83d5d4b5bda2050f57aaacc37d5fa8b0dc6684c7dcb9644140"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/dayfacts.py",
+      "sha256": "29f1ce3def300f3666550bffe2e90104fc89147c49e3dff25584cd5796a2eb60"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/models.py",
+      "sha256": "76e4d5eb2900355415ab44c33d45b23b6cb399892f299a721874f76cc81f4808"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/models_m4.py",
+      "sha256": "a4c43a7908de4de7de29ac707dda1fb71df908e524f7f2d8bd195e422f82a5df"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/evaluation.py",
+      "sha256": "d6df3e4f82efd74ea5bfb0078d46055b94455e3555ff0f1839186a1938ffd2f7"
+    },
+    {
+      "path": "src/task3/versions5/pipeline/peer_snapshot.py",
+      "sha256": "bcf0e35f2d8ce6c769dba79c799c5b2b9a0769ea90fcbaae3242c527d48d75a3"
+    },
+    {
+      "path": "src/task3/versions5/templates/M7_FINAL_REPORT_TEMPLATE.md",
+      "sha256": "d982371be8d51a52e1a9058a82ed0fc922b7aadda66d9637be5640685d1444a4"
+    },
+    {
+      "path": "src/task3/versions5/registries/final_test_authorization_v52.json.example",
+      "sha256": "8ae64dbd5df3205355d5558c20efafc1d13c7200012540e9ad5d8a5d911d9232"
+    },
+    {
+      "path": "src/task3/versions5/17_M6_ROBUSTNESS_REPORT.md",
+      "sha256": "a85ba479e170119d57f70cd3a20541b422665b17ae5f5cfb70d3a4b46c29d487"
+    }
+  ],
+  "exact_final_command": ".venv/bin/python -m src.task3.versions5.pipeline.phase7_v52 --mode final --manifest src/task3/versions5/registries/final_system_manifest_v52.json --authorization src/task3/versions5/registries/final_test_authorization_v52.json --output-dir artifacts/task3/v5_2/final-test-v52-untouched",
+  "authorization": {
+    "required_status": "AUTHORIZED",
+    "single_use": true,
+    "scope": "ONE_M7_FINAL_TEST_OPENING",
+    "owner_action_required": true
+  },
+  "final_test_status": "LOCKED_NOT_READ"
+}
