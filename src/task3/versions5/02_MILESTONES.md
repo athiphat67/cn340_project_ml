@@ -80,7 +80,7 @@ M7  One Untouched Final Test
 | `M3` | `DONE` | `READY` | `FREEZE` | owner accepted 2026-09-10; F0+F1 frozen for both symbols; F2/F3 REJECT; `registries/feature_registry_v52.json` |
 | `M4` | `DONE` | `NOT_READY` | `REJECT` | Owner accepted 2026-09-11; ไม่มี finalist ทั้งสองหุ้นตามกฎเดิม; bounded M5-R exception was approved and recorded separately; `13_M4_MODEL_COMPARISON_REPORT.md` §7 |
 | `M5` | `DONE` | `READY` | `PROMOTE` | Owner accepted nested/shrunk Ridge for both symbols 2026-09-11; runs `m5-tuning-run-a/b-20260911` PASS and reproduce exactly |
-| `M6` | `NOT_STARTED` | `NOT_READY` | `PENDING` | `16_M6_ROBUSTNESS_PLAN.md` drafted; exact scope/gates/budget await approval |
+| `M6` | `AWAITING_ACCEPTANCE` | `NOT_READY` | `PENDING` | Runs `m6-robustness-run-a/b-20260911` PASS and reproduce exactly; both symbols proposed `FREEZE_ELIGIBLE`; owner decision pending |
 | `MF` | `NOT_STARTED` | `NOT_READY` | `PENDING` | ไม่มี |
 | `M7` | `NOT_STARTED` | `LOCKED` | `PENDING` | Final test ยังห้ามอ่าน |
 

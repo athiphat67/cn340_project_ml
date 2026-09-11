@@ -49,8 +49,8 @@ version ก่อนหน้ามาใช้เป็นหลักฐาน
 14_M5_TUNING_PLAN.md (APPROVED) → 15_M5_TUNING_REPORT.md
 "M5-R tune และ shrink provisional procedures อย่างไร และตัวใดผ่าน outer gates?"
         ↓
-16_M6_ROBUSTNESS_PLAN.md (DRAFT)
-"M6 จะทดสอบ ablation, target sensitivity, regime harm และ operational robustness ด้วย gate ใด?"
+16_M6_ROBUSTNESS_PLAN.md (APPROVED) → 17_M6_ROBUSTNESS_REPORT.md
+"M6 ทดสอบ ablation, target sensitivity, regime harm และ operational robustness แล้วได้ผลอะไร?"
         ↓
 registries/ + experiment_specs/ + configs/
 "อะไรได้รับอนุมัติก่อนรัน และ experiment เปลี่ยนอะไร?"
@@ -164,7 +164,7 @@ evaluate และบันทึก evidence โดย config เป็นต�
 | Phase 3 — Feature Family | `DONE` — accepted 2026-09-10; F0+F1 frozen for both symbols |
 | Phase 4 — Model | `DONE` — owner accepted 2026-09-11; no finalist under the original rule; bounded M5-R exception recorded separately |
 | Phase 5 — Tuning | `DONE / READY` — owner accepted nested/shrunk Ridge for both symbols 2026-09-11 |
-| Phase 6 — Ablation / Robustness | `NOT_STARTED / NOT_READY` — plan drafted; approval pending |
+| Phase 6 — Ablation / Robustness | `AWAITING_OWNER_ACCEPTANCE / NOT_READY` — both runs PASS; both symbols proposed freeze-eligible |
 | Freeze checkpoint | `NOT_READY` |
 | Phase 7 — Final Test | `LOCKED_NOT_READ` |
 
@@ -199,7 +199,7 @@ final test ยังล็อกและไม่ถูกอ่าน
 | กฎ M4 ที่บังคับใช้ (anchors เป็น candidate ได้, Track B, Hurdle, finalist rule, thread) | `03_PROTOCOL.md` §10 |
 | ผลและคำตัดสิน M4 | [13_M4_MODEL_COMPARISON_REPORT.md](13_M4_MODEL_COMPARISON_REPORT.md) |
 | แผนและผล M5 constrained tuning | [14_M5_TUNING_PLAN.md](14_M5_TUNING_PLAN.md); [15_M5_TUNING_REPORT.md](15_M5_TUNING_REPORT.md) |
-| ร่างแผน M6 robustness | [16_M6_ROBUSTNESS_PLAN.md](16_M6_ROBUSTNESS_PLAN.md) |
+| แผนและผล M6 robustness | [16_M6_ROBUSTNESS_PLAN.md](16_M6_ROBUSTNESS_PLAN.md); [17_M6_ROBUSTNESS_REPORT.md](17_M6_ROBUSTNESS_REPORT.md) |
 | Frozen feature pool สำหรับ M4 | `registries/feature_registry_v52.json` |
 | Scoring population ที่ freeze แล้ว | `registries/scoring_manifest_v52.json` |
 | Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest_v52.json` |
