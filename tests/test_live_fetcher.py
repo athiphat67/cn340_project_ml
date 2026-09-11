@@ -266,6 +266,23 @@ class SupabaseStorageTests(unittest.TestCase):
         self.assertIn("resolution=merge-duplicates", headers["prefer"])
         self.assertNotIn("db-secret", request.full_url)
 
+    def test_upsert_omits_generated_thai_time_columns(self) -> None:
+        requests = []
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            return FakeResponse(b"")
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        storage.upsert_observations([
+            {
+                "symbol": "ADVANC",
+                "observation_time": "2026-09-02T03:00:00Z",
+                "observation_time_thaitime": "2026-09-02T10:00:00",
+            }
+        ])
+        self.assertNotIn("observation_time_thaitime", requests[0].data.decode("utf-8"))
+
 
 class AggregationTests(unittest.TestCase):
     def test_volume_delta_and_provider_reset(self) -> None:

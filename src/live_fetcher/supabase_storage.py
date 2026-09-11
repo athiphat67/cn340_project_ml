@@ -73,6 +73,10 @@ class SupabaseStorage:
 
     def upsert_observations(self, rows: list[dict[str, Any]]) -> None:
         if rows:
+            rows = [
+                {key: value for key, value in row.items() if not key.endswith("_thaitime")}
+                for row in rows
+            ]
             self._request(
                 "POST",
                 "observations",
