@@ -206,6 +206,7 @@ candidate manifest รอ owner freeze ตาม `19_MF_FINAL_FREEZE_REPORT.md` 
 | แผนและผล M5 constrained tuning | [14_M5_TUNING_PLAN.md](14_M5_TUNING_PLAN.md); [15_M5_TUNING_REPORT.md](15_M5_TUNING_REPORT.md) |
 | แผนและผล M6 robustness | [16_M6_ROBUSTNESS_PLAN.md](16_M6_ROBUSTNESS_PLAN.md); [17_M6_ROBUSTNESS_REPORT.md](17_M6_ROBUSTNESS_REPORT.md) |
 | แผนและ readiness report ของ MF final freeze | [18_MF_FINAL_FREEZE_PLAN.md](18_MF_FINAL_FREEZE_PLAN.md); [19_MF_FINAL_FREEZE_REPORT.md](19_MF_FINAL_FREEZE_REPORT.md) |
+| Forward/backward/pair feature diagnostics (report-only) | [21_DIAGNOSTIC_FEATURE_SELECTION.md](21_DIAGNOSTIC_FEATURE_SELECTION.md) |
 | Frozen feature pool สำหรับ M4 | `registries/feature_registry_v52.json` |
 | Scoring population ที่ freeze แล้ว | `registries/scoring_manifest_v52.json` |
 | Target ที่ freeze แล้ว + inverse transform | `registries/target_manifest_v52.json` |
