@@ -1,7 +1,7 @@
-"""Presentation figures G1-G15 for the Task 3 v5.2 defence deck.
+"""Presentation figures G1-G16 for the Task 3 v5.2 defence deck.
 
 Reads only finished artifacts -- no model is refit. G1-G13 never touch the final test;
-G14-G15 re-score its saved predictions after the one recorded opening. G3 is arithmetic on the existing M4 Ridge out-of-fold predictions, because
+G14-G16 re-score or plot its saved predictions after the one recorded opening. G3 is arithmetic on the existing M4 Ridge out-of-fold predictions, because
 price-space shrinkage is `L + lambda*(prediction - L)` and needs no new fit.
 
     OMP_NUM_THREADS=1 .venv/bin/python -m src.task3.presentation.figures
@@ -14,6 +14,7 @@ import json
 from pathlib import Path
 
 import matplotlib
+import matplotlib.dates
 import matplotlib.ticker
 import numpy as np
 import pandas as pd
@@ -1029,12 +1030,63 @@ def g15_cv_vs_test(output_dir: Path) -> Path:
     return _save(figure, output_dir / "G15_cv_vs_test.png", rect=(0, 0.06, 1, 0.94))
 
 
+def g16_test_actual_vs_prediction(output_dir: Path) -> tuple[Path, Path]:
+    """Plot actual close, no-change baseline and frozen Ridge on the final test."""
+    frame = pq.read_table(FINAL / "evaluated_predictions.parquet").to_pandas()
+    outputs = []
+    for symbol in SYMBOLS:
+        rows = frame[frame.symbol == symbol]
+        b0 = (rows[rows.procedure == "B0_NO_CHANGE"]
+              .sort_values("trade_date").set_index("trade_date"))
+        ridge = (rows[rows.procedure == "FROZEN_M5_RIDGE"]
+                 .sort_values("trade_date").set_index("trade_date"))
+
+        assert len(b0) == len(ridge) == 250
+        assert b0.index.equals(ridge.index)
+        assert np.array_equal(b0.actual_close.to_numpy(), ridge.actual_close.to_numpy())
+
+        figure, axis = plt.subplots(figsize=(13.5, 5.5))
+        dates = pd.to_datetime(b0.index)
+        axis.plot(dates, b0.actual_close, color="#111111", linewidth=2.2,
+                  label="Actual close", zorder=2)
+        axis.plot(dates, b0.predicted_close, color="#e67e22", linewidth=1.6,
+                  linestyle="--", marker="x", markersize=4, markevery=12,
+                  label="Baseline (no change)", zorder=3)
+        axis.plot(dates, ridge.predicted_close, color="#1f77b4", linewidth=1.6,
+                  linestyle=":", marker="o", markersize=3, markevery=12,
+                  label="Ridge regression", zorder=4)
+
+        axis.set_title(f"{symbol} — Actual vs predicted close on the final test",
+                       fontsize=14, fontweight="bold", pad=14)
+        axis.set_xlabel("Trade date")
+        axis.set_ylabel("Close price (THB)")
+        axis.xaxis.set_major_locator(matplotlib.dates.AutoDateLocator(minticks=6, maxticks=10))
+        axis.xaxis.set_major_formatter(matplotlib.dates.ConciseDateFormatter(
+            axis.xaxis.get_major_locator()))
+        axis.grid(alpha=0.25)
+        axis.legend(loc="best", framealpha=0.95)
+        for side in ("right", "top"):
+            axis.spines[side].set_visible(False)
+        figure.text(
+            0.5, 0.015,
+            "Final test: 250 sessions, 26 Aug 2025–4 Sep 2026. "
+            "Saved predictions only; the model was not refit.",
+            ha="center", fontsize=9, style="italic", color="#444",
+        )
+        outputs.append(_save(
+            figure,
+            output_dir / f"G16_actual_vs_prediction_{symbol}.png",
+            rect=(0, 0.06, 1, 0.98),
+        ))
+    return outputs[0], outputs[1]
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path,
                         default=Path("artifacts/task3/v5_2/presentation-figures"))
     parser.add_argument("--only", nargs="*",
-                        choices=["g1", "g1_slide", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14", "g15"])
+                        choices=["g1", "g1_slide", "g2", "g3", "g4", "g5", "g6", "g7", "g8", "g9", "g10", "g11", "g12", "g13", "g14", "g15", "g16"])
     args = parser.parse_args()
     args.output_dir.mkdir(parents=True, exist_ok=True)
     builders = {
@@ -1054,6 +1106,7 @@ def main() -> None:
         "g13": g13_m4_mae_split,
         "g14": g14_test_moving_split,
         "g15": g15_cv_vs_test,
+        "g16": g16_test_actual_vs_prediction,
     }
     for key in args.only or list(builders):
         builders[key](args.output_dir)
