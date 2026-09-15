@@ -1,0 +1,212 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "Task 3 v5.2 Final System Data Flow",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "dev-path",
+        "label": "Development path",
+        "focus": [
+          "raw",
+          "dev",
+          "dq",
+          "features",
+          "ridge"
+        ],
+        "note": "Only the development partition trains the frozen Ridge models."
+      },
+      {
+        "id": "sealed-path",
+        "label": "Sealed test path",
+        "focus": [
+          "raw",
+          "sealed",
+          "predict",
+          "metrics"
+        ],
+        "note": "Predictions are written and sealed before labels are joined."
+      }
+    ],
+    "viewBox": [
+      1080,
+      520
+    ]
+  },
+  "stages": [
+    {
+      "label": "Sources"
+    },
+    {
+      "label": "PIT split"
+    },
+    {
+      "label": "Gates + features"
+    },
+    {
+      "label": "Model"
+    },
+    {
+      "label": "Evaluate"
+    }
+  ],
+  "nodes": [
+    {
+      "id": "raw",
+      "type": "external",
+      "label": "Market data",
+      "sublabel": "1m bars + daily close",
+      "stage": 0,
+      "row": 1,
+      "tag": "KBANK / ADVANC"
+    },
+    {
+      "id": "dev",
+      "type": "database",
+      "label": "Development",
+      "sublabel": "2021-01 → 2025-08-25",
+      "stage": 1,
+      "row": 0,
+      "tag": "sha256 pinned"
+    },
+    {
+      "id": "sealed",
+      "type": "security",
+      "label": "Sealed partition",
+      "sublabel": "2025-08-26 → 2026-09-04",
+      "stage": 1,
+      "row": 2,
+      "tag": "locked"
+    },
+    {
+      "id": "dq",
+      "type": "security",
+      "label": "DQ01-DQ10",
+      "sublabel": "eligible sessions",
+      "stage": 2,
+      "row": 0,
+      "tag": "1,119 sessions"
+    },
+    {
+      "id": "features",
+      "type": "backend",
+      "label": "F0 + F1",
+      "sublabel": "11 features @15:59",
+      "stage": 2,
+      "row": 1,
+      "tag": "point-in-time"
+    },
+    {
+      "id": "ridge",
+      "type": "backend",
+      "label": "Frozen Ridge",
+      "sublabel": "shrink λ 0.10 to B0",
+      "stage": 3,
+      "row": 1,
+      "tag": "T3_LOG_RETURN"
+    },
+    {
+      "id": "predict",
+      "type": "messagebus",
+      "label": "Sealed predictions",
+      "sublabel": "no refit, no fallback",
+      "stage": 3,
+      "row": 2,
+      "tag": "seal first"
+    },
+    {
+      "id": "metrics",
+      "type": "database",
+      "label": "Price RMSE vs B0",
+      "sublabel": "250 rows / symbol",
+      "stage": 4,
+      "row": 2,
+      "tag": "PASS"
+    }
+  ],
+  "flows": [
+    {
+      "id": "split-dev",
+      "from": "raw",
+      "to": "dev",
+      "label": "dev dates",
+      "variant": "emphasis"
+    },
+    {
+      "id": "split-sealed",
+      "from": "raw",
+      "to": "sealed",
+      "label": "test dates",
+      "variant": "security"
+    },
+    {
+      "id": "dev-dq",
+      "from": "dev",
+      "to": "dq",
+      "label": "bars",
+      "variant": "emphasis"
+    },
+    {
+      "id": "dq-features",
+      "from": "dq",
+      "to": "features",
+      "label": "eligible",
+      "variant": "emphasis",
+      "labelAt": [
+        530,
+        200
+      ]
+    },
+    {
+      "id": "features-ridge",
+      "from": "features",
+      "to": "ridge",
+      "label": "train",
+      "variant": "emphasis"
+    },
+    {
+      "id": "sealed-predict",
+      "from": "sealed",
+      "to": "predict",
+      "label": "open once",
+      "variant": "security"
+    },
+    {
+      "id": "ridge-predict",
+      "from": "ridge",
+      "to": "predict",
+      "label": "static model",
+      "variant": "dashed",
+      "labelAt": [
+        745,
+        314
+      ]
+    },
+    {
+      "id": "predict-metrics",
+      "from": "predict",
+      "to": "metrics",
+      "label": "then join labels",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "เส้นทาง development",
+      "items": [
+        "ใช้ข้อมูลก่อน 2025-08-26 เท่านั้น",
+        "ต้องผ่าน DQ gate ก่อนสร้าง feature"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "เส้นทาง sealed test",
+      "items": [
+        "เปิดข้อมูลได้ครั้งเดียวด้วย authorization",
+        "Seal prediction ก่อน join label"
+      ]
+    }
+  ]
+}

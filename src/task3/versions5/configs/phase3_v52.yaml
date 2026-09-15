@@ -1,0 +1,66 @@
+revision: m3-feature-v52
+approved_by: big
+approved_on: '2026-09-10'
+approval: อนุมัติแผน M3 ชุด 10 features และให้รัน
+base_config: src/task3/versions5/configs/phase0_v52.yaml
+spec: src/task3/versions5/experiment_specs/EXP_M3_FEATURE_SCREEN_V52.md
+target: T3_LOG_RETURN
+accepted_information_set:
+  path: src/task3/versions5/registries/accepted_information_set_v52.json
+  sha256: 672b0cf9ff363b271abccd795c99d677ff668e666cff4a38e1c1cafea21476ff
+  required_status: ACCEPTED
+  required_id: D0_TARGET_STOCK_ONLY
+parent:
+  experiment: E01_D0
+  predictions: artifacts/task3/v5_2/m2-intraday-run-c-20260910/predictions.parquet
+  predictions_sha256: 4ce5a1aa39239d3134d04948161f5b0ae3440ac7b1939d7243274a7f679a93c0
+  metrics: artifacts/task3/v5_2/m2-intraday-run-c-20260910/metrics.json
+  metrics_sha256: 1914351771f7ed1865b9ebf26d8802b8ef92b05f5140132a5fb1b34ebe027ff4
+experiments:
+  EXP_M3_F1_MOMENTUM_REVERSAL:
+    role: CONFIRMATORY
+    family: F1_MOMENTUM_REVERSAL
+    features:
+      - opening30_return
+      - last30m_return
+      - close_position_20d
+      - cutoff_position_in_session_range
+  EXP_M3_F2_VOLATILITY_STRUCTURE:
+    role: CONFIRMATORY
+    family: F2_VOLATILITY_STRUCTURE
+    features:
+      - rv_ratio_20d
+      - late_vol_share
+      - session_move_z
+  EXP_M3_F3_ACTIVITY_MICROSTRUCTURE:
+    role: CONFIRMATORY
+    family: F3_ACTIVITY_MICROSTRUCTURE
+    features:
+      - price_signed_tick_volume_imbalance
+      - zero_tick_share
+      - origin_staleness_minutes
+  EXP_M3_FX_ALL:
+    role: REPORT_ONLY
+    families:
+      - F1_MOMENTUM_REVERSAL
+      - F2_VOLATILITY_STRUCTURE
+      - F3_ACTIVITY_MICROSTRUCTURE
+comparison_parent: frozen_F0_for_every_sibling
+multiple_promote_rule:
+  rank: geometric_mean_rmse_improvement_across_anchors
+  tie_tolerance: 0.001
+  tie_break: fewer_features
+interactions: deferred_to_M6
+conditional_branches: 0
+fitted_cells: 16
+repeat_runs: 2
+diagnostics:
+  bootstrap_seed: 340
+  bootstrap_repetitions: 2000
+  block_length_sessions: 10
+  confidence: 0.90
+  dm_hac_lags: 10
+  zero_move_decomposition: report_only
+  continuous_auction_decomposition: descriptive_only_from_existing_report
+missing_policy: fail_closed_no_imputation_no_population_change
+final_test: LOCKED_NOT_READ

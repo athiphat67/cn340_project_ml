@@ -1,0 +1,49 @@
+{
+  "registry_id": "m5_freeze",
+  "protocol_revision": "v4-protocol-draft-24",
+  "status": "PINNED",
+  "scope": "M5 freeze of v4 — candidate specification, config, feature set, preprocessing and evaluation revision",
+  "decision": "S32 — the owner's instruction of 2026-09-08 to read F3 once, record the F4e defect openly, and close v4 on the evidence as it stands",
+  "date": "2026-09-08",
+  "verdict": {
+    "rule_applied": "m3_hypotheses.json selection.acceptance_inside_a_block.basis — 'The procedure is allowed to answer nothing beats the baseline here. That is a correct answer, not a failure.'",
+    "KBANK": {
+      "candidate_frozen": null,
+      "standing_specification": "B1_DRIFT",
+      "basis": "On F3 the procedure scored RMSE 0.5719 against B1_DRIFT 0.5699 (dMSE +0.00220, one-sided p 0.5570, 95% CI [-0.0347, +0.0519]). Benjamini-Hochberg at q=0.10 rejected 0 of 20."
+    },
+    "ADVANC": {
+      "candidate_frozen": null,
+      "standing_specification": "B1_DRIFT",
+      "basis": "On F3 the procedure scored RMSE 1.3332 against B1_DRIFT 1.3191 (dMSE +0.03750, one-sided p 0.7347, 95% CI [-0.1041, +0.2180]). Benjamini-Hochberg at q=0.10 rejected 0 of 20."
+    }
+  },
+  "frozen_artefacts": {
+    "note": "Frozen so the negative result is reproducible, not because anything here is being deployed.",
+    "code_digest": "73054aa54ff7709e67a133c5b353c706e40382439f07a02903185c1d5a57bd57",
+    "procedure": "pipeline/m4 — sixteen candidates per fit block, selected on an inner CV cut from that block's own training pool, winner refit on the full pool",
+    "feature_sets": "FS0..FS10 and S_b as defined in FEATURES.md; the screen runs per block and is never fixed across blocks",
+    "preprocessing": "m2_frozen_values.json D04 order, unchanged since M2",
+    "evaluation_revision": "m2_frozen_values.json D08 — RMSE of the 2-decimal price, pooled per symbol, common population",
+    "statistics": "m3_hypotheses.json — overlapping moving-block bootstrap, block 18, 10000 replicates, seed 20260907, one-sided; Benjamini-Hochberg q=0.10 over 20 specs",
+    "runs": {
+      "stage_1_F1_F2": "20260907T152417Z-73054a · config sha 6481b46482388b50343e1888b1a9f8b8640c09141a8426186a4675f5c8036456",
+      "stage_2_all_folds": "20260907T193624Z-73054a · config sha 33276c4fc4993b4ad58da68c319d0ba0de8f76386ba4a233cf4e5df60e9fe5dd"
+    }
+  },
+  "known_defects_carried": {
+    "F4E_CALENDAR_EDGE": {
+      "where": "pipeline/m2/features.py, the F4e block",
+      "what": "The family walks the trading calendar forward, so when read_end truncates it the last visible day is counted as the last trading day of its month. is_month_end and is_quarter_end fire wrongly at the edge and days_to_month_end counts only the visible remainder.",
+      "scope_in_the_reported_run": "15 trading days, 2025-08-01..2025-08-25, 8.8% of F3",
+      "measured_effect": "Removing those days moves the result slightly against the procedure, not for it (KBANK p 0.5570 -> 0.6109, ADVANC p 0.7347 -> 0.7940), so the defect is not the cause of the F3 loss.",
+      "is_price_leakage": false,
+      "fix_not_applied": "Return a missing code when the month is incomplete at the calendar edge, the way every other F4 formula handles an underflowing window. Not applied here because m4_specs.json is PINNED and the code digest is what makes the two runs comparable.",
+      "owner_decision": "read the result and disclose the defect rather than re-run (2026-09-08)"
+    }
+  },
+  "not_frozen": {
+    "reason": "No candidate beat the baseline on F3, so there is nothing to deploy and nothing to promote.",
+    "final_test": "never opened; the read window closes at dev_end 2025-08-25 and any future evaluation is a new scope the owner must approve separately"
+  }
+}

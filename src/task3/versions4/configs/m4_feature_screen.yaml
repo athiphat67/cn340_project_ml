@@ -1,0 +1,48 @@
+# E8/E9 feature screen — EDA_SCOPE.md §86-87, HYPOTHESES.md P5.
+# The M2 reference config with one change: read_end stops the day before fold F1
+# opens, and the loader drops every unit past it before anything is decoded. The
+# screen therefore cannot reach a validation day; the boundary is structural,
+# not a promise. `run` refuses this scope outright — it scores nothing.
+#
+# E8 and E9 are reporting screens, not decision gates: a family entered the M3
+# registry on mechanism (EDA_SCOPE.md §5 item 2), and no feature is admitted or
+# dropped here on its relationship to the target. Nothing in this run reads y.
+protocol_revision: v4-protocol-draft-24
+scope: S1_TRAINING_PREFIX
+
+snapshot: data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+manifest_path: src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json
+
+# dev_start/dev_end are the snapshot's own span, which is what the read planner
+# must be given: a day outside them counts as a path whose bounds are unprovable
+# and the plan is refused outright. read_end is the screen's own gate, applied
+# to the unit list before anything decodes — the same split M3 makes.
+dev_start: 2021-01-04
+dev_end: 2025-08-25
+read_end: 2023-07-14         # the day before F1 opens on 2023-07-17
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"
+
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]
+label_symbols: [KBANK, ADVANC]
+
+peer_sets:
+  KBANK: [BBL, KTB]
+  ADVANC: []
+
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+frozen_values: src/task3/versions4/registries/m2_frozen_values.json
+
+arm: A1_S1
+label_source: gold
+
+feature_sets: [FS1]          # the comparison base of E9; the screen scores nothing
+specs: [B1_DRIFT]            # unused by `screen`, required by the loader
+
+output_root: artifacts/task3/v4/m4

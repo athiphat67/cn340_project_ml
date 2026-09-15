@@ -1,0 +1,181 @@
+revision: m4-model-v52
+approved_by: big
+approved_on: '2026-09-10'
+approval: >-
+  Approve the full mandatory M4 scope (Track A + Track B), install torch/xgboost/
+  lightgbm/catboost, and keep both optional switches off.
+base_config: src/task3/versions5/configs/phase0_v52.yaml
+spec: src/task3/versions5/experiment_specs/EXP_M4_MODEL_COMPARISON_V52.md
+plan: src/task3/versions5/12_M4_MODEL_PLAN.md
+target: T3_LOG_RETURN
+
+feature_registry:
+  path: src/task3/versions5/registries/feature_registry_v52.json
+  sha256: 8c2eff19f59ff6f6bebf4c32edac0b50dba81965e91c66d9333c8099701a17b1
+  required_status: ACCEPTED
+  required_pool: [F0_V52_SCALE_FREE, F1_MOMENTUM_REVERSAL]
+accepted_information_set:
+  path: src/task3/versions5/registries/accepted_information_set_v52.json
+  sha256: 672b0cf9ff363b271abccd795c99d677ff668e666cff4a38e1c1cafea21476ff
+  required_status: ACCEPTED
+  required_id: D0_TARGET_STOCK_ONLY
+anchor_reference:
+  run: artifacts/task3/v5_2/m3-feature-run-a-20260910
+  experiment: EXP_M3_F1_MOMENTUM_REVERSAL
+  predictions: artifacts/task3/v5_2/m3-feature-run-a-20260910/predictions.parquet
+  predictions_sha256: 2a671a31b7fa1741de80c606fd95b874cab3c4da649bdade5675147f23b4d036
+  tolerance: 1.0e-12
+
+features:
+  f0: [overnight_gap, previous_day_return, return_5d, volatility_20d,
+       open_to_cutoff_return, intraday_range, realized_volatility_per_bar]
+  f1: [opening30_return, last30m_return, close_position_20d, cutoff_position_in_session_range]
+
+references:
+  models: [B0_NO_CHANGE, B1_TRAIN_MEAN, B2_OLS_F0, ANCHOR_A0_RIDGE, ANCHOR_A1_EXTRATREES]
+  b2_feature_scope: f0_only
+  anchor_feature_scope: f0_plus_f1
+  role: REPORT_ONLY_REFERENCE_NOT_A_CANDIDATE
+
+track_a:
+  enabled: true
+  candidates: [A01_RIDGE, A02_DT, A03_ET, A04_RF, A05_XGB, A06_LGBM, A07_CAT,
+               A08_ANN1, A09_ANN2, A10_HURDLE]
+track_b:
+  enabled: true
+  candidates: [B01_FLAT_MLP, B02_GRU, B03_TCN]
+  context_sessions: 20
+  timestep_definition: eligible_session_not_calendar_day
+  warmup_rows_unsupervised: 19
+  matched_comparator: B01_FLAT_MLP
+optional:
+  AX_ANN3: false
+  BX_PATCHTST: false
+
+# Every setting a fit reads. Nothing below may be resolved at run time.
+settings:
+  neural:
+    framework: pytorch
+    optimizer: AdamW
+    learning_rate: 0.001
+    weight_decay: 0.001
+    betas: [0.9, 0.999]
+    eps: 1.0e-8
+    epochs: 300
+    batch_size: 64
+    shuffle: false
+    gradient_clip: 1.0
+    dropout: 0.0
+    stopping: fixed_final_epoch_no_validation_selection
+    dtype: float32_training_float64_inverse
+    omp_num_threads: 1   # set before any OpenMP-linked import; see pipeline/models_m4.py
+    torch_num_threads: 1
+    deterministic_algorithms: true
+  hurdle:
+    minimum_moving_training_rows: 32
+    regressor_seed_offset: 1000
+    label: "z_t = 1[C_t != L_t] on raw prices, no rounding and no near-zero band"
+    inference: "p_hat * unscaled(m_hat); scaling undone before mixing"
+  candidates:
+    A01_RIDGE:
+      parameters: {alpha: 1.0, fit_intercept: true, solver: svd}
+    A02_DT:
+      parameters: {criterion: squared_error, max_depth: 3, min_samples_leaf: 20, max_features: null}
+    A03_ET:
+      parameters: {n_estimators: 300, max_depth: null, min_samples_leaf: 5,
+                   max_features: 1.0, bootstrap: false}
+    A04_RF:
+      parameters: {n_estimators: 300, max_depth: null, min_samples_leaf: 5,
+                   max_features: 1.0, bootstrap: true}
+    A05_XGB:
+      parameters: {objective: 'reg:squarederror', n_estimators: 300, max_depth: 2,
+                   learning_rate: 0.03, min_child_weight: 5, reg_lambda: 1.0, reg_alpha: 0.0,
+                   gamma: 0.0, subsample: 1.0, colsample_bytree: 1.0, tree_method: hist,
+                   base_score: 0.0}
+    A06_LGBM:
+      parameters: {objective: regression, n_estimators: 300, num_leaves: 7, max_depth: 3,
+                   min_child_samples: 30, learning_rate: 0.03, reg_lambda: 1.0, reg_alpha: 0.0,
+                   subsample: 1.0, colsample_bytree: 1.0, deterministic: true,
+                   force_col_wise: true, verbose: -1}
+    A07_CAT:
+      parameters: {loss_function: RMSE, iterations: 300, depth: 3, learning_rate: 0.03,
+                   l2_leaf_reg: 3.0, grow_policy: SymmetricTree, boosting_type: Plain,
+                   bootstrap_type: 'No', random_strength: 1.0, border_count: 128,
+                   has_time: true, use_best_model: false, verbose: false,
+                   allow_writing_files: false}
+    A08_ANN1:
+      hidden_widths: [32]
+      expected_parameters: 417
+    A09_ANN2:
+      hidden_widths: [32, 16]
+      expected_parameters: 929
+    A10_HURDLE:
+      hidden_width: 32
+      expected_parameters_each: 417
+    B01_FLAT_MLP:
+      parameters: {hidden_width: 32}
+      expected_parameters: 7105
+    B02_GRU:
+      parameters: {hidden_size: 8}
+    B03_TCN:
+      parameters: {channels: 8, dilations: [1, 2, 4], kernel_size: 3,
+                   convolutions_per_block: 2}
+      expected_receptive_field: 29
+
+# Resolution notes for settings the plan wrote ambiguously.
+resolutions:
+  max_features: >-
+    The plan writes `max_features=1` for A03_ET and A04_RF. It is resolved as the
+    float 1.0, meaning all 11 features, matching the frozen A1_EXTRATREES anchor in
+    03_PROTOCOL.md §6. An integer 1 would be a different procedure and is not used.
+  a02_dt_max_features: "`all features` is resolved as max_features=null (scikit-learn's all-features default)."
+  y_standard_deviation: "Population SD (ddof=0) for both X and y scalers."
+
+fold_seeds: [340, 341, 342, 343]
+
+selection:
+  comparator: B0_NO_CHANGE
+  gates:
+    pooled_rmse_strictly_below_b0: true
+    minimum_fold_wins_vs_b0: 3
+    maximum_single_fold_rmse_degradation: 0.05
+    maximum_pooled_mae_degradation: 0.01
+  sequence_extra_gate:
+    applies_to: [B02_GRU, B03_TCN]
+    must_beat: B01_FLAT_MLP
+  tie_tolerance_fraction_of_rmin: 0.001
+  second_finalist_maximum_rmse_ratio: 1.01
+  maximum_finalists_per_symbol: 2
+  simplicity_order: [A01_RIDGE, A02_DT, A08_ANN1, A09_ANN2, AX_ANN3, A03_ET, A04_RF,
+                     A05_XGB, A06_LGBM, A07_CAT, A10_HURDLE, B01_FLAT_MLP, B02_GRU,
+                     B03_TCN, BX_PATCHTST]
+  families:
+    A01_RIDGE: LINEAR
+    A02_DT: SINGLE_TREE
+    A03_ET: BAGGED_TREES
+    A04_RF: BAGGED_TREES
+    A05_XGB: BOOSTED_TREES
+    A06_LGBM: BOOSTED_TREES
+    A07_CAT: BOOSTED_TREES
+    A08_ANN1: DENSE_MLP
+    A09_ANN2: DENSE_MLP
+    A10_HURDLE: TWO_STAGE_HURDLE
+    B01_FLAT_MLP: DENSE_MLP
+    B02_GRU: RECURRENT
+    B03_TCN: CONVOLUTIONAL
+
+budget:
+  track_a_endpoint_evaluations: 80
+  track_b_endpoint_evaluations: 24
+  candidate_fits: 112
+  reference_fits: 32
+  fits_per_pass: 144
+  passes: 2
+  total_fits: 288
+  new_procedure_symbol_cells: 26
+  cumulative_disclosed_cells: 158
+
+missing_policy: fail_closed_no_imputation_no_population_change
+rounding: none
+clipping: none
+final_test: LOCKED_NOT_READ

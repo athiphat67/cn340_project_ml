@@ -1,0 +1,295 @@
+{
+  "manifest_id": "task3-v52-target",
+  "status": "FROZEN",
+  "revision": "5.2-scale-free",
+  "frozen_on": "2026-09-10",
+  "owner_accept": "big — accepted for M2 on 2026-09-10",
+  "run_id": "v52-20260910",
+  "frozen_target": {
+    "KBANK": "T3_LOG_RETURN",
+    "ADVANC": "T3_LOG_RETURN"
+  },
+  "definition": {
+    "training_target": "log(C_t / L_t)",
+    "inverse_to_price": "L_t * exp(y)"
+  },
+  "selection_basis": "OWNER_DECLARED_STRUCTURAL_NOT_RULE_SELECTED",
+  "rule_recommendation": {
+    "KBANK": "T1_GAP",
+    "ADVANC": "T1_GAP"
+  },
+  "disagreement_notice": "The frozen §8 selection rule, re-run on scale-free features, still recommends T1_GAP for both symbols: T3 is 0.05-0.46% worse in every anchor and wins only 1-2 of 4 folds. T3 is frozen here as a declared structural choice, not because the rule chose it. Anyone reading a v5.2 result must know that.",
+  "structural_rationale": [
+    "A THB gap is heteroscedastic in the price level. Measured on development only, ADVANC's yearly gap standard deviation rises 1.73x from 2021 to 2025 as the price runs 183 to 285, while its log-return standard deviation rises 1.19x.",
+    "A constant drift expressed as a return survives that trend and one expressed in THB does not: on ADVANC, B1_TRAIN_MEAN beats B0_NO_CHANGE by +0.11% under T3 and by -0.01% under T1. That is the only measured result in this project where a fitted comparator beats no-change.",
+    "The forecasting literature the project cites treats the return as the default target, and 03_PROTOCOL.md §4 already names T3 the research-motivated challenger."
+  ],
+  "counter_evidence": [
+    "For KBANK the scale argument is neutral: gap 1.31x versus log return 1.36x.",
+    "Both anchors rank T1 ahead of T3 on pooled price RMSE under the new features."
+  ],
+  "challenger_evidence": {
+    "KBANK": {
+      "recommended_target": "T1_GAP",
+      "status": "AWAITING_OWNER_FREEZE",
+      "challenger_evidence": {
+        "T0_RAW_CLOSE": {
+          "passes": false,
+          "ranking_score": -1.0,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -21.118785932060128,
+              "mae_degradation": 24.769689434876632,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 28.08236159376456,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -21.234994638470024,
+              "mae_degradation": 24.477308152831974,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 30.894547809799306,
+              "passes": false
+            }
+          }
+        },
+        "T2_SIMPLE_RETURN": {
+          "passes": false,
+          "ranking_score": -1.0,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.0026215741716153484,
+              "mae_degradation": 0.0031579791458646866,
+              "fold_wins": 2,
+              "maximum_fold_degradation": 0.00665755490300457,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.0029735351583615177,
+              "mae_degradation": -0.0003246800113420045,
+              "fold_wins": 1,
+              "maximum_fold_degradation": 0.008945733294534186,
+              "passes": false
+            }
+          }
+        },
+        "T3_LOG_RETURN": {
+          "passes": false,
+          "ranking_score": -1.0,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.002551281152465279,
+              "mae_degradation": 0.003136565253482937,
+              "fold_wins": 2,
+              "maximum_fold_degradation": 0.006812125625153209,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.0029719332217235106,
+              "mae_degradation": -3.272286939837166e-05,
+              "fold_wins": 1,
+              "maximum_fold_degradation": 0.009624334204471063,
+              "passes": false
+            }
+          }
+        }
+      }
+    },
+    "ADVANC": {
+      "recommended_target": "T1_GAP",
+      "status": "AWAITING_OWNER_FREEZE",
+      "challenger_evidence": {
+        "T0_RAW_CLOSE": {
+          "passes": false,
+          "ranking_score": -1.0,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -39.38188246579134,
+              "mae_degradation": 39.61291787492232,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 53.56975670368327,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -37.4474400432185,
+              "mae_degradation": 34.841446486280695,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 51.666288481446166,
+              "passes": false
+            }
+          }
+        },
+        "T2_SIMPLE_RETURN": {
+          "passes": false,
+          "ranking_score": -1.0,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.0006808543411351842,
+              "mae_degradation": 0.001656285300488225,
+              "fold_wins": 2,
+              "maximum_fold_degradation": 0.0025410427615208953,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.005663985908821001,
+              "mae_degradation": 0.007079389481366771,
+              "fold_wins": 1,
+              "maximum_fold_degradation": 0.00895148924055289,
+              "passes": false
+            }
+          }
+        },
+        "T3_LOG_RETURN": {
+          "passes": false,
+          "ranking_score": -1.0,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.0005379491942671955,
+              "mae_degradation": 0.00116279489528881,
+              "fold_wins": 2,
+              "maximum_fold_degradation": 0.0022862310376636774,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.0045838858589848375,
+              "mae_degradation": 0.006232522615313707,
+              "fold_wins": 1,
+              "maximum_fold_degradation": 0.008703805683752064,
+              "passes": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "pooled_price_rmse": {
+    "KBANK": {
+      "T0_RAW_CLOSE": {
+        "B0_NO_CHANGE": 0.49320620603700266,
+        "B1_TRAIN_MEAN": 14.1624243910663,
+        "B2_OLS_F0": 11.087870756113167,
+        "A0_RIDGE": 11.086736590795015,
+        "A1_EXTRATREES": 11.189942681868613
+      },
+      "T1_GAP": {
+        "B0_NO_CHANGE": 0.49320620603700266,
+        "B1_TRAIN_MEAN": 0.49507606009934674,
+        "B2_OLS_F0": 0.5012725525209755,
+        "A0_RIDGE": 0.5012362172521104,
+        "A1_EXTRATREES": 0.5032581686576285
+      },
+      "T2_SIMPLE_RETURN": {
+        "B0_NO_CHANGE": 0.49320620603700266,
+        "B1_TRAIN_MEAN": 0.49522742158918476,
+        "B2_OLS_F0": 0.5025870969286258,
+        "A0_RIDGE": 0.5025502451731367,
+        "A1_EXTRATREES": 0.5047546245158646
+      },
+      "T3_LOG_RETURN": {
+        "B0_NO_CHANGE": 0.49320620603700266,
+        "B1_TRAIN_MEAN": 0.49519476355843267,
+        "B2_OLS_F0": 0.5025516416074823,
+        "A0_RIDGE": 0.5025150117661187,
+        "A1_EXTRATREES": 0.5047538183281659
+      }
+    },
+    "ADVANC": {
+      "T0_RAW_CLOSE": {
+        "B0_NO_CHANGE": 1.0295892293077917,
+        "B1_TRAIN_MEAN": 45.15722449495022,
+        "B2_OLS_F0": 41.72441819459243,
+        "A0_RIDGE": 41.72265164440235,
+        "A1_EXTRATREES": 40.19598765119333
+      },
+      "T1_GAP": {
+        "B0_NO_CHANGE": 1.0295892293077917,
+        "B1_TRAIN_MEAN": 1.0296460566313919,
+        "B2_OLS_F0": 1.0332375393536246,
+        "A0_RIDGE": 1.0332022455799779,
+        "A1_EXTRATREES": 1.0454789085049434
+      },
+      "T2_SIMPLE_RETURN": {
+        "B0_NO_CHANGE": 1.0295892293077917,
+        "B1_TRAIN_MEAN": 1.0285149006800562,
+        "B2_OLS_F0": 1.0339511485409147,
+        "A0_RIDGE": 1.0339057058141516,
+        "A1_EXTRATREES": 1.051400486310685
+      },
+      "T3_LOG_RETURN": {
+        "B0_NO_CHANGE": 1.0295892293077917,
+        "B1_TRAIN_MEAN": 1.0284760494560359,
+        "B2_OLS_F0": 1.0338034774518094,
+        "A0_RIDGE": 1.0337580558955026,
+        "A1_EXTRATREES": 1.050271264489506
+      }
+    }
+  },
+  "retention_policy": {
+    "declared_by": "owner",
+    "declared_on": "2026-09-10",
+    "document": "09_TARGET_POLICY.md",
+    "rule": "Every target screen runs all four candidates and keeps every result. One is declared the working target so the downstream ladder has a single reference; that choice never deletes the other three. MF may not freeze until the champion has been checked across all four.",
+    "candidate_status": {
+      "T3_LOG_RETURN": "WORKING",
+      "T1_GAP": "RETAINED — the frozen §8 rule still recommends it",
+      "T2_SIMPLE_RETURN": "RETAINED — numerically the same hypothesis as T3",
+      "T0_RAW_CLOSE": "RETAINED as negative evidence — incompatible with scale-free features"
+    },
+    "never_delete": true
+  },
+  "tick_grid_evidence": {
+    "source_table": "src/task3/versions3/pipeline/build/target.py TICK_BANDS",
+    "bands": {
+      "<2": 0.01,
+      "<5": 0.02,
+      "<10": 0.05,
+      "<25": 0.1,
+      "<100": 0.25,
+      "<200": 0.5,
+      "<400": 1.0,
+      ">=400": 2.0
+    },
+    "per_symbol": {
+      "KBANK": {
+        "close_range": [
+          102.0,
+          170.5
+        ],
+        "tick_sizes_seen": {
+          "0.50": 1119
+        },
+        "crosses_a_band": false,
+        "gap_sd_thb": 0.5346,
+        "gap_sd_ticks": 1.0692,
+        "zero_gap_share": 0.405
+      },
+      "ADVANC": {
+        "close_range": [
+          164.0,
+          305.0
+        ],
+        "tick_sizes_seen": {
+          "0.50": 332,
+          "1.00": 787
+        },
+        "crosses_a_band": true,
+        "first_crossing": "2021-11-22",
+        "gap_sd_thb": 0.9907,
+        "gap_sd_ticks": 1.1309,
+        "zero_gap_share": 0.367
+      }
+    },
+    "finding": "Measured in ticks the two symbols are almost the same problem, 1.069 versus 1.131, while in THB they differ by 1.85x. Nearly all of the THB difference is tick size rather than a real difference in difficulty. ADVANC's tick doubles inside the development window, which a THB-denominated target absorbs and a return target does not.",
+    "unadopted_candidate": {
+      "id": "T4_TICK_GAP",
+      "definition": "(C_t - L_t) / tick(L_t)",
+      "status": "PROPOSED_NOT_IN_CANDIDATE_SET",
+      "why_not": "adding a fifth candidate adds a hypothesis and needs its own approval"
+    }
+  },
+  "t0_incompatibility": {
+    "revision_5_1_penalty_vs_T1": "5% (Ridge) to 868% (ExtraTrees, ADVANC), with level features",
+    "revision_5_2_penalty_vs_T1": "2112% (KBANK) to 4286% (ADVANC), without level features",
+    "explanation": "A level target needs a level input. Once every feature is dimensionless the model can only reach a ~150 THB output through the training-fold intercept, so T0 and the scale-free feature policy are a package deal: taking T0 means taking the extrapolation defect back as well."
+  }
+}

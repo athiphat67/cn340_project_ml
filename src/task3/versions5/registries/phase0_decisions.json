@@ -1,0 +1,78 @@
+{
+  "protocol_revision": "5.0-phase0",
+  "approved_by": "big",
+  "approved_on": "2026-09-10",
+  "decision_status": "PHASE0_CLOSED_TARGET_FROZEN",
+  "hard_gates": {
+    "PRICE_BASIS": "RESOLVED_BY_MASTER_PRICES_V1_2",
+    "TIMESTAMP_SEMANTICS": "PASS",
+    "DATA_READINESS": "PASS_DQ01_TO_DQ10",
+    "SCORABLE_START": "PASS_2021-01-04",
+    "EXACT_FOLD_MANIFEST": "PASS_VERIFIED_AGAINST_FROZEN_MANIFEST",
+    "FINAL_TEST_ISOLATION": "PASS_PHYSICALLY_SEPARATED_NO_SEALED_PATH_LOADED",
+    "COMPARISON_POPULATION": "PASS_IDENTICAL_ACROSS_4_TARGETS_X_5_MODELS_X_2_SYMBOLS",
+    "RIDGE_TRAIN_ONLY_SCALING": "RESOLVED_BY_TEST"
+  },
+  "resolved_design_questions": {
+    "t1_justification": "engineering_reference_not_literature_claim",
+    "purge_days": 0,
+    "price_basis": "raw_unadjusted",
+    "supplementary_adjusted_data_role": "phase2_only_not_label",
+    "primary_benchmark": "B0_NO_CHANGE",
+    "diagnostic_baselines": [
+      "B1_TRAIN_MEAN",
+      "B2_OLS_F0"
+    ],
+    "target_selection_anchors": [
+      "A0_RIDGE",
+      "A1_EXTRATREES"
+    ],
+    "eligibility_rules_are_point_in_time_only": true,
+    "retrospective_quality_metrics_role": "report_only_never_drop_a_session"
+  },
+  "final_test": {
+    "start": "2025-08-26",
+    "end": "2026-09-04",
+    "status": "LOCKED"
+  },
+  "target_screen": {
+    "run_id": "phase0-target-screen-20260910T0300",
+    "KBANK": "RECOMMEND_T1_GAP",
+    "ADVANC": "RECOMMEND_T1_GAP",
+    "unchanged_after_data_readiness": true,
+    "owner_freeze": "FROZEN_T1_GAP_BOTH_SYMBOLS",
+    "frozen_on": "2026-09-10",
+    "freeze_basis": "section 8 tie-break; no challenger passed the 2% gate",
+    "target_manifest": "src/task3/versions5/registries/target_manifest.json"
+  },
+  "data_readiness": {
+    "run_id": "dq-20260910T0300",
+    "status": "PASS",
+    "official_sessions": 1124,
+    "eligible_dates": 1119,
+    "excluded": [
+      "2021-03-31",
+      "2021-04-01",
+      "2021-04-02",
+      "2022-04-18",
+      "2025-03-28"
+    ],
+    "owner_accept": "ACCEPTED",
+    "accepted_by": "big",
+    "accepted_on": "2026-09-10",
+    "accepted_scope": "The 5 excluded sessions are correct and scoring_manifest.json (1,119 sessions, eligible_dates_sha256 b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477) is the frozen population for every phase through Phase 7."
+  },
+  "code_digests": {
+    "__init__.py": "be9d539a0bbf69e9dab651938a7f1f95e72637452c895ba965563697cc537d4c",
+    "dataquality.py": "306f1a3144cb61dba44bc300390c5343f59c336dc2f60a420af644764863d95f",
+    "dayfacts.py": "29f1ce3def300f3666550bffe2e90104fc89147c49e3dff25584cd5796a2eb60",
+    "evaluation.py": "d6df3e4f82efd74ea5bfb0078d46055b94455e3555ff0f1839186a1938ffd2f7",
+    "features.py": "52ec908e242232be8718aac1e6a061e71aa59eb87516c14510ad4c24c5d9ad9a",
+    "folds.py": "fe5cbcc3855c3abea41399f6a5d2c143c4e790fcbe38fc6dbabbf91deca41009",
+    "gates.py": "69406b47dfe5f24635da7595c3f783925e329f440240939ca7d78dd79437adf4",
+    "models.py": "76e4d5eb2900355415ab44c33d45b23b6cb399892f299a721874f76cc81f4808",
+    "phase0.py": "81a80bc4cfea1e0dce237031cf5a2facbee62207205d2b93b5e07cc497365cfa",
+    "phase1.py": "812e100777ab21e6288c4849d4cdff67a4c1ba0e06e5b12e7daac98d3b638f25",
+    "snapshot.py": "0402f359fef144d46ffca13df97684386de8abba76cb9f9ef75492280466b67b"
+  }
+}

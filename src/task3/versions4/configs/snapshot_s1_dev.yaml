@@ -1,0 +1,38 @@
+# Bounded S1 development snapshot — protocol §4.1/§4.7, IMPLEMENTATION.md §2.
+# Same builder and same rules as configs/snapshot_s1.yaml; the only change is
+# the end bound, which runs to the last day of S1_GOLD_DEV so M2 can fit on the
+# training prefix and predict F1-F3. S2_SEALED opens 2025-08-26 and stays shut.
+snapshot_id: s1_dev_001
+protocol_revision: v4-protocol-draft-22
+scope: S1_GOLD_DEV
+
+bounds:
+  start: 2021-01-04
+  end: 2025-08-25
+  inclusive: true
+
+cutoff:
+  field: bar_end
+  time: "15:59:00"
+  # A bar whose cutoff field equals 15:59:00 is a candidate origin (protocol §2.3),
+  # so the boundary bar belongs to AT_OR_BEFORE_15_59.
+  boundary: AT_OR_BEFORE
+  partitions: [AT_OR_BEFORE_15_59, AFTER_15_59]
+
+# Peer set fixed at four symbols (S08); labels for the two modelled symbols only.
+streams:
+  intraday: [ADVANC, BBL, KBANK, KTB]
+  gold_labels: [ADVANC, KBANK]
+  silver_labels: [ADVANC, KBANK]
+  setsmart_eod_raw: [ADVANC, KBANK]
+  setsmart_eod_adjusted: [ADVANC, KBANK]
+
+# The CA ledger is emitted from the silver_labels file already open (§2.3),
+# never as a ninth input stream.
+ca_from_role: silver_labels
+
+output_root: data/processed/task3_v4/s1_dev_snapshot
+registry: src/task3/versions4/registries/snapshot_s1_spec.json
+
+verify:
+  sample_rows_per_unit: 4

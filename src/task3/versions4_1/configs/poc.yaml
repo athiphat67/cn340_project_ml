@@ -1,0 +1,64 @@
+# Exploratory Task 3 v4.1 tick-classification PoC.
+# Reuses the approved v4 S1 snapshot, feature construction and chronological folds.
+protocol_revision: v4-protocol-draft-24
+scope: S1_GOLD_DEV
+
+snapshot: data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+manifest_path: src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json
+dev_start: 2021-01-04
+dev_end: 2025-08-25
+bounds_inclusive: true
+timezone: Asia/Bangkok
+cutoff: "15:59:00"
+
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]
+label_symbols: [KBANK, ADVANC]
+peer_sets:
+  KBANK: [BBL, KTB]
+  ADVANC: []
+
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+frozen_values: src/task3/versions4/registries/m2_frozen_values.json
+arm: A1_S1
+label_source: gold
+feature_sets: [FS1]
+specs: [B0_RW, RIDGE]
+output_root: artifacts/task3/v4_1/tick_classification
+
+tick_experiment:
+  training_prefix_start: 2021-01-04
+  training_prefix_end: 2023-07-14
+  feature_set: FS1
+  k_coverage: 0.99
+  logistic:
+    C: 1.0
+    max_iter: 2000
+
+  # The schedule is date-versioned even though this PoC needs one version.
+  # A date outside the pinned span fails closed instead of inheriting a rule silently.
+  tick_schedules:
+    - id: SET_EQUITY_2021_2025
+      effective_from: 2021-01-04
+      effective_to: 2025-08-25
+      bands:
+        - {lower: 0, upper: 2, tick: 0.01}
+        - {lower: 2, upper: 5, tick: 0.02}
+        - {lower: 5, upper: 10, tick: 0.05}
+        - {lower: 10, upper: 25, tick: 0.10}
+        - {lower: 25, upper: 100, tick: 0.25}
+        - {lower: 100, upper: 200, tick: 0.50}
+        - {lower: 200, upper: 400, tick: 1.00}
+        - {lower: 400, upper: null, tick: 2.00}
+
+  decision:
+    fold_wins_required: 2
+    maximum_fold_regression_thb: 0.02
+    mae_non_inferiority_thb: 0.02
+    tail_tick_mae_non_inferiority: 1.0
+    bootstrap_replicates: 5000
+    bootstrap_seed: 20260908
+

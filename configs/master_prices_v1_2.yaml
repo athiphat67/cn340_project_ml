@@ -1,0 +1,103 @@
+contract:
+  version: "1.2"
+  approved_on: "2026-09-10"
+  owner: "big"
+  reviewer: "Codex"
+  approver: "big"
+  supersedes: "1.1"
+
+data:
+  symbols:
+    - "KBANK"
+    - "ADVANC"
+  market: "SET"
+  currency: "THB"
+  timezone: "Asia/Bangkok"
+  intervals:
+    - "1d"
+  trading_calendar: "SET"
+  historical_coverage:
+    strategy: "fixed_window"
+    start_date: "2016-08-25"
+    end_date: "2026-09-04"
+    training_end_exclusive: "2026-09-26"
+  evaluation_splits:
+    train:
+      start_date: "2016-08-25"
+      end_date_exclusive: "2023-08-26"
+    valid:
+      start_date: "2023-08-26"
+      end_date_exclusive: "2025-02-26"
+    test:
+      start_date: "2025-02-26"
+      end_date_exclusive: "2026-09-05"
+    blind_test:
+      start_date: "2026-09-26"
+  historical_source:
+    name: "yahoo_chart"
+    endpoint: "https://query1.finance.yahoo.com/v8/finance/chart/{source_symbol}"
+    interval: "1d"
+    events:
+      - "div"
+      - "splits"
+    raw_price_policy: "provider_quote_ohlc_unadjusted"
+    retain_adjusted_close: true
+    volume_semantics: "yahoo_reported_daily_volume"
+    fallback: null
+    storage_policy: "private_coursework_repository"
+  setsmart_source:
+    name: "setsmart_eod"
+    endpoint: "https://www.setsmart.com/api/listed-company-api/eod-price-by-symbol"
+    interval: "1d"
+    adjusted_price_flags:
+      - "N"
+      - "Y"
+    canonical_adjusted_price_flag: "N"
+    max_years_per_request: 6
+    package_history_start: "2021-01-01"
+    coverage:
+      start_date: "2021-01-01"
+      end_date: "2026-09-04"
+    volume_semantics: "setsmart_total_volume"
+    storage_policy: "private_coursework_repository"
+    redistribution: "prohibited_without_written_permission"
+    api_key_env: "SETSMART_API_KEY"
+  source_precedence:
+    - source: "setsmart_eod"
+      start_date: "2021-01-01"
+    - source: "yahoo_chart"
+      start_date: "2016-08-25"
+      end_date_exclusive: "2021-01-01"
+  canonical_price_basis: "raw_unadjusted"
+  retain_adjusted_fields_when_available: true
+  storage_format: "parquet"
+
+prediction:
+  scheduled_time: "15:59:00"
+  deadline_exclusive: "16:00:00"
+  target_trade_date: "same_day"
+  require_complete_bars: true
+  final_test:
+    start_date: "2025-08-26"
+    end_date_inclusive: "2026-09-04"
+
+targets:
+  task1:
+    type: "binary_classification"
+    name: "close_tick_parity"
+    price_basis: "raw_close"
+    unit: "official_set_tick"
+    classes:
+      even: 0
+      odd: 1
+  task2:
+    type: "binary_classification"
+    name: "same_day_close_direction"
+    reference: "previous_trading_day_raw_close"
+    classes:
+      not_up: 0
+      up: 1
+  task3:
+    type: "regression"
+    name: "same_day_raw_close"
+    unit: "THB"

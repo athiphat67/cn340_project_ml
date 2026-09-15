@@ -11,6 +11,8 @@ import pyarrow.parquet as parquet
 from src.data_ingestion.finalize_master_dataset_v1_1 import (
     acceptance_gates,
     compare_with_baseline,
+    default_supersedes,
+    release_names,
     set_tick_size,
     tick_index,
 )
@@ -103,6 +105,27 @@ class TickSizeTests(unittest.TestCase):
         self.assertNotEqual(
             tick_index(Decimal("129.3")), tick_index(Decimal("129.3")).to_integral_value()
         )
+
+
+class ReleaseNamingTests(unittest.TestCase):
+    def test_release_names_follow_the_requested_dataset_version(self):
+        names = release_names("master-prices-v1-2")
+
+        self.assertEqual(names.prefix, "master_prices_v1_2")
+        self.assertEqual(names.dataset, "master_prices_v1_2.parquet")
+        self.assertEqual(names.statistics, "master_prices_v1_2_statistics.parquet")
+        self.assertEqual(names.report, "FINAL_REPORT_V1_2.md")
+
+    def test_release_names_preserve_the_v1_1_defaults(self):
+        names = release_names("master-prices-v1-1")
+
+        self.assertEqual(names.prefix, "master_prices_v1_1")
+        self.assertEqual(names.dataset, "master_prices_v1_1.parquet")
+        self.assertEqual(names.report, "FINAL_REPORT_V1_1.md")
+
+    def test_default_supersedes_preserves_v1_1_history(self):
+        self.assertEqual(default_supersedes("master-prices-v1-1"), "master-prices-v1")
+        self.assertEqual(default_supersedes("master-prices-v1-2"), "master-prices-v1-1")
 
 
 class AcceptanceGateTests(unittest.TestCase):

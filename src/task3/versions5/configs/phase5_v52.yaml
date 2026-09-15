@@ -1,0 +1,89 @@
+revision: m5-constrained-tuning-v52
+approved_by: big
+approved_on: '2026-09-11'
+base_config: src/task3/versions5/configs/phase0_v52.yaml
+spec: src/task3/versions5/experiment_specs/EXP_M5_CONSTRAINED_TUNING_V52.md
+plan: src/task3/versions5/14_M5_TUNING_PLAN.md
+target: T3_LOG_RETURN
+
+feature_registry:
+  path: src/task3/versions5/registries/feature_registry_v52.json
+  sha256: 8c2eff19f59ff6f6bebf4c32edac0b50dba81965e91c66d9333c8099701a17b1
+  required_status: ACCEPTED
+  required_pool: [F0_V52_SCALE_FREE, F1_MOMENTUM_REVERSAL]
+accepted_information_set:
+  path: src/task3/versions5/registries/accepted_information_set_v52.json
+  sha256: 672b0cf9ff363b271abccd795c99d677ff668e666cff4a38e1c1cafea21476ff
+  required_status: ACCEPTED
+  required_id: D0_TARGET_STOCK_ONLY
+
+m4_reference:
+  run: artifacts/task3/v5_2/m4-model-run-a-20260910
+  predictions: artifacts/task3/v5_2/m4-model-run-a-20260910/predictions.parquet
+  predictions_sha256: 1f3a306049300d1fd252e8bce69c46e85f1e75656e669a1d9ca14b072fe10a2e
+  manifest: artifacts/task3/v5_2/m4-model-run-a-20260910/run_manifest.json
+
+features:
+  f0: [overnight_gap, previous_day_return, return_5d, volatility_20d,
+       open_to_cutoff_return, intraday_range, realized_volatility_per_bar]
+  f1: [opening30_return, last30m_return, close_position_20d, cutoff_position_in_session_range]
+
+procedures:
+  M5_RIDGE:
+    family: RIDGE
+    alpha: [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
+    fixed: {fit_intercept: true, solver: svd}
+  M5_ET:
+    family: EXTRATREES
+    min_samples_leaf: [5, 20, 60]
+    max_depth: [3, null]
+    max_features: [0.5, 1.0]
+    fixed: {n_estimators: 300, criterion: squared_error, bootstrap: false, n_jobs: 1}
+
+shrinkage_lambda: [0.0, 0.05, 0.10, 0.25, 0.50, 0.75, 1.00]
+inner:
+  initial_train_sessions: 189
+  validation_fold_count: 3
+  gates:
+    pooled_rmse_strictly_below_b0: true
+    minimum_fold_wins_vs_b0: 2
+    maximum_single_fold_rmse_degradation: 0.05
+    maximum_pooled_mae_degradation: 0.01
+  tie_tolerance_fraction: 0.001
+  tie_order:
+    lambda: ascending
+    ridge_alpha: descending
+    et_min_samples_leaf: descending
+    et_max_depth: [3, null]
+    et_max_features: ascending
+
+outer:
+  gates:
+    pooled_rmse_strictly_below_b0: true
+    minimum_fold_wins_vs_b0: 3
+    maximum_single_fold_rmse_degradation: 0.05
+    maximum_pooled_mae_degradation: 0.01
+  tie_tolerance_fraction: 0.001
+  family_order: [M5_RIDGE, M5_ET]
+  maximum_champions_per_symbol: 1
+
+fold_seeds: [340, 341, 342, 343]
+inner_seed_offset: 100
+calibration_inner_seeds: [5441, 5442, 5443]
+calibration_final_seed: 5340
+
+budget:
+  base_settings: 19
+  inner_fits: 456
+  outer_refits_maximum: 16
+  outer_evaluation_maximum: 472
+  calibration_search_fits_maximum: 72
+  calibration_final_fits_maximum: 2
+  fits_per_pass_maximum: 546
+  passes: 2
+  total_fits_maximum: 1092
+
+missing_policy: fail_closed_no_imputation_no_population_change
+rounding: none
+clipping: none
+final_test: LOCKED_NOT_READ

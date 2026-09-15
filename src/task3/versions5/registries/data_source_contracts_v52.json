@@ -1,0 +1,1867 @@
+{
+  "status": "PASS",
+  "revision": "m2-intraday-v52",
+  "eligible_dates": 1119,
+  "eligible_dates_sha256": "b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477",
+  "development_only": true,
+  "loaded_paths": [
+    "data/final_data/task3-v5-peer-snapshot-v52/development/BBL_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/BBL_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/BDMS_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/BDMS_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/CPALL_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/CPALL_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/CPN_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/CPN_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/IVL_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/IVL_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/KKP_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/KKP_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/KTB_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/KTB_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/MINT_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/MINT_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/PTTEP_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/PTTEP_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/PTT_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/PTT_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/SCB_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/SCB_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/SCC_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/SCC_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TISCO_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TISCO_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TRUE_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TRUE_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TTB_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TTB_5m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TU_1m.parquet",
+    "data/final_data/task3-v5-peer-snapshot-v52/development/TU_5m.parquet"
+  ],
+  "candidates": {
+    "BBL": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "1acf7b06a535725a3a5664bb3bde1df7860b008700af6cb129ab08938a33f158",
+      "development_1m_sha256": "dbc8cec04e4d8d360f0937bffbe2bd833d49dd507dcb3e10bcd231f5ee4c39e3",
+      "development_5m_sha256": "5ee08e2df73e382b1a742a0aaf56f196e26513f07076e32144eb7daec8451690",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "BBL"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "BBL"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65751,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1113,
+        "exact_matches": 1113,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 3,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 3
+      }
+    },
+    "BDMS": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "39a4aab65592bc2ed191865cb9107270c8a15714c0d683c6d4097cac8202a089",
+      "development_1m_sha256": "6865f4ad494ceef05f3851587b71247cfa3656855eeb0355d88e186624de4236",
+      "development_5m_sha256": "ff91f2324c691e73e694caafde893261689c77d1175522519c62f8af35b1f4fd",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "BDMS"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "BDMS"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65858,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1105,
+        "exact_matches": 1105,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 3,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 6
+      }
+    },
+    "CPALL": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "da2d5fa368a7ee2f9af5d123beb8f8ca5c3805150daf4e2e296e5e704e4eabce",
+      "development_1m_sha256": "6619c6efe63951ab3a0c6e0015475f7d8e9646df2802d477a7a3f40f40176775",
+      "development_5m_sha256": "c7af4148b8e7ec78ba641bd0c83e487f4478d88816e67e34399a36c831affee2",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "CPALL"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "CPALL"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65890,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1110,
+        "exact_matches": 1110,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 8,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 3
+      }
+    },
+    "CPN": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "fa43859d4da3ddbc4f67b69b17335d21681f3b3aed0d4e94d0498ec11d9bd9c2",
+      "development_1m_sha256": "06a044f83fe72d32601f353a21eb997827559a0fee138c8b477e9bd1fa6cc658",
+      "development_5m_sha256": "00027fdf2053e5e720ffb35355e872dafed715b852d4fbc11c80db8e00ba8914",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "CPN"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "CPN"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65443,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1110,
+        "exact_matches": 1110,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 65,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 4
+      }
+    },
+    "IVL": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "cdc97a9e303e19b2d3b942131a7175b6e59b08ad120d362ac5cdf443e10cb329",
+      "development_1m_sha256": "2cb3fac4842e7d5277fb950df55bebd62212bac71bb164eedc4b4a255c7dc126",
+      "development_5m_sha256": "89fc5e3630f441834dba81364bb80602d0000708317540524f6e1fb8f2f5ac7c",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "IVL"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "IVL"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65691,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1114,
+        "exact_matches": 1114,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 61,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 6
+      }
+    },
+    "KKP": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "31e7cd0b99e7d443a7c8257152472c6377532ac87b2cff5736f8a974f77c7eb1",
+      "development_1m_sha256": "9e7c96ab68607e6ab57dc6939d42be2a77a404a05746bf0fc7aabe510c1b6b6f",
+      "development_5m_sha256": "7c968f1ff30a46cde521fea3ceda8945194da29e9b2883b59cbc95c50a6fa29e",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "KKP"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "KKP"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 64767,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1113,
+        "exact_matches": 1113,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 62,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 3
+      }
+    },
+    "KTB": {
+      "verdict": "REJECT_GATES",
+      "source_1m_sha256": "7a202021e470142a54a0add0a09ff57542340dbd9ab784dd08fdac4b8f778dc0",
+      "development_1m_sha256": "2088318da2ab5b6ecae65b1344f440e09dd9777ed063a123ca683223786d88c3",
+      "development_5m_sha256": "87ea31e1d4388011d227e8592fa3c01e9c73b615e4d4b849330c3ec9e827b5db",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "KTB"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "KTB"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65866,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1114,
+        "exact_matches": 1114,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": false,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 5,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 4
+      }
+    },
+    "MINT": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "0b682eccc0ad6136512495d7096dc47b2d83134532518740ef069528d98d8e85",
+      "development_1m_sha256": "1dff249de316ece54af73192a6efa4bea84d313bc136dfc3acb9ac3b68def695",
+      "development_5m_sha256": "21412fabdf14592cb9fb3503540c1ddb7642ec5c4ca3eade00e6dce2f2c87433",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "MINT"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "MINT"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65674,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1112,
+        "exact_matches": 1112,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 3,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 8
+      }
+    },
+    "PTTEP": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "91a6bc224a756376ce820cc4ce3e9a009adcc3d50f9b3646842acdd70e9571c9",
+      "development_1m_sha256": "34906ef4092b36e1e093f0cb573d18d731f30af9a05c65d80127a252e4dbe11b",
+      "development_5m_sha256": "f5f713aa2094513d4fb5f0a4aad2dc9fe525c1230f78fef8dd44c48ed9e1a71d",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "PTTEP"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "PTTEP"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65809,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1106,
+        "exact_matches": 1106,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 8,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 4
+      }
+    },
+    "PTT": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "0c94a926c43aab4b81448d8c55f935c2c4fc31c89b4750d098f313b364824d53",
+      "development_1m_sha256": "139fdb8057c4867c5b4d850170133d61ed1b0ae12039894ca2cd6607a35f2794",
+      "development_5m_sha256": "81b5341e3e141b84934ecb2cb9b4adccfcbbb50dc7a0fcb4d4c6e3ba7a89a0f4",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "PTT"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "PTT"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65891,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1108,
+        "exact_matches": 1108,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 8,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 3
+      }
+    },
+    "SCB": {
+      "verdict": "REJECT_GATES",
+      "source_1m_sha256": "f0450c19ff24a9f25b152212e6926184ce948d669df55d7b427f35270ccb38ca",
+      "development_1m_sha256": "1ece57bad397961abf9e8c69ecc584e07fbc0a336258e5776fe649d6c64d229d",
+      "development_5m_sha256": "37cb4ffbd7b9e48960c7357964c3c151009ab00e71310f8735387b24b68b0625",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "SCB"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "SCB"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 806,
+        "coverage_ratio": 0.720286,
+        "class_counts": {
+          "OK": 806,
+          "NO_ORIGIN": 313
+        },
+        "failed_dates": [
+          "2021-01-04",
+          "2021-01-05",
+          "2021-01-06",
+          "2021-01-07",
+          "2021-01-08",
+          "2021-01-11",
+          "2021-01-12",
+          "2021-01-13",
+          "2021-01-14",
+          "2021-01-15",
+          "2021-01-18",
+          "2021-01-19",
+          "2021-01-20",
+          "2021-01-21",
+          "2021-01-22",
+          "2021-01-25",
+          "2021-01-26",
+          "2021-01-27",
+          "2021-01-28",
+          "2021-01-29"
+        ]
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 47990,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 0,
+        "exact_matches": 0,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": false,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 4,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 5
+      }
+    },
+    "SCC": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "e0314c806a33f58ddbc2fb5df22e87e2d625f204ab56cfc283caaae8f542c3e0",
+      "development_1m_sha256": "efeb726af475d342b78f4a581492b9d3053026095874a5188769b0b8f3218c46",
+      "development_5m_sha256": "7b5cd6046528b2c41fc8c09a97e486a6dcacd6a1248e16ed9e57c4f40a662c10",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "SCC"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "SCC"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65434,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1111,
+        "exact_matches": 1111,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 5,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 7
+      }
+    },
+    "TISCO": {
+      "verdict": "ELIGIBLE",
+      "source_1m_sha256": "0c130fa39bab48a2f7de8a76f48a4e9e64d716faff9edffc08a14df95162057d",
+      "development_1m_sha256": "7cb43d9b8ba3bd2db6b1fc41e6d8e3418e0a3d5acb440184c062a696233dcfab",
+      "development_5m_sha256": "6d15a4a03f78e6d71ddf9f5fc76903a91916523352317083122409e292366fed",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TISCO"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TISCO"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1119,
+        "coverage_ratio": 1.0,
+        "class_counts": {
+          "OK": 1119
+        },
+        "failed_dates": []
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65796,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1111,
+        "exact_matches": 1111,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 4,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 5
+      }
+    },
+    "TRUE": {
+      "verdict": "REJECT_GATES",
+      "source_1m_sha256": "3930f3110d63c7fb023f2f4b2bcc031a3d742e0f5fec47fe4c589ff7790a7ff4",
+      "development_1m_sha256": "aed4d0ad301d4ec81384e205a6172e981cf59477c2ffd59047a5618fe43df412",
+      "development_5m_sha256": "16ebce15552a35d0da9fa30bed80333295a2a5cbbf9dd226fedb91b99ec3a187",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TRUE"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TRUE"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 598,
+        "coverage_ratio": 0.534406,
+        "class_counts": {
+          "OK": 598,
+          "NO_ORIGIN": 521
+        },
+        "failed_dates": [
+          "2021-01-04",
+          "2021-01-05",
+          "2021-01-06",
+          "2021-01-07",
+          "2021-01-08",
+          "2021-01-11",
+          "2021-01-12",
+          "2021-01-13",
+          "2021-01-14",
+          "2021-01-15",
+          "2021-01-18",
+          "2021-01-19",
+          "2021-01-20",
+          "2021-01-21",
+          "2021-01-22",
+          "2021-01-25",
+          "2021-01-26",
+          "2021-01-27",
+          "2021-01-28",
+          "2021-01-29"
+        ]
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 36116,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 0,
+        "exact_matches": 0,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 0,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 4
+      }
+    },
+    "TTB": {
+      "verdict": "REJECT_GATES",
+      "source_1m_sha256": "900b7159a0b0fb566961f0e0e4fc6314dc4043e1b568dc8d6840f5198ea41e71",
+      "development_1m_sha256": "54ed08136567788102c92df836c58c13b4c252d16c15b78bdbf0b18aebfcbe20",
+      "development_5m_sha256": "d5409d98ac1e56a9140eecaf409e5dd06b92176b650162b464a18cfd01436f3e",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TTB"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TTB"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1036,
+        "coverage_ratio": 0.925827,
+        "class_counts": {
+          "OK": 1036,
+          "NO_ORIGIN": 81,
+          "LATE_START+INTERNAL_OUTAGE": 1,
+          "INTERNAL_OUTAGE": 1
+        },
+        "failed_dates": [
+          "2021-01-04",
+          "2021-01-05",
+          "2021-01-06",
+          "2021-01-07",
+          "2021-01-08",
+          "2021-01-11",
+          "2021-01-12",
+          "2021-01-13",
+          "2021-01-14",
+          "2021-01-15",
+          "2021-01-18",
+          "2021-01-19",
+          "2021-01-20",
+          "2021-01-21",
+          "2021-01-22",
+          "2021-01-25",
+          "2021-01-26",
+          "2021-01-27",
+          "2021-01-28",
+          "2021-01-29"
+        ]
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 61156,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 0,
+        "exact_matches": 0,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 8,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 5
+      }
+    },
+    "TU": {
+      "verdict": "REJECT_GATES",
+      "source_1m_sha256": "f05b3f3d071b9155c539379694dfc622e43d17bd399daf4720f026305b91795d",
+      "development_1m_sha256": "0c3698660521dc61332f725a1b6209fc4bfe91b985dd8ec37014954ac585a169",
+      "development_5m_sha256": "5f09a32c7c5228f94906f0d3140b565a1b0e89c9fd7fdffb703c6d3f30d90081",
+      "schema_1m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TU"
+          ],
+          "interval": [
+            "1m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "schema_5m": {
+        "passed": true,
+        "checks": {
+          "null_required": 0,
+          "nonfinite_numeric": 0,
+          "duplicate_timestamp": 0,
+          "duplicate_bar_end": 0,
+          "whole_row_duplicates": 0,
+          "ohlc_violations": 0,
+          "nonpositive_prices": 0,
+          "negative_volume_fields": 0,
+          "bar_duration_violations": 0
+        },
+        "scalars": {
+          "symbol": [
+            "TU"
+          ],
+          "interval": [
+            "5m"
+          ],
+          "market": [
+            "SET"
+          ],
+          "currency": [
+            "THB"
+          ],
+          "source": [
+            "metatrader5"
+          ]
+        },
+        "timestamp_timezone": "Asia/Bangkok",
+        "timezone_evidence": "normalized field metadata; source_timezone is unavailable"
+      },
+      "pit_sessions": {
+        "required": 1119,
+        "passing": 1115,
+        "coverage_ratio": 0.996425,
+        "class_counts": {
+          "OK": 1115,
+          "NO_ORIGIN": 2,
+          "INTERNAL_OUTAGE": 1,
+          "STALE_ORIGIN+INTERNAL_OUTAGE+TOO_FEW_BARS": 1
+        },
+        "failed_dates": [
+          "2021-11-16",
+          "2022-06-28",
+          "2022-06-29",
+          "2022-06-30"
+        ]
+      },
+      "five_minute_reconciliation": {
+        "passed": true,
+        "groups_compared": 65581,
+        "unmatched_groups": 0,
+        "value_differences": {
+          "open": 0,
+          "high": 0,
+          "low": 0,
+          "close": 0,
+          "volume": 0,
+          "tick_volume": 0,
+          "spread": 0
+        }
+      },
+      "price_basis_diagnostic": {
+        "role": "retrospective_report_only",
+        "overlap_sessions": 1107,
+        "exact_matches": 1107,
+        "mismatches": 0,
+        "eligibility_effect": "none"
+      },
+      "final_test_computable_date_attestation": true,
+      "field_diagnostics": {
+        "zero_real_volume_sessions": 4,
+        "zero_tick_volume_sessions": 0,
+        "spread_distinct_values": 5
+      }
+    }
+  },
+  "eligible_symbols": [
+    "BBL",
+    "BDMS",
+    "CPALL",
+    "CPN",
+    "IVL",
+    "KKP",
+    "MINT",
+    "PTT",
+    "PTTEP",
+    "SCC",
+    "TISCO"
+  ],
+  "rejected_symbols": [
+    "KTB",
+    "SCB",
+    "TRUE",
+    "TTB",
+    "TU"
+  ]
+}

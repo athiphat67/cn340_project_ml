@@ -1,0 +1,167 @@
+{
+  "study": "equal-weight large-cap basket versus the SET index",
+  "created_at": "2026-09-10T07:21:23.584568+00:00",
+  "window": {
+    "start": "2021-01-04",
+    "end": "2025-08-25",
+    "aligned_trading_days": 1118
+  },
+  "method": "daily log returns of raw closes, equal weight across basket members, Pearson correlation against the SET index over the development window",
+  "caveats": [
+    "daily close-to-close is a stand-in for the intraday open-to-cutoff basket the feature would use; treat these numbers as a sizing guide, not the feature's own quality",
+    "equal weight, while the SET index is capitalisation weighted",
+    "Yahoo raw close only; adjclose is restated by later dividends and is look-ahead"
+  ],
+  "baskets": {
+    "have_now_4": {
+      "members": [
+        "KBANK",
+        "ADVANC",
+        "BBL",
+        "KTB"
+      ],
+      "n": 4,
+      "correlation": 0.6237,
+      "r_squared": 0.389
+    },
+    "plus_banks_7": {
+      "members": [
+        "KBANK",
+        "ADVANC",
+        "BBL",
+        "KTB",
+        "KKP",
+        "TISCO",
+        "BAY"
+      ],
+      "n": 7,
+      "correlation": 0.649,
+      "r_squared": 0.4213
+    },
+    "plus_ptt_aot_cpall_10": {
+      "members": [
+        "KBANK",
+        "ADVANC",
+        "BBL",
+        "KTB",
+        "KKP",
+        "TISCO",
+        "BAY",
+        "PTT",
+        "AOT",
+        "CPALL"
+      ],
+      "n": 10,
+      "correlation": 0.7657,
+      "r_squared": 0.5863
+    },
+    "plus_scc_pttep_bdms_13": {
+      "members": [
+        "KBANK",
+        "ADVANC",
+        "BBL",
+        "KTB",
+        "KKP",
+        "TISCO",
+        "BAY",
+        "PTT",
+        "AOT",
+        "CPALL",
+        "SCC",
+        "PTTEP",
+        "BDMS"
+      ],
+      "n": 13,
+      "correlation": 0.8002,
+      "r_squared": 0.6402
+    },
+    "plus_cpn_mint_tu_ivl_17": {
+      "members": [
+        "KBANK",
+        "ADVANC",
+        "BBL",
+        "KTB",
+        "KKP",
+        "TISCO",
+        "BAY",
+        "PTT",
+        "AOT",
+        "CPALL",
+        "SCC",
+        "PTTEP",
+        "BDMS",
+        "CPN",
+        "MINT",
+        "TU",
+        "IVL"
+      ],
+      "n": 17,
+      "correlation": 0.8435,
+      "r_squared": 0.7115
+    },
+    "all_clean": {
+      "members": [
+        "KBANK",
+        "BBL",
+        "KTB",
+        "KKP",
+        "TISCO",
+        "BAY",
+        "ADVANC",
+        "PTT",
+        "AOT",
+        "CPALL",
+        "SCC",
+        "PTTEP",
+        "BDMS",
+        "CPN",
+        "MINT",
+        "TU",
+        "IVL",
+        "BEM",
+        "KTC",
+        "EA",
+        "HMPRO",
+        "CRC",
+        "TOP",
+        "BGRIM",
+        "RATCH",
+        "LH",
+        "AWC",
+        "GPSC"
+      ],
+      "n": 28,
+      "correlation": 0.8759,
+      "r_squared": 0.7672
+    },
+    "non_banks_only": {
+      "members": [
+        "ADVANC",
+        "PTT",
+        "AOT",
+        "CPALL",
+        "SCC",
+        "PTTEP",
+        "BDMS",
+        "CPN",
+        "MINT",
+        "TU",
+        "IVL",
+        "BEM",
+        "KTC",
+        "EA",
+        "HMPRO",
+        "CRC",
+        "TOP",
+        "BGRIM",
+        "RATCH",
+        "LH",
+        "AWC",
+        "GPSC"
+      ],
+      "n": 22,
+      "correlation": 0.8632,
+      "r_squared": 0.7451
+    }
+  }
+}
