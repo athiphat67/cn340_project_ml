@@ -19,7 +19,7 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 from .fetch_setsmart_eod import sha256_hex
 from .normalize_yahoo_daily import parquet_schema
 from .validate_setsmart_eod import (

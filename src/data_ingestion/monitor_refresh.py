@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 from .validate_yahoo_daily import REQUIRED_FIELDS, yahoo_rows
 
 

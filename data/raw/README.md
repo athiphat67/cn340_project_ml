@@ -5,14 +5,14 @@
 ## กติกา
 
 - เก็บข้อมูลตามต้นฉบับ ห้ามแก้ไขทับไฟล์เดิม
-- ควรตั้งชื่อไฟล์ให้ระบุ symbol, interval และช่วงเวลา เช่น `KBANK_15min_2025-01-01_2025-03-31.csv`
+- ควรตั้งชื่อไฟล์ให้ระบุ symbol, interval และช่วงเวลา เช่น `KBANK_10m_2025-01-01_2025-03-31.csv`
 - บันทึก source และเวลาที่ดาวน์โหลดไว้ใน metadata หรือเอกสารของการทดลอง
 - หากต้อง clean หรือแปลงข้อมูล ให้สร้างไฟล์ใหม่ใน `data/processed/`
 
 โดยทั่วไปข้อมูลดิบไม่ควรถูก commit เข้า Git หากไฟล์มีขนาดใหญ่ ให้ใช้วิธีเก็บไฟล์ที่ทีมตกลงร่วมกัน
 
 Probe artifacts อยู่ใน `data/raw/probe/` และแบ่งตามแหล่งที่มา เช่น
-`data/raw/probe/itick-probe/<run-id>/` หรือ `data/raw/probe/source-comparison/<run-id>/`.
+`data/raw/probe/source-comparison/<run-id>/`.
 
 ## Yahoo daily ingestion
 

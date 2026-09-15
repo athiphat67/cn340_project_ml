@@ -12,7 +12,7 @@ from zoneinfo import ZoneInfo
 
 import pyarrow.parquet as parquet
 
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")

@@ -8,6 +8,17 @@
 Investor Relations ของผู้ออกหลักทรัพย์ ส่วน Yahoo Finance/yfinance ถูกจัดเป็น
 third-party candidate สำหรับงานทดลองเท่านั้น
 
+## Live deployment source
+
+`deployment_test` ใช้ Oanor SET API เป็น source สำหรับ live snapshot ของ `ADVANC` และ
+`KBANK` เท่านั้น ไม่ใช้เป็น historical training source หรือ silent fallback ของ Yahoo/SETSMART.
+Oanor ส่ง snapshot ล่าสุดผ่าน REST และต้องเก็บ snapshot ต่อเนื่องเองก่อน aggregate เป็น candle
+10 นาที; key อยู่ใน `.env` และ runtime evidence อยู่ในไฟล์ที่ `.gitignore` ป้องกันไว้
+
+รายละเอียด contract และ acceptance criteria อยู่ที่
+[`deployment_test/docs/README.md`](../../deployment_test/docs/README.md) และ
+[`deployment_test/docs/SCOPE.md`](../../deployment_test/docs/SCOPE.md)
+
 ## ข้อสรุปเบื้องต้น
 
 | ความต้องการ | Candidate ที่เหมาะที่สุด | สถานะการใช้งาน |

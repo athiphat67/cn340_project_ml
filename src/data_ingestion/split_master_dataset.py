@@ -15,7 +15,7 @@ import pyarrow.parquet as parquet
 import yaml
 
 from .build_master_dataset import SYMBOLS, json_bytes, load_json
-from .fetch_and_compare import write_new
+from .artifact_io import write_new
 
 
 SPLITS = ("train", "valid", "test")

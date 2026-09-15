@@ -1,8 +1,8 @@
 # Alternative Feature Extraction for Quant Stock Price Regression
 
-> **กรณีศึกษา:** KBANK และ ADVANC — Intraday / 10-minute bars  
-> **เป้าหมาย:** สร้าง feature สำหรับ Machine Learning Regression เพื่อทำนาย future return / future price  
-> **สถานะเอกสาร:** Quant Research Notes — 2026  
+> **กรณีศึกษา:** KBANK และ ADVANC — Intraday / 10-minute bars
+> **เป้าหมาย:** สร้าง feature สำหรับ Machine Learning Regression เพื่อทำนาย future return / future price
+> **สถานะเอกสาร:** Quant Research Notes — 2026
 > **ขอบเขต:** เน้น feature extraction และ representation learning ที่ใช้ต่อยอดจาก OHLCV, market/sector data และ cross-asset data
 
 ---
@@ -535,10 +535,10 @@ OHLCV + rolling factors
 
 ## References
 
-1. Microsoft Qlib — Alpha158 / Alpha360 Benchmarks  
+1. Microsoft Qlib — Alpha158 / Alpha360 Benchmarks
    https://github.com/microsoft/qlib/blob/main/examples/benchmarks/README.md
 
-2. Gu, Kelly & Xiu (2020), *Empirical Asset Pricing via Machine Learning*, Review of Financial Studies  
+2. Gu, Kelly & Xiu (2020), *Empirical Asset Pricing via Machine Learning*, Review of Financial Studies
    https://doi.org/10.1093/rfs/hhaa009
 
 ---
@@ -1193,10 +1193,10 @@ wavelet on residual return
 
 ## References
 
-1. Okşak (2025), Wavelet-enhanced multimodel framework for stock market forecasting  
+1. Okşak (2025), Wavelet-enhanced multimodel framework for stock market forecasting
    https://www.sciencedirect.com/science/article/pii/S2214845025002108
 
-2. Li et al. (2026), data noise reduction / wavelet-based financial forecasting  
+2. Li et al. (2026), data noise reduction / wavelet-based financial forecasting
    https://www.sciencedirect.com/science/article/pii/S0952197625034219
 
 ---
@@ -1359,7 +1359,7 @@ PCA
 
 ## Reference
 
-Bieganowski & Slepaczuk (2024), *Supervised Autoencoder MLP for Financial Time Series Forecasting*  
+Bieganowski & Slepaczuk (2024), *Supervised Autoencoder MLP for Financial Time Series Forecasting*
 https://arxiv.org/abs/2404.01866
 
 ---
@@ -1500,7 +1500,7 @@ Rolling Quant Factors + PCA
 
 ## Reference
 
-Krymski, Bilokon & Davison (2024), *Representation Learning for Financial Time Series Forecasting*  
+Krymski, Bilokon & Davison (2024), *Representation Learning for Financial Time Series Forecasting*
 https://papers.ssrn.com/sol3/papers.cfm?abstract_id=4950195
 
 ---
@@ -1608,7 +1608,7 @@ future return
 
 ## Reference
 
-Fin-JEPA official implementation (2026)  
+Fin-JEPA official implementation (2026)
 https://github.com/cedricwyh/fin-jepa
 
 ---
@@ -1770,7 +1770,7 @@ vol
 
 ## Reference
 
-Bayer, dos Reis, Horvath, Oberhauser et al. (eds.), *Signature Methods in Finance: An Introduction with Computational Applications*, Springer Finance, 2026  
+Bayer, dos Reis, Horvath, Oberhauser et al. (eds.), *Signature Methods in Finance: An Introduction with Computational Applications*, Springer Finance, 2026
 https://link.springer.com/book/10.1007/978-3-031-97239-3
 
 ---
@@ -1901,10 +1901,10 @@ rebuild ทุก rolling window
 
 ## References
 
-1. Qian et al. (2024), *MDGNN: Multi-Relational Dynamic Graph Neural Network for Comprehensive and Dynamic Stock Investment Prediction*  
+1. Qian et al. (2024), *MDGNN: Multi-Relational Dynamic Graph Neural Network for Comprehensive and Dynamic Stock Investment Prediction*
    https://arxiv.org/abs/2402.06633
 
-2. Fanshawe et al. (2026), *Forecasting Equity Correlations with Hybrid Transformer Graph Neural Network*  
+2. Fanshawe et al. (2026), *Forecasting Equity Correlations with Hybrid Transformer Graph Neural Network*
    https://arxiv.org/abs/2601.04602
 
 ---
@@ -2008,10 +2008,10 @@ r_{t-2\tau}
 
 ## References
 
-1. de Jesus Jr., Fernández-Navarro & Carbonero-Ruz (2025), *Enhancing financial time series forecasting through topological data analysis*  
+1. de Jesus Jr., Fernández-Navarro & Carbonero-Ruz (2025), *Enhancing financial time series forecasting through topological data analysis*
    https://link.springer.com/article/10.1007/s00521-024-10787-x
 
-2. *Topological Data Analysis for Financial Time Series Forecasting: A Persistent Homology Approach* (2026)  
+2. *Topological Data Analysis for Financial Time Series Forecasting: A Persistent Homology Approach* (2026)
    https://www.sciencedirect.com/science/article/pii/S1877050926011865
 
 ---
@@ -2152,7 +2152,7 @@ difference
 
 ## Reference
 
-Cao et al. (2025), *Chain-of-Alpha: Unleashing the Power of Large Language Models for Alpha Mining in Quantitative Trading*  
+Cao et al. (2025), *Chain-of-Alpha: Unleashing the Power of Large Language Models for Alpha Mining in Quantitative Trading*
 https://arxiv.org/abs/2508.06312
 
 ---
@@ -2227,7 +2227,7 @@ Data synchronization และ exchange timestamps สำคัญมาก
 
 ## Reference
 
-Cont, Kukanov & Stoikov, *The Price Impact of Order Book Events*, Journal of Financial Econometrics  
+Cont, Kukanov & Stoikov, *The Price Impact of Order Book Events*, Journal of Financial Econometrics
 https://doi.org/10.1093/jjfinec/nbt003
 
 ---
@@ -3385,9 +3385,9 @@ version: 1.0.0
 
 พบว่า nonlinear ML มีประโยชน์ใน asset pricing และ dominant predictive signals หลักรวม momentum, liquidity และ volatility
 
-- Review of Financial Studies  
+- Review of Financial Studies
   https://doi.org/10.1093/rfs/hhaa009
-- NBER version  
+- NBER version
   https://www.nber.org/papers/w25398
 
 ---
@@ -3396,9 +3396,9 @@ version: 1.0.0
 
 Qlib มี benchmark feature sets เช่น Alpha158 และ Alpha360 ซึ่งแสดงแนวคิด handcrafted quant features เทียบกับ raw sequential features
 
-- Repository  
+- Repository
   https://github.com/microsoft/qlib
-- Benchmark / Alpha158 / Alpha360  
+- Benchmark / Alpha158 / Alpha360
   https://github.com/microsoft/qlib/blob/main/examples/benchmarks/README.md
 
 ---
