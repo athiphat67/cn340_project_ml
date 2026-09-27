@@ -1,12 +1,14 @@
 # Task 3 v5.3 — Milestones and Acceptance Criteria
 
 - Revision: `5.3-next-trading-day`; drafted `2026-09-16`.
-- Status: `M2_DONE`; M2 information set frozen เมื่อ `2026-09-26`
+- Status: `M4_DONE_NOT_READY`; M4 no-finalist decision accepted เมื่อ `2026-09-27`
 - Source of truth: [03_PROTOCOL.md](03_PROTOCOL.md)
 - Scope: ทำ workflow M0–M7 ใหม่ด้วยชุดตัวเลือกและกติกา v5.2 โดยทำนายราคาปิดวันซื้อขายถัดไป
 - M0 evidence และสถานะล่าสุดอยู่ใน [04_M0_REPORT.md](04_M0_REPORT.md)
 - M1 evidence และสถานะล่าสุดอยู่ใน [05_M1_REPORT.md](05_M1_REPORT.md)
 - M2 evidence และสถานะล่าสุดอยู่ใน [06_M2_REPORT.md](06_M2_REPORT.md)
+- M3 evidence และสถานะล่าสุดอยู่ใน [07_M3_REPORT.md](07_M3_REPORT.md)
+- M4 evidence และสถานะล่าสุดอยู่ใน [08_M4_REPORT.md](08_M4_REPORT.md)
 
 ## 1. Purpose and inherited scope
 
@@ -71,8 +73,8 @@ M7  One Authorized Final Evaluation
 | MD | DONE | READY | FREEZE |
 | M1 | DONE | READY | FREEZE |
 | M2 | DONE | READY | FREEZE |
-| M3 | NOT_STARTED | NOT_READY | PENDING |
-| M4 | NOT_STARTED | NOT_READY | PENDING |
+| M3 | DONE | READY | FREEZE |
+| M4 | DONE | NOT_READY | REJECT |
 | M5 | NOT_STARTED | NOT_READY | PENDING |
 | M6 | NOT_STARTED | NOT_READY | PENDING |
 | MF | NOT_STARTED | NOT_READY | PENDING |
