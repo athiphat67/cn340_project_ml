@@ -1,23 +1,58 @@
 # Master Dataset Reproducibility
 
-เอกสารนี้บันทึกวิธี reproduce Final Master Dataset ปัจจุบัน (**V1.1**) จาก raw payload ที่เก็บไว้
+เอกสารนี้บันทึกวิธี reproduce Final Master Dataset ปัจจุบัน (**V1.2**) จาก raw payload ที่เก็บไว้
 แบบ immutable Generated data ทุกไฟล์เป็น private ignored artifact และห้ามเผยแพร่ต่อสาธารณะ
 ข้อมูล SETSMART อยู่ภายใต้ licence `personal_use_only` ห้าม push หรือส่งต่อ
 
 ## Current final release
 
-- Dataset version: `master-prices-v1-1`
-- Contract version: `1.1`
-- Source draft: `master-prices-v1-1-draft-20260829T165000000000Z`
-- Phase 9 release evidence: `20260829T167000000000Z`
-- Expected rows: **4,858** (KBANK 2,429 / ADVANC 2,429)
-- Expected Parquet SHA-256: `afe92b55d9c5adb934b667fd0b3b2bc9c5cb0fce5a66e83e1dd0bc33dee24872`
-- Statistics table SHA-256: `a3285009076401d572652d8dee1792c4ad45a872170b8086840e08089a2c6054`
+- Dataset version: `master-prices-v1-2`
+- Contract version: `1.2`
+- Source draft: `master-prices-v1-2-draft-20260910`
+- Phase 9 release evidence: `task3-v5-release-20260910`
+- Expected rows: **4,874** (KBANK 2,437 / ADVANC 2,437)
+- Expected Parquet SHA-256: `2dd3e9a087145acd9ffcabaca225c2e7fb6a441d76f987afdde4e54b52fba4e5`
+- Statistics table SHA-256: `d0c48c210932c851dff854faacf922f7134bd2b5b15d07eaf9395f2ab7a0c404`
 - Python: 3.11
-- Status: `PASS` — acceptance gate ทั้ง 14 ข้อผ่าน; approved เมื่อ `2026-08-29`
+- Status: `PASS` — acceptance gate ทั้ง 14 ข้อผ่าน; approved เมื่อ `2026-09-10`
 
-Superseded release `master-prices-v1` (4,721 แถว, Yahoo อย่างเดียว) ยังเก็บไว้เพื่อเทียบผล
-ดู `v1_vs_v1_1_diff.json` ใน release directory ของ V1.1
+Superseded release `master-prices-v1-1` ยังเก็บไว้แบบ immutable เพื่อเทียบผล ดู
+`v1_1_vs_v1_2_diff.json` ใน release directory ของ V1.2
+
+## V1.2 inputs and rebuild
+
+| Phase | Artifact |
+|---|---|
+| SETSMART raw run | `data/raw/setsmart_eod/1d/_runs/task3-v5-raw-20260909/manifest.json` |
+| SETSMART validation | `data/raw/validation/task3-v5-validate-20260909/` |
+| SETSMART normalized | `data/processed/setsmart_eod/1d/task3-v5-normalize-20260909/` |
+| Yahoo normalized backfill | `data/processed/yahoo_chart/1d/20260825T125500000000Z/` |
+| Merged release | `data/processed/merged/task3-v5-merge-20260910/` |
+| Reconciliation | `data/processed/reconciliation/task3-v5-reconcile-20260910/` |
+| Acceptance | `data/processed/acceptance/task3-v5-acceptance-20260910/` |
+| Config | `configs/master_prices_v1_2.yaml`, `configs/symbols.yaml` |
+
+รัน Phase 3–9 ตามคำสั่งด้านล่างโดยเปลี่ยน path จาก v1.1 เป็น artifact ในตารางข้างบน
+และใช้ `configs/master_prices_v1_2.yaml` จากนั้น finalize ด้วย:
+
+```bash
+python -m src.data_ingestion.finalize_master_dataset_v1_1 \
+  --draft-dir data/processed/master/master-prices-v1-2-draft-20260910 \
+  --acceptance-dir data/processed/acceptance/task3-v5-acceptance-20260910 \
+  --release-evidence-dir data/processed/releases/task3-v5-release-20260910 \
+  --merge-dir data/processed/merged/task3-v5-merge-20260910 \
+  --setsmart-validation-dir data/raw/validation/task3-v5-validate-20260909 \
+  --baseline data/final_data/master-prices-v1-1/master_prices_v1_1.parquet \
+  --config configs/master_prices_v1_2.yaml --config configs/symbols.yaml \
+  --output-root <empty-output-root> --dataset-version master-prices-v1-2 \
+  --expected-rows 4874 --approved-by big --approved-at <iso-8601> \
+  --code-version <git-commit-or-working-tree-label> --supersedes master-prices-v1-1
+```
+
+ผล rebuild ต้องมี canonical price basis `raw_unadjusted`, coverage ถึง `2026-09-04`, N/Y
+parity `PASS`, 4,874 แถว และ SHA-256 ตรงกับ manifest หากต่างต้องหยุดก่อนใช้เป็น label
+
+## Prior V1.1 rebuild record
 
 ## Inputs
 

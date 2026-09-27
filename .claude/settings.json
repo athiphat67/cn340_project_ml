@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(./src/task3/final_report_version3.md)",
+      "Read(./src/task3/versions1/PHASE_LOG.md)",
+      "Read(./src/task3/versions1/MODEL_SELECTION.md)",
+      "Read(./src/task3/versions1/ACCEPTANCE_CRITERIA.md)",
+      "Read(./src/task3/versions2/PHASE_LOG_30M.md)",
+      "Read(./src/task3/versions2/signal_screen_ledger.jsonl)",
+      "Read(./src/task3/versions2/research_hypotheses.jsonl)",
+      "Read(./src/task3/versions3/records/*.jsonl)",
+      "Read(./src/task3/versions3/eda/EDA_REPORT.md)",
+      "Read(./src/task3/versions3/eda/output/*.json)",
+      "Read(./data/processed/task3/**)",
+      "Read(./data/processed/task3_30m/**)",
+      "Read(~/task3_embargo/**)"
+    ]
+  }
+}

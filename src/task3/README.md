@@ -10,6 +10,14 @@ Task 3 ทำนายราคาปิด raw ของ `KBANK` และ `ADV
 - [`versions3/README.md`](versions3/README.md) — point-in-time `task3-v3`, governed walk-forward,
   baseline และ candidate pipeline ปัจจุบัน
 
+## Results embargo (v4 in progress)
+
+ระหว่างพัฒนา v4 ผล test ของ v1/v2/v3 ถูก embargo ไม่ให้ agent อ่าน — กันไม่ให้ design ของ v4
+ถูก tune ตามผลที่วัดบน test set ไปแล้ว รายการไฟล์และขอบเขตอยู่ใน `AGENTS.md` หัวข้อ
+"Task 3 v4 results embargo" artifact ของ v1-v3 ย้ายไป `~/task3_embargo/` นอก repo แล้ว
+
+code, protocol docs, configs และ registries ยังอ่านได้ตามปกติ (เป็น method ไม่ใช่ผลลัพธ์)
+
 ## Version boundary
 
 V2 ใช้ 30-minute bars ที่พร้อมใช้ก่อน cutoff `15:45` และใช้ official daily close เป็น target

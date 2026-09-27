@@ -12,7 +12,9 @@ import hashlib
 import io
 import json
 import platform
+import re
 import subprocess
+from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from pathlib import Path
@@ -54,6 +56,54 @@ SET_TICK_SIZES = (
     (Decimal("400"), Decimal("1.00")),
     (None, Decimal("2.00")),
 )
+
+
+@dataclass(frozen=True)
+class ReleaseNames:
+    """Artifact names derived from an immutable master-dataset version."""
+
+    version: str
+    prefix: str
+    dataset: str
+    statistics: str
+    report: str
+    diff: str
+
+
+def release_names(dataset_version: str) -> ReleaseNames:
+    """Return stable artifact names without hard-coding V1.1 into new releases."""
+    match = re.fullmatch(r"master-prices-v(\d+)-(\d+)", dataset_version)
+    if match is None:
+        raise ValueError(
+            "dataset_version must match master-prices-v<major>-<minor>"
+        )
+    major, minor = match.groups()
+    prefix = f"master_prices_v{major}_{minor}"
+    if (major, minor) == ("1", "1"):
+        diff = DIFF_FILENAME
+    else:
+        previous_minor = int(minor) - 1
+        previous = f"v{major}_{previous_minor}" if previous_minor >= 0 else "baseline"
+        diff = f"{previous}_vs_v{major}_{minor}_diff.json"
+    return ReleaseNames(
+        version=dataset_version,
+        prefix=prefix,
+        dataset=f"{prefix}.parquet",
+        statistics=f"{prefix}_statistics.parquet",
+        report=f"FINAL_REPORT_V{major}_{minor}.md",
+        diff=diff,
+    )
+
+
+def default_supersedes(dataset_version: str) -> str:
+    """Return the immediately preceding immutable release identifier."""
+    if dataset_version == "master-prices-v1-1":
+        return "master-prices-v1"
+    names = release_names(dataset_version)
+    major, minor = (int(value) for value in names.version.rsplit("v", 1)[1].split("-"))
+    if minor == 0:
+        raise ValueError("A v<major>-0 release requires an explicit --supersedes value")
+    return f"master-prices-v{major}-{minor - 1}"
 
 
 def file_sha256(path: Path) -> str:
@@ -346,13 +396,16 @@ def report_markdown(
     quality: dict[str, Any],
     diff: dict[str, Any],
     splits: dict[str, Any],
+    names: ReleaseNames | None = None,
 ) -> bytes:
+    names = names or release_names(str(manifest["dataset_version"]))
+    display_version = names.version.removeprefix("master-prices-").upper().replace("-", ".")
     lines = [
-        "# Master Dataset V1.1 — Final Report",
+        f"# Master Dataset {display_version} — Final Report",
         "",
         f"- Dataset version: `{manifest['dataset_version']}`",
-        f"- Dataset: `{FINAL_FILENAME}` (`{manifest['output_sha256']}`)",
-        f"- Supplementary table: `{STATISTICS_FILENAME}`",
+        f"- Dataset: `{names.dataset}` (`{manifest['output_sha256']}`)",
+        f"- Supplementary table: `{names.statistics}`",
         f"- Approved by {manifest['approved_by']} at {manifest['approved_at']}",
         f"- Licence: **{manifest['licence']}** — do not publish or redistribute vendor data",
         "",
@@ -378,15 +431,15 @@ def report_markdown(
         lines.append(f"| {gate} | {'PASS' if passed else 'FAIL'} |")
     lines += [
         "",
-        "## What changed against V1",
+        f"## What changed against {manifest['supersedes']}",
         "",
         f"- Rows added: **{diff['added_rows']}**",
         f"- Rows removed: **{diff['removed_rows']}**",
         f"- Rows with changed values: **{diff['rows_with_changed_values']}**",
         f"- Rows whose Task 1 label changed: **{diff['rows_with_changed_task1_label']}**",
         "",
-        "Task 1, 2 and 3 must recompute every target from this release. V1 and V1.1",
-        "metrics are not directly comparable because the split sizes differ; report both.",
+        "Task 1, 2 and 3 must recompute every target from this release. Metrics from",
+        "different dataset releases are not directly comparable when split sizes differ.",
         "",
         "## Split sizes",
         "",
@@ -423,8 +476,12 @@ def finalize_master_dataset_v1_1(
     approved_by: str,
     approved_at: str,
     code_version: str,
+    supersedes: str | None = None,
 ) -> tuple[Path, dict[str, Any]]:
-    """Create one immutable V1.1 release from passing Phase 7-9 evidence."""
+    """Create one immutable versioned release from passing Phase 7-9 evidence."""
+    names = release_names(dataset_version)
+    if supersedes is None:
+        supersedes = default_supersedes(dataset_version)
     draft_manifest = load_json(draft_dir / "master_prices_v1_draft.manifest.json")
     draft_quality = load_json(draft_dir / "master_prices_v1_draft.quality.json")
     acceptance = load_json(acceptance_dir / "point_in_time_acceptance_report.json")
@@ -437,21 +494,21 @@ def finalize_master_dataset_v1_1(
     calendar_evidence = load_json(setsmart_validation_dir / "trading_calendar.json")
 
     if draft_manifest["validation_status"] != "PASS" or draft_quality["status"] != "PASS":
-        raise ValueError("Final V1.1 requires passing draft validation evidence")
+        raise ValueError(f"Final {dataset_version} requires passing draft validation evidence")
     if (
         acceptance["status"] == "FAIL"
         or not all(acceptance["checks"].values())
         or leakage["status"] != "PASS"
     ):
-        raise ValueError("Final V1.1 requires passing acceptance evidence")
+        raise ValueError(f"Final {dataset_version} requires passing acceptance evidence")
     if (
         release_manifest["status"] == "FAIL"
         or not all(release_manifest["checks"].values())
         or reproducibility["status"] != "PASS"
     ):
-        raise ValueError("Final V1.1 requires passing reproducibility evidence")
+        raise ValueError(f"Final {dataset_version} requires passing reproducibility evidence")
     if merge_manifest["post_validation_status"] != "PASS":
-        raise ValueError("Final V1.1 requires a merged release that passed Phase 8")
+        raise ValueError(f"Final {dataset_version} requires a merged release that passed Phase 8")
     if not (approved_by and approved_at and code_version and config_paths):
         raise ValueError("Approval, code version and config paths are required")
 
@@ -494,7 +551,7 @@ def finalize_master_dataset_v1_1(
     )
     if quality["status"] != "PASS":
         raise ValueError(
-            f"Final V1.1 failed acceptance gates: "
+            f"Final {dataset_version} failed acceptance gates: "
             f"{[name for name, ok in quality['gates'].items() if not ok]}"
         )
 
@@ -540,14 +597,14 @@ def finalize_master_dataset_v1_1(
         "approved_by": approved_by,
         "approved_at": approved_at,
         "decision": (
-            "Release V1.1 with setsmart_eod authoritative from the seam and yahoo_chart "
+            f"Release {dataset_version} with setsmart_eod authoritative from the seam and yahoo_chart "
             "backfill before it."
         ),
         "accepted_exceptions": [
             "The trading calendar before the seam stays provider-inferred; no official source covers it.",
             "adjusted_close is omitted from the main table; raw equals adjusted across this window.",
             "Supplementary SETSMART statistics live in a second table and are not model-ready targets.",
-            "Defer 30m data from V1.1.",
+            f"Defer 30m data from {dataset_version}.",
         ],
     }
     reproduction = {
@@ -581,7 +638,7 @@ def finalize_master_dataset_v1_1(
         "approved_at": approved_at,
         "python_version": platform.python_version(),
         "code_version": code_version,
-        "supersedes": "master-prices-v1",
+        "supersedes": supersedes,
         "source_precedence": seam_report["source_precedence"],
         "seam": seam_report["seam"],
         "observation_window": seam_report["observation_window"],
@@ -618,42 +675,47 @@ def finalize_master_dataset_v1_1(
             "Daily 1d only; 30m is deferred.",
             "The pre-seam calendar is provider-inferred and cannot be verified against an official source.",
             "retrieved_at is an audit timestamp, not proof of historical availability.",
-            "V1 and V1.1 metrics are not directly comparable; the valid split is larger in V1.1.",
+            "Metrics from different dataset releases are not directly comparable when split sizes differ.",
             "SETSMART data is licensed for personal use; do not publish or redistribute it.",
         ],
         "outputs": [
-            FINAL_FILENAME,
-            STATISTICS_FILENAME,
-            f"{FINAL_PREFIX}.manifest.json",
-            f"{FINAL_PREFIX}.quality.json",
-            f"{FINAL_PREFIX}.coverage.json",
-            f"{FINAL_PREFIX}.lineage.json",
-            f"{FINAL_PREFIX}.exclusions.jsonl",
-            f"{FINAL_PREFIX}.checksums.json",
-            f"{FINAL_PREFIX}.reproduction.json",
-            f"{FINAL_PREFIX}.approval.json",
-            DIFF_FILENAME,
-            REPORT_FILENAME,
+            names.dataset,
+            names.statistics,
+            f"{names.prefix}.manifest.json",
+            f"{names.prefix}.quality.json",
+            f"{names.prefix}.coverage.json",
+            f"{names.prefix}.lineage.json",
+            f"{names.prefix}.exclusions.jsonl",
+            f"{names.prefix}.checksums.json",
+            f"{names.prefix}.reproduction.json",
+            f"{names.prefix}.approval.json",
+            names.diff,
+            names.report,
         ],
     }
 
-    write_new(output_dir / FINAL_FILENAME, parquet_bytes)
-    write_new(output_dir / STATISTICS_FILENAME, statistics_bytes)
-    write_new(output_dir / f"{FINAL_PREFIX}.manifest.json", json_bytes(manifest))
-    write_new(output_dir / f"{FINAL_PREFIX}.quality.json", json_bytes(quality))
-    write_new(output_dir / f"{FINAL_PREFIX}.coverage.json", json_bytes(coverage))
-    write_new(output_dir / f"{FINAL_PREFIX}.lineage.json", json_bytes(lineage))
+    write_new(output_dir / names.dataset, parquet_bytes)
+    write_new(output_dir / names.statistics, statistics_bytes)
+    write_new(output_dir / f"{names.prefix}.manifest.json", json_bytes(manifest))
+    write_new(output_dir / f"{names.prefix}.quality.json", json_bytes(quality))
+    write_new(output_dir / f"{names.prefix}.coverage.json", json_bytes(coverage))
+    write_new(output_dir / f"{names.prefix}.lineage.json", json_bytes(lineage))
     write_new(
-        output_dir / f"{FINAL_PREFIX}.exclusions.jsonl",
+        output_dir / f"{names.prefix}.exclusions.jsonl",
         (merge_dir / "exclusions.jsonl").read_bytes(),
     )
-    write_new(output_dir / f"{FINAL_PREFIX}.approval.json", json_bytes(approval))
-    write_new(output_dir / f"{FINAL_PREFIX}.reproduction.json", json_bytes(reproduction))
-    write_new(output_dir / DIFF_FILENAME, json_bytes(diff))
+    write_new(output_dir / f"{names.prefix}.approval.json", json_bytes(approval))
+    write_new(output_dir / f"{names.prefix}.reproduction.json", json_bytes(reproduction))
+    write_new(output_dir / names.diff, json_bytes(diff))
     write_new(
-        output_dir / REPORT_FILENAME,
+        output_dir / names.report,
         report_markdown(
-            manifest=manifest, coverage=coverage, quality=quality, diff=diff, splits=splits
+            manifest=manifest,
+            coverage=coverage,
+            quality=quality,
+            diff=diff,
+            splits=splits,
+            names=names,
         ),
     )
 
@@ -679,13 +741,13 @@ def finalize_master_dataset_v1_1(
             for path in sorted(output_dir.iterdir())
             if path.name
             not in {
-                f"{FINAL_PREFIX}.manifest.json",
-                f"{FINAL_PREFIX}.checksums.json",
-                REPORT_FILENAME,
+                f"{names.prefix}.manifest.json",
+                f"{names.prefix}.checksums.json",
+                names.report,
             }
         },
     }
-    write_new(output_dir / f"{FINAL_PREFIX}.checksums.json", json_bytes(checksums))
+    write_new(output_dir / f"{names.prefix}.checksums.json", json_bytes(checksums))
     return output_dir, manifest
 
 
@@ -708,6 +770,7 @@ def main() -> int:
     parser.add_argument("--approved-by", required=True)
     parser.add_argument("--approved-at", required=True)
     parser.add_argument("--code-version", required=True)
+    parser.add_argument("--supersedes")
     args = parser.parse_args()
     output_dir, manifest = finalize_master_dataset_v1_1(
         args.draft_dir,
@@ -723,6 +786,7 @@ def main() -> int:
         approved_by=args.approved_by,
         approved_at=args.approved_at,
         code_version=args.code_version,
+        supersedes=args.supersedes,
     )
     print(output_dir)
     print(json.dumps(manifest, ensure_ascii=False, indent=2))

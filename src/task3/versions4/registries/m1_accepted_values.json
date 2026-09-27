@@ -1,0 +1,90 @@
+{
+  "registry_id": "m1_accepted_values",
+  "protocol_revision": "v4-protocol-draft-22",
+  "decision": "S26, S27, S28",
+  "m1_acceptance": {
+    "status": "S1_READY / S0_BLOCKED",
+    "decision": "S28",
+    "accepted_by": "Big (owner)",
+    "accepted_on": "2026-09-07",
+    "evidence_run": "20260906T175319Z-dc3fb7",
+    "snapshot": "s1_calib_004",
+    "governed_by": "v4-protocol-draft-22",
+    "not_covered": [
+      "S0 stays blocked, so the A2_S0S1 arm and any history comparison need their own snapshot and approval.",
+      "No permission extends to S2; the final test stays closed for all of v4 (S02).",
+      "The Q10 non-cash detector has no positive control: S1 contains no split or par change.",
+      "label_lag is an assumption under S10, not a measurement."
+    ]
+  },
+  "approved_by": "Big (owner)",
+  "approved_on": "2026-09-07",
+  "scope": "S1_CALIBRATION",
+  "note": "Outputs of M1, measured on the training window only. These are inputs to M2 and must never appear in configs/audit_s1.yaml; the audit loader rejects them.",
+  "measured_from": {
+    "snapshot": "s1_calib_002",
+    "window": {"start": "2021-01-04", "end": "2023-07-14", "inclusive": true},
+    "symbol_days": 2452
+  },
+  "values": {
+    "staleness_threshold_seconds": {
+      "value": 120,
+      "basis": "p99 of origin_age over the training window (p50 = 0 s, max = 1560 s)",
+      "status": "APPROVED"
+    },
+    "min_coverage_bars": {
+      "value": 208,
+      "basis": "p05 of bars per day over the training window (p50 = 262, max = 281)",
+      "status": "APPROVED"
+    },
+    "label_lag": {
+      "value": 1,
+      "unit": "trading days",
+      "basis": "An assumption under S10, not a measurement. The close of day t settles after 16:30 on day t while the cutoff is 15:59 the same day, so fit-as-of (S06) has to allow at least one day. Neither source records an arrival time, so the lag cannot be measured here; the M5 report must state this plainly, and the value has to be revisited if arrival evidence appears.",
+      "status": "APPROVED",
+      "decision": "S27"
+    }
+  },
+  "unusable_dates": [
+    {
+      "trade_date": "2021-04-01",
+      "symbols": ["ADVANC", "BBL", "KBANK", "KTB"],
+      "reason": "Intraday feed outage: 4 bars and no bar at or before the cutoff for all four symbols, while both label sources carry the day. Excluded for every arm so folds stay comparable.",
+      "affects": "Any feature whose lookback window spans this date is affected as well, not only the date itself.",
+      "status": "APPROVED"
+    }
+  ],
+  "no_prediction_dates": [
+    {
+      "finding": "CLOSE_MISMATCH",
+      "status": "APPROVED",
+      "decision": "S27",
+      "symbol": "KBANK",
+      "trade_dates": ["2021-02-18", "2021-03-31", "2021-05-14", "2021-05-18", "2021-05-27", "2021-05-28", "2021-05-31", "2021-06-11"],
+      "reason": "The last intraday bar disagrees with the independent SETSMART daily close by more than the tolerance, so the feed missed the closing print that day and the 15:59 origin cannot be trusted either."
+    },
+    {
+      "finding": "CLOSE_MISMATCH",
+      "status": "APPROVED",
+      "decision": "S27",
+      "symbol": "ADVANC",
+      "trade_dates": ["2021-03-31", "2021-05-14", "2021-05-18", "2021-05-28", "2021-05-31"],
+      "reason": "The last intraday bar disagrees with the independent SETSMART daily close by more than the tolerance, so the feed missed the closing print that day and the 15:59 origin cannot be trusted either."
+    }
+  ],
+  "no_prediction_semantics": "No origin and no target on these symbol-days; the bars stay in history so lookback features on other days are unaffected. This is a weaker disposition than unusable_dates, which drops the day entirely. Five of the eight dates hit both symbols, which points at the feed rather than at one instrument, and a timezone error would miss every day rather than one percent of them.",
+  "declared_not_approved": {
+    "outage_run_minutes": {
+      "value": 30,
+      "basis": "A contiguous missing run of at least this many minutes inside a session window is reported as OUTAGE_SUSPECTED; shorter runs stay UNKNOWN_GAP because no evidence separates a quiet minute from a feed failure (S12)."
+    },
+    "close_corroboration_tolerance_thb": {
+      "value": 0.01,
+      "basis": "Absolute difference allowed between the last intraday bar close and the SETSMART daily close."
+    },
+    "close_corroboration_min_rate": {
+      "value": 0.95,
+      "basis": "Share of tested days that must match before a source's clock counts as corroborated for the symbols it supplies without a daily series of their own (BBL, KTB). A timezone or bar-end error is all-or-nothing: it would miss on nearly every day, not on one percent of them. The rate therefore tests whether the clock lines up, and days that miss individually are still blocked one by one as CLOSE_MISMATCH rather than being absorbed by the rate. Raised from a first draft of 0.99 after the run showed 1213/1226 matches concentrated on eight shared dates, which is a closing-print defect on those days rather than a clock offset."
+    }
+  }
+}

@@ -5,6 +5,7 @@
 ## ไฟล์
 
 - `default.yaml` — ค่าตั้งต้นของ pipeline
+- `master_prices_v1_2.yaml` — immutable daily raw-close refresh ถึง `2026-09-04` สำหรับ Task 3 v5
 - `symbols.yaml` — รายชื่อหุ้นและข้อมูลเฉพาะของแต่ละหุ้น
 
 ## แนวทางการใช้
@@ -28,6 +29,11 @@ prediction:
 ```
 
 เวลา `16:00:00` เป็น deadline แบบ exclusive จึงต้องสร้าง prediction สำเร็จก่อนเวลานี้ รายละเอียด target และ feature ต้องสอดคล้องกับ data schema ที่ทีมประกาศใช้ร่วมกัน
+
+`master_prices_v1_2.yaml` ใช้ cutoff `15:59:00` ตาม Task 3 v5 โดยตั้งใจแยกจาก shared
+`default.yaml` ที่ยังคง `15:45:00` เพื่อไม่เปลี่ยน contract ของ task/version เดิม ไฟล์ v1.2
+กำหนด SETSMART `adjustedPriceFlag=N` เป็น raw-unadjusted authoritative source ถึง
+`2026-09-04`; adjusted reference ไม่ใช่ label ของ Task 3 v5
 
 V1 ใช้ daily `1d` เป็น release หลัก ส่วน Task 3 V2 ใช้ `30m` จาก
 `master-prices-30m-v1-1` ซึ่งเป็น prototype ที่แยก version และมี checksum pin ของตัวเอง

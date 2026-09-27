@@ -1,0 +1,95 @@
+revision: final-freeze-v52
+status: CANDIDATE_AWAITING_OWNER_FREEZE
+approved_for_implementation_by: big
+approved_for_implementation_on: '2026-09-11'
+plan: src/task3/versions5/18_MF_FINAL_FREEZE_PLAN.md
+base_config: src/task3/versions5/configs/phase0_v52.yaml
+model_bundle: artifacts/task3/v5_2/m5-tuning-run-a-20260911/calibrated_models.joblib
+model_bundle_sha256: 1e06d2912fd769c7f82c981d38e3063866f23f82688e40c448e6c553e8ecc728
+calibration: artifacts/task3/v5_2/m5-tuning-run-a-20260911/calibration.json
+calibration_sha256: 6dfd263bf63ce02015ae30e8b60e9daa2d4762541f39e64d2f8c8262e25276f8
+
+candidate:
+  target: T3_LOG_RETURN
+  information_set: D0_TARGET_STOCK_ONLY
+  features:
+    - overnight_gap
+    - previous_day_return
+    - return_5d
+    - volatility_20d
+    - open_to_cutoff_return
+    - intraday_range
+    - realized_volatility_per_bar
+    - opening30_return
+    - last30m_return
+    - close_position_20d
+    - cutoff_position_in_session_range
+  symbols:
+    KBANK: {family: RIDGE, alpha: 10.0, lambda: 0.10, fit_intercept: true, solver: svd}
+    ADVANC: {family: RIDGE, alpha: 100.0, lambda: 0.10, fit_intercept: true, solver: svd}
+  refit_policy: static_full_development_model_no_final_label_updates
+  missing_policy: fail_closed_no_imputation_no_population_change
+  rounding: none
+  clipping: none
+  technical_fallback: none
+
+snapshot:
+  root: data/final_data/task3-v5-pit-snapshot
+  manifest: src/task3/versions5/registries/pit_snapshot_manifest.json
+  development:
+    intraday_KBANK: {path: data/final_data/task3-v5-pit-snapshot/development/intraday_KBANK.parquet, sha256: 923f7b32c051f3a3892dcc482565bc977b43856bf4d5c238725fc2486071cca6}
+    intraday_ADVANC: {path: data/final_data/task3-v5-pit-snapshot/development/intraday_ADVANC.parquet, sha256: b9e8dba52da4afe57d0f0b0436cc3b429ca638b1ed7fb7cf90762a9f51bae8ae}
+    official_daily: {path: data/final_data/task3-v5-pit-snapshot/development/official_daily.parquet, sha256: 15977217bb7d84f70a237cfcfe4a08dcd9dd39e6a3d7a9ac77940b0275bc6b40}
+  sealed:
+    intraday_KBANK: {path: data/final_data/task3-v5-pit-snapshot/sealed/intraday_KBANK.parquet, sha256: 9ea23fb847cd1fe3862178b2116feb840a79fc5e20cc239ec902503685200fbf}
+    intraday_ADVANC: {path: data/final_data/task3-v5-pit-snapshot/sealed/intraday_ADVANC.parquet, sha256: 4705f82ebc1dfec2dabfdd1a7f2fba531d5231edbb6e5ebd52684e6c9939804e}
+    official_daily: {path: data/final_data/task3-v5-pit-snapshot/sealed/official_daily.parquet, sha256: b0479b8b129d5f1b262d77ac72d072afa2078889943d0685aaa91bf43e261f31}
+
+periods:
+  development_start: '2021-01-04'
+  development_end: '2025-08-25'
+  dry_run_start: '2025-07-01'
+  dry_run_end: '2025-08-25'
+  final_test_start: '2025-08-26'
+  final_test_end: '2026-09-04'
+
+prediction:
+  timezone: Asia/Bangkok
+  cutoff_inclusive: '15:59:00'
+  deadline_exclusive: '16:00:00'
+  label_join: after_prediction_artifact_hash
+  dtype: float64
+
+metrics:
+  primary: price_rmse_per_symbol
+  comparator: B0_NO_CHANGE
+  secondary: [mae, oos_r2_vs_b0, median_absolute_error, p95_absolute_error,
+              mean_signed_error, directional_accuracy, zero_move_accuracy,
+              mean_absolute_error_in_cutoff_ticks]
+  cross_symbol_pooling: diagnostic_only
+  performance_gate: none_report_as_observed
+
+slices:
+  calendar_year: report_only
+  cutoff_price_boundary: 200.0
+  volatility_feature: volatility_20d
+  volatility_thresholds:
+    KBANK: {q25: 0.0099387329019376, q75: 0.016593564971262607}
+    ADVANC: {q25: 0.008917263053718451, q75: 0.014459998659416131}
+  zero_move: report_only
+  move_direction: report_only
+  minimum_support_gate: none_report_counts
+
+environment:
+  python: 3.11.15
+  platform: macOS-26.6.2-arm64-arm-64bit
+  numpy: 2.4.6
+  pandas: 3.0.5
+  scikit_learn: 1.9.0
+  pyarrow: 23.0.1
+
+output:
+  artifact_root: artifacts/task3/v5_2
+  final_run_id: final-test-v52-untouched
+  report_template: src/task3/versions5/templates/M7_FINAL_REPORT_TEMPLATE.md
+  final_test_status: LOCKED_NOT_READ

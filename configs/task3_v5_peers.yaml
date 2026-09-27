@@ -1,0 +1,50 @@
+# Task 3 v5 M2 peer and market-basket ingestion only.
+# Exists so the SETSMART fetch can widen `data.symbols` without touching
+# configs/default.yaml, which defines the KBANK/ADVANC production contract.
+# Symbols here are information sources, never prediction targets.
+#
+# TRUE is deliberately absent. SETSMART serves it only from 2023-03-02, the
+# amalgamated entity's first listed day, which confirms the MT5 feed rather than
+# contradicting it. Keeping it here misaligns the shared calendar and blocks every
+# other symbol in validation. Run task3-v5-peers-20260910 holds that evidence.
+data:
+  symbols:
+  - BBL
+  - KTB
+  - KKP
+  - TISCO
+  - BAY
+  - JAS
+  - THCOM
+  - PTT
+  - PTTEP
+  - AOT
+  - CPALL
+  - SCC
+  - BDMS
+  - CPN
+  - MINT
+  - TU
+  - IVL
+  setsmart_source:
+    name: setsmart_eod
+    endpoint: https://www.setsmart.com/api/listed-company-api/eod-price-by-symbol
+    interval: 1d
+    adjusted_price_flags:
+    - N
+    - Y
+    canonical_adjusted_price_flag: N
+    max_years_per_request: 6
+    package_history_start: '2021-01-01'
+    coverage:
+      start_date: '2021-01-01'
+      end_date: '2026-08-25'
+    volume_semantics: setsmart_total_volume
+    storage_policy: private_coursework_repository
+    redistribution: prohibited_without_written_permission
+    api_key_env: SETSMART_API_KEY
+  historical_coverage:
+    strategy: fixed_window
+    start_date: '2016-08-25'
+    end_date: '2026-08-25'
+    training_end_exclusive: '2026-09-26'

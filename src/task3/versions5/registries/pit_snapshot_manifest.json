@@ -1,0 +1,38 @@
+{
+  "snapshot_id": "task3-v5-pit-snapshot",
+  "status": "PASS",
+  "trusted_builder_exception": "Approved one-time decode solely to create physical development/sealed partitions; no sealed values were used in development.",
+  "development_end": "2025-08-25",
+  "sealed_start": "2025-08-26",
+  "sealed_end": "2026-09-04",
+  "generated_manifest": {
+    "path": "data/final_data/task3-v5-pit-snapshot/snapshot_manifest.json",
+    "sha256": "da4774a923115801d23931ec417ee44bbcbbc945ab2cf69ae0ae1736a785e973"
+  },
+  "sources": {
+    "intraday_KBANK": {
+      "source_sha256": "ba306913bb6cc0e2a90b75081dc591c5f670101ce91159149fafe7cd0f691575",
+      "development_rows": 302675,
+      "development_sha256": "923f7b32c051f3a3892dcc482565bc977b43856bf4d5c238725fc2486071cca6",
+      "sealed_rows": 71251,
+      "sealed_sha256": "9ea23fb847cd1fe3862178b2116feb840a79fc5e20cc239ec902503685200fbf"
+    },
+    "intraday_ADVANC": {
+      "source_sha256": "41330c52f5361a91d82bd916cb2db7c5da893a29568c8781af523feac1708606",
+      "development_rows": 284071,
+      "development_sha256": "b9e8dba52da4afe57d0f0b0436cc3b429ca638b1ed7fb7cf90762a9f51bae8ae",
+      "sealed_rows": 71058,
+      "sealed_sha256": "4705f82ebc1dfec2dabfdd1a7f2fba531d5231edbb6e5ebd52684e6c9939804e"
+    },
+    "official_daily": {
+      "source_sha256": "2dd3e9a087145acd9ffcabaca225c2e7fb6a441d76f987afdde4e54b52fba4e5",
+      "canonical_price_basis": "raw_unadjusted",
+      "development_rows": 4374,
+      "development_sha256": "15977217bb7d84f70a237cfcfe4a08dcd9dd39e6a3d7a9ac77940b0275bc6b40",
+      "sealed_rows": 500,
+      "sealed_sha256": "b0479b8b129d5f1b262d77ac72d072afa2078889943d0685aaa91bf43e261f31"
+    }
+  },
+  "development_loader_rejects_sealed_paths": true,
+  "final_test_status": "LOCKED_NOT_READ_BY_EXPERIMENT"
+}

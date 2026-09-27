@@ -1,0 +1,126 @@
+{
+  "manifest_id": "task3-v5-target-manifest",
+  "status": "FROZEN",
+  "frozen_by": "big",
+  "frozen_on": "2026-09-10",
+  "protocol_revision": "5.1-phase0",
+  "evidence_run": "artifacts/task3/v5/phase0/phase0-target-screen-20260910T0215",
+  "frozen_target": {
+    "KBANK": "T1_GAP",
+    "ADVANC": "T1_GAP"
+  },
+  "definition": {
+    "training_target": "C_t - L_t",
+    "inverse_to_price": "y_price = L_t + y",
+    "C_t": "same-day official raw close from master-prices-v1-2",
+    "L_t": "last eligible 1-minute close with bar_end <= 15:59:00",
+    "primary_metric_space": "price, THB, after inverse transformation"
+  },
+  "decision_basis": {
+    "rule": "03_PROTOCOL.md section 8",
+    "challengers_passing_the_2_percent_gate": [],
+    "applied_clause": "No challenger passed, and T1/T2/T3 are inside the 0.1 percentage point tie band, so the pre-registered tie-break selects the simpler inverse in the declared order T1, T2, T3, T0.",
+    "pooled_price_rmse": {
+      "KBANK": {
+        "A0_RIDGE": {
+          "T0_RAW_CLOSE": 0.5269,
+          "T1_GAP": 0.502,
+          "T2_SIMPLE_RETURN": 0.503,
+          "T3_LOG_RETURN": 0.503
+        },
+        "A1_EXTRATREES": {
+          "T0_RAW_CLOSE": 0.6518,
+          "T1_GAP": 0.511,
+          "T2_SIMPLE_RETURN": 0.5104,
+          "T3_LOG_RETURN": 0.5105
+        }
+      },
+      "ADVANC": {
+        "A0_RIDGE": {
+          "T0_RAW_CLOSE": 1.0965,
+          "T1_GAP": 1.0486,
+          "T2_SIMPLE_RETURN": 1.0598,
+          "T3_LOG_RETURN": 1.0593
+        },
+        "A1_EXTRATREES": {
+          "T0_RAW_CLOSE": 10.155,
+          "T1_GAP": 1.0494,
+          "T2_SIMPLE_RETURN": 1.0579,
+          "T3_LOG_RETURN": 1.0574
+        }
+      }
+    }
+  },
+  "why_T2_and_T3_are_not_rejected_on_merit": {
+    "finding": "T1, T2 and T3 are the same predictor written three ways. A one-tick gap on a 100-300 THB share is a 0.3-1% return, where log(1+x) equals x to the fifth decimal, so the three inverses differ only by the L_t scale factor.",
+    "prediction_agreement": {
+      "KBANK": {
+        "A0_RIDGE:T1_GAP~T2_SIMPLE_RETURN": {
+          "pearson_r": 0.9999998,
+          "mean_absolute_price_difference_thb": 0.0099
+        },
+        "A0_RIDGE:T1_GAP~T3_LOG_RETURN": {
+          "pearson_r": 0.9999998,
+          "mean_absolute_price_difference_thb": 0.00972
+        },
+        "A0_RIDGE:T2_SIMPLE_RETURN~T3_LOG_RETURN": {
+          "pearson_r": 1.0,
+          "mean_absolute_price_difference_thb": 0.00093
+        },
+        "A1_EXTRATREES:T1_GAP~T2_SIMPLE_RETURN": {
+          "pearson_r": 0.9999989,
+          "mean_absolute_price_difference_thb": 0.01504
+        },
+        "A1_EXTRATREES:T1_GAP~T3_LOG_RETURN": {
+          "pearson_r": 0.9999989,
+          "mean_absolute_price_difference_thb": 0.01509
+        },
+        "A1_EXTRATREES:T2_SIMPLE_RETURN~T3_LOG_RETURN": {
+          "pearson_r": 0.9999999,
+          "mean_absolute_price_difference_thb": 0.00414
+        }
+      },
+      "ADVANC": {
+        "A0_RIDGE:T1_GAP~T2_SIMPLE_RETURN": {
+          "pearson_r": 0.9999997,
+          "mean_absolute_price_difference_thb": 0.03861
+        },
+        "A0_RIDGE:T1_GAP~T3_LOG_RETURN": {
+          "pearson_r": 0.9999997,
+          "mean_absolute_price_difference_thb": 0.03841
+        },
+        "A0_RIDGE:T2_SIMPLE_RETURN~T3_LOG_RETURN": {
+          "pearson_r": 1.0,
+          "mean_absolute_price_difference_thb": 0.0022
+        },
+        "A1_EXTRATREES:T1_GAP~T2_SIMPLE_RETURN": {
+          "pearson_r": 0.9999993,
+          "mean_absolute_price_difference_thb": 0.03523
+        },
+        "A1_EXTRATREES:T1_GAP~T3_LOG_RETURN": {
+          "pearson_r": 0.9999993,
+          "mean_absolute_price_difference_thb": 0.03459
+        },
+        "A1_EXTRATREES:T2_SIMPLE_RETURN~T3_LOG_RETURN": {
+          "pearson_r": 1.0,
+          "mean_absolute_price_difference_thb": 0.00865
+        }
+      }
+    },
+    "implication": "Carrying T2 or T3 forward would multiply the Phase 2-4 budget without adding a distinct hypothesis. If a later phase revisits target representation, reopen it from this evidence rather than treating T2/T3 as tested and beaten."
+  },
+  "why_T0_is_rejected_on_merit": {
+    "pooled_rmse_penalty_versus_T1": {
+      "KBANK": {
+        "A0_RIDGE": "5.0%",
+        "A1_EXTRATREES": "27.6%"
+      },
+      "ADVANC": {
+        "A0_RIDGE": "4.6%",
+        "A1_EXTRATREES": "867.7%"
+      }
+    },
+    "cause": "A price-level target on a trending series cannot be extrapolated beyond the training range by a tree ensemble, and a fitted constant in level space is meaningless. This is structural, not sampling noise."
+  },
+  "reopening_rule": "Target representation is frozen for Phase 1 through Phase 7. Changing it requires a new protocol revision and invalidates every downstream comparison made under it."
+}

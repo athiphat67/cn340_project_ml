@@ -1,0 +1,235 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "Task 3 v5.2 Milestone Workflow",
+    "quality_profile": "showcase",
+    "views": [
+      {
+        "id": "freeze-inputs",
+        "label": "Freeze inputs",
+        "focus": [
+          "m0",
+          "m2",
+          "m3"
+        ],
+        "note": "T3_LOG_RETURN, 1,119 sessions, B0 reference, D0 information set, F0+F1 features."
+      },
+      {
+        "id": "model-exception",
+        "label": "No finalist → M5-R",
+        "focus": [
+          "m4",
+          "m5"
+        ],
+        "note": "Every M4 candidate failed the 1% MAE gate; the owner approved a bounded M5-R exception without rewriting M4."
+      },
+      {
+        "id": "final-test",
+        "label": "Freeze and final test",
+        "focus": [
+          "m6",
+          "mf",
+          "m7"
+        ],
+        "note": "Manifest frozen, single-use authorization, predictions sealed before label join."
+      }
+    ]
+  },
+  "lanes": [
+    {
+      "id": "inputs",
+      "label": "Freeze inputs"
+    },
+    {
+      "id": "models",
+      "label": "Model search"
+    },
+    {
+      "id": "seal",
+      "label": "Freeze + sealed test"
+    }
+  ],
+  "phases": [
+    {
+      "id": "freeze",
+      "label": "Target, data, features",
+      "fromCol": 0,
+      "toCol": 2
+    },
+    {
+      "id": "search",
+      "label": "Model + robustness",
+      "fromCol": 3,
+      "toCol": 4,
+      "variant": "emphasis"
+    },
+    {
+      "id": "seal",
+      "label": "Test once",
+      "fromCol": 5,
+      "toCol": 5,
+      "variant": "dashed"
+    }
+  ],
+  "mainPath": [
+    "m0",
+    "m2",
+    "m3",
+    "m4",
+    "m5",
+    "m6",
+    "mf",
+    "m7"
+  ],
+  "nodes": [
+    {
+      "id": "m0",
+      "lane": "inputs",
+      "col": 0,
+      "type": "security",
+      "label": "M0 · MD · M1",
+      "sublabel": "target, DQ, B0",
+      "tag": "T3_LOG_RETURN",
+      "width": 132
+    },
+    {
+      "id": "m2",
+      "lane": "inputs",
+      "col": 1,
+      "type": "backend",
+      "label": "M2 Information",
+      "sublabel": "all REJECT",
+      "tag": "D0 only",
+      "width": 132
+    },
+    {
+      "id": "m3",
+      "lane": "inputs",
+      "col": 2,
+      "type": "backend",
+      "label": "M3 Features",
+      "sublabel": "F0 + F1 frozen",
+      "width": 132
+    },
+    {
+      "id": "m4",
+      "lane": "models",
+      "col": 2,
+      "type": "backend",
+      "label": "M4 Models",
+      "sublabel": "no finalist",
+      "tag": "MAE gate 1%",
+      "width": 132
+    },
+    {
+      "id": "m5",
+      "lane": "models",
+      "col": 3,
+      "type": "backend",
+      "label": "M5-R Tuning",
+      "sublabel": "nested + shrunk",
+      "tag": "M5_RIDGE",
+      "width": 132
+    },
+    {
+      "id": "m6",
+      "lane": "models",
+      "col": 4,
+      "type": "backend",
+      "label": "M6 Robustness",
+      "sublabel": "ablation + regime",
+      "width": 132
+    },
+    {
+      "id": "mf",
+      "lane": "seal",
+      "col": 4,
+      "type": "security",
+      "label": "MF Freeze",
+      "sublabel": "17/17 dry-run gates",
+      "tag": "manifest frozen",
+      "width": 132
+    },
+    {
+      "id": "m7",
+      "lane": "seal",
+      "col": 5,
+      "type": "cloud",
+      "label": "M7 Final Test",
+      "sublabel": "250 rows / symbol",
+      "tag": "PASS",
+      "width": 132
+    }
+  ],
+  "edges": [
+    {
+      "id": "e-m0-m2",
+      "from": "m0",
+      "to": "m2",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-m2-m3",
+      "from": "m2",
+      "to": "m3"
+    },
+    {
+      "id": "e-m3-m4",
+      "from": "m3",
+      "to": "m4"
+    },
+    {
+      "id": "e-m4-m5",
+      "from": "m4",
+      "to": "m5",
+      "label": "exception",
+      "variant": "dashed"
+    },
+    {
+      "id": "e-m5-m6",
+      "from": "m5",
+      "to": "m6"
+    },
+    {
+      "id": "e-m6-mf",
+      "from": "m6",
+      "to": "mf",
+      "label": "eligible",
+      "variant": "emphasis"
+    },
+    {
+      "id": "e-mf-m7",
+      "from": "mf",
+      "to": "m7",
+      "label": "open once",
+      "variant": "security"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "emerald",
+      "title": "ผลสุดท้าย M7",
+      "items": [
+        "KBANK RMSE 0.6835 · B0 0.6892",
+        "ADVANC RMSE 1.2414 · B0 1.2490"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "จุดที่ gate ตีตก",
+      "items": [
+        "M2: ทุก information family = REJECT",
+        "M4: ทุกตัวแย่กว่า B0 เกิน 1% ที่ MAE"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "กติกาที่ล็อกไว้",
+      "items": [
+        "ทุก phase ต้องมี owner acceptance",
+        "Final test เปิดได้ครั้งเดียว ไม่ refit"
+      ]
+    }
+  ]
+}
