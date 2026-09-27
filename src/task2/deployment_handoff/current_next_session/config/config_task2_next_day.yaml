@@ -1,0 +1,140 @@
+pipeline_version: "next-session-expanding-v3"
+
+data:
+  interval: "30min"
+  timezone: "Asia/Bangkok"
+  symbols: [KBANK, ADVANC]
+  master_dir: "../data_10m"
+  master_files:
+    KBANK: "KBANK_10M_20170407_20260828.parquet"
+    ADVANC: "ADVANC_10M_20170412_20260828.parquet"
+  split_dir: "../v3_arch/data-30m-splits"
+  manifest_path: "../v3_arch/data-30m-splits/split_manifest.json"
+  split_files:
+    train: "train.parquet"
+    valid: "valid.parquet"
+    test: "test.parquet"
+
+target:
+  name: "next_session_close_gt_current_session_close"
+  positive_class: "Up"
+  negative_class: "Not Up"
+  tie_policy: "not_up"
+
+splits:
+  train_fraction: 0.70
+  validation_fraction: 0.15
+  test_fraction: 0.15
+
+features:
+  cutoff: "16:00"
+  latest_feature_bar: "15:30"
+  reuse: "v3_arch.features.enabled_features"
+  official_close_candidates:
+    - off_dist_sma5
+    - off_upfrac20
+    - off_cum10
+    - off_std3
+    - off_dist_sma20
+    - off_dist_ema20
+    - off_mean20
+    - off_std20
+    - off_upfrac60
+    - off_dist_ema40
+    - off_dist_sma60
+    - peer_off_upfrac60
+    - peer_off_dist_sma60
+  official_momentum_candidates:
+    - off_dist_sma5
+    - off_upfrac20
+    - off_cum10
+  model_candidate_pools:
+    mlp: v3
+    logreg: symbol_official
+    histgb: v3
+  symbol_official_candidates:
+    KBANK:
+      - off_upfrac60
+      - off_dist_ema40
+      - off_dist_sma60
+      - off_std20
+    ADVANC:
+      - off_mean20
+      - off_std20
+      - peer_off_upfrac60
+      - peer_off_dist_sma60
+
+preprocessing:
+  scaler: "model_specific_v3"
+  sample_weight_lambda: 0.01
+
+seed: 42
+
+evaluation:
+  threshold: 0.5
+  training_score_quantile: 0.5
+  threshold_sweep: {start: 0.01, stop: 0.99, step: 0.01}
+  threshold_metric: balanced_accuracy
+
+training:
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 200
+  patience: 20
+  focal_gamma: 2.0
+  scheduler:
+    enabled: true
+    t_0: 10
+    t_mult: 2
+    eta_min: 0.0
+
+models:
+  mlp:
+    dropout: 0.2
+    hidden_units: 64
+  logreg:
+    C: 1.0
+    class_weight: balanced
+    scaler: standard
+    max_iter: 3000
+  histgb:
+    learning_rate: 0.1
+    max_iter: 200
+    max_leaf_nodes: 31
+    max_depth: null
+    min_samples_leaf: 20
+    l2_regularization: 0.0
+    max_features: 0.9
+
+ensemble:
+  seeds: [42, 43, 44]
+
+comparison:
+  train_fraction: 0.70
+  validation_fraction: 0.15
+  test_fraction: 0.15
+  validation_block_fraction: 0.05
+  n_folds: 8
+  development_initial_fraction: 0.55
+  purge_rows: 1
+  validation_report_folds: 3
+  inner_valid_fraction: 0.15
+  min_features: 3
+  min_features_by_pool:
+    v3: 3
+    official_close: 1
+    official_momentum: 1
+    symbol_official: 3
+  winner_objective: "max_worst_validation_balanced_accuracy_then_mean_then_stability"
+  n_trials: 50
+  logreg_grid:
+    scalers: [standard, quantile]
+    C: [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
+
+outputs:
+  artifacts_dir: "artifacts"
+  reports_dir: "reports"
+  comparison_report_path: "reports/comparison_expanding.md"
+  winner_manifest_path: "reports/winners.json"
+  predictions_path: "outputs/latest_next_session_predictions.csv"

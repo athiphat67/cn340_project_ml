@@ -1,0 +1,3 @@
+symbol,model,prediction_date,horizon,target_session_date,probability_up,threshold,prediction,label,deployment_status,signal_status,paper_trade_eligible,eligible_for_live_orders
+KBANK,logreg,2026-08-28,next_trading_session,,0.5032718404145131,0.49717903972535143,1,Up,paper_trade_only,paper_trade_candidate,True,False
+ADVANC,logreg,2026-08-28,next_trading_session,,0.48574740588655996,0.525388067126671,0,Not Up,paper_trade_only,no_trade,False,False

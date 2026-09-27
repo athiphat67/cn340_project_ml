@@ -1,0 +1,16 @@
+{
+  "historical_test_boundaries": {
+    "KBANK": {
+      "start": "2025-03-26",
+      "end": "2026-08-28"
+    },
+    "ADVANC": {
+      "start": "2025-03-27",
+      "end": "2026-08-28"
+    }
+  },
+  "live_period": {
+    "start": "2026-09-26",
+    "end": "2026-10-25"
+  }
+}

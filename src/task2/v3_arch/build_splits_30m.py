@@ -4,9 +4,9 @@ The 10m masters carry intraday bars anchored on odd minutes (morning opens
 09:50, afternoon opens 14:20) plus a 16:30 closing-auction bar. This module
 resamples each symbol onto the canonical v3 30-minute grid (see ``session``)
 so that the canonical 16:00 bar aggregates the closing auction and its close
-equals the SET daily close, then writes chronological train/valid splits and
-a manifest recording window dates, per-symbol row counts, checksums, and a
-quality report.
+equals the SET daily close, then writes chronological train/valid/test splits
+and a manifest recording fixed window boundaries, per-symbol row counts,
+checksums, source hashes, and rejected incomplete sessions.
 """
 
 from __future__ import annotations
@@ -60,6 +60,15 @@ def row_signature(df: pd.DataFrame) -> str:
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
+def file_signature(path: str | Path) -> str:
+    """Return the SHA-256 of a file without loading it entirely into memory."""
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as handle:
+        for block in iter(lambda: handle.read(1024 * 1024), b""):
+            digest.update(block)
+    return digest.hexdigest()
+
+
 def load_master(path: str | Path) -> pd.DataFrame:
     df = pd.read_parquet(path)
     df = df.sort_values(DATETIME_COLUMN)
@@ -105,6 +114,34 @@ def resample_30m(df: pd.DataFrame) -> pd.DataFrame:
     return out.sort_values(["trade_date", "timestamp"]).reset_index(drop=True)
 
 
+def reject_incomplete_sessions(df: pd.DataFrame) -> tuple[pd.DataFrame, list[dict[str, Any]]]:
+    """Remove days that do not contain the complete canonical 11-bar grid.
+
+    Split boundaries are assigned before this function is called. Therefore a
+    rejected day never shifts a later day into another split.
+    """
+    expected = {t.strftime("%H:%M") for t in session.BAR_TIMES}
+    rejected: list[dict[str, Any]] = []
+    accepted_dates: list[Any] = []
+    for trade_date, group in df.groupby("trade_date", sort=True):
+        observed = {
+            value.strftime("%H:%M") if hasattr(value, "strftime") else str(value)[:5]
+            for value in group["bar_time"]
+        }
+        if observed == expected and len(group) == len(expected):
+            accepted_dates.append(trade_date)
+        else:
+            rejected.append(
+                {
+                    "trade_date": _iso_date(trade_date),
+                    "observed_bars": int(len(group)),
+                    "missing_bar_times": sorted(expected - observed),
+                }
+            )
+    clean = df[df["trade_date"].isin(accepted_dates)].copy()
+    return clean.reset_index(drop=True), rejected
+
+
 def _tz(df: pd.DataFrame) -> str | None:
     if DATETIME_COLUMN in df.columns and not df[DATETIME_COLUMN].empty:
         arr = df[DATETIME_COLUMN]
@@ -114,15 +151,23 @@ def _tz(df: pd.DataFrame) -> str | None:
     return None
 
 
-def split_days(dates: list[date], train_frac: float, val_frac: float) -> dict[str, list[date]]:
-    """Chronological day-level split into train/valid (no shuffle, no test)."""
+def split_days(
+    dates: list[date], train_frac: float, val_frac: float, test_frac: float
+) -> dict[str, list[date]]:
+    """Chronological day-level split into train/valid/test without shuffling."""
+    fractions = (float(train_frac), float(val_frac), float(test_frac))
+    if any(value <= 0.0 for value in fractions) or abs(sum(fractions) - 1.0) > 1e-9:
+        raise ValueError("train/validation/test fractions must be positive and sum to 1")
     dates = sorted(dates)
     n = len(dates)
     n_train = int(round(n * train_frac))
     n_val = int(round(n * val_frac))
+    if n_train + n_val >= n:
+        raise ValueError("split fractions leave no reserved test days")
     return {
         "train": dates[:n_train],
         "valid": dates[n_train : n_train + n_val],
+        "test": dates[n_train + n_val :],
     }
 
 
@@ -133,6 +178,7 @@ def build_splits(
     symbols: list[str],
     train_frac: float,
     val_frac: float,
+    test_frac: float,
     split_files: dict[str, str],
 ) -> pd.DataFrame:
     """Resample all masters, write per-symbol + combined splits, return the manifest."""
@@ -141,21 +187,28 @@ def build_splits(
     out_dir.mkdir(parents=True, exist_ok=True)
 
     records: list[dict[str, Any]] = []
-    combined: dict[str, pd.DataFrame] = {"train": [], "valid": []}
+    required_splits = {"train", "valid", "test"}
+    if set(split_files) != required_splits:
+        raise ValueError(f"split_files must contain exactly {sorted(required_splits)}")
+    combined: dict[str, list[pd.DataFrame]] = {name: [] for name in split_files}
+    rejected_sessions: list[dict[str, Any]] = []
+    source_hashes: dict[str, str] = {}
 
     for symbol in symbols:
         path = master_dir / master_files[symbol]
+        source_hashes[symbol] = file_signature(path)
         raw = load_master(path)
         resampled = resample_30m(raw)
         resampled["symbol"] = symbol
         dates = sorted(pd.unique(resampled["trade_date"]).tolist())
-        per50 = split_days(dates, train_frac, val_frac)
+        split_date_map = split_days(dates, train_frac, val_frac, test_frac)
 
-        symbol_frame = {
-            split: resampled[resampled["trade_date"].isin(day_set)]
-            for split, day_set in per50.items()
-        }
-        for split, frame in symbol_frame.items():
+        for split, day_set in split_date_map.items():
+            candidate = resampled[resampled["trade_date"].isin(day_set)].copy()
+            frame, rejected = reject_incomplete_sessions(candidate)
+            rejected_sessions.extend(
+                {"symbol": symbol, "split": split, **item} for item in rejected
+            )
             combined[split].append(frame)
             path_out = out_dir / f"{symbol}_{split}.parquet"
             frame.to_parquet(path_out, index=False)
@@ -167,6 +220,8 @@ def build_splits(
                     "days": int(frame["trade_date"].nunique()),
                     "start": _iso_date(frame["trade_date"].min()),
                     "end": _iso_date(frame["trade_date"].max()),
+                    "boundary_start": _iso_date(day_set[0]),
+                    "boundary_end": _iso_date(day_set[-1]),
                     "path": str(path_out),
                     "sha256": row_signature(frame),
                 }
@@ -198,9 +253,15 @@ def build_splits(
             symbol: str((master_dir / master_files[symbol]).resolve())
             for symbol in symbols
         },
-        "split_fracs": {"train": train_frac, "valid": val_frac},
+        "source_sha256": source_hashes,
+        "split_fracs": {"train": train_frac, "valid": val_frac, "test": test_frac},
         "per_symbol": records,
         "combined": combined_records,
+        "quality": {
+            "policy": "reject_incomplete_canonical_11_bar_sessions",
+            "approved_partial_session_exceptions": [],
+            "rejected_incomplete_sessions": rejected_sessions,
+        },
         "timezone_aware": bool(combined_records),
     }
     manifest_path = out_dir / "split_manifest.json"
@@ -208,7 +269,9 @@ def build_splits(
     return manifest_path
 
 
-def _iso_date(value: Any) -> str:
+def _iso_date(value: Any) -> str | None:
+    if value is None or pd.isna(value):
+        return None
     if isinstance(value, datetime):
         return value.date().isoformat()
     if isinstance(value, date):
@@ -243,7 +306,11 @@ def main(argv: list[str] | None = None) -> int:
         data_cfg["symbols"],
         splits_cfg["train_frac"],
         splits_cfg["val_frac"],
-        data_cfg["split_files"],
+        splits_cfg["test_frac"],
+        {
+            **data_cfg["split_files"],
+            "test": data_cfg["reserved_test_file"],
+        },
     )
     print(f"wrote 30m splits + manifest to {manifest_path}")
     return 0

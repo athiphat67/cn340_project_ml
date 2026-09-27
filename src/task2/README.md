@@ -78,5 +78,72 @@ review.
 The folds train on the original 70% split and then grow through three disjoint
 5% development-validation blocks. Inner chronological validation selects
 features, hyperparameters, thresholds, and MLP epoch counts. The final 15% of
-the master history is not evaluated by this workflow and remains reserved for
-the separately approved final test.
+the master history is not evaluated by this workflow.
+
+## Final historical test (consumed 2026-09-12)
+
+The v3 historical holdout has now been evaluated once. Its fixed boundaries are
+2025-03-26 through 2026-08-28 for KBANK and 2025-03-27 through 2026-08-28 for
+ADVANC. Two incomplete sessions (2025-03-28 and 2025-04-02) were rejected for
+each symbol without shifting the boundaries, leaving 340 KBANK and 339 ADVANC
+scored days. These boundaries and the separate live period are frozen in
+`v3_arch/final_test_protocol.json`.
+
+The development workflow compares MLP, L2 Logistic Regression, and
+HistGradientBoosting. It selects features, hyperparameters, and thresholds only
+from chronological development data; the threshold sweep is 0.01 through 0.99
+in 0.01 steps. The final evaluator preserves the validation-selected winner,
+scores all six frozen symbol/model combinations, compares the winners with the
+development-majority and previous-direction baselines, and reports a 95%
+moving-block-bootstrap interval using five-day blocks and 10,000 iterations.
+
+The report is [`FINAL_TEST_REPORT.md`](FINAL_TEST_REPORT.md), with parameters,
+artifact hashes, and per-class metrics in
+[`FINAL_TEST_PROVENANCE.md`](FINAL_TEST_PROVENANCE.md). Local predictions
+and the receipt plus durable consumed marker are written under
+`v3_arch/predictions/` and
+`v3_arch/reports/`; these generated audit artifacts are intentionally ignored by
+Git. Verify their hashes without rescoring:
+
+```powershell
+python -m v3_arch.run_final_test --verify-existing
+```
+
+Do not run the evaluator again or use the descriptive test ranking to replace a
+development winner. Any model, preprocessing, feature, target, threshold, or
+evaluation change retires this holdout from final-test status.
+
+## Next-trading-session variant
+
+The separate [`next_day_arch/`](next_day_arch/) package predicts whether the
+following trading session's final close will be strictly greater than the
+current session's final close. It reuses the v3 15-feature construction, adds
+lagged 3- to 60-session official-close and peer-stock candidates, and compares
+the same three model families without changing the consumed v3 same-day
+workflow.
+
+The next-session comparison preserves the same 70% train, 15% validation, and
+15% historical-test protocol as v3. All model decisions use the first 85%
+through eight purged expanding development windows; the final 15% is scored
+only after specifications are frozen. Rows are partitioned by outcome date, not
+prediction date. Logistic Regression tunes scaling and regularization, performs
+development-only backward elimination, and calibrates its threshold to the
+median training score from the same fitted model.
+
+Logistic Regression wins for both symbols. KBANK uses four 20- to 60-session
+regime features, has 0.5479 mean and 0.5058 worst development balanced
+accuracy, and scores 0.5392 on the descriptive historical test. ADVANC uses two
+own-stock and two lagged KBANK peer features, has 0.5482 mean and 0.5324 worst
+development balanced accuracy, but scores 0.4929 on test. KBANK is therefore a
+paper-trading candidate; ADVANC is `no_trade`. Neither is eligible for live
+orders until unseen forward and cost/slippage validation succeeds.
+
+Run the smoke or complete workflow from `src/task2`:
+
+```powershell
+python -m next_day_arch.run_comparison --trials 1 --skip-controls
+python -m next_day_arch.run_comparison
+```
+
+See [`next_day_arch/README.md`](next_day_arch/README.md) for the target contract,
+artifact locations, and interpretation limits.

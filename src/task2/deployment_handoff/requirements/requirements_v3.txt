@@ -1,0 +1,7 @@
+-r requirements.txt
+
+# Task 2 / v3 architecture-specific dependencies.
+pytest>=8.0,<9.0
+pyarrow>=15.0,<25.0
+torch>=2.3,<3.0
+optuna>=3.4,<5.0

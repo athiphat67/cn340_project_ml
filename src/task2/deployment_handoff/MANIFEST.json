@@ -1,0 +1,83 @@
+{
+    "schema_version":  1,
+    "package":  "task2_deployment_handoff_2026-09-27",
+    "created_date":  "2026-09-27",
+    "python":  "3.11",
+    "archive_purpose":  "deployment engineering handoff; not live-order authorization",
+    "contains_raw_data":  false,
+    "candidates":  [
+                       {
+                           "contract":  "next_session_close_gt_current_session_close",
+                           "symbol":  "KBANK",
+                           "model":  "logreg",
+                           "artifact":  "current_next_session/artifacts/KBANK_logreg_all_history.joblib",
+                           "artifact_sha256":  "89eeffc74ca332b706ef0bbf9f1cee2a64fc18afcabdbd9f9e862c06972d2d61",
+                           "features":  [
+                                            "off_upfrac60",
+                                            "off_dist_ema40",
+                                            "off_dist_sma60",
+                                            "off_std20"
+                                        ],
+                           "threshold":  0.49717903972535143,
+                           "bundle_role":  "all_history_production_refit",
+                           "result_balanced_accuracy":  0.53919182083739048,
+                           "gate":  "paper_trade_candidate",
+                           "eligible_for_live_orders":  false
+                       },
+                       {
+                           "contract":  "next_session_close_gt_current_session_close",
+                           "symbol":  "ADVANC",
+                           "model":  "logreg",
+                           "artifact":  "current_next_session/artifacts/ADVANC_logreg_all_history.joblib",
+                           "artifact_sha256":  "642960c1b599642576a4ae56c6e449371f542309d701c9ca9317e5cf65c3e2f4",
+                           "features":  [
+                                            "off_mean20",
+                                            "off_std20",
+                                            "peer_off_upfrac60",
+                                            "peer_off_dist_sma60"
+                                        ],
+                           "threshold":  0.525388067126671,
+                           "bundle_role":  "all_history_production_refit",
+                           "result_balanced_accuracy":  0.49291005291005285,
+                           "gate":  "no_trade",
+                           "eligible_for_live_orders":  false
+                       },
+                       {
+                           "contract":  "same_day_close_gt_previous_close",
+                           "symbol":  "KBANK",
+                           "model":  "mlp",
+                           "artifact":  "previous_same_day_v3/artifacts/KBANK_mlp_development.joblib",
+                           "artifact_sha256":  "3e7104bd844b57f7d615c17ddb4cbebcf08949b12f2f924475d333f18189edb2",
+                           "features":  [
+                                            "gap_atr",
+                                            "gap_rv_ratio",
+                                            "r_open_to_cutoff",
+                                            "vwap_drift"
+                                        ],
+                           "threshold":  0.55,
+                           "bundle_role":  "frozen_development_winner_requires_production_refit",
+                           "result_balanced_accuracy":  0.8864,
+                           "gate":  "accepted_research_candidate",
+                           "eligible_for_live_orders":  false
+                       },
+                       {
+                           "contract":  "same_day_close_gt_previous_close",
+                           "symbol":  "ADVANC",
+                           "model":  "logreg",
+                           "artifact":  "previous_same_day_v3/artifacts/ADVANC_logreg_development.joblib",
+                           "artifact_sha256":  "13d44cdc3c62f5c656b0c5cedc872d55a0e346d2251157fc44e1d84aa7445d2c",
+                           "features":  [
+                                            "gap_atr",
+                                            "r_open_to_cutoff",
+                                            "vwap_drift"
+                                        ],
+                           "threshold":  0.66,
+                           "bundle_role":  "frozen_development_winner_requires_production_refit",
+                           "result_balanced_accuracy":  0.8437,
+                           "gate":  "accepted_research_candidate",
+                           "eligible_for_live_orders":  false
+                       }
+                   ],
+    "integrity_file":  "SHA256SUMS.txt",
+    "guide":  "DEPLOYMENT_GUIDE.md"
+}

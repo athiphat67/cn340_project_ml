@@ -76,3 +76,11 @@ src/task2/v3_arch/reports/*
 !src/task2/v3_arch/reports/comparison_expanding.csv
 !src/task2/v3_arch/reports/leakage_audit_KBANK.md
 !src/task2/v3_arch/reports/leakage_audit_ADVANC.md
+
+# Keep reviewable next-session summaries; detailed JSON records remain local.
+!src/task2/next_day_arch/reports/
+src/task2/next_day_arch/reports/*
+!src/task2/next_day_arch/reports/comparison_expanding.md
+!src/task2/next_day_arch/reports/comparison_expanding.csv
+!src/task2/next_day_arch/reports/leakage_audit_KBANK.md
+!src/task2/next_day_arch/reports/leakage_audit_ADVANC.md

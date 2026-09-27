@@ -77,12 +77,16 @@ def _anomalies(df: pd.DataFrame, violations: list[str]) -> None:
         outside = sub[~minute.isin(valid_mins)]
         if len(outside):
             violations.append(f"{symbol}: bars outside canonical 30m session grid")
-        # Partial sessions are legitimate (SET early closes); reject only an
-        # ambiguous label (more than one 16:00 label bar per day).
-        label_bar = sub[minute == session.bar_time_to_minutes(session.CUTOFF_TIME)]
-        dup_label = label_bar.groupby("trade_date").size()
-        if len(dup_label) and dup_label.max() > 1:
-            violations.append(f"{symbol}: multiple 16:00 label bars per day")
+        expected = {session.bar_time_to_minutes(t) for t in session.BAR_TIMES}
+        for trade_date, day in sub.assign(_minute=minute).groupby("trade_date", sort=True):
+            observed = set(day["_minute"].astype(int))
+            if observed != expected or len(day) != len(expected):
+                missing = sorted(expected - observed)
+                formatted = [f"{value // 60:02d}:{value % 60:02d}" for value in missing]
+                violations.append(
+                    f"{symbol} {trade_date}: incomplete canonical session; "
+                    f"rows={len(day)}, missing={formatted}"
+                )
 
 
 def validate_schema(df: pd.DataFrame) -> list[str]:

@@ -1,0 +1,98 @@
+# Task 2 v3 architecture configuration - 30m intraday Up/Down classification.
+# All changeable experiment values live here, never in source code.
+#
+# Pipeline variant v3: resamples the local 10-minute SET extension masters into
+# 30-minute bars, one row per trading day, one cumulative VWAP per day over bars
+# up to the 16:00 cutoff, a leakage-safe same-day target (close(day,16:30) vs
+# close(prev_day,16:30)), a train-only-fitted QuantileTransformer scaler, a
+# weighted binary focal loss, cosine annealing with warm restarts, optional
+# per-sample weights, multi-seed ensembling, Optuna HPO, and v2-style reports.
+
+pipeline_version: "v3"
+
+data:
+  interval: "30min"
+  timezone: "Asia/Bangkok"
+  symbols: [KBANK, ADVANC]
+  master_dir: "../data_10m"
+  master_files:
+    KBANK: "KBANK_10M_20170407_20260828.parquet"
+    ADVANC: "ADVANC_10M_20170412_20260828.parquet"
+  split_dir: "data-30m-splits"
+  manifest_path: "data-30m-splits/split_manifest.json"
+  split_files:
+    train: "train.parquet"
+    valid: "valid.parquet"
+
+splits:
+  train_frac: 0.70
+  val_frac: 0.15
+
+features:
+  cutoff: "16:00"
+  include_vwap: true
+  include_zone_b: true
+  # Backward feature selection (RFE): starting from all features above, drop one
+  # lowest-ranked feature per iteration (ranked by a train-only weighted
+  # LogisticRegression |coef_|), judge each candidate with the real model
+  # (single-seed, unweighted) on validation balanced_accuracy @ threshold, and
+  # adopt a subset whenever its score is >= the best so far. Per (symbol, model).
+  selection:
+    enabled: false            # when false the run uses the full feature set
+    proxy: "logistic"         # ranking estimator; config-blocked for future proxies
+    proxy_params: {C: 1.0, max_iter: 1000, solver: "lbfgs"}
+    step: 1                   # features removed per iteration
+    min_features: 3           # selection stops when this many remain
+    threshold: 0.5            # fixed threshold used to score candidate subsets
+    seed: 42                  # seed for the single-seed judges
+    weighted_ranking: true    # proxy fit uses the dataset sample_weight
+    cache: true               # reuse feature_selection_{symbol}_{model}.json when still valid
+
+preprocessing:
+  scaler: "quantile"
+  sample_weight_lambda: 0.01
+
+seed: 42
+
+paths:
+  reports_dir: "reports"
+  experiments_dir: "experiments"
+  artifacts_dir: "artifacts"
+  predictions_dir: "predictions"
+
+evaluation:
+  threshold: 0.5
+  threshold_sweep: {start: 0.30, stop: 0.70, step: 0.02}
+  threshold_metric: balanced_accuracy
+
+training:
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 200
+  patience: 20
+  focal_gamma: 2.0
+  scheduler:
+    enabled: true
+    t_0: 10
+    t_mult: 2
+    eta_min: 0.0
+
+models:
+  mlp:
+    dropout: 0.2
+    hidden_units: 64
+  gru:
+    seq_len: 20
+    hidden_size: 64
+    num_layers: 1
+
+ensemble:
+  size: 3
+  seeds: [42, 43, 44]
+
+optimize:
+  n_trials: 50
+  n_warmup_steps: 10
+  n_dry_run_trials: 2
+  dry_run: false

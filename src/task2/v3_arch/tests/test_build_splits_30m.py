@@ -90,6 +90,24 @@ class TestResampler:
         with pytest.raises(ValueError):
             build_splits_30m.resample_30m(df)
 
+    def test_incomplete_session_is_identified(self):
+        df = make_10m_fixture(dates=["2024-03-04", "2024-03-05"])
+        missing_bar = (
+            (df["trade_date"].astype(str) == "2024-03-05")
+            & (df["timestamp"].dt.hour == 10)
+            & (df["timestamp"].dt.minute.isin([0, 10, 20]))
+        )
+        out = build_splits_30m.resample_30m(df.loc[~missing_bar])
+        complete, rejected = build_splits_30m.reject_incomplete_sessions(out)
+        assert complete["trade_date"].astype(str).unique().tolist() == ["2024-03-04"]
+        assert rejected == [
+            {
+                "trade_date": "2024-03-05",
+                "observed_bars": 10,
+                "missing_bar_times": ["10:00"],
+            }
+        ]
+
 
 class TestSplitsBuild:
     def _write_masters(self, master_dir: Path, dates: list[str]):
@@ -111,19 +129,63 @@ class TestSplitsBuild:
             ["KBANK", "ADVANC"],
             0.70,
             0.15,
-            {"train": "train.parquet", "valid": "valid.parquet"},
+            0.15,
+            {"train": "train.parquet", "valid": "valid.parquet", "test": "test.parquet"},
         )
         import json
 
         data = json.loads(manifest_path.read_text(encoding="utf-8"))
         assert data["pipeline_version"] == "v3"
         assert data["interval"] == "30min"
-        assert set(data["combined"]) == {"train", "valid"}
-        # 10 days split 70/15 -> train=7, valid=2 (rounded); two symbols each -> rows 154/44
+        assert set(data["combined"]) == {"train", "valid", "test"}
+        # 10 days split 70/15/15 -> train=7, valid=2, test=1; two symbols.
         assert data["combined"]["train"]["rows"] == 2 * 7 * 11
         assert data["combined"]["valid"]["rows"] == 2 * 2 * 11
+        assert data["combined"]["test"]["rows"] == 2 * 1 * 11
         assert (out_dir / "train.parquet").exists()
         assert (out_dir / "valid.parquet").exists()
+        assert (out_dir / "test.parquet").exists()
         assert (out_dir / "KBANK_train.parquet").exists()
         assert (out_dir / "KBANK_valid.parquet").exists()
+        assert (out_dir / "KBANK_test.parquet").exists()
         assert data["per_symbol"][0]["split"] == "train"
+        assert data["quality"]["rejected_incomplete_sessions"] == []
+        assert set(data["source_sha256"]) == {"KBANK", "ADVANC"}
+
+    def test_quality_filter_does_not_move_split_boundaries(self, tmp_path):
+        master_dir = tmp_path / "masters"
+        master_dir.mkdir()
+        out_dir = tmp_path / "splits"
+        dates = [f"2024-03-{day:02d}" for day in range(4, 14)]
+        self._write_masters(master_dir, dates)
+        path = master_dir / "KBANK.parquet"
+        frame = pd.read_parquet(path)
+        last_day = frame["trade_date"].max()
+        drop = (
+            (frame["trade_date"] == last_day)
+            & (frame["timestamp"].dt.hour == 10)
+            & frame["timestamp"].dt.minute.isin([0, 10, 20])
+        )
+        frame.loc[~drop].to_parquet(path, index=False)
+
+        manifest_path = build_splits_30m.build_splits(
+            master_dir,
+            {"KBANK": "KBANK.parquet", "ADVANC": "ADVANC.parquet"},
+            out_dir,
+            ["KBANK", "ADVANC"],
+            0.70,
+            0.15,
+            0.15,
+            {"train": "train.parquet", "valid": "valid.parquet", "test": "test.parquet"},
+        )
+        import json
+
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        kbank_test = next(
+            row for row in data["per_symbol"]
+            if row["symbol"] == "KBANK" and row["split"] == "test"
+        )
+        assert kbank_test["boundary_start"] == "2024-03-13"
+        assert kbank_test["boundary_end"] == "2024-03-13"
+        assert kbank_test["days"] == 0
+        assert data["quality"]["rejected_incomplete_sessions"][-1]["split"] == "test"
