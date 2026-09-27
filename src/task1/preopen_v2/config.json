@@ -1,0 +1,38 @@
+{
+  "release_id": "task1-preopen-v2-best-per-symbol",
+  "status": "DEVELOPMENT_ONLY_PREOPEN_WORKFLOW",
+  "sealed_start": "2026-06-12",
+  "feature_cutoff": "15:45",
+  "timezone": "Asia/Bangkok",
+  "threshold": 0.5,
+  "seed": 340,
+  "inner_splits": 2,
+  "inner_test_size": 60,
+  "outer_splits": 4,
+  "outer_test_size": 100,
+  "models": {
+    "ADVANC": {
+      "feature_profiles": ["core"],
+      "feature_selectors": ["nonconstant"],
+      "estimators": [
+        {"name": "preopen_v1_estimator", "kind": "reference"},
+        {"name": "logistic_c001", "kind": "logistic", "C": 0.01},
+        {"name": "logistic_c01", "kind": "logistic", "C": 0.1},
+        {"name": "logistic_c1", "kind": "logistic", "C": 1.0},
+        {"name": "rf_d3_l20", "kind": "forest", "n_estimators": 192, "max_depth": 3, "min_samples_leaf": 20},
+        {"name": "rf_d5_l20", "kind": "forest", "n_estimators": 192, "max_depth": 5, "min_samples_leaf": 20},
+        {"name": "et_d5_l12", "kind": "extra_trees", "n_estimators": 192, "max_depth": 5, "min_samples_leaf": 12},
+        {"name": "et_d8_l12", "kind": "extra_trees", "n_estimators": 192, "max_depth": 8, "min_samples_leaf": 12},
+        {"name": "hgb_3leaves", "kind": "hist_gradient", "max_iter": 75, "max_leaf_nodes": 3, "min_samples_leaf": 25, "learning_rate": 0.05, "l2_regularization": 3.0},
+        {"name": "mlp5_a1", "kind": "mlp", "hidden_units": 5, "alpha": 1.0, "max_iter": 500}
+      ]
+    },
+    "KBANK": {
+      "feature_profiles": ["pooled", "core"],
+      "feature_selectors": ["none"],
+      "estimators": [
+        {"name": "preopen_v1_estimator", "kind": "reference"}
+      ]
+    }
+  }
+}
