@@ -1,6 +1,8 @@
 """Live Oanor-to-Supabase market data collector."""
 
-SYMBOLS = ("ADVANC", "KBANK")
+# Task 1's pooled release needs current context for all seven configured stocks.
+# The prediction ledger still emits only ADVANC and KBANK rows.
+SYMBOLS = ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB")
 SOURCE = "oanor_set"
 MARKET = "SET"
 CURRENCY = "THB"
@@ -9,4 +11,3 @@ SESSIONS = (
     ("morning", "09:30", "12:30"),
     ("afternoon", "13:30", "16:40"),
 )
-

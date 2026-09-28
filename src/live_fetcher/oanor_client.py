@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 import hashlib
 import json
+import math
 import time
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -78,7 +79,9 @@ def normalize_response(payload: dict[str, Any]) -> tuple[datetime, dict[str, dic
             volume = float(quote["volume"])
         except (KeyError, TypeError, ValueError) as error:
             raise OanorError(f"Oanor quote for {symbol} has invalid price or volume") from error
-        if price <= 0 or volume < 0:
+        if (isinstance(quote["price"], bool) or isinstance(quote["volume"], bool)
+                or not math.isfinite(price) or not math.isfinite(volume)
+                or price <= 0 or volume < 0):
             raise OanorError(f"Oanor quote for {symbol} has invalid price or volume")
         normalized[symbol] = {
             "symbol": symbol,
@@ -169,6 +172,8 @@ class OanorClient:
         if provider_error:
             raise provider_error
         source_time, quotes = normalize_response(payload)
+        if source_time > received_time:
+            raise OanorError("Oanor source timestamp is in the future")
         return FetchResult(
             request_time=request_time,
             received_time=received_time,
@@ -177,4 +182,3 @@ class OanorClient:
             source_data_time=source_time,
             quotes=quotes,
         )
-

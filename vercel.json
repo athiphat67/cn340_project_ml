@@ -4,7 +4,7 @@
   "functions": {
     "api/**/*.py": {
       "maxDuration": 30,
-      "excludeFiles": "{tests/**,deployment_test/**,src/task1/**,src/task2/**,src/task3/**,data/**,notebooks/**}"
+      "excludeFiles": "{tests/**,deployment_test/**,src/task1/**,src/task2/**,src/task3/versions*/**,src/task3/requirements_task3.txt,src/task3/README.md,data/**,notebooks/**,artifacts/**,assets/**}"
     }
   }
 }

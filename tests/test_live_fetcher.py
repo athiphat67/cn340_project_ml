@@ -8,6 +8,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
+from src.live_fetcher import SYMBOLS
 from src.live_fetcher.fetch_once import build_closed_candles, fetch_once, recalculate_volume_deltas
 from src.live_fetcher.oanor_client import (
     FetchResult,
@@ -144,20 +145,15 @@ def result_at(minute: int, *, hash_suffix: str = "", include_kbank: bool = True)
     source_time = datetime(2026, 9, 2, 9, 30, 3, tzinfo=THAI) + timedelta(minutes=minute)
     digest = hashlib.sha256(f"{minute}{hash_suffix}".encode()).hexdigest()
     quotes = {
-        "ADVANC": {
-            "symbol": "ADVANC",
-            "source_symbol": "ADVANC",
-            "price": 200 + minute,
-            "source_volume": 100 + minute * 10,
+        symbol: {
+            "symbol": symbol,
+            "source_symbol": symbol,
+            "price": 200 + index * 10 + minute,
+            "source_volume": 100 + index * 100 + minute * 10,
         }
+        for index, symbol in enumerate(SYMBOLS)
+        if include_kbank or symbol != "KBANK"
     }
-    if include_kbank:
-        quotes["KBANK"] = {
-            "symbol": "KBANK",
-            "source_symbol": "KBANK",
-            "price": 120 + minute,
-            "source_volume": 200 + minute * 5,
-        }
     return FetchResult(
         request_time=source_time.astimezone(UTC) - timedelta(milliseconds=500),
         received_time=source_time.astimezone(UTC) + timedelta(milliseconds=500),
@@ -347,10 +343,10 @@ class AggregationTests(unittest.TestCase):
         storage = MemoryStorage()
         for minute in range(31):
             fetch_once(ScriptedClient([result_at(minute)]), storage)
-        self.assertEqual({row["symbol"] for row in storage.candles}, {"ADVANC", "KBANK"})
-        self.assertEqual(len(storage.candles), 6)
-        self.assertEqual(len(storage.candles_5m), 12)
-        self.assertEqual(len(storage.candles_30m), 2)
+        self.assertEqual({row["symbol"] for row in storage.candles}, set(SYMBOLS))
+        self.assertEqual(len(storage.candles), 3 * len(SYMBOLS))
+        self.assertEqual(len(storage.candles_5m), 6 * len(SYMBOLS))
+        self.assertEqual(len(storage.candles_30m), len(SYMBOLS))
         self.assertTrue(all(row["interval"] == "5m" for row in storage.candles_5m))
         self.assertTrue(all(row["interval"] == "30m" for row in storage.candles_30m))
         advanc = next(row for row in storage.candles if row["symbol"] == "ADVANC")
@@ -362,12 +358,12 @@ class AggregationTests(unittest.TestCase):
         fetch_once(ScriptedClient([first]), storage)
         repeated = fetch_once(ScriptedClient([first]), storage)
         successful = [row for row in storage.observations if row["status"] == "OK"]
-        self.assertEqual(len(successful), 2)
+        self.assertEqual(len(successful), len(SYMBOLS))
         self.assertFalse(repeated["symbols"]["ADVANC"]["revision_detected"])
 
         revised = fetch_once(ScriptedClient([result_at(0, hash_suffix="revision")]), storage)
         successful = [row for row in storage.observations if row["status"] == "OK"]
-        self.assertEqual(len(successful), 2)
+        self.assertEqual(len(successful), len(SYMBOLS))
         self.assertTrue(revised["symbols"]["ADVANC"]["revision_detected"])
 
     def test_missing_symbol_is_recorded_without_blocking_other_symbol(self) -> None:
@@ -379,6 +375,21 @@ class AggregationTests(unittest.TestCase):
 
 
 class ServerTests(unittest.TestCase):
+    def test_prediction_route_requires_secret_and_calls_action(self) -> None:
+        calls = []
+        app = Application(
+            MemoryStorage(),
+            lambda: {"status": "ok"},
+            "fetch-secret",
+            lambda: (calls.append(1) or {"status": "degraded", "rows_created": 12}),
+        )
+        status, _, _ = app.handle("POST", "/predict", {})
+        self.assertEqual(status, 401)
+        status, _, body = app.handle("POST", "/predict", {"x-fetch-secret": "fetch-secret"})
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body)["rows_created"], 12)
+        self.assertEqual(calls, [1])
+
     def test_candle_api_returns_selected_symbol_and_interval(self) -> None:
         storage = MemoryStorage()
         storage.candles_5m.append({
@@ -478,6 +489,9 @@ class ServerTests(unittest.TestCase):
         health = build_health(BrokenStorage())
         self.assertNotIn("supabase-secret", json.dumps(health))
         self.assertEqual(health["database"], "error")
+        status, _, body = app.handle("GET", "/health", {})
+        self.assertEqual(status, 503)
+        self.assertNotIn(b"supabase-secret", body)
 
 
 if __name__ == "__main__":

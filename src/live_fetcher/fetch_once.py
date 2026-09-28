@@ -193,7 +193,7 @@ def build_closed_candles(
 def _window(source_time: datetime) -> tuple[datetime, datetime, datetime]:
     current_start = floor_candle(source_time, 30)
     start = current_start - timedelta(minutes=30)
-    end = current_start + timedelta(minutes=10)
+    end = floor_minute(source_time) + timedelta(minutes=1)
     local_day_start = current_start.replace(hour=0, minute=0, second=0, microsecond=0)
     return start, end, local_day_start
 

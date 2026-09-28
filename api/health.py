@@ -17,4 +17,4 @@ class handler(BaseHTTPRequestHandler):
         except Exception:
             send_json(self, 503, {"status": "error", "error": "Database unavailable"})
             return
-        send_json(self, 200, payload)
+        send_json(self, 200 if payload.get("database") == "ok" else 503, payload)

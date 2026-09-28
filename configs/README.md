@@ -7,6 +7,7 @@
 - `default.yaml` — ค่าตั้งต้นของ pipeline
 - `master_prices_v1_2.yaml` — immutable daily raw-close refresh ถึง `2026-09-04` สำหรับ Task 3 v5
 - `symbols.yaml` — รายชื่อหุ้นและข้อมูลเฉพาะของแต่ละหุ้น
+- `set_trading_calendar.json` — reviewed SET closure dates used to find the next trading session
 
 ## แนวทางการใช้
 
@@ -24,7 +25,8 @@ data:
     - "30m"
   timezone: "Asia/Bangkok"
 prediction:
-  scheduled_time: "15:45:00"
+  scheduled_time: "15:55:00"
+  latest_feature_cutoff: "15:50:00"
   deadline_exclusive: "16:00:00"
 ```
 

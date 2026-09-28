@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import json
-from datetime import date, datetime, time
+import math
+from datetime import date, datetime, time, timedelta
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
+
+from . import SOURCE, SYMBOLS
 
 
 class StorageError(RuntimeError):
@@ -141,12 +144,13 @@ class SupabaseStorage:
         return rows[0] if rows else None
 
     def health_rows(self) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+        symbol_filter = f"in.({','.join(SYMBOLS)})"
         observations = self._request(
             "GET",
             "observations",
             query=[
                 ("select", "symbol,status,error_message,request_time,received_time,source_data_time,observation_time,latency_ms,data_delay_seconds"),
-                ("symbol", "in.(ADVANC,KBANK)"),
+                ("symbol", symbol_filter),
                 ("order", "request_time.desc"),
                 ("limit", "100"),
             ],
@@ -158,7 +162,7 @@ class SupabaseStorage:
                 f"candles_{interval}",
                 query=[
                     ("select", "symbol,bar_end"),
-                    ("symbol", "in.(ADVANC,KBANK)"),
+                    ("symbol", symbol_filter),
                     ("order", "bar_end.desc"),
                     ("limit", "20"),
                 ],
@@ -171,8 +175,9 @@ class SupabaseStorage:
         interval: str,
         limit: int = 120,
         trade_date: str | None = None,
+        received_before: str | None = None,
     ) -> list[dict[str, Any]]:
-        if symbol not in {"ADVANC", "KBANK"} or interval not in {"1m", "5m", "10m", "30m"}:
+        if symbol not in SYMBOLS or interval not in {"1m", "5m", "10m", "30m"}:
             raise ValueError("unsupported candle query")
         limit = max(1, min(int(limit), 500))
         selected_date = date.fromisoformat(trade_date) if trade_date else None
@@ -181,7 +186,10 @@ class SupabaseStorage:
                 ("select", "observation_time,source_data_time,price,volume_delta"),
                 ("symbol", f"eq.{symbol}"),
                 ("status", "eq.OK"),
+                ("source", f"eq.{SOURCE}"),
             ]
+            if received_before:
+                query.append(("received_time", f"lte.{received_before}"))
             if selected_date:
                 start = datetime.combine(selected_date, time.min, tzinfo=ZoneInfo("Asia/Bangkok"))
                 end = datetime.combine(
@@ -211,3 +219,141 @@ class SupabaseStorage:
             f"candles_{interval}",
             query=query,
         ) or []
+
+    def insert_prediction(self, row: dict[str, Any]) -> None:
+        """Append one immutable prediction row."""
+        self._request("POST", "predictions", rows=[row], prefer="return=minimal")
+
+    def insert_prediction_audit(self, row: dict[str, Any]) -> None:
+        """Append the audit row associated with one prediction."""
+        self._request("POST", "prediction_audit", rows=[row], prefer="return=minimal")
+
+    def insert_outcome(self, row: dict[str, Any]) -> None:
+        """Append one observed outcome; callers must not overwrite predictions."""
+        self._request("POST", "daily_outcomes", rows=[row], prefer="return=minimal")
+
+    def latest_observation(
+        self, symbol: str, *, cutoff_at: str | None = None, received_before: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Return the newest successful snapshot for one output symbol."""
+        if symbol not in {"ADVANC", "KBANK"}:
+            raise ValueError("unsupported prediction symbol")
+        query = [
+            ("select", "symbol,price,source_data_time,observation_time,received_time,response_hash,status"),
+            ("symbol", f"eq.{symbol}"),
+            ("status", "eq.OK"),
+            ("source", f"eq.{SOURCE}"),
+            ("order", "observation_time.desc"),
+            ("limit", "1"),
+        ]
+        if cutoff_at:
+            completed_start = (datetime.fromisoformat(cutoff_at.replace("Z", "+00:00"))
+                               - timedelta(minutes=1)).isoformat()
+            query.extend([
+                ("observation_time", f"lte.{completed_start}"),
+                ("source_data_time", f"lte.{cutoff_at}"),
+            ])
+        if received_before:
+            query.append(("received_time", f"lte.{received_before}"))
+        rows = self._request(
+            "GET",
+            "observations",
+            query=query,
+        )
+        return rows[0] if rows else None
+
+    def latest_prediction(
+        self, symbol: str, task: str, horizon: str, *, issued_before: str | None = None,
+    ) -> dict[str, Any] | None:
+        """Read the latest prior output used by the approved fallback policy."""
+        if symbol not in {"ADVANC", "KBANK"} or task not in {"task1", "task2", "task3"}:
+            raise ValueError("unsupported prediction lookup")
+        if horizon not in {"intraday", "next_day"}:
+            raise ValueError("unsupported prediction horizon")
+        rows = self._request(
+            "GET",
+            "predictions",
+            query=[
+                (
+                    "select",
+                    "prediction_id,symbol,task,prediction_horizon,issued_at,prediction_label,"
+                    "prediction_value,prediction_probability,model_version,status",
+                ),
+                ("symbol", f"eq.{symbol}"),
+                ("task", f"eq.{task}"),
+                ("prediction_horizon", f"eq.{horizon}"),
+                ("source", f"eq.{SOURCE}"),
+                ("order", "issued_at.desc"),
+                ("limit", "20"),
+            ] + ([("issued_at", f"lt.{issued_before}")] if issued_before else []),
+        )
+        for row in rows or []:
+            # A failed/blocked attempt may be newer than the last usable
+            # output.  Never feed such a row back into the approved fallback.
+            if row.get("status") not in {"PREDICTED", "PREDICTED_DEGRADED", "LATE"}:
+                continue
+            if task in {"task1", "task2"}:
+                allowed_labels = {"Even", "Odd"} if task == "task1" else {"Up", "Not Up"}
+                if row.get("prediction_label") not in allowed_labels:
+                    continue
+                try:
+                    probability = float(row.get("prediction_probability"))
+                except (TypeError, ValueError):
+                    continue
+                if not 0 <= probability <= 1:
+                    continue
+            else:
+                try:
+                    value = float(row.get("prediction_value"))
+                except (TypeError, ValueError):
+                    continue
+                if not math.isfinite(value) or value <= 0:
+                    continue
+            return row
+        return None
+
+    def outcome_rows(
+        self, symbol: str, *, limit: int = 120, before_date: str | None = None,
+        retrieved_before: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return prior observed closes for feature builders, newest first."""
+        if symbol not in {"ADVANC", "KBANK"}:
+            raise ValueError("unsupported prediction symbol")
+        limit = max(1, min(int(limit), 500))
+        return self._request(
+            "GET",
+            "daily_outcomes",
+            query=[
+                ("select", "symbol,trade_date,close,previous_close,source,retrieved_at"),
+                ("symbol", f"eq.{symbol}"),
+                ("source", f"eq.{SOURCE}"),
+                ("order", "trade_date.desc"),
+                ("limit", str(limit)),
+            ] + ([("trade_date", f"lt.{before_date}")] if before_date else [])
+              + ([("retrieved_at", f"lte.{retrieved_before}")] if retrieved_before else []),
+        ) or []
+
+    def prediction_rows(
+        self,
+        *,
+        target_trade_date: str | None = None,
+        limit: int = 120,
+        include_audit: bool = False,
+    ) -> list[dict[str, Any]]:
+        """Read recent predictions for a dashboard or evaluator."""
+        limit = max(1, min(int(limit), 500))
+        query = [
+            (
+                "select",
+                "prediction_id,symbol,task,source,target_trade_date,prediction_horizon,revision_no,"
+                "issued_at,scheduled_at,deadline_at,feature_cutoff_at,model_version,"
+                "input_interval,prediction_label,prediction_value,prediction_probability,status,"
+                "input_snapshot_id,supersedes_prediction_id,error_message,created_at"
+                + (",prediction_audit(quality_status,fallback_used,fallback_reason,deadline_met)"
+                   if include_audit else ""),
+            ),
+        ]
+        if target_trade_date:
+            query.append(("target_trade_date", f"eq.{target_trade_date}"))
+        query.extend([("order", "issued_at.desc"), ("limit", str(limit))])
+        return self._request("GET", "predictions", query=query) or []

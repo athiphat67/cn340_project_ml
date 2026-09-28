@@ -1,0 +1,27 @@
+from datetime import date
+import unittest
+
+from src.live_fetcher.trading_calendar import CalendarUnavailable, load_calendar, next_set_trading_day
+
+
+class TradingCalendarTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.calendar = load_calendar()
+
+    def test_weekend_and_set_holiday_are_closed(self) -> None:
+        self.assertFalse(self.calendar.is_trading_day(date(2026, 10, 10)))
+        self.assertFalse(self.calendar.is_trading_day(date(2026, 10, 13)))
+
+    def test_next_day_skips_weekend_and_holiday(self) -> None:
+        self.assertEqual(
+            next_set_trading_day(date(2026, 5, 29), calendar=self.calendar),
+            date(2026, 6, 2),
+        )
+
+    def test_unknown_year_fails_closed(self) -> None:
+        with self.assertRaises(CalendarUnavailable):
+            next_set_trading_day(date(2026, 12, 31), calendar=self.calendar)
+
+
+if __name__ == "__main__":
+    unittest.main()

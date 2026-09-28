@@ -1,6 +1,7 @@
 # Live stock fetcher deployment
 
-This service polls one Oanor request for `ADVANC,KBANK`, persists minute
+This service polls one Oanor request for the seven-symbol Task 1 context
+(`ADVANC,KBANK,BBL,KTB,SCB,TRUE,TTB`), persists minute
 observations in Supabase, derives only complete polling-based 5-minute, 10-minute, and 30-minute candles,
 and exposes a small health dashboard. The candles are approximations from quote
 snapshots, not official SET minute OHLCV.
@@ -12,7 +13,9 @@ in this repository. Apply each external step only after review.
 
 Review and apply [`../supabase/migrations/001_live_market_data.sql`](../supabase/migrations/001_live_market_data.sql),
 then [`../supabase/migrations/002_live_market_data_5m.sql`](../supabase/migrations/002_live_market_data_5m.sql),
-then [`../supabase/migrations/003_live_pipeline_tables.sql`](../supabase/migrations/003_live_pipeline_tables.sql)
+then [`../supabase/migrations/003_live_pipeline_tables.sql`](../supabase/migrations/003_live_pipeline_tables.sql),
+then [`../supabase/migrations/004_prediction_contract.sql`](../supabase/migrations/004_prediction_contract.sql),
+and finally [`../supabase/migrations/005_task1_context_symbols.sql`](../supabase/migrations/005_task1_context_symbols.sql)
 to the intended Supabase project. They create:
 
 - `public.observations`
@@ -22,9 +25,12 @@ to the intended Supabase project. They create:
 - `public.predictions`
 - `public.daily_outcomes`
 
-The fetcher writes observations and the three candle tables. The prediction and
-outcome tables are the shared ledger for the next task-specific prediction
-runner; they are not populated by `POST /fetch` yet.
+Migration 005 permits the seven input-context symbols in observations and candle tables.
+Prediction and outcome rows remain limited to `ADVANC` and `KBANK`.
+
+The fetcher writes observations and the three candle tables. The prediction
+worker writes `predictions` and `prediction_audit`; outcomes need a separately
+verified close-ingestion job. `POST /fetch` never writes predictions.
 
 `observations` is the 1-minute source contract for Task 3 users who want
 snapshot bars. It is not a true exchange 1-minute OHLCV feed: `price` is one
@@ -41,7 +47,7 @@ JavaScript.
 Set the variables in the shell rather than committing a populated `.env` file:
 
 For a local smoke test, the repository includes two helpers. Put only the three
-connection values below in an ignored `.env.local` file, then run:
+connection values below in an ignored `.env.local` file (or the existing `.env`), then run:
 
 ```bash
 ./scripts/run_live_fetcher_local.sh
@@ -54,8 +60,9 @@ terminal can trigger a fetch without manually copying the secret:
 ./scripts/fetch_local.sh
 ```
 
-Stop the server with `Ctrl+C`. The `.env.local` and `.live_fetcher_secret` files
-are ignored by Git.
+The helper prefers `.env.local`, falls back to `.env`, and respects an explicit
+`LIVE_FETCHER_ENV_FILE` override. Stop the server with `Ctrl+C`. These env files
+and `.live_fetcher_secret` are ignored by Git.
 
 ```bash
 export OANOR_SET_API_KEY='...'
@@ -73,48 +80,106 @@ curl --fail http://127.0.0.1:7860/health
 curl --fail -X POST \
   -H "X-Fetch-Secret: $FETCH_ENDPOINT_SECRET" \
   http://127.0.0.1:7860/fetch
+
+# After the data clock has collected the latest eligible context:
+curl --fail -X POST \
+  -H "X-Fetch-Secret: $FETCH_ENDPOINT_SECRET" \
+  http://127.0.0.1:7860/predict
 ```
 
 `GET /` and `GET /health` never contact Oanor. Only authenticated `POST /fetch`
 fetches and writes data.
 
-## 3. Deploy the generic HTTP service
+## 3. Free cloud schedule
 
-The root `Dockerfile` runs the standard-library HTTP server on port `7860` and
-is suitable for any Docker web-service host, including Render. Configure the
-host with these runtime secrets:
+Vercel Hobby serves the dashboard and Python APIs. Its server-side environment
+must contain `OANOR_SET_API_KEY`, `SUPABASE_URL`,
+`SUPABASE_SERVICE_ROLE_KEY`, and `FETCH_ENDPOINT_SECRET` for both Production
+and Preview. Never expose the service-role key or endpoint secret to browser
+JavaScript. The Vercel branch deployment is the URL in
+[`../supabase/scheduler_free.sql`](../supabase/scheduler_free.sql).
 
-- `OANOR_SET_API_KEY`
-- `SUPABASE_SERVICE_ROLE_KEY`
-- `FETCH_ENDPOINT_SECRET`
-- `SUPABASE_URL`
-- `PORT=7860`
+Use the existing **Supabase Free** project as the clock: enable `pg_cron`,
+`pg_net`, and Vault in its dashboard; store the **existing** Vercel
+`FETCH_ENDPOINT_SECRET` as the Vault secret `cn340_fetch_endpoint_secret`;
+then apply `scheduler_free.sql` once in the SQL Editor. The named job is
+idempotent on reapplication. It invokes authenticated `POST /api/clock`
+once per minute during the configured SET windows, and for ten minutes after
+17:00. `api/clock.py` runs the same calendar-aware `worker.tick` as a
+long-running worker would: Task 1 at 15:46, Task 2 at 15:55, Task 3 at
+15:59, and six next-day slots from 17:00. It executes prediction before
+fetch at 15:59. A repeated call reads stored identities and never overwrites
+a prior prediction.
 
-The host must expose `/health`, `/fetch`, and `/api/candles`. Supabase remains
-the only persistent store; the host filesystem is not used for data.
+This uses the existing free services, not a paid worker. It is still
+best-effort: a missed 15:59 cron invocation, Vercel cold start, Oanor failure,
+or Supabase outage can prevent an on-time Task 3 row. There is no free-tier
+timing SLA. Missing minute observations cannot be recreated from polling.
+Check Vercel function logs, Supabase Cron history, `pg_net` HTTP responses,
+and `/api/predictions` after each window. A successful Cron SQL run means
+the HTTP request was queued; it does not prove the API succeeded. Confirm
+six distinct intraday rows before 16:00 and six next-day rows after 17:00,
+each with an audit row and a database `created_at` before its deadline.
 
-For Vercel, use the Python functions under `api/` and the static dashboard under
-`public/`: `/api/health`, `/api/fetch`, and `/api/candles`.
+## 4. Closed-market rehearsal
 
-## 4. Configure an external scheduler
+Before enabling the cron job, run a closed-market contract rehearsal:
 
-Create one job with:
+```bash
+python3.11 -m src.live_fetcher.predict_once \
+  --origin-date 2026-09-28 \
+  --as-of 2026-09-28T15:56:00+07:00 \
+  --dry-run
+```
 
-- URL: `https://YOUR-HOST/fetch` (or `https://YOUR-VERCEL-DOMAIN/api/fetch`)
-- Method: `POST`
-- Schedule: every minute during the SET sessions, timezone `Asia/Bangkok`
-- Header: `X-Fetch-Secret: <the same FETCH_ENDPOINT_SECRET>`
-- Request timeout: at least 30 seconds
-- Saved response bodies: disabled
-- Failure notification: enabled
+The rehearsal should report `expected_slots: 12` and `rows_created: 12` when
+fallback anchors exist. It reads Supabase but does not write predictions or
+audits. Twelve degraded rows prove only contract/fallback execution, not that
+any peer model is ready. Inspect `model_version`, `status`, and each audit reason.
+`--as-of` is supported only with `--dry-run`; live writes use the real clock.
 
-Do not place the secret in the URL or request body. Test one manual execution and
-confirm that both symbols return `OK` before enabling the schedule.
+## 4.1 Model adapter configuration
 
-The 1-minute job is the data collection clock: the service does not fetch on
-its own. A separate 12-hour health ping is optional, but it cannot replace the
-1-minute job and cannot preserve every observation. Free hosts may sleep or
-cold-start, so the first minute after a restart can be missing.
+The live service does not import PyTorch, pandas, or joblib at startup. It
+discovers peer releases only when their paths are mounted explicitly:
+
+- `TASK1_BUNDLE_PATH` and `TASK1_SOURCE_ROOT` for the Task 1 joblib handoff.
+- `TASK2_SAME_DAY_ADVANC_BUNDLE`, `TASK2_SAME_DAY_KBANK_BUNDLE`,
+  `TASK2_NEXT_DAY_ADVANC_BUNDLE`, and `TASK2_NEXT_DAY_KBANK_BUNDLE` for the
+  Task 2 handoff; `TASK2_SOURCE_ROOT` points at its extracted source package.
+- `TASK3_SOURCE_ROOT` for the committed Task 3 deployment scorer and JSON
+  bundles.
+
+If a path is absent, the runner still creates an auditable degraded row. This
+keeps the daily ledger complete while making the missing artifact visible in
+`prediction_audit`; it does not silently substitute a different model.
+
+Task 3's current builder reads cutoff-bounded polling observations and prior
+outcomes. Frozen-feature parity is NOT verified: its lunch-gap and
+clock-window/OHLC semantics may differ from the peer builders. Task 3 scoring
+on this input is marked degraded. The 17:00 next-day run cannot use the
+frozen v5.3 pre-16:00 scorer; it writes an auditable fallback.
+
+Task 1 and Task 2 have no feature-builder connection in the runner yet: their
+feature maps are empty. Merely mounting a JSON snapshot or a bundle does not
+connect it. These slots use audited fallback until the peer feature pipelines
+are explicitly integrated. The current Vercel functions provide only
+stdlib execution; Task 1/2 numerical dependencies and trusted bundles require
+a separately verified inference environment.
+
+The Vercel function can load the Task 3 standard-library scorer, but no
+Task 1/2 bundle or feature builder is packaged. Those slots will be explicit
+baselines until a separately verified inference package and peer feature
+mapping are deployed. Task 3 will also baseline when minute continuity or
+prior daily closes are insufficient.
+
+This schedule is an implementation description, not a readiness guarantee.
+See [production readiness audit](PRODUCTION_READINESS_AUDIT.md) for remaining
+blockers, retry/partial-write hazards, and deployment verification boundaries.
+
+Supabase Cron is the 1-minute data collection clock. The Vercel dashboard
+only reads persisted data. Vercel Hobby Cron is not a substitute: its own
+timing is daily with hourly precision, not the minute required here.
 
 ## 5. Monitor
 
@@ -126,7 +191,14 @@ cold-start, so the first minute after a restart can be missing.
 - `MARKET_CLOSED` — weekday time is outside `09:30–12:30` or `13:30–16:40`
 - `NO_DATA` — no successful observation exists
 
-The session check handles weekends and the configured broad SET hours. It does
-not yet contain an authoritative future SET holiday calendar. Supabase remains
-the source of truth across host restarts; any minute missed during restart stays
-missing and therefore cannot produce a complete candle.
+The session check handles weekends, the reviewed SET holiday snapshot, and the
+configured broad SET hours. Supabase remains the source of truth across host
+restarts; any minute missed during restart stays missing and therefore cannot
+produce a complete candle.
+
+## 6. Trading calendar
+
+The prediction scheduler uses the reviewed SET calendar snapshot in
+[`../configs/set_trading_calendar.json`](../configs/set_trading_calendar.json), sourced from
+the official SET annual calendar. A new year must be reviewed and added before it is used;
+an unknown year fails closed instead of guessing a next trading day.
