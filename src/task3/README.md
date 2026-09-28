@@ -13,7 +13,7 @@ Task 3 ทำนายราคาปิด raw ของ `KBANK` และ `ADV
   ที่ทำนายราคาปิดวันเดียวกัน
 - [`versions5_3/02_MILESTONES.md`](versions5_3/02_MILESTONES.md) — สถานะ v5.3
   ที่ทำนายราคาปิดวันซื้อขายถัดไป; M4 ไม่มี ML finalist ผ่านเกณฑ์
-- [`deployment/README.md`](deployment/README.md) — แพ็กทำนาย v5.2 Ridge และ v5.3 B0 baseline
+- [`deployment/README.md`](deployment/README.md) — แพ็กทำนาย v5.2 Ridge, v5.3 B0 baseline และ v5.3 provisional Ridge
   สำหรับทีม deploy พร้อม input contract และวิธีรัน
 
 ## Results embargo (v4 in progress)

@@ -12,6 +12,7 @@ from zoneinfo import ZoneInfo
 
 BUNDLE = Path(__file__).with_name("v5_same_day_model.json")
 BASELINE = Path(__file__).with_name("v53_next_day_baseline.json")
+V53_RIDGE = Path(__file__).with_name("v53_next_day_provisional_ridge.json")
 ZONE = ZoneInfo("Asia/Bangkok")
 CUTOFF = time(15, 59)
 DEADLINE = time(16, 0)
@@ -84,38 +85,82 @@ def predict_v5(request: dict, bundle: dict | None = None) -> dict:
             "predicted_close": predicted, "cutoff_price": cutoff}
 
 
-def predict_v53(request: dict, calendar_dates: list[str]) -> dict:
-    """Predict the next official SET session with the accepted B0 procedure."""
-    symbol, origin, cutoff = _check_request(request)
-    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
-    if baseline["procedure"] != "B0_NO_CHANGE" or symbol not in baseline["symbols"]:
-        raise ValueError("v5.3 baseline bundle changed")
+def _next_session(origin: date, calendar_dates: list[str]) -> date:
     sessions = [date.fromisoformat(day) for day in calendar_dates]
     if sessions != sorted(set(sessions)) or origin not in sessions:
         raise ValueError("SET calendar must be ordered, unique and contain the origin")
     position = sessions.index(origin)
     if position + 1 >= len(sessions):
         raise ValueError("SET calendar has no next session after the origin")
+    return sessions[position + 1]
+
+
+def predict_v53(request: dict, calendar_dates: list[str]) -> dict:
+    """Predict the next official SET session with the accepted B0 procedure."""
+    symbol, origin, cutoff = _check_request(request)
+    baseline = json.loads(BASELINE.read_text(encoding="utf-8"))
+    if baseline["procedure"] != "B0_NO_CHANGE" or symbol not in baseline["symbols"]:
+        raise ValueError("v5.3 baseline bundle changed")
+    target = _next_session(origin, calendar_dates)
     return {"version": "v5.3", "procedure": "B0_NO_CHANGE", "symbol": symbol,
             "origin_trade_date": origin.isoformat(),
-            "target_trade_date": sessions[position + 1].isoformat(),
+            "target_trade_date": target.isoformat(),
             "predicted_close": cutoff, "cutoff_price": cutoff,
             "ml_finalist_status": "NO_ELIGIBLE_FINALIST"}
 
 
+def predict_v53_ridge(request: dict, calendar_dates: list[str], bundle: dict | None = None) -> dict:
+    """Score the authorized provisional Ridge export; preserve its research warning."""
+    model = bundle if bundle is not None else json.loads(V53_RIDGE.read_text(encoding="utf-8"))
+    symbol, origin, cutoff = _check_request(request)
+    if (model["procedure"] != "A01_RIDGE"
+            or model["target_representation"] != "T1_GAP"
+            or model["research_status"] != "DEPLOYMENT_OVERRIDE_NOT_M5_R_OR_FINALIST"):
+        raise ValueError("v5.3 provisional Ridge bundle changed")
+    target = _next_session(origin, calendar_dates)
+    names = model["feature_names"]
+    features = request.get("features")
+    if not isinstance(features, dict) or set(features) != set(names):
+        raise ValueError("features must contain exactly the frozen feature names")
+    x = []
+    for name in names:
+        try:
+            number = float(features[name])
+        except (TypeError, ValueError) as error:
+            raise ValueError(f"invalid feature: {name}") from error
+        if not math.isfinite(number):
+            raise ValueError(f"nonfinite feature: {name}")
+        x.append(number)
+    state = model["symbols"][symbol]
+    standardized = state["intercept"] + sum(
+        coefficient * (value - mean) / scale
+        for coefficient, value, mean, scale in zip(
+            state["coefficients"], x, state["x_mean"], state["x_scale"], strict=True))
+    predicted = cutoff + standardized * state["y_scale"] + state["y_mean"]
+    if not math.isfinite(predicted) or predicted <= 0:
+        raise ValueError("nonfinite or nonpositive prediction")
+    return {"version": "v5.3", "procedure": "A01_RIDGE", "symbol": symbol,
+            "origin_trade_date": origin.isoformat(),
+            "target_trade_date": target.isoformat(),
+            "predicted_close": predicted, "cutoff_price": cutoff,
+            "research_status": model["research_status"],
+            "ml_finalist_status": model["ml_finalist_status"]}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--version", choices=("v5", "v5.3"), required=True)
+    parser.add_argument("--version", choices=("v5", "v5.3", "v5.3-ridge"), required=True)
     parser.add_argument("--input", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--calendar", type=Path)
     args = parser.parse_args()
     request = json.loads(args.input.read_text(encoding="utf-8"))
-    if args.version == "v5.3":
+    if args.version in ("v5.3", "v5.3-ridge"):
         if args.calendar is None:
             parser.error("--calendar is required for v5.3")
         calendar = json.loads(args.calendar.read_text(encoding="utf-8"))
-        prediction = predict_v53(request, calendar["dates"])
+        prediction = (predict_v53_ridge(request, calendar["dates"])
+                      if args.version == "v5.3-ridge" else predict_v53(request, calendar["dates"]))
     else:
         prediction = predict_v5(request)
     if args.output.exists():
