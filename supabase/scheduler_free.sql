@@ -1,3 +1,4 @@
+-- Prediction-only free schedule while the Oanor feed is returning HTTP 429.
 -- Apply after enabling pg_cron, pg_net, and Vault and storing the existing
 -- Vercel FETCH_ENDPOINT_SECRET in Vault as cn340_fetch_endpoint_secret.
 -- The command stores only a Vault lookup, never the credential itself.
@@ -15,11 +16,11 @@ end;
 $guard$;
 
 select cron.schedule(
-    'cn340-live-clock',
-    '* 2-10 * * mon-fri', -- UTC: 09:00-17:59 Asia/Bangkok
+    'cn340-predictions',
+    '* 8,10 * * mon-fri', -- UTC: 15:00-15:59 and 17:00-17:59 Asia/Bangkok
     $job$
     select net.http_post(
-        url := 'https://cn340-project-ml-git-feature-data-live-fetcher-richgithub.vercel.app/api/clock',
+        url := 'https://cn340-project-ml-git-feature-data-live-fetcher-richgithub.vercel.app/api/predict',
         headers := jsonb_build_object(
             'Content-Type', 'application/json',
             'X-Fetch-Secret', (
@@ -31,11 +32,12 @@ select cron.schedule(
         body := '{}'::jsonb,
         timeout_milliseconds := 30000
     ) as request_id
-    where (now() at time zone 'Asia/Bangkok')::time >= time '09:30'
-      and (
-        (now() at time zone 'Asia/Bangkok')::time < time '12:30'
-        or (now() at time zone 'Asia/Bangkok')::time between time '13:30' and time '16:39:59'
-        or (now() at time zone 'Asia/Bangkok')::time between time '17:00' and time '17:09:59'
-      );
+    where (
+        (now() at time zone 'Asia/Bangkok')::time >= time '15:46'
+        and (now() at time zone 'Asia/Bangkok')::time < time '16:00'
+    ) or (
+        (now() at time zone 'Asia/Bangkok')::time >= time '17:00'
+        and (now() at time zone 'Asia/Bangkok')::time < time '17:10'
+    );
     $job$
 );

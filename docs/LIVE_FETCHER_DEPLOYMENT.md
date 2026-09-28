@@ -103,18 +103,19 @@ Use the existing **Supabase Free** project as the clock: enable `pg_cron`,
 `pg_net`, and Vault in its dashboard; store the **existing** Vercel
 `FETCH_ENDPOINT_SECRET` as the Vault secret `cn340_fetch_endpoint_secret`;
 then apply `scheduler_free.sql` once in the SQL Editor. The named job is
-idempotent on reapplication. It invokes authenticated `POST /api/clock`
-once per minute during the configured SET windows, and for ten minutes after
-17:00. `api/clock.py` runs the same calendar-aware `worker.tick` as a
-long-running worker would: Task 1 at 15:46, Task 2 at 15:55, Task 3 at
-15:59, and six next-day slots from 17:00. It executes prediction before
-fetch at 15:59. A repeated call reads stored identities and never overwrites
-a prior prediction.
+idempotent on reapplication. While Oanor returns HTTP 429, this schedule
+invokes authenticated `POST /api/predict` only from 15:46 to 15:59 and
+17:00 to 17:09 Bangkok time. Task 1 becomes due at 15:46, Task 2 at
+15:55, Task 3 at 15:59, and six next-day slots at 17:00. Repeated calls
+read stored identities and never overwrite a prior prediction. Missing
+features or peer bundles produce explicitly audited baselines, not model
+scores. The minute fetcher is **not scheduled** until Oanor quota is resolved.
 
 This uses the existing free services, not a paid worker. It is still
-best-effort: a missed 15:59 cron invocation, Vercel cold start, Oanor failure,
-or Supabase outage can prevent an on-time Task 3 row. There is no free-tier
-timing SLA. Missing minute observations cannot be recreated from polling.
+best-effort: a missed 15:59 cron invocation, Vercel cold start, or Supabase
+outage can prevent an on-time Task 3 row. There is no free-tier timing SLA.
+Oanor 429 means current-session candles will not be collected by this schedule;
+missing minute observations cannot be recreated from polling.
 Check Vercel function logs, Supabase Cron history, `pg_net` HTTP responses,
 and `/api/predictions` after each window. A successful Cron SQL run means
 the HTTP request was queued; it does not prove the API succeeded. Confirm
@@ -177,9 +178,10 @@ This schedule is an implementation description, not a readiness guarantee.
 See [production readiness audit](PRODUCTION_READINESS_AUDIT.md) for remaining
 blockers, retry/partial-write hazards, and deployment verification boundaries.
 
-Supabase Cron is the 1-minute data collection clock. The Vercel dashboard
-only reads persisted data. Vercel Hobby Cron is not a substitute: its own
-timing is daily with hourly precision, not the minute required here.
+Supabase Cron is the prediction clock. The Vercel dashboard only reads
+persisted data. Vercel Hobby Cron is not a substitute: its own timing is
+daily with hourly precision, not the minute required here. Re-enable data
+collection only after verifying a source quota that supports minute polling.
 
 ## 5. Monitor
 
