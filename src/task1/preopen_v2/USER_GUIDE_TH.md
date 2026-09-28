@@ -31,21 +31,22 @@ python -m pip install -r src/task1/requirements_task1.txt -c src/task1/submissio
 ติดตั้ง constraints เดียวกับรุ่นฝึก โดยเฉพาะ scikit-learn เพราะตัวโหลด bundle
 ตรวจเวอร์ชันก่อนใช้งาน
 
-## 2. รับ bundle หรือฝึก bundle เอง
+## 2. ใช้ bundle ที่แนบมากับ branch หรือฝึกใหม่
 
-ผู้ใช้ bundle ที่ทีมฝึกไว้แล้ว ให้รับทั้งโฟลเดอร์ซึ่งมีไฟล์ครบ 3 ไฟล์:
+branch นี้มี bundle ที่ฝึกไว้แล้วอยู่ใน `src/task1/preopen_v2/bundle/`
+ภายในมีไฟล์ครบ 3 ไฟล์:
 
 ```text
-task1-preopen-v2-best/
+src/task1/preopen_v2/bundle/
   task1_preopen_bundle.joblib
   manifest.json
   feature_schema.json
 ```
 
-ส่ง bundle ผ่านพื้นที่เก็บไฟล์ที่ทีมควบคุม ห้ามรับหรือโหลดไฟล์ joblib จากแหล่งที่ไม่เชื่อถือ
-และไม่ควร commit bundle ลง Git เพราะเป็นไฟล์ผลลัพธ์ที่สร้างจากการฝึก
+ติดตั้ง dependencies ตามข้อ 1 ก่อนใช้งาน ตัวโหลดตรวจ checksum ของไฟล์และเวอร์ชัน
+scikit-learn (`1.9.0`) ที่ใช้ฝึกไว้ ห้ามรับหรือโหลดไฟล์ joblib จากแหล่งที่ไม่เชื่อถือ
 
-หากเครื่องมีชุดข้อมูลวิจัยที่ตรงกับ checksum ที่ตรึงไว้ใน
+หากต้องการฝึก bundle ใหม่ เครื่องต้องมีชุดข้อมูลวิจัยที่ตรงกับ checksum ที่ตรึงไว้ใน
 `src/task1/submission/selection.json` ให้ฝึก bundle ใหม่จาก repository root:
 
 ```powershell
@@ -92,7 +93,7 @@ snapshot.to_parquet("latest_preopen_snapshot.parquet", index=False)
 
 ```powershell
 python -m src.task1.preopen_v2.predict `
-  --bundle result/task1/task1-preopen-v2-best `
+  --bundle src/task1/preopen_v2/bundle `
   --snapshot latest_preopen_snapshot.parquet `
   --date 2026-09-28 `
   --output task1_preopen_2026-09-28.json
@@ -118,7 +119,7 @@ cutoff และการมีหุ้นครบ 7 ตัว ไฟล์ ou
 import pandas as pd
 from src.task1.preopen_v1.predict import load_bundle, predict_preopen
 
-bundle = load_bundle("result/task1/task1-preopen-v2-best")
+bundle = load_bundle("src/task1/preopen_v2/bundle")
 snapshot = pd.read_parquet("latest_preopen_snapshot.parquet")
 predictions = predict_preopen(bundle, snapshot, "2026-09-28")
 ```
