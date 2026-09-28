@@ -1,0 +1,77 @@
+experiment_id: EXP_M2_INFORMATION_SCREEN_V53
+protocol_revision: 5.3-next-trading-day
+approved_by: big
+approved_on: '2026-09-26'
+
+protocol_config:
+  path: src/task3/versions5_3/configs/phase0_v53.yaml
+  sha256: 15c8cf0ce68329a5dbbb2861fe9a774f038719f12ba3417096b54a5e18782c83
+inputs:
+  scoring_manifest:
+    path: src/task3/versions5_3/registries/scoring_manifest_v53.json
+    sha256: 1ec367bb9714c62f4b70fe75f66e838fd187cdbf763504af80054c6f10d16437
+  fold_manifest:
+    path: src/task3/versions5_3/registries/development_folds_v53.json
+    sha256: 6c83cb94db4daa1086c8f11f411a0c3d2c664faaf5e1b2e1058ec04dba0276e6
+  target_manifest:
+    path: src/task3/versions5_3/registries/target_manifest_v53.json
+    sha256: 0a167bec94859b98d25ed5f7f6672cf2a54dc11c0f5bba0f611d4ddfa09dad3e
+  baseline_reference:
+    path: src/task3/versions5_3/registries/baseline_reference_manifest_v53.json
+    sha256: 6ac5223b06767cd811972b772d47d2d477cc6bf6803042ed4eaca3812a782167
+  m0_anchor_metrics:
+    path: artifacts/task3/v5_3/v53-m0-20260917-f/m0_target_screen/metrics.json
+    sha256: 1b170e4b935b3f38357b4054a5f51237e85ce6ec51016484df550fb1fc5ede69
+  m0_anchor_predictions:
+    path: artifacts/task3/v5_3/v53-m0-20260917-f/m0_target_screen/predictions.parquet
+    sha256: 778357d7315eef43e2650085cbb4171ec65248d45c200aecc8fa171e849f8b91
+  daily_snapshot_manifest:
+    path: data/final_data/task3-v5-daily-snapshot/snapshot_manifest.json
+    sha256: 90725f93e8ca442784af0e7315639fca844cc8e06f857d56bdf5861fdfd48b6b
+  peer_snapshot_manifest:
+    path: data/final_data/task3-v5-peer-snapshot-v52/snapshot_manifest.json
+    sha256: 72edded90fa9582cef46878886a1179deee61af099ab9ead6f904381b0fa52cd
+  prior_daily_source_contract:
+    path: src/task3/versions5/registries/data_source_contracts.json
+    sha256: 89bf0b5f967a1bc6a53a1ddbfbe3683d607fbba2a18cc1be01ebc9d455610a89
+  prior_peer_source_contract:
+    path: src/task3/versions5/registries/data_source_contracts_v52.json
+    sha256: 3a173d382da242d0403a3d545be9d6c55c11291539be33d939e87a3046932493
+
+daily_panel:
+  path: data/final_data/task3-v5-daily-snapshot/development/peer_daily.parquet
+  sha256: a34d6ce247ddb609ae6e1471caecce2e112367d2e7bc728c0d6360442bcb4dfe
+  history_start: '2020-06-01'
+peer_snapshot_root: data/final_data/task3-v5-peer-snapshot-v52
+
+daily:
+  ladder: [D0_PARENT, D1D_MKT_DAILY, D2D_SECTOR_DAILY, D3_LIQ]
+  market_membership: all_daily_panel_symbols_excluding_targets
+  sector_members:
+    KBANK: [BBL, KTB, KKP, TISCO, BAY]
+    ADVANC: [JAS, THCOM]
+  parent_policy: current_promoted_champion
+intraday:
+  ladder: [E01_D0, E02_MARKET, E03_MARKET_SECTOR, E04_MARKET_SECTOR_PEERS]
+  sector_candidates:
+    KBANK: [BBL, KTB, KKP, TISCO, SCB, TTB]
+    ADVANC: [TRUE]
+  minimum_market_members: 2
+  minimum_sector_members: 2
+  parent_policy: adjacent_available_rung
+  transforms: [open_to_cutoff_return, intraday_range, realized_volatility_per_bar, relative_return]
+  composite_breadth: true
+
+anchors: [A0_RIDGE, A1_EXTRATREES]
+repeats: 2
+missing_policy: fail_closed_no_imputation_no_row_deletion
+diagnostics:
+  bootstrap_seed: 340
+  bootstrap_repetitions: 2000
+  block_length_sessions: 10
+  confidence: 0.90
+  dm_hac_lags: 10
+artifacts_root: artifacts/task3/v5_3
+source_contract_registry: src/task3/versions5_3/registries/data_source_contracts_v53.json
+information_set_registry: src/task3/versions5_3/registries/accepted_information_set_v53.json
+spec: src/task3/versions5_3/experiment_specs/EXP_M2_INFORMATION_SCREEN_V53.md

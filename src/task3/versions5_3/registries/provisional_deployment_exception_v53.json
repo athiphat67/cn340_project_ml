@@ -1,0 +1,16 @@
+{
+  "record_id": "task3-v5.3-forced-ridge-deployment-20260928",
+  "approved_by": "big",
+  "approved_on": "2026-09-28",
+  "authorization": "User explicitly requested an urgent forced push of the best v5.3 model.",
+  "scope": "Deployment-only provisional fixed A01_RIDGE export for KBANK and ADVANC, trained on frozen development pairs; no M5-R search or final-test evaluation.",
+  "selection_rule": "Lowest M4 pooled price RMSE among ML candidates for each symbol; A01_RIDGE for both symbols.",
+  "fixed_parameters": {"alpha": 1.0, "fit_intercept": true, "solver": "svd"},
+  "frozen_inputs": "src/task3/versions5_3/configs/phase4_v53.yaml",
+  "m4_decision": "src/task3/versions5_3/registries/m4_decision_v53.json",
+  "m4_status": "DONE + NOT_READY + REJECT; NO_ELIGIBLE_FINALIST",
+  "known_limitation": "KBANK A01_RIDGE pooled RMSE 1.774595 is worse than B0 1.751544 and wins 0/4 folds; ADVANC A01_RIDGE pooled RMSE 3.153614 is below B0 3.167402 but wins only 2/4 folds. Neither meets the preregistered M4 gates.",
+  "research_status": "DEPLOYMENT_OVERRIDE_NOT_M5_R_OR_FINALIST",
+  "final_test_status": "SEALED_NOT_LOADED",
+  "production_use": "Provisional only; log version and procedure distinctly from the accepted B0 baseline and monitor outcomes."
+}

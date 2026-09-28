@@ -1,0 +1,113 @@
+{
+  "bundle_id": "task3-v5.3-next-day-provisional-ridge-20260928",
+  "version": "v5.3",
+  "kind": "provisional_forced_model",
+  "procedure": "A01_RIDGE",
+  "target": "next_set_session_official_raw_close",
+  "target_representation": "T1_GAP",
+  "formula": "predicted_close = cutoff_price + inverse_standardized_ridge_gap",
+  "origin_cutoff": "15:59:00",
+  "timezone": "Asia/Bangkok",
+  "requires_official_set_calendar": true,
+  "feature_names": [
+    "overnight_gap",
+    "previous_day_return",
+    "return_5d",
+    "volatility_20d",
+    "open_to_cutoff_return",
+    "intraday_range",
+    "realized_volatility_per_bar"
+  ],
+  "parameters": {
+    "alpha": 1.0,
+    "fit_intercept": true,
+    "solver": "svd"
+  },
+  "symbols": {
+    "KBANK": {
+      "training_rows": 1118,
+      "first_origin_trade_date": "2021-01-04",
+      "last_origin_trade_date": "2025-08-22",
+      "last_target_trade_date": "2025-08-25",
+      "x_mean": [
+        0.00039364317682655914,
+        0.0004263924374732142,
+        0.002277636468731758,
+        0.013938587811619245,
+        -0.0004413863333451653,
+        0.01730494454873274,
+        0.0022056947403384353
+      ],
+      "x_scale": [
+        0.014001075265245095,
+        0.014641588661477316,
+        0.033267333317412134,
+        0.005396422207550508,
+        0.011346507306857214,
+        0.008572130245068364,
+        0.0003081815282536672
+      ],
+      "y_mean": 0.0626118067978533,
+      "y_scale": 2.041522716785731,
+      "intercept": 9.403733031849102e-18,
+      "coefficients": [
+        0.10132922068308911,
+        -0.04953574060766503,
+        0.02680007313575484,
+        0.03700583545750376,
+        -0.030774997438767677,
+        0.006740237242476138,
+        0.0641590301831576
+      ]
+    },
+    "ADVANC": {
+      "training_rows": 1118,
+      "first_origin_trade_date": "2021-01-04",
+      "last_origin_trade_date": "2025-08-22",
+      "last_target_trade_date": "2025-08-25",
+      "x_mean": [
+        0.0002705254617207439,
+        0.0005080897269417917,
+        0.0025183495084318127,
+        0.012074936970681675,
+        -0.0003455283446784041,
+        0.016660528375283597,
+        0.0023044911350058373
+      ],
+      "x_scale": [
+        0.011802325014665993,
+        0.012615752661273544,
+        0.02495554949473106,
+        0.004138856776751226,
+        0.010505774607814855,
+        0.008324878376823927,
+        0.0005436640158972458
+      ],
+      "y_mean": 0.1779964221824687,
+      "y_scale": 3.00440623228184,
+      "intercept": -5.3093726366171347e-17,
+      "coefficients": [
+        0.06058031887422923,
+        -0.0418343799685831,
+        -0.05338379395004251,
+        -0.02147392917969616,
+        -0.14489651343386925,
+        0.10159687818553627,
+        -0.00800795404119064
+      ]
+    }
+  },
+  "training_population": "frozen_development_only_1118_pairs_per_symbol",
+  "origin_target_pair_sha256": "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe",
+  "research_status": "DEPLOYMENT_OVERRIDE_NOT_M5_R_OR_FINALIST",
+  "ml_finalist_status": "NO_ELIGIBLE_FINALIST",
+  "final_test_status": "SEALED_NOT_LOADED",
+  "source_sha256": {
+    "phase4_config": "1f77b653e603eb683cd22e684daf397f631f1973913e6e876d588716910b5029",
+    "protocol_config": "15c8cf0ce68329a5dbbb2861fe9a774f038719f12ba3417096b54a5e18782c83",
+    "feature_registry": "3ac59697af4dca15e6875ba8e280d73bd3423991cca9849bffdc67b0dc8a3f27",
+    "accepted_information_set": "2a76a8813ccfa4822cec7dc6994f26719ad463c3245a855aabedac1e6e16d103",
+    "m4_decision": "5520715d219d6a3b490c53e3e9f1800a9bffd9da03fefa71bfc1cb7da70d8d3d",
+    "deployment_exception": "473b8e4f7a704f88e34d4c9db709b7627a160d47da0c081a69ccd27e036a3348"
+  }
+}

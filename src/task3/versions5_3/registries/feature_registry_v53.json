@@ -1,0 +1,432 @@
+{
+  "manifest_id": "task3-v5.3-m3-feature-set",
+  "status": "FROZEN",
+  "milestone": "M3",
+  "protocol_revision": "5.3-next-trading-day",
+  "run_id": "v53-m3-20260926-a",
+  "origin_target_pair_sha256": "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe",
+  "accepted_information_set": {
+    "KBANK": "D0_TARGET_STOCK_ONLY",
+    "ADVANC": "D0_TARGET_STOCK_ONLY"
+  },
+  "park_ledger_from_m2": {
+    "KBANK": [],
+    "ADVANC": [
+      "D1D_MKT_DAILY",
+      "D2D_SECTOR_DAILY",
+      "D3_LIQ",
+      "E02_MARKET"
+    ]
+  },
+  "parent_feature_set": "F0_V52_SCALE_FREE",
+  "registered_families": {
+    "F1_MOMENTUM_REVERSAL": [
+      "opening30_return",
+      "last30m_return",
+      "close_position_20d",
+      "cutoff_position_in_session_range"
+    ],
+    "F2_VOLATILITY_STRUCTURE": [
+      "rv_ratio_20d",
+      "late_vol_share",
+      "session_move_z"
+    ],
+    "F3_ACTIVITY_MICROSTRUCTURE": [
+      "price_signed_tick_volume_imbalance",
+      "zero_tick_share",
+      "origin_staleness_minutes"
+    ]
+  },
+  "per_symbol_candidate": {
+    "KBANK": {
+      "experiment": "F0_V52_SCALE_FREE",
+      "reason": "no family achieved PROMOTE"
+    },
+    "ADVANC": {
+      "experiment": "F0_V52_SCALE_FREE",
+      "reason": "no family achieved PROMOTE"
+    }
+  },
+  "ordered_features_by_symbol": {
+    "KBANK": [
+      "overnight_gap",
+      "previous_day_return",
+      "return_5d",
+      "volatility_20d",
+      "open_to_cutoff_return",
+      "intraday_range",
+      "realized_volatility_per_bar"
+    ],
+    "ADVANC": [
+      "overnight_gap",
+      "previous_day_return",
+      "return_5d",
+      "volatility_20d",
+      "open_to_cutoff_return",
+      "intraday_range",
+      "realized_volatility_per_bar"
+    ]
+  },
+  "decisions": {
+    "KBANK": {
+      "confirmatory": {
+        "EXP_M3_F1_MOMENTUM_REVERSAL": {
+          "gate_a_incremental": {
+            "per_anchor": {
+              "A0_RIDGE": {
+                "rmse_improvement": -0.00638,
+                "meets_minimum_improvement": false,
+                "fold_wins": 0,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.01328,
+                "within_worst_fold_limit": true,
+                "mae_change": -0.008594,
+                "within_mae_limit": true
+              },
+              "A1_EXTRATREES": {
+                "rmse_improvement": -0.001347,
+                "meets_minimum_improvement": false,
+                "fold_wins": 2,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.018059,
+                "within_worst_fold_limit": true,
+                "mae_change": 0.01069,
+                "within_mae_limit": true
+              }
+            },
+            "passed": false
+          },
+          "gate_b_naive": {
+            "comparator": "B0_NO_CHANGE",
+            "per_anchor": {
+              "A0_RIDGE": -0.019625,
+              "A1_EXTRATREES": -0.017991
+            },
+            "passed": false
+          },
+          "decision": "REJECT",
+          "reason": "no evidence that this family adds information"
+        },
+        "EXP_M3_F2_VOLATILITY_STRUCTURE": {
+          "gate_a_incremental": {
+            "per_anchor": {
+              "A0_RIDGE": {
+                "rmse_improvement": -0.003653,
+                "meets_minimum_improvement": false,
+                "fold_wins": 0,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.011999,
+                "within_worst_fold_limit": true,
+                "mae_change": -0.00699,
+                "within_mae_limit": true
+              },
+              "A1_EXTRATREES": {
+                "rmse_improvement": -0.00505,
+                "meets_minimum_improvement": false,
+                "fold_wins": 0,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.012211,
+                "within_worst_fold_limit": true,
+                "mae_change": 0.000222,
+                "within_mae_limit": true
+              }
+            },
+            "passed": false
+          },
+          "gate_b_naive": {
+            "comparator": "B0_NO_CHANGE",
+            "per_anchor": {
+              "A0_RIDGE": -0.016861,
+              "A1_EXTRATREES": -0.021755
+            },
+            "passed": false
+          },
+          "decision": "REJECT",
+          "reason": "no evidence that this family adds information"
+        },
+        "EXP_M3_F3_ACTIVITY_MICROSTRUCTURE": {
+          "gate_a_incremental": {
+            "per_anchor": {
+              "A0_RIDGE": {
+                "rmse_improvement": -0.001531,
+                "meets_minimum_improvement": false,
+                "fold_wins": 2,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.006269,
+                "within_worst_fold_limit": true,
+                "mae_change": 0.002894,
+                "within_mae_limit": true
+              },
+              "A1_EXTRATREES": {
+                "rmse_improvement": 0.002673,
+                "meets_minimum_improvement": false,
+                "fold_wins": 4,
+                "meets_minimum_fold_wins": true,
+                "worst_fold_change": 0.0,
+                "within_worst_fold_limit": true,
+                "mae_change": 0.007048,
+                "within_mae_limit": true
+              }
+            },
+            "passed": false
+          },
+          "gate_b_naive": {
+            "comparator": "B0_NO_CHANGE",
+            "per_anchor": {
+              "A0_RIDGE": -0.014711,
+              "A1_EXTRATREES": -0.013904
+            },
+            "passed": false
+          },
+          "decision": "REJECT",
+          "reason": "no evidence that this family adds information"
+        }
+      },
+      "selected_candidate": {
+        "experiment": "F0_V52_SCALE_FREE",
+        "reason": "no family achieved PROMOTE"
+      },
+      "FX_ALL": {
+        "gate_a_incremental": {
+          "per_anchor": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.012951,
+              "meets_minimum_improvement": false,
+              "fold_wins": 0,
+              "meets_minimum_fold_wins": false,
+              "worst_fold_change": -0.027029,
+              "within_worst_fold_limit": true,
+              "mae_change": -0.012961,
+              "within_mae_limit": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": 0.002359,
+              "meets_minimum_improvement": false,
+              "fold_wins": 2,
+              "meets_minimum_fold_wins": false,
+              "worst_fold_change": -0.018322,
+              "within_worst_fold_limit": true,
+              "mae_change": 0.015434,
+              "within_mae_limit": true
+            }
+          },
+          "passed": false
+        },
+        "gate_b_naive": {
+          "comparator": "B0_NO_CHANGE",
+          "per_anchor": {
+            "A0_RIDGE": -0.026282,
+            "A1_EXTRATREES": -0.014223
+          },
+          "passed": false
+        },
+        "decision": "REPORT_ONLY",
+        "reason": "no evidence that this family adds information",
+        "gate_result_ignored_for_promotion": true
+      }
+    },
+    "ADVANC": {
+      "confirmatory": {
+        "EXP_M3_F1_MOMENTUM_REVERSAL": {
+          "gate_a_incremental": {
+            "per_anchor": {
+              "A0_RIDGE": {
+                "rmse_improvement": 0.004381,
+                "meets_minimum_improvement": false,
+                "fold_wins": 3,
+                "meets_minimum_fold_wins": true,
+                "worst_fold_change": -0.025645,
+                "within_worst_fold_limit": true,
+                "mae_change": 0.003935,
+                "within_mae_limit": true
+              },
+              "A1_EXTRATREES": {
+                "rmse_improvement": 0.006373,
+                "meets_minimum_improvement": false,
+                "fold_wins": 3,
+                "meets_minimum_fold_wins": true,
+                "worst_fold_change": -0.03098,
+                "within_worst_fold_limit": true,
+                "mae_change": 0.005891,
+                "within_mae_limit": true
+              }
+            },
+            "passed": false
+          },
+          "gate_b_naive": {
+            "comparator": "B0_NO_CHANGE",
+            "per_anchor": {
+              "A0_RIDGE": 0.008715,
+              "A1_EXTRATREES": 0.010609
+            },
+            "passed": true
+          },
+          "decision": "PARK",
+          "reason": "beats the no-change baseline but is not materially different from the champion"
+        },
+        "EXP_M3_F2_VOLATILITY_STRUCTURE": {
+          "gate_a_incremental": {
+            "per_anchor": {
+              "A0_RIDGE": {
+                "rmse_improvement": -0.008044,
+                "meets_minimum_improvement": false,
+                "fold_wins": 0,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.040004,
+                "within_worst_fold_limit": true,
+                "mae_change": -0.015034,
+                "within_mae_limit": false
+              },
+              "A1_EXTRATREES": {
+                "rmse_improvement": -0.003802,
+                "meets_minimum_improvement": false,
+                "fold_wins": 1,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.018914,
+                "within_worst_fold_limit": true,
+                "mae_change": -0.006657,
+                "within_mae_limit": true
+              }
+            },
+            "passed": false
+          },
+          "gate_b_naive": {
+            "comparator": "B0_NO_CHANGE",
+            "per_anchor": {
+              "A0_RIDGE": -0.003656,
+              "A1_EXTRATREES": 0.000476
+            },
+            "passed": true
+          },
+          "decision": "PARK",
+          "reason": "beats the no-change baseline but is not materially different from the champion"
+        },
+        "EXP_M3_F3_ACTIVITY_MICROSTRUCTURE": {
+          "gate_a_incremental": {
+            "per_anchor": {
+              "A0_RIDGE": {
+                "rmse_improvement": -0.000757,
+                "meets_minimum_improvement": false,
+                "fold_wins": 1,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.003852,
+                "within_worst_fold_limit": true,
+                "mae_change": -0.006171,
+                "within_mae_limit": true
+              },
+              "A1_EXTRATREES": {
+                "rmse_improvement": -0.002722,
+                "meets_minimum_improvement": false,
+                "fold_wins": 0,
+                "meets_minimum_fold_wins": false,
+                "worst_fold_change": -0.00675,
+                "within_worst_fold_limit": true,
+                "mae_change": -0.001449,
+                "within_mae_limit": true
+              }
+            },
+            "passed": false
+          },
+          "gate_b_naive": {
+            "comparator": "B0_NO_CHANGE",
+            "per_anchor": {
+              "A0_RIDGE": 0.003599,
+              "A1_EXTRATREES": 0.001552
+            },
+            "passed": true
+          },
+          "decision": "PARK",
+          "reason": "beats the no-change baseline but is not materially different from the champion"
+        }
+      },
+      "selected_candidate": {
+        "experiment": "F0_V52_SCALE_FREE",
+        "reason": "no family achieved PROMOTE"
+      },
+      "FX_ALL": {
+        "gate_a_incremental": {
+          "per_anchor": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.004789,
+              "meets_minimum_improvement": false,
+              "fold_wins": 2,
+              "meets_minimum_fold_wins": false,
+              "worst_fold_change": -0.048314,
+              "within_worst_fold_limit": true,
+              "mae_change": -0.015271,
+              "within_mae_limit": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.001199,
+              "meets_minimum_improvement": false,
+              "fold_wins": 3,
+              "meets_minimum_fold_wins": true,
+              "worst_fold_change": -0.036345,
+              "within_worst_fold_limit": true,
+              "mae_change": -0.001503,
+              "within_mae_limit": true
+            }
+          },
+          "passed": false
+        },
+        "gate_b_naive": {
+          "comparator": "B0_NO_CHANGE",
+          "per_anchor": {
+            "A0_RIDGE": -0.000415,
+            "A1_EXTRATREES": 0.003069
+          },
+          "passed": true
+        },
+        "decision": "REPORT_ONLY",
+        "reason": "beats the no-change baseline but is not materially different from the champion",
+        "gate_result_ignored_for_promotion": true
+      }
+    }
+  },
+  "artifacts": {
+    "predictions.parquet": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/predictions.parquet",
+      "sha256": "3aece94ce6403a020786c81f92c1a5addb168f094dcb1ae3cd664f4350b8c474"
+    },
+    "metrics.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/metrics.json",
+      "sha256": "0b291ee27c992a26a09dbc3991ef9978b153b869c621031e0395c2327a22b7ef"
+    },
+    "comparisons.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/comparisons.json",
+      "sha256": "ae1da795f41b8ca42f5b0b0f05c0fae1b48bda00b8a64b50192708ef6b27297f"
+    },
+    "supporting_diagnostics.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/supporting_diagnostics.json",
+      "sha256": "c3f95ccd494fec0d7114a1a63cb46f675f5a1ca145f638101f2f5024e52b41b7"
+    },
+    "zero_move_diagnostics.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/zero_move_diagnostics.json",
+      "sha256": "7a0e6b1886c19a2619a050bbad062f456eee9ad5246bef0d77e13834e72c8ed0"
+    },
+    "coverage.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/coverage.json",
+      "sha256": "74a451de7dcf17a62bba4a04e80fa97bfaf15296b7bc46ccfcd092c16ac08602"
+    },
+    "feature_availability.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/feature_availability.json",
+      "sha256": "5acaf6873c9ebb37caa5dbdd762e0155739b53fbc156ff3497c29562abc9f2e2"
+    },
+    "verification.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/verification.json",
+      "sha256": "7405c4475d8e786df66c83b4798e3348e5e254f48b64bd41f71fabb89738cec3"
+    },
+    "timing.json": {
+      "path": "artifacts/task3/v5_3/v53-m3-20260926-a/m3_feature_screen/timing.json",
+      "sha256": "649d9bb648a1941914a2de5440d6bdd0dcddf1b2d5f959f6ea293c4b4328aae4"
+    }
+  },
+  "owner_acceptance": {
+    "owner": "big",
+    "accepted_on": "2026-09-27",
+    "decision": "FREEZE_F0_BOTH_SYMBOLS_AND_PARK_LEDGER",
+    "evidence_run": "v53-m3-20260926-a",
+    "replay_run": "v53-m3-20260926-b"
+  },
+  "final_test_status": "SEALED_NOT_LOADED"
+}

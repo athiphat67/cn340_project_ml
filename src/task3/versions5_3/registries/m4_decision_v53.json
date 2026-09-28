@@ -1,0 +1,27 @@
+{
+  "record_id": "task3-v5.3-m4-no-eligible-finalist",
+  "milestone": "M4",
+  "status": "ACCEPTED",
+  "work_status": "DONE",
+  "readiness": "NOT_READY",
+  "decision": "REJECT",
+  "terminal_reason": "NO_ELIGIBLE_FINALIST",
+  "accepted_by": "big",
+  "accepted_on": "2026-09-27",
+  "basis": "User approved closing the work after reviewing the no-finalist M4 result.",
+  "finalists": {
+    "KBANK": [],
+    "ADVANC": []
+  },
+  "evidence": {
+    "primary_run": "v53-m4-20260927-c",
+    "replay_run": "v53-m4-20260927-d",
+    "comparisons_sha256": "c9360bd19f676a6de798e1b26bd30c11ce84ba748763c3046b8b9f66a4506613",
+    "verification_sha256": "a58120bd507c560332b18ad6c6029f3cf041e58ec96a1302f640a73f8881b1a4",
+    "primary_run_manifest_sha256": "4fc18027dab483621ed4b043d5065f21353736e17084d6bba2df5abcb936d083",
+    "replay_run_manifest_sha256": "55dc325a5c1864984fed9005dde6972055905f9933d9bc3bd862f05872fcc4b3"
+  },
+  "downstream": "M5 normal path unavailable; M5-R requires a new pre-fit exception.",
+  "deployment_eligible_procedure": "B0_NO_CHANGE",
+  "final_test_status": "SEALED_NOT_LOADED"
+}

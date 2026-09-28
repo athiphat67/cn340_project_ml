@@ -1,0 +1,15 @@
+{
+  "bundle_id": "task3-v5.3-next-day-b0",
+  "version": "v5.3",
+  "kind": "no_change_baseline",
+  "procedure": "B0_NO_CHANGE",
+  "target": "next_set_session_official_raw_close",
+  "formula": "predicted_close = last eligible complete 1m close at origin cutoff",
+  "origin_cutoff": "15:59:00",
+  "timezone": "Asia/Bangkok",
+  "symbols": ["KBANK", "ADVANC"],
+  "requires_official_set_calendar": true,
+  "ml_finalist_status": "NO_ELIGIBLE_FINALIST",
+  "final_test_status": "SEALED_NOT_LOADED",
+  "evidence_run": "v53-m4-20260927-c"
+}

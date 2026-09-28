@@ -1,0 +1,657 @@
+{
+  "manifest_id": "task3-v5.3-m2-information-set",
+  "status": "FROZEN",
+  "milestone": "M2",
+  "protocol_revision": "5.3-next-trading-day",
+  "run_id": "v53-m2-20260926-d",
+  "frozen_on": "2026-09-26",
+  "origin_target_pair_sha256": "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe",
+  "source_contract_sha256": "24d98bae34a1bac2cddc35a50eadb0d24030e954e727fd6132f7d50e63561878",
+  "recommendation": {
+    "KBANK": {
+      "daily_champion": "D0_PARENT",
+      "intraday_promotions": []
+    },
+    "ADVANC": {
+      "daily_champion": "D0_PARENT",
+      "intraday_promotions": []
+    }
+  },
+  "accepted_information_set": {
+    "KBANK": "D0_TARGET_STOCK_ONLY",
+    "ADVANC": "D0_TARGET_STOCK_ONLY"
+  },
+  "park_ledger": {
+    "KBANK": [],
+    "ADVANC": [
+      "D1D_MKT_DAILY",
+      "D2D_SECTOR_DAILY",
+      "D3_LIQ",
+      "E02_MARKET"
+    ]
+  },
+  "decisions": {
+    "rules": {
+      "minimum_rmse_improvement": 0.02,
+      "minimum_fold_wins": 3,
+      "maximum_single_fold_degradation": 0.05,
+      "maximum_mae_degradation": 0.01
+    },
+    "daily": {
+      "KBANK": {
+        "chain": [
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.00767,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 0,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.018012,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.010896,
+                  "within_mae_limit": false
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": 0.000514,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 2,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.00757,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.004995,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": -0.020932,
+                "A1_EXTRATREES": -0.016098
+              },
+              "passed": false
+            },
+            "decision": "REJECT",
+            "reason": "no evidence that this family adds information",
+            "experiment": "D1D_MKT_DAILY",
+            "parent": "D0_PARENT"
+          },
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.002056,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 2,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.013755,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.004367,
+                  "within_mae_limit": true
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": 0.00141,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 2,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.01935,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.004452,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": -0.015243,
+                "A1_EXTRATREES": -0.015187
+              },
+              "passed": false
+            },
+            "decision": "REJECT",
+            "reason": "no evidence that this family adds information",
+            "experiment": "D2D_SECTOR_DAILY",
+            "parent": "D0_PARENT"
+          },
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.004167,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.015444,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.006167,
+                  "within_mae_limit": true
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": -0.001422,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.007651,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.003985,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": -0.017382,
+                "A1_EXTRATREES": -0.018067
+              },
+              "passed": false
+            },
+            "decision": "REJECT",
+            "reason": "no evidence that this family adds information",
+            "experiment": "D3_LIQ",
+            "parent": "D0_PARENT"
+          }
+        ],
+        "promoted_champion": "D0_PARENT"
+      },
+      "ADVANC": {
+        "chain": [
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.000883,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.015177,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.003763,
+                  "within_mae_limit": true
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": -0.003711,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.00891,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.005242,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": 0.003474,
+                "A1_EXTRATREES": 0.000568
+              },
+              "passed": true
+            },
+            "decision": "PARK",
+            "reason": "beats the no-change baseline but is not materially different from the champion",
+            "experiment": "D1D_MKT_DAILY",
+            "parent": "D0_PARENT"
+          },
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.000313,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 2,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.01273,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.005095,
+                  "within_mae_limit": true
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": 0.000289,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 2,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.005383,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.00282,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": 0.004042,
+                "A1_EXTRATREES": 0.00455
+              },
+              "passed": true
+            },
+            "decision": "PARK",
+            "reason": "beats the no-change baseline but is not materially different from the champion",
+            "experiment": "D2D_SECTOR_DAILY",
+            "parent": "D0_PARENT"
+          },
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": 0.000202,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 2,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.001424,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.000336,
+                  "within_mae_limit": true
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": -3e-05,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 3,
+                  "meets_minimum_fold_wins": true,
+                  "worst_fold_change": -0.004991,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -5.9e-05,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": 0.004554,
+                "A1_EXTRATREES": 0.004232
+              },
+              "passed": true
+            },
+            "decision": "PARK",
+            "reason": "beats the no-change baseline but is not materially different from the champion",
+            "experiment": "D3_LIQ",
+            "parent": "D0_PARENT"
+          }
+        ],
+        "promoted_champion": "D0_PARENT"
+      }
+    },
+    "intraday": {
+      "KBANK": {
+        "chain": [
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": 0.011399,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 4,
+                  "meets_minimum_fold_wins": true,
+                  "worst_fold_change": 0.0,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.015576,
+                  "within_mae_limit": true
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": 0.00339,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 3,
+                  "meets_minimum_fold_wins": true,
+                  "worst_fold_change": -0.029636,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.022591,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": -0.001611,
+                "A1_EXTRATREES": -0.013175
+              },
+              "passed": false
+            },
+            "decision": "REJECT",
+            "reason": "no evidence that this family adds information",
+            "experiment": "E02_MARKET",
+            "parent": "E01_D0",
+            "versus_e01": {
+              "gate_a_incremental": {
+                "per_anchor": {
+                  "A0_RIDGE": {
+                    "rmse_improvement": 0.011399,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 4,
+                    "meets_minimum_fold_wins": true,
+                    "worst_fold_change": 0.0,
+                    "within_worst_fold_limit": true,
+                    "mae_change": 0.015576,
+                    "within_mae_limit": true
+                  },
+                  "A1_EXTRATREES": {
+                    "rmse_improvement": 0.00339,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 3,
+                    "meets_minimum_fold_wins": true,
+                    "worst_fold_change": -0.029636,
+                    "within_worst_fold_limit": true,
+                    "mae_change": 0.022591,
+                    "within_mae_limit": true
+                  }
+                },
+                "passed": false
+              },
+              "gate_b_naive": {
+                "comparator": "B0_NO_CHANGE",
+                "per_anchor": {
+                  "A0_RIDGE": -0.001611,
+                  "A1_EXTRATREES": -0.013175
+                },
+                "passed": false
+              },
+              "decision": "REJECT",
+              "reason": "no evidence that this family adds information"
+            }
+          },
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.009507,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 2,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.030364,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.013817,
+                  "within_mae_limit": false
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": -0.009067,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 0,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.021604,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.012791,
+                  "within_mae_limit": false
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": -0.011134,
+                "A1_EXTRATREES": -0.022361
+              },
+              "passed": false
+            },
+            "decision": "REJECT",
+            "reason": "no evidence that this family adds information",
+            "experiment": "E03_MARKET_SECTOR",
+            "parent": "E02_MARKET",
+            "versus_e01": {
+              "gate_a_incremental": {
+                "per_anchor": {
+                  "A0_RIDGE": {
+                    "rmse_improvement": 0.002,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 3,
+                    "meets_minimum_fold_wins": true,
+                    "worst_fold_change": -0.02314,
+                    "within_worst_fold_limit": true,
+                    "mae_change": 0.001975,
+                    "within_mae_limit": true
+                  },
+                  "A1_EXTRATREES": {
+                    "rmse_improvement": -0.005647,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 2,
+                    "meets_minimum_fold_wins": false,
+                    "worst_fold_change": -0.05188,
+                    "within_worst_fold_limit": false,
+                    "mae_change": 0.010089,
+                    "within_mae_limit": true
+                  }
+                },
+                "passed": false
+              },
+              "gate_b_naive": {
+                "comparator": "B0_NO_CHANGE",
+                "per_anchor": {
+                  "A0_RIDGE": -0.011134,
+                  "A1_EXTRATREES": -0.022361
+                },
+                "passed": false
+              },
+              "decision": "REJECT",
+              "reason": "no evidence that this family adds information"
+            }
+          },
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.012562,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.073573,
+                  "within_worst_fold_limit": false,
+                  "mae_change": -0.021875,
+                  "within_mae_limit": false
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": 0.001178,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.046206,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.011431,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": -0.023835,
+                "A1_EXTRATREES": -0.021157
+              },
+              "passed": false
+            },
+            "decision": "REJECT",
+            "reason": "no evidence that this family adds information",
+            "experiment": "E04_MARKET_SECTOR_PEERS",
+            "parent": "E03_MARKET_SECTOR",
+            "versus_e01": {
+              "gate_a_incremental": {
+                "per_anchor": {
+                  "A0_RIDGE": {
+                    "rmse_improvement": -0.010536,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 1,
+                    "meets_minimum_fold_wins": false,
+                    "worst_fold_change": -0.065896,
+                    "within_worst_fold_limit": false,
+                    "mae_change": -0.019857,
+                    "within_mae_limit": false
+                  },
+                  "A1_EXTRATREES": {
+                    "rmse_improvement": -0.004461,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 2,
+                    "meets_minimum_fold_wins": false,
+                    "worst_fold_change": -0.030857,
+                    "within_worst_fold_limit": true,
+                    "mae_change": 0.021405,
+                    "within_mae_limit": true
+                  }
+                },
+                "passed": false
+              },
+              "gate_b_naive": {
+                "comparator": "B0_NO_CHANGE",
+                "per_anchor": {
+                  "A0_RIDGE": -0.023835,
+                  "A1_EXTRATREES": -0.021157
+                },
+                "passed": false
+              },
+              "decision": "REJECT",
+              "reason": "no evidence that this family adds information"
+            }
+          }
+        ]
+      },
+      "ADVANC": {
+        "chain": [
+          {
+            "gate_a_incremental": {
+              "per_anchor": {
+                "A0_RIDGE": {
+                  "rmse_improvement": -0.005785,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.024061,
+                  "within_worst_fold_limit": true,
+                  "mae_change": -0.008905,
+                  "within_mae_limit": true
+                },
+                "A1_EXTRATREES": {
+                  "rmse_improvement": -0.001184,
+                  "meets_minimum_improvement": false,
+                  "fold_wins": 1,
+                  "meets_minimum_fold_wins": false,
+                  "worst_fold_change": -0.013341,
+                  "within_worst_fold_limit": true,
+                  "mae_change": 0.006253,
+                  "within_mae_limit": true
+                }
+              },
+              "passed": false
+            },
+            "gate_b_naive": {
+              "comparator": "B0_NO_CHANGE",
+              "per_anchor": {
+                "A0_RIDGE": -0.001407,
+                "A1_EXTRATREES": 0.003083
+              },
+              "passed": true
+            },
+            "decision": "PARK",
+            "reason": "beats the no-change baseline but is not materially different from the champion",
+            "experiment": "E02_MARKET",
+            "parent": "E01_D0",
+            "versus_e01": {
+              "gate_a_incremental": {
+                "per_anchor": {
+                  "A0_RIDGE": {
+                    "rmse_improvement": -0.005785,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 1,
+                    "meets_minimum_fold_wins": false,
+                    "worst_fold_change": -0.024061,
+                    "within_worst_fold_limit": true,
+                    "mae_change": -0.008905,
+                    "within_mae_limit": true
+                  },
+                  "A1_EXTRATREES": {
+                    "rmse_improvement": -0.001184,
+                    "meets_minimum_improvement": false,
+                    "fold_wins": 1,
+                    "meets_minimum_fold_wins": false,
+                    "worst_fold_change": -0.013341,
+                    "within_worst_fold_limit": true,
+                    "mae_change": 0.006253,
+                    "within_mae_limit": true
+                  }
+                },
+                "passed": false
+              },
+              "gate_b_naive": {
+                "comparator": "B0_NO_CHANGE",
+                "per_anchor": {
+                  "A0_RIDGE": -0.001407,
+                  "A1_EXTRATREES": 0.003083
+                },
+                "passed": true
+              },
+              "decision": "PARK",
+              "reason": "beats the no-change baseline but is not materially different from the champion"
+            }
+          },
+          {
+            "experiment": "E03_MARKET_SECTOR",
+            "parent": "E02_MARKET",
+            "decision": "DATA_UNAVAILABLE",
+            "reason": "fewer than two declared eligible sector peers"
+          },
+          {
+            "experiment": "E04_MARKET_SECTOR_PEERS",
+            "parent": "E02_MARKET",
+            "decision": "DATA_UNAVAILABLE",
+            "reason": "fewer than two declared eligible sector peers"
+          }
+        ]
+      }
+    }
+  },
+  "artifacts": {
+    "predictions.parquet": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/predictions.parquet",
+      "sha256": "39371a55e88498085a88960993ef2f6c59fda8697698212a287e1b2b047a40c0"
+    },
+    "metrics.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/metrics.json",
+      "sha256": "e1e9d3f316c213f56fe74109d266d477b0748f4d2ce77210ec3926277426e92c"
+    },
+    "coverage.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/coverage.json",
+      "sha256": "852c266b624253a08345773e842e2a2c5703a02dd857469b6339fec8bc09f970"
+    },
+    "comparisons.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/comparisons.json",
+      "sha256": "f0f63b8c08cf91612c808d63aed5d5913e58d2a0f415294291098e77fa30d15e"
+    },
+    "supporting_diagnostics.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/supporting_diagnostics.json",
+      "sha256": "54d04113c93ba72ef3bb8b1ba15faca5d5a16464f25a57300174fb33e0fff1a8"
+    },
+    "timing.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/timing.json",
+      "sha256": "b7893e446c306313874cf9b3ece92db2bd3d03aa79d2606cc15817a9ca03985b"
+    },
+    "verification.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/verification.json",
+      "sha256": "09ee6be94580416357715296f962b37b24929c936d72cacc6e2dfbb3cb305532"
+    },
+    "source_membership.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/source_membership.json",
+      "sha256": "8d3e6c8007060f169d8ee63634bcd126e388085adb8a8c341ea63f8ea4982e5e"
+    },
+    "construct_validity.json": {
+      "path": "artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/construct_validity.json",
+      "sha256": "12451525f6c9779c2977718b5cbfcdf72a8eecfbeefb52c2587e491b640a6e16"
+    }
+  },
+  "owner_acceptance": {
+    "owner": "big",
+    "accepted_on": "2026-09-26",
+    "decision": "FREEZE_D0_WITH_ADVANC_PARK_LEDGER",
+    "authorization_scope": "M2 information-set freeze only"
+  }
+}

@@ -9,6 +9,12 @@ Task 3 ทำนายราคาปิด raw ของ `KBANK` และ `ADV
   (RUN_ID และ checksum ของ artifact ที่ถูก `.gitignore`)
 - [`versions3/README.md`](versions3/README.md) — point-in-time `task3-v3`, governed walk-forward,
   baseline และ candidate pipeline ปัจจุบัน
+- [`versions5/20_M7_FINAL_REPORT.md`](versions5/20_M7_FINAL_REPORT.md) — ผล final evaluation ของ v5.2
+  ที่ทำนายราคาปิดวันเดียวกัน
+- [`versions5_3/02_MILESTONES.md`](versions5_3/02_MILESTONES.md) — สถานะ v5.3
+  ที่ทำนายราคาปิดวันซื้อขายถัดไป; M4 ไม่มี ML finalist ผ่านเกณฑ์
+- [`deployment/README.md`](deployment/README.md) — แพ็กทำนาย v5.2 Ridge, v5.3 B0 baseline และ v5.3 provisional Ridge
+  สำหรับทีม deploy พร้อม input contract และวิธีรัน
 
 ## Results embargo (v4 in progress)
 

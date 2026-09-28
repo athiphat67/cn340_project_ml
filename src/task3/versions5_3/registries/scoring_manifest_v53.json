@@ -1,0 +1,74 @@
+{
+  "manifest_id": "task3-v5.3-next-session-scoring",
+  "status": "PASS",
+  "created_at": "2026-09-16T17:14:42.124050+00:00",
+  "protocol_revision": "5.3-next-trading-day",
+  "config": "src/task3/versions5_3/configs/phase0_v53.yaml",
+  "config_sha256": "15c8cf0ce68329a5dbbb2861fe9a774f038719f12ba3417096b54a5e18782c83",
+  "calendar_path": "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json",
+  "calendar_sha256": "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf",
+  "development_origin_window": [
+    "2021-01-04",
+    "2025-08-25"
+  ],
+  "label_containment_end": "2025-08-25",
+  "scoring_sessions": 1118,
+  "scoring_start": "2021-01-04",
+  "scoring_end": "2025-08-22",
+  "origin_dates_sha256": "5e25d853c1dcfcda68599325de6ed6b091937bfa0883723af7c517850c2df86a",
+  "origin_target_pair_sha256": "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe",
+  "excluded_origins": [
+    {
+      "origin_trade_date": "2021-03-31",
+      "target_trade_date": "2021-04-01",
+      "reason": "ORIGIN_NOT_FEATURE_READY"
+    },
+    {
+      "origin_trade_date": "2021-04-01",
+      "target_trade_date": "2021-04-02",
+      "reason": "ORIGIN_NOT_FEATURE_READY"
+    },
+    {
+      "origin_trade_date": "2021-04-02",
+      "target_trade_date": "2021-04-05",
+      "reason": "ORIGIN_NOT_FEATURE_READY"
+    },
+    {
+      "origin_trade_date": "2022-04-18",
+      "target_trade_date": "2022-04-19",
+      "reason": "ORIGIN_NOT_FEATURE_READY"
+    },
+    {
+      "origin_trade_date": "2025-03-28",
+      "target_trade_date": "2025-03-31",
+      "reason": "ORIGIN_NOT_FEATURE_READY"
+    },
+    {
+      "origin_trade_date": "2025-08-25",
+      "target_trade_date": "2025-08-26",
+      "reason": "HORIZON_OUT_OF_WINDOW"
+    }
+  ],
+  "dropped_for_incomplete_f0": [],
+  "missing_in_window_labels": {
+    "KBANK": [],
+    "ADVANC": []
+  },
+  "loaded_paths": [
+    "data/final_data/task3-v5-pit-snapshot/development/intraday_KBANK.parquet",
+    "data/final_data/task3-v5-pit-snapshot/development/intraday_ADVANC.parquet",
+    "data/final_data/task3-v5-pit-snapshot/development/official_daily.parquet"
+  ],
+  "sealed_paths_loaded": [],
+  "test_exposure": {
+    "status": "PREVIOUSLY_EXPOSED",
+    "evidence": "src/task3/versions5/20_M7_FINAL_REPORT.md",
+    "note": "Changing the forecast horizon does not restore untouched status."
+  },
+  "code_digests": {
+    "src/task3/versions5/pipeline/features_v52.py": "92bd15850527dbf0db657dd6f471b9ff340362d8b4c19f9eecff27199dcb818f",
+    "src/task3/versions5/pipeline/models.py": "76e4d5eb2900355415ab44c33d45b23b6cb399892f299a721874f76cc81f4808",
+    "src/task3/versions5/pipeline/evaluation.py": "d6df3e4f82efd74ea5bfb0078d46055b94455e3555ff0f1839186a1938ffd2f7",
+    "/Users/big/TSE35/YEAR_3/cn340_project_ml/src/task3/versions5_3/pipeline/m0.py": "e8dd88e58eae1477654b00539a8bd6761d954b32f2b0390dfb51f849675104d0"
+  }
+}
