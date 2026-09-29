@@ -4,7 +4,7 @@ import json
 from urllib.parse import parse_qs, urlparse
 import unittest
 
-from src.live_fetcher.supabase_storage import SupabaseStorage
+from src.live_fetcher.market_data.supabase_storage import SupabaseStorage
 
 
 class Response:
@@ -158,10 +158,15 @@ class PredictionStorageTests(unittest.TestCase):
         self.assertEqual(json.loads(self.requests[-1].data)[0]["revision_no"], 1)
 
     def test_prediction_query_supports_target_date(self) -> None:
-        self.storage.prediction_rows(target_trade_date="2026-09-28", limit=10)
+        self.storage.prediction_rows(
+            target_trade_date="2026-09-28", origin_trade_date="2026-09-25",
+            source="mt5_manual", limit=10,
+        )
         request = self.requests[0]
         query = parse_qs(urlparse(request.full_url).query)
         self.assertEqual(query["target_trade_date"], ["eq.2026-09-28"])
+        self.assertEqual(query["origin_trade_date"], ["eq.2026-09-25"])
+        self.assertEqual(query["source"], ["eq.mt5_manual"])
         self.assertEqual(query["limit"], ["10"])
         selected = query["select"][0].split(",")
         self.assertIn("prediction_horizon", selected)

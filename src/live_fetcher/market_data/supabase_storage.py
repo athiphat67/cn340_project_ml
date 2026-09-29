@@ -11,7 +11,7 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
-from . import SOURCE, SYMBOLS
+from .. import SOURCE, SYMBOLS
 
 
 class StorageError(RuntimeError):
@@ -83,7 +83,7 @@ class SupabaseStorage:
             self._request(
                 "POST",
                 "observations",
-                query=[("on_conflict", "symbol,observation_time")],
+                query=[("on_conflict", "source,symbol,observation_time")],
                 rows=rows,
                 prefer="resolution=merge-duplicates,return=minimal",
             )
@@ -95,31 +95,48 @@ class SupabaseStorage:
             self._request(
                 "POST",
                 table,
-                query=[("on_conflict", "symbol,interval,timestamp")],
+                query=[("on_conflict", "source,symbol,interval,timestamp")],
                 rows=rows,
                 prefer="resolution=merge-duplicates,return=minimal",
             )
 
-    def observation_at(self, symbol: str, observation_time: str) -> dict[str, Any] | None:
+    def upsert_manual_mt5_bars(self, rows: list[dict[str, Any]]) -> None:
+        """Idempotently stage validated MT5 bars without touching live candles."""
+        if rows:
+            self._request(
+                "POST",
+                "manual_market_bars",
+                query=[("on_conflict", "provider,symbol,interval,timestamp")],
+                rows=rows,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+
+    def observation_at(
+        self, symbol: str, observation_time: str, *, source: str = SOURCE,
+    ) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
             "observations",
             query=[
                 ("select", "batch_id,symbol,observation_time,response_hash"),
                 ("symbol", f"eq.{symbol}"),
+                ("source", f"eq.{source}"),
                 ("observation_time", f"eq.{observation_time}"),
                 ("limit", "1"),
             ],
         )
         return rows[0] if rows else None
 
-    def observations_between(self, symbol: str, start: str, end: str) -> list[dict[str, Any]]:
+    def observations_between(
+        self, symbol: str, start: str, end: str, *, source: str = SOURCE,
+    ) -> list[dict[str, Any]]:
         return self._request(
             "GET",
             "observations",
             query=[
                 ("select", "*"),
                 ("symbol", f"eq.{symbol}"),
+                ("source", f"eq.{source}"),
                 ("status", "eq.OK"),
                 ("observation_time", f"gte.{start}"),
                 ("observation_time", f"lt.{end}"),
@@ -127,13 +144,16 @@ class SupabaseStorage:
             ],
         ) or []
 
-    def previous_observation(self, symbol: str, start: str, day_start: str) -> dict[str, Any] | None:
+    def previous_observation(
+        self, symbol: str, start: str, day_start: str, *, source: str = SOURCE,
+    ) -> dict[str, Any] | None:
         rows = self._request(
             "GET",
             "observations",
             query=[
-                ("select", "source_volume,observation_time"),
+                ("select", "source,source_volume,observation_time"),
                 ("symbol", f"eq.{symbol}"),
+                ("source", f"eq.{source}"),
                 ("status", "eq.OK"),
                 ("observation_time", f"gte.{day_start}"),
                 ("observation_time", f"lt.{start}"),
@@ -151,6 +171,7 @@ class SupabaseStorage:
             query=[
                 ("select", "symbol,status,error_message,request_time,received_time,source_data_time,observation_time,latency_ms,data_delay_seconds"),
                 ("symbol", symbol_filter),
+                ("source", f"eq.{SOURCE}"),
                 ("order", "request_time.desc"),
                 ("limit", "100"),
             ],
@@ -161,8 +182,9 @@ class SupabaseStorage:
                 "GET",
                 f"candles_{interval}",
                 query=[
-                    ("select", "symbol,bar_end"),
+                    ("select", "symbol,bar_end,health,expected_observations,actual_observations,missing_observations,coverage_ratio,quality_flags"),
                     ("symbol", symbol_filter),
+                    ("source", f"eq.{SOURCE}"),
                     ("order", "bar_end.desc"),
                     ("limit", "20"),
                 ],
@@ -176,6 +198,7 @@ class SupabaseStorage:
         limit: int = 120,
         trade_date: str | None = None,
         received_before: str | None = None,
+        source: str = SOURCE,
     ) -> list[dict[str, Any]]:
         if symbol not in SYMBOLS or interval not in {"1m", "5m", "10m", "30m"}:
             raise ValueError("unsupported candle query")
@@ -185,8 +208,8 @@ class SupabaseStorage:
             query = [
                 ("select", "observation_time,source_data_time,price,volume_delta"),
                 ("symbol", f"eq.{symbol}"),
+                ("source", f"eq.{source}"),
                 ("status", "eq.OK"),
-                ("source", f"eq.{SOURCE}"),
             ]
             if received_before:
                 query.append(("received_time", f"lte.{received_before}"))
@@ -208,8 +231,9 @@ class SupabaseStorage:
                 query=query,
             ) or []
         query = [
-            ("select", "timestamp,bar_end,open,high,low,close,volume"),
+            ("select", "timestamp,bar_end,open,high,low,close,volume,health,expected_observations,actual_observations,missing_observations,coverage_ratio,gap_timestamps,is_imputed,imputation_method,quality_flags"),
             ("symbol", f"eq.{symbol}"),
+            ("source", f"eq.{source}"),
         ]
         if selected_date:
             query.append(("trade_date", f"eq.{selected_date.isoformat()}"))
@@ -219,6 +243,32 @@ class SupabaseStorage:
             f"candles_{interval}",
             query=query,
         ) or []
+
+    def manual_mt5_bars(
+        self, symbol: str, interval: str, *, trade_date: str, before: str | None = None,
+        limit: int = 500,
+    ) -> list[dict[str, Any]]:
+        """Read source-isolated manual bars; they never fall through to Oanor tables."""
+        if symbol not in SYMBOLS or interval not in {"1m", "30m"}:
+            raise ValueError("unsupported manual MT5 candle query")
+        query = [
+            ("select", "timestamp,bar_end,trade_date,symbol,open,high,low,close,volume,tick_volume,session,is_set_trading_window,is_complete,timezone_verified,source_timezone,quality_flags,provider,source_type,is_live,raw_sha256"),
+            ("provider", "eq.mt5"),
+            ("symbol", f"eq.{symbol}"),
+            ("interval", f"eq.{interval}"),
+            ("trade_date", f"eq.{trade_date}"),
+            ("order", "timestamp.desc"),
+            ("limit", str(max(1, min(int(limit), 500)))),
+        ]
+        if before:
+            query.append(("bar_end", f"lte.{before}"))
+        return self._request("GET", "manual_market_bars", query=query) or []
+
+    def latest_manual_mt5_bar(
+        self, symbol: str, *, trade_date: str, cutoff_at: str,
+    ) -> dict[str, Any] | None:
+        rows = self.manual_mt5_bars(symbol, "1m", trade_date=trade_date, before=cutoff_at, limit=1)
+        return rows[0] if rows else None
 
     def insert_prediction(self, row: dict[str, Any]) -> None:
         """Append one immutable prediction row."""
@@ -234,6 +284,7 @@ class SupabaseStorage:
 
     def latest_observation(
         self, symbol: str, *, cutoff_at: str | None = None, received_before: str | None = None,
+        source: str = SOURCE,
     ) -> dict[str, Any] | None:
         """Return the newest successful snapshot for one output symbol."""
         if symbol not in {"ADVANC", "KBANK"}:
@@ -242,7 +293,7 @@ class SupabaseStorage:
             ("select", "symbol,price,source_data_time,observation_time,received_time,response_hash,status"),
             ("symbol", f"eq.{symbol}"),
             ("status", "eq.OK"),
-            ("source", f"eq.{SOURCE}"),
+            ("source", f"eq.{source}"),
             ("order", "observation_time.desc"),
             ("limit", "1"),
         ]
@@ -264,6 +315,7 @@ class SupabaseStorage:
 
     def latest_prediction(
         self, symbol: str, task: str, horizon: str, *, issued_before: str | None = None,
+        source: str = SOURCE,
     ) -> dict[str, Any] | None:
         """Read the latest prior output used by the approved fallback policy."""
         if symbol not in {"ADVANC", "KBANK"} or task not in {"task1", "task2", "task3"}:
@@ -277,12 +329,12 @@ class SupabaseStorage:
                 (
                     "select",
                     "prediction_id,symbol,task,prediction_horizon,issued_at,prediction_label,"
-                    "prediction_value,prediction_probability,model_version,status",
+                    "prediction_value,prediction_probability,model_version,prediction_source,input_quality,status",
                 ),
                 ("symbol", f"eq.{symbol}"),
                 ("task", f"eq.{task}"),
                 ("prediction_horizon", f"eq.{horizon}"),
-                ("source", f"eq.{SOURCE}"),
+                ("source", f"eq.{source}"),
                 ("order", "issued_at.desc"),
                 ("limit", "20"),
             ] + ([("issued_at", f"lt.{issued_before}")] if issued_before else []),
@@ -337,6 +389,8 @@ class SupabaseStorage:
         self,
         *,
         target_trade_date: str | None = None,
+        origin_trade_date: str | None = None,
+        source: str | None = None,
         limit: int = 120,
         include_audit: bool = False,
     ) -> list[dict[str, Any]]:
@@ -345,9 +399,9 @@ class SupabaseStorage:
         query = [
             (
                 "select",
-                "prediction_id,symbol,task,source,target_trade_date,prediction_horizon,revision_no,"
+                "prediction_id,symbol,task,source,origin_trade_date,target_trade_date,prediction_horizon,revision_no,"
                 "issued_at,scheduled_at,deadline_at,feature_cutoff_at,model_version,"
-                "input_interval,prediction_label,prediction_value,prediction_probability,status,"
+                "prediction_source,input_quality,input_quality_details,input_interval,prediction_label,prediction_value,prediction_probability,status,"
                 "input_snapshot_id,supersedes_prediction_id,error_message,created_at"
                 + (",prediction_audit(quality_status,fallback_used,fallback_reason,deadline_met)"
                    if include_audit else ""),
@@ -355,5 +409,9 @@ class SupabaseStorage:
         ]
         if target_trade_date:
             query.append(("target_trade_date", f"eq.{target_trade_date}"))
+        if origin_trade_date:
+            query.append(("origin_trade_date", f"eq.{origin_trade_date}"))
+        if source:
+            query.append(("source", f"eq.{source}"))
         query.extend([("order", "issued_at.desc"), ("limit", str(limit))])
         return self._request("GET", "predictions", query=query) or []

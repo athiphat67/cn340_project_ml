@@ -21,6 +21,24 @@ class ModelAdapterError(RuntimeError):
     """A peer artifact cannot score the supplied feature snapshot."""
 
 
+class ModelProviderInitializationError(ModelAdapterError):
+    """The model-provider factory failed before per-slot scoring began."""
+
+    failure_category = "provider_factory_failure"
+
+
+@dataclass(frozen=True)
+class FailedModelProvider:
+    """Carry a factory failure into the runner's per-slot audit boundary."""
+
+    error_type: str
+
+    def predict(self, _context: Any) -> dict[str, Any]:
+        raise ModelProviderInitializationError(
+            f"model provider setup failed ({self.error_type})"
+        )
+
+
 def _features(context: Any) -> Mapping[str, Any]:
     values = getattr(context, "features", None)
     if not isinstance(values, Mapping) or not values:
@@ -135,11 +153,17 @@ class Task3JsonAdapter:
     source_root: Path
 
     def predict(self, context: Any) -> dict[str, Any]:
+        if not getattr(context, "last_bar_complete", False):
+            raise ModelAdapterError(
+                "Oanor quote snapshots do not establish a complete one-minute OHLC bar"
+            )
         features = dict(_features(context)) if context.horizon == "intraday" else {}
         request = {
             "symbol": context.symbol,
             "origin_trade_date": context.origin_trade_date,
-            "asof": context.issued_at,
+            # The peer scorer's `asof` is the feature cutoff, not the later
+            # next-day job execution time.
+            "asof": context.feature_cutoff_at,
             "last_bar_end": context.last_bar_end,
             "last_bar_complete": True,
             "last_bar_close": context.latest_price,
@@ -154,7 +178,12 @@ class Task3JsonAdapter:
                     result = module.predict_v5({**request, "features": features})
         except Exception as error:
             raise ModelAdapterError(f"Task 3 adapter failed: {type(error).__name__}: {error}") from error
-        return {"symbol": context.symbol, "predicted_close": float(result["predicted_close"])}
+        return {
+            "symbol": context.symbol,
+            "predicted_close": float(result["predicted_close"]),
+            "model_version": f"{result['version']}-{result['procedure']}",
+            "prediction_source": "baseline" if result["procedure"] == "B0_NO_CHANGE" else "peer_model",
+        }
 
 
 @dataclass
@@ -174,30 +203,28 @@ class SymbolTask2Adapter:
 def build_default_providers(repo_root: str | Path | None = None) -> dict[tuple[str, str], Any]:
     """Build only explicitly discoverable peer adapters.
 
-    Artifact paths are environment overrides so a deployment can mount the
-    handoff package without putting model weights in this repository.  The
-    existing local Task 1 rehearsal path is accepted when present.
+    Artifact paths may be overridden for rehearsal. The reviewed immutable
+    Task 1 coursework and Task 2 next-session bundles are shipped under
+    ``src/live_fetcher/model_bundles`` for the Vercel runtime.
     """
-    root = Path(repo_root or Path(__file__).resolve().parents[2])
+    root = Path(repo_root or Path(__file__).resolve().parents[3])
     providers: dict[tuple[str, str], Any] = {}
 
     task1_bundle = Path(os.environ.get("TASK1_BUNDLE_PATH") or
-                        root / "artifacts/task1-plan/result/task1/task1-coursework-v1/task1_bundle.joblib")
-    task1_source = Path(os.environ.get("TASK1_SOURCE_ROOT") or root / "artifacts/task1-plan/src")
+                        root / "src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib")
+    task1_source = Path(os.environ.get("TASK1_SOURCE_ROOT") or root / "src")
     if task1_bundle.is_file() and task1_source.is_dir():
         providers[("task1", "intraday")] = Task1BundleAdapter(task1_bundle, task1_source)
 
-    for horizon, env_prefix in (("intraday", "TASK2_SAME_DAY"), ("next_day", "TASK2_NEXT_DAY")):
+    # The same-day Task 2 bundles are development-only and explicitly require
+    # a production refit. Never expose them as a real-model provider.
+    for horizon, env_prefix in (("next_day", "TASK2_NEXT_DAY"),):
         per_symbol: dict[str, Task2BundleAdapter] = {}
         for symbol in ("ADVANC", "KBANK"):
-            path_value = os.environ.get(f"{env_prefix}_{symbol}_BUNDLE")
-            if path_value:
-                path = Path(path_value)
-                if path.is_file():
-                    per_symbol[symbol] = Task2BundleAdapter(
-                        path,
-                        Path(os.environ.get("TASK2_SOURCE_ROOT") or root / "src/task2"),
-                    )
+            default_path = root / "src/live_fetcher/model_bundles/task2/next_session" / f"{symbol}_logreg_all_history.joblib"
+            path = Path(os.environ.get(f"{env_prefix}_{symbol}_BUNDLE") or default_path)
+            if path.is_file():
+                per_symbol[symbol] = Task2BundleAdapter(path)
         if len(per_symbol) == 2:
             providers[("task2", horizon)] = SymbolTask2Adapter(per_symbol)
 
@@ -206,6 +233,19 @@ def build_default_providers(repo_root: str | Path | None = None) -> dict[tuple[s
         providers[("task3", "intraday")] = Task3JsonAdapter(task3_source)
         providers[("task3", "next_day")] = Task3JsonAdapter(task3_source)
     return providers
+
+
+def build_default_providers_safely(repo_root: str | Path | None = None) -> dict[tuple[str, str], Any]:
+    """Return per-slot failures instead of aborting the whole due prediction run."""
+    try:
+        return build_default_providers(repo_root)
+    except Exception as error:
+        failure = FailedModelProvider(type(error).__name__)
+        return {
+            (task, horizon): failure
+            for task in ("task1", "task2", "task3")
+            for horizon in ("intraday", "next_day")
+        }
 
 
 def load_json_features(path: str | Path) -> dict[str, Any]:

@@ -66,6 +66,10 @@ experiments/
 *.pt
 *.pth
 *.onnx
+# Explicitly shipped, immutable live-inference bundles only.
+!src/live_fetcher/model_bundles/**/task1_bundle.joblib
+!src/live_fetcher/model_bundles/**/ADVANC_logreg_all_history.joblib
+!src/live_fetcher/model_bundles/**/KBANK_logreg_all_history.joblib
 
 # Logs and temporary files
 *.log

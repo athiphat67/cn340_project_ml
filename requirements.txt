@@ -1,4 +1,8 @@
-# The live fetcher and Vercel functions use only the Python standard library.
-#
-# Prediction-task dependencies live in requirements.tasks.txt so Vercel does
-# not bundle large numerical wheels into every live-fetcher function.
+# Runtime dependencies for model-backed API functions.
+# Task 1's serialized estimator requires this exact scikit-learn version.
+numpy==2.4.6
+pandas==3.0.1
+scikit-learn==1.9.0
+joblib==1.5.3
+pyarrow==23.0.1
+PyYAML==6.0.3

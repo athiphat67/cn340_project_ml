@@ -47,7 +47,7 @@ class SetTradingCalendar:
 
 
 def default_calendar_path() -> Path:
-    return Path(__file__).resolve().parents[2] / "configs" / "set_trading_calendar.json"
+    return Path(__file__).resolve().parents[3] / "configs" / "set_trading_calendar.json"
 
 
 def _parse_year(raw_year: str, raw: Any) -> tuple[int, frozenset[date]]:

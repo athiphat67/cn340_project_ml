@@ -8,17 +8,19 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import parse_qs, urlparse
 from zoneinfo import ZoneInfo
 
-from src.live_fetcher import SYMBOLS
-from src.live_fetcher.fetch_once import build_closed_candles, fetch_once, recalculate_volume_deltas
-from src.live_fetcher.oanor_client import (
+from src.live_fetcher import SOURCE, SYMBOLS
+from src.live_fetcher.market_data.contracts import DataKind
+from src.live_fetcher.market_data.fetch_once import build_closed_candles, fetch_once, recalculate_volume_deltas
+from src.live_fetcher.market_data.oanor_client import (
     FetchResult,
     OanorClient,
     OanorEntitlementError,
     OanorTransientError,
     normalize_response,
 )
-from src.live_fetcher.server import Application, build_health, main
-from src.live_fetcher.supabase_storage import StorageError, SupabaseStorage
+from src.live_fetcher.operations.server import Application, build_health, main
+from src.live_fetcher.market_data.source_adapters import OanorSourceAdapter, SourceBatch, SourceError, SourceObservation
+from src.live_fetcher.market_data.supabase_storage import StorageError, SupabaseStorage
 
 
 THAI = ZoneInfo("Asia/Bangkok")
@@ -54,6 +56,7 @@ class MemoryStorage:
                     old
                     for old in self.observations
                     if row.get("observation_time") is not None
+                    and old.get("source", SOURCE) == row.get("source", SOURCE)
                     and old.get("symbol") == row.get("symbol")
                     and old.get("observation_time") == row.get("observation_time")
                 ),
@@ -72,42 +75,45 @@ class MemoryStorage:
             "candles_30m": self.candles_30m,
         }[table]
         for row in rows:
-            key = (row["symbol"], row["interval"], row["timestamp"])
+            key = (row.get("source", SOURCE), row["symbol"], row["interval"], row["timestamp"])
             target[:] = [
                 old
                 for old in target
-                if (old["symbol"], old["interval"], old["timestamp"]) != key
+                if (old.get("source", SOURCE), old["symbol"], old["interval"], old["timestamp"]) != key
             ]
             target.append(row.copy())
 
-    def observation_at(self, symbol: str, observation_time: str) -> dict | None:
+    def observation_at(self, symbol: str, observation_time: str, *, source: str = SOURCE) -> dict | None:
         return next(
             (
                 row.copy()
                 for row in self.observations
-                if row["symbol"] == symbol and row.get("observation_time") == observation_time
+                if row["symbol"] == symbol and row.get("source", SOURCE) == source
+                and row.get("observation_time") == observation_time
             ),
             None,
         )
 
-    def observations_between(self, symbol: str, start: str, end: str) -> list[dict]:
+    def observations_between(self, symbol: str, start: str, end: str, *, source: str = SOURCE) -> list[dict]:
         left = datetime.fromisoformat(start)
         right = datetime.fromisoformat(end)
         return [
             row.copy()
             for row in self.observations
             if row["symbol"] == symbol
+            and row.get("source", SOURCE) == source
             and row["status"] == "OK"
             and left <= datetime.fromisoformat(row["observation_time"]) < right
         ]
 
-    def previous_observation(self, symbol: str, start: str, day_start: str) -> dict | None:
+    def previous_observation(self, symbol: str, start: str, day_start: str, *, source: str = SOURCE) -> dict | None:
         left = datetime.fromisoformat(day_start)
         right = datetime.fromisoformat(start)
         rows = [
             row
             for row in self.observations
             if row["symbol"] == symbol
+            and row.get("source", SOURCE) == source
             and row["status"] == "OK"
             and left <= datetime.fromisoformat(row["observation_time"]) < right
         ]
@@ -241,6 +247,69 @@ class OanorTests(unittest.TestCase):
             OanorClient("secret", opener=denied, sleep=lambda _seconds: None).fetch_quotes(("ADVANC",))
         self.assertEqual(len(denied_calls), 1)
 
+    def test_rate_limit_retry_after_is_bounded(self) -> None:
+        from email.message import Message
+
+        calls = []
+        sleeps = []
+        headers = Message()
+        headers["Retry-After"] = "30"
+
+        def opener(*_args, **_kwargs):
+            calls.append(1)
+            if len(calls) == 1:
+                raise HTTPError("https://example.invalid", 429, "rate limited", headers, None)
+            return FakeResponse({
+                "meta": {"timestamp": datetime.now(UTC).isoformat()},
+                "data": {"quotes": [{"ticker": "ADVANC", "price": 200, "volume": 10}]},
+            })
+
+        OanorClient("key", opener=opener, sleep=sleeps.append).fetch_quotes(("ADVANC",))
+        self.assertEqual(sleeps, [5])
+        self.assertEqual(len(calls), 2)
+
+    def test_quota_and_malformed_payloads_are_non_retryable_and_classified(self) -> None:
+        calls = []
+
+        def quota_opener(*_args, **_kwargs):
+            calls.append(1)
+            return FakeResponse({
+                "success": False, "message": "daily quota exceeded",
+            })
+
+        source = OanorSourceAdapter(OanorClient("key", opener=quota_opener, sleep=lambda _: None))
+        with self.assertRaises(SourceError) as raised:
+            source.fetch_batch(("ADVANC", "KBANK"))
+        self.assertEqual(raised.exception.category, "quota")
+        self.assertEqual(len(calls), 1)
+
+        calls.clear()
+        malformed = OanorSourceAdapter(OanorClient(
+            "key", opener=lambda *_args, **_kwargs: (calls.append(1) or FakeResponse({
+                "meta": {"timestamp": "2026-09-02T03:00:00Z"},
+                "data": {"quotes": [{"ticker": "ADVANC", "price": 200, "volume": 10}, None]},
+            })), sleep=lambda _: None,
+        ))
+        with self.assertRaises(SourceError) as raised:
+            malformed.fetch_batch(("ADVANC", "KBANK"))
+        self.assertEqual(raised.exception.category, "malformed")
+        self.assertEqual(len(calls), 1)
+
+    def test_provider_failure_reports_retryability_without_claiming_backfill(self) -> None:
+        class FailureClient:
+            source_id = SOURCE
+            api_key = "provider-secret"
+
+            def fetch_batch(self, _symbols):
+                raise SourceError("quota depleted", category="quota")
+
+        storage = MemoryStorage()
+        result = fetch_once(FailureClient(), storage)
+        self.assertEqual(result["recovery"]["error_category"], "quota")
+        self.assertEqual(result["recovery"]["retry"], "do_not_retry")
+        self.assertEqual(result["recovery"]["backfill"], "unsupported_by_oanor_quote_endpoint")
+        self.assertTrue(all(row["status"] == "UNSUPPORTED_ENTITLEMENT" for row in storage.observations))
+
 
 class SupabaseStorageTests(unittest.TestCase):
     def test_upsert_uses_unique_key_and_keeps_service_key_out_of_url(self) -> None:
@@ -255,12 +324,47 @@ class SupabaseStorageTests(unittest.TestCase):
         request = requests[0]
         self.assertEqual(
             parse_qs(urlparse(request.full_url).query)["on_conflict"],
-            ["symbol,observation_time"],
+            ["source,symbol,observation_time"],
         )
         headers = {key.lower(): value for key, value in request.header_items()}
         self.assertEqual(headers["authorization"], "Bearer db-secret")
         self.assertIn("resolution=merge-duplicates", headers["prefer"])
         self.assertNotIn("db-secret", request.full_url)
+
+    def test_market_data_reads_and_candle_upserts_are_source_scoped(self) -> None:
+        requests = []
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            return FakeResponse(b"[]")
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        storage.upsert_candles([{
+            "source": "alternate", "symbol": "ADVANC", "interval": "5m",
+            "timestamp": "2026-09-02T03:00:00Z",
+        }], table="candles_5m")
+        storage.observation_at("ADVANC", "2026-09-02T03:00:00Z", source="alternate")
+        storage.observations_between("ADVANC", "a", "b", source="alternate")
+        storage.previous_observation("ADVANC", "b", "a", source="alternate")
+        self.assertEqual(parse_qs(urlparse(requests[0].full_url).query)["on_conflict"],
+                         ["source,symbol,interval,timestamp"])
+        for request in requests[1:]:
+            self.assertEqual(parse_qs(urlparse(request.full_url).query)["source"], ["eq.alternate"])
+        self.assertIn("source", parse_qs(urlparse(requests[3].full_url).query)["select"][0].split(","))
+
+    def test_health_rows_only_include_oanor_source(self) -> None:
+        requests = []
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            return FakeResponse(b"[]")
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        storage.health_rows()
+        self.assertEqual(len(requests), 4)
+        for request in requests:
+            query = parse_qs(urlparse(request.full_url).query)
+            self.assertEqual(query["source"], [f"eq.{SOURCE}"])
 
     def test_upsert_omits_generated_thai_time_columns(self) -> None:
         requests = []
@@ -283,11 +387,57 @@ class SupabaseStorageTests(unittest.TestCase):
 class AggregationTests(unittest.TestCase):
     def test_volume_delta_and_provider_reset(self) -> None:
         rows = [
-            {"observation_time": str(index), "source_volume": volume}
+            {"observation_time": (datetime(2026, 9, 2, 10, index, tzinfo=THAI)).isoformat(), "source_volume": volume}
             for index, volume in enumerate((100, 103, 101))
         ]
         recalculate_volume_deltas(rows, None)
-        self.assertEqual([row["volume_delta"] for row in rows], [100, 3, 101])
+        self.assertEqual([row["volume_delta"] for row in rows], [None, 3, None])
+
+    def test_alternate_source_keeps_contiguous_persisted_volume_anchor(self) -> None:
+        storage = MemoryStorage()
+        start = datetime(2026, 9, 2, 9, 59, tzinfo=THAI)
+        rows = []
+        for offset in range(36):
+            observed = start + timedelta(minutes=offset)
+            rows.append({
+                "batch_id": str(offset), "symbol": "ADVANC", "source": "alternate",
+                "source_symbol": "ADVANC.X", "request_time": observed.isoformat(),
+                "received_time": observed.isoformat(), "source_data_time": observed.isoformat(),
+                "observation_time": observed.isoformat(), "price": 200 + offset,
+                "source_volume": 2000 + offset, "volume_delta": None,
+                "response_hash": hashlib.sha256(str(offset).encode()).hexdigest(), "status": "OK",
+            })
+        storage.upsert_observations(rows)
+        source_time = datetime(2026, 9, 2, 10, 35, tzinfo=THAI)
+        batch = SourceBatch(
+            source_id="alternate", request_time=source_time - timedelta(seconds=1),
+            received_time=source_time + timedelta(seconds=1), latency_ms=1,
+            response_hash="f" * 64, source_data_time=source_time,
+            observations={"ADVANC": SourceObservation(
+                provenance="alternate", kind=DataKind.QUOTE_SNAPSHOT,
+                source_data_time=source_time, symbol="ADVANC", source_symbol="ADVANC.X",
+                price=236, source_volume=2036,
+            )},
+        )
+
+        class Client:
+            source_id = "alternate"
+
+            def fetch_batch(self, _symbols):
+                return batch
+
+        result = fetch_once(Client(), storage)
+        first_minute = next(
+            row for row in storage.observations
+            if row.get("source") == "alternate" and row.get("observation_time") == "2026-09-02T10:00:00+07:00"
+        )
+        first_candle = next(
+            row for row in storage.candles
+            if row.get("source") == "alternate" and row["timestamp"] == "2026-09-02T10:00:00+07:00"
+        )
+        self.assertEqual(first_minute["volume_delta"], 1)
+        self.assertEqual((first_candle["health"], first_candle["volume"]), ("healthy", 10))
+        self.assertEqual(result["symbols"]["ADVANC"]["status"], "OK")
 
     def test_complete_closed_candle(self) -> None:
         candles = build_closed_candles(
@@ -322,22 +472,55 @@ class AggregationTests(unittest.TestCase):
         self.assertEqual(candles[0]["interval"], "30m")
         self.assertEqual(candles[0]["volume"], 30)
 
-    def test_partial_missing_and_not_yet_closed_candles_are_rejected(self) -> None:
+    def test_single_gap_is_persistable_as_degraded_and_multiple_gaps_are_invalid(self) -> None:
         after_close = datetime(2026, 9, 2, 10, 10, 1, tzinfo=THAI)
-        self.assertEqual(build_closed_candles(candle_rows(9), symbol="ADVANC", now=after_close), [])
-        self.assertEqual(build_closed_candles(candle_rows(10, missing=5), symbol="ADVANC", now=after_close), [])
+        two_missing = build_closed_candles(candle_rows(8), symbol="ADVANC", now=after_close)
+        self.assertEqual(two_missing[0]["health"], "invalid")
+        one_gap = build_closed_candles(
+            candle_rows(10, missing=5), symbol="ADVANC", now=after_close,
+        )[0]
+        self.assertEqual(one_gap["health"], "degraded")
+        self.assertEqual((one_gap["expected_observations"], one_gap["actual_observations"]), (10, 9))
+        self.assertEqual(one_gap["coverage_ratio"], 0.9)
+        self.assertEqual(one_gap["missing_observations"], 1)
+        self.assertEqual(one_gap["quality_flags"], ["POLLING_SNAPSHOT_APPROXIMATION", "MISSING_OBSERVATION", "PARTIAL_CANDLE", "VOLUME_UNAVAILABLE"])
+        self.assertFalse(one_gap["is_imputed"])
+        self.assertIsNone(one_gap["volume"])
+        rows = candle_rows(10)
+        rows = [row for row in rows if row["observation_time"] not in {
+            datetime(2026, 9, 2, 10, 4, tzinfo=THAI).isoformat(),
+            datetime(2026, 9, 2, 10, 5, tzinfo=THAI).isoformat(),
+        }]
+        two_gaps = build_closed_candles(
+            rows, symbol="ADVANC", now=after_close, max_missing_observations=1,
+        )[0]
+        self.assertEqual(two_gaps["health"], "invalid")
+        self.assertIn("QUALITY_THRESHOLD_EXCEEDED", two_gaps["quality_flags"])
         self.assertEqual(
             build_closed_candles(
-                candle_rows(10),
-                symbol="ADVANC",
+                candle_rows(10), symbol="ADVANC",
                 now=datetime(2026, 9, 2, 10, 10, tzinfo=THAI),
             ),
             [],
         )
         self.assertEqual(
-            build_closed_candles(candle_rows(5, missing=2), symbol="ADVANC", now=after_close, candle_minutes=5),
-            [],
+            build_closed_candles(
+                candle_rows(5, missing=2), symbol="ADVANC",
+                now=after_close, candle_minutes=5,
+            )[0]["health"],
+            "degraded",
         )
+
+    def test_next_complete_candle_recovers_health_after_prior_gap(self) -> None:
+        rows = candle_rows(15)
+        rows = [row for row in rows if row["observation_time"] != datetime(2026, 9, 2, 10, 3, tzinfo=THAI).isoformat()]
+        candles = build_closed_candles(
+            rows,
+            symbol="ADVANC",
+            now=datetime(2026, 9, 2, 10, 15, 1, tzinfo=THAI),
+            candle_minutes=5,
+        )
+        self.assertEqual([row["health"] for row in candles], ["degraded", "healthy", "healthy"])
 
     def test_persisted_rows_build_separate_symbol_candles_after_restart(self) -> None:
         storage = MemoryStorage()
@@ -350,7 +533,7 @@ class AggregationTests(unittest.TestCase):
         self.assertTrue(all(row["interval"] == "5m" for row in storage.candles_5m))
         self.assertTrue(all(row["interval"] == "30m" for row in storage.candles_30m))
         advanc = next(row for row in storage.candles if row["symbol"] == "ADVANC")
-        self.assertEqual(advanc["volume"], 190)
+        self.assertIsNone(advanc["volume"])
 
     def test_duplicate_minute_is_upserted_and_hash_change_marks_revision(self) -> None:
         storage = MemoryStorage()
@@ -401,6 +584,15 @@ class ServerTests(unittest.TestCase):
             "low": 199,
             "close": 200.5,
             "volume": 10,
+            "health": "degraded",
+            "expected_observations": 5,
+            "actual_observations": 4,
+            "missing_observations": 1,
+            "coverage_ratio": 0.8,
+            "gap_timestamps": ["2026-09-02T10:02:00+07:00"],
+            "is_imputed": False,
+            "imputation_method": None,
+            "quality_flags": ["MISSING_OBSERVATION", "PARTIAL_CANDLE"],
         })
         app = Application(storage, lambda: {"status": "ok"}, "fetch-secret")
         status, _, body = app.handle("GET", "/api/candles?symbol=ADVANC&interval=5m&limit=10", {})
@@ -409,6 +601,8 @@ class ServerTests(unittest.TestCase):
         self.assertEqual(payload["symbol"], "ADVANC")
         self.assertEqual(payload["interval"], "5m")
         self.assertEqual(len(payload["candles"]), 1)
+        self.assertEqual(payload["candles"][0]["health"], "degraded")
+        self.assertEqual(payload["candles"][0]["coverage_ratio"], 0.8)
 
     def test_candle_api_rejects_unknown_interval(self) -> None:
         app = Application(MemoryStorage(), lambda: {"status": "ok"}, "fetch-secret")

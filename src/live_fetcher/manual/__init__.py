@@ -1,0 +1,1 @@
+"""Manual implementation modules."""

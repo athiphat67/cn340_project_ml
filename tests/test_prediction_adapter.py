@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import unittest
 
-from src.live_fetcher.prediction_adapter import (
+from src.live_fetcher.prediction.prediction_adapter import (
     PredictionAdapterError,
     blocked_prediction_and_audit,
     prediction_and_audit,
+    release_for,
 )
 
 
@@ -20,6 +21,12 @@ TIMING = {
 
 
 class PredictionAdapterTests(unittest.TestCase):
+    def test_shared_release_matrix_keeps_frozen_task3_next_day_cutoff(self) -> None:
+        release = release_for("task3", "next_day")
+        self.assertEqual(release.feature_cutoff.isoformat(), "15:59:00")
+        self.assertTrue(release.strict_before_1600)
+        self.assertEqual(release.model_version, "task3-v5.3-next-day-b0")
+
     def test_task1_uses_probability_odd(self) -> None:
         row, audit = prediction_and_audit(
             "task1", "intraday",
@@ -30,17 +37,17 @@ class PredictionAdapterTests(unittest.TestCase):
         self.assertEqual(row["prediction_probability"], 0.6)
         self.assertIsNone(row["prediction_value"])
         self.assertEqual(row["status"], "PREDICTED")
+        self.assertEqual(row["prediction_source"], "peer_model")
+        self.assertEqual(row["input_quality"], "healthy")
         self.assertEqual(audit["quality_status"], "PASS")
 
     def test_task2_pre_deadline_is_explicitly_degraded(self) -> None:
-        row, audit = prediction_and_audit(
-            "task2", "intraday",
-            {"symbol": "ADVANC", "label": "Up", "probability_up": 0.6},
-            **dict(TIMING, feature_cutoff_at="2026-09-28T15:30:00+07:00"),
-        )
-        self.assertEqual(row["status"], "PREDICTED_DEGRADED")
-        self.assertEqual(audit["quality_status"], "DEGRADED")
-        self.assertIn("predates frozen Task 2 cutoff", audit["fallback_reason"])
+        with self.assertRaisesRegex(PredictionAdapterError, "artifact is unavailable"):
+            prediction_and_audit(
+                "task2", "intraday",
+                {"symbol": "ADVANC", "label": "Up", "probability_up": 0.6},
+                **dict(TIMING, feature_cutoff_at="2026-09-28T15:50:00+07:00"),
+            )
 
     def test_task3_uses_prediction_value_not_probability(self) -> None:
         row, _ = prediction_and_audit(

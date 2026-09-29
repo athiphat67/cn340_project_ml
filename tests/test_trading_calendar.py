@@ -1,7 +1,8 @@
 from datetime import date
 import unittest
 
-from src.live_fetcher.trading_calendar import CalendarUnavailable, load_calendar, next_set_trading_day
+from src.live_fetcher.prediction.trading_calendar import CalendarUnavailable, load_calendar, next_set_trading_day
+from src.live_fetcher.prediction.prediction_schedule import previous_trading_day
 
 
 class TradingCalendarTests(unittest.TestCase):
@@ -21,6 +22,12 @@ class TradingCalendarTests(unittest.TestCase):
     def test_unknown_year_fails_closed(self) -> None:
         with self.assertRaises(CalendarUnavailable):
             next_set_trading_day(date(2026, 12, 31), calendar=self.calendar)
+
+    def test_previous_session_skips_weekend_and_holiday(self) -> None:
+        self.assertEqual(
+            previous_trading_day(date(2026, 6, 2), self.calendar),
+            date(2026, 5, 29),
+        )
 
 
 if __name__ == "__main__":
