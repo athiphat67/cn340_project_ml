@@ -9,9 +9,9 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
-from src.data_ingestion.merge_sources import merge_sources, resolve_source
-from src.data_ingestion.normalize_setsmart_eod import statistics_schema
-from src.data_ingestion.normalize_yahoo_daily import parquet_schema
+from src.data_ingestion.master.merge_sources import merge_sources, resolve_source
+from src.data_ingestion.daily.normalize_setsmart_eod import statistics_schema
+from src.data_ingestion.daily.normalize_yahoo_daily import parquet_schema
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")

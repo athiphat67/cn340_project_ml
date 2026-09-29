@@ -3,9 +3,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.data_ingestion.build_master_dataset import build_master_dataset
-from src.data_ingestion.point_in_time_acceptance import run_point_in_time_acceptance
-from src.data_ingestion.release_master_dataset import create_reproducibility_release
+from src.data_ingestion.master.build_master_dataset import build_master_dataset
+from src.data_ingestion.master.point_in_time_acceptance import run_point_in_time_acceptance
+from src.data_ingestion.master.release_master_dataset import create_reproducibility_release
 from tests.test_build_master_dataset import make_phase7_inputs
 
 

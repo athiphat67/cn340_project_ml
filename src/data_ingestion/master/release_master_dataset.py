@@ -20,7 +20,7 @@ from .build_master_dataset import (
     SYMBOLS,
     build_master_dataset,
 )
-from .artifact_io import write_new
+from ..common.artifact_io import write_new
 
 
 SECRET_PATTERN = re.compile(
@@ -182,7 +182,7 @@ def create_reproducibility_release(
         "python": "3.11",
         "install": "python -m pip install -r requirements.txt",
         "build_command": (
-            "python -m src.data_ingestion.build_master_dataset "
+            "python -m src.data_ingestion.master.build_master_dataset "
             f"--normalized-dir {normalized_dir} "
             f"--reconciliation-dir {reconciliation_dir} "
             "--dataset-version <new-immutable-version>"

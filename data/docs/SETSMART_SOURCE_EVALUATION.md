@@ -401,7 +401,7 @@ canonical symbol เพื่อไม่ให้ต้องเดาจาก
 ## 11. วิธีทำซ้ำหลักฐาน
 
 ```bash
-python -m src.data_ingestion.parse_setsmart_historical_trading \
+python -m src.data_ingestion.daily.parse_setsmart_historical_trading \
   --input ~/Downloads/HistoricalTrading.xlsx ~/Downloads/HistoricalTrading-2.xlsx
 ```
 

@@ -29,6 +29,19 @@ src/task1-3/       สร้าง feature, label, train และ evaluate
 data/predictions/  prediction และ actual ที่บันทึกภายหลัง
 ```
 
+## Ingestion code layout
+
+`src/data_ingestion/` groups implementation modules by pipeline responsibility:
+
+| Package | Responsibility |
+|---|---|
+| `common/` | Shared artifact writing and canonical paths |
+| `daily/` | Yahoo and SETSMART fetch, validation, normalization, reconciliation, and refresh monitoring |
+| `master/` | Merge, master build/finalize, point-in-time acceptance, release, and chronological splits |
+| `intraday_30m/` | 30-minute release and acceptance gates |
+
+Run a stage with its full module path, for example `python -m src.data_ingestion.daily.fetch_yahoo_daily`.
+
 ## โครงสร้างข้อมูล
 
 | Folder | หน้าที่ | แก้ไขข้อมูลเดิมได้หรือไม่ |
@@ -50,6 +63,35 @@ data/
 │   └── reports/          # validation, reconciliation, release, monitoring
 └── predictions/
 ```
+
+## Live Supabase storage
+
+Live observations are idempotent per `(source, symbol, observation_time)` and
+derived candles per `(source, symbol, interval, timestamp)`. Rows from different
+providers therefore remain separate. Apply local migration
+`supabase/migrations/008_source_aware_storage.sql` before deploying code that
+writes alternate sources. New prediction rows record `origin_trade_date`; older
+rows keep it `NULL` because their original schedule date cannot be recovered
+reliably. Prediction revisions are append-only and scoped by source and logical
+slot.
+
+## Yahoo 1-minute emergency replay
+
+One-shot intraday import (not a scheduler or production feed):
+
+```bash
+python3.11 -m pip install -r src/data_ingestion/requirements_yfinance_intraday.txt
+python3.11 scripts/fetch_yfinance_intraday.py --trading-date YYYY-MM-DD
+```
+
+Raw per-symbol CSV exports and a quality manifest go under
+`data/raw/yfinance/YYYY-MM-DD/`; the twelve-slot replay ledger goes under
+`outputs/predictions/YYYY-MM-DD/`. Missing minutes are not filled, and Yahoo
+rows are never joined to MT5 bars. Yahoo SET intraday data is delayed and has no
+completeness guarantee, so this is not evidence of an on-time live forecast.
+Only the frozen Task 3 next-day B0 may emit a number, and only from a valid 1m
+bar ending exactly at 15:59 with a known next SET session; unsupported paths
+remain explicit `BLOCKED` records with null predictions.
 
 Timestamp folders มีเฉพาะ immutable raw run และ report evidence; canonical dataset ไม่ซ้อน
 interval/run-id ซ้ำใน path. ไฟล์ data ที่สร้างขึ้นถูก ignore โดย Git.

@@ -1,0 +1,2 @@
+# Optional, one-shot delayed Yahoo Finance intraday import; not a backend runtime dependency.
+yfinance==1.7.0

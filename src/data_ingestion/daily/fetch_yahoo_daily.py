@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 import yaml
 
-from .artifact_io import USER_AGENT, write_new
+from ..common.artifact_io import USER_AGENT, write_new
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")

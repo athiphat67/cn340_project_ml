@@ -6,9 +6,9 @@ from pathlib import Path
 
 import pyarrow.parquet as parquet
 
-from src.data_ingestion.normalize_setsmart_eod import normalize_run
-from src.data_ingestion.normalize_yahoo_daily import parquet_schema
-from src.data_ingestion.validate_setsmart_eod import validate_run
+from src.data_ingestion.daily.normalize_setsmart_eod import normalize_run
+from src.data_ingestion.daily.normalize_yahoo_daily import parquet_schema
+from src.data_ingestion.daily.validate_setsmart_eod import validate_run
 from tests.test_validate_setsmart_eod import record, write_setsmart_run
 
 

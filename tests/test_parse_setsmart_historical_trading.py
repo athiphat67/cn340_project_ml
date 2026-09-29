@@ -8,7 +8,7 @@ from xml.sax.saxutils import escape
 
 import pyarrow.parquet as pq
 
-from src.data_ingestion.parse_setsmart_historical_trading import (
+from src.data_ingestion.daily.parse_setsmart_historical_trading import (
     COLUMNS,
     EXCEL_EPOCH,
     excel_serial_to_date,

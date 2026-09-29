@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
-from src.data_ingestion.finalize_master_dataset_v1_1 import (
+from src.data_ingestion.master.finalize_master_dataset_v1_1 import (
     acceptance_gates,
     compare_with_baseline,
     default_supersedes,
@@ -16,7 +16,7 @@ from src.data_ingestion.finalize_master_dataset_v1_1 import (
     set_tick_size,
     tick_index,
 )
-from src.data_ingestion.normalize_yahoo_daily import parquet_schema
+from src.data_ingestion.daily.normalize_yahoo_daily import parquet_schema
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")

@@ -18,9 +18,9 @@ import pyarrow as pa
 import pyarrow.parquet as parquet
 import yaml
 
-from .artifact_io import write_new
-from .normalize_setsmart_eod import statistics_schema
-from .normalize_yahoo_daily import parquet_schema
+from ..common.artifact_io import write_new
+from ..daily.normalize_setsmart_eod import statistics_schema
+from ..daily.normalize_yahoo_daily import parquet_schema
 
 
 SETSMART_SOURCE = "setsmart_eod"

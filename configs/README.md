@@ -47,7 +47,7 @@ Evaluation split ของ Final Master Dataset V1 ถูกกำหนดเ�
 
 Phase 3 กำหนด historical window เป็น `2016-08-25` ถึง `2026-08-25`, ใช้ Yahoo Chart เป็น
 primary source และเก็บ provider symbol (`KBANK.BK`, `ADVANC.BK`) ใน `symbols.yaml` ค่าเหล่านี้
-ถูกอ่านโดย `src.data_ingestion.fetch_yahoo_daily`; หากเปลี่ยน source, symbol, interval หรือช่วง
+ถูกอ่านโดย `src.data_ingestion.daily.fetch_yahoo_daily`; หากเปลี่ยน source, symbol, interval หรือช่วง
 ข้อมูล ต้องผ่าน change approval ก่อนแก้ config
 
 ## Contract v1.1 — SETSMART เป็น authoritative source
@@ -56,7 +56,7 @@ primary source และเก็บ provider symbol (`KBANK.BK`, `ADVANC.BK`) �
 [`../data/docs/SETSMART_SOURCE_EVALUATION.md`](../data/docs/SETSMART_SOURCE_EVALUATION.md)
 แผนการ build อยู่ใน [`../data/docs/MASTER_DATASET_V1_1_PLAN.md`](../data/docs/MASTER_DATASET_V1_1_PLAN.md)
 
-- `data.setsmart_source` — SETSMART EOD API อ่านโดย `src.data_ingestion.fetch_setsmart_eod`
+- `data.setsmart_source` — SETSMART EOD API อ่านโดย `src.data_ingestion.daily.fetch_setsmart_eod`
 - `data.source_precedence` — กติกาเลือก record เมื่อมีสอง source; `setsmart_eod` ชนะตั้งแต่
   `2021-01-01` ส่วน `yahoo_chart` ใช้เฉพาะช่วงก่อนหน้าและมีสถานะเป็น backfill
 - `data.historical_source` (Yahoo) **ไม่ถูกลบ** เพราะยังต้องใช้ backfill ช่วง 2016–2020

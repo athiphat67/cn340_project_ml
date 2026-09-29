@@ -23,7 +23,7 @@ from .build_master_dataset import (
     load_json,
     load_jsonl,
 )
-from .artifact_io import write_new
+from ..common.artifact_io import write_new
 
 
 FINAL_FILENAME = "master_prices_v1.parquet"
@@ -269,13 +269,13 @@ def finalize_master_dataset(
         "python_used_for_release": platform.python_version(),
         "install": "python -m pip install -r requirements.txt",
         "draft_build_command": (
-            "python -m src.data_ingestion.build_master_dataset "
+            "python -m src.data_ingestion.master.build_master_dataset "
             "--normalized-dir data/processed/yahoo_chart/1d/20260825T125500000000Z "
             "--reconciliation-dir data/processed/reconciliation/20260825T130000000000Z "
             "--dataset-version <new-immutable-draft-version>"
         ),
         "finalize_command": (
-            "python -m src.data_ingestion.finalize_master_dataset "
+            "python -m src.data_ingestion.master.finalize_master_dataset "
             f"--draft-dir {draft_dir} --acceptance-dir {acceptance_dir} "
             f"--release-evidence-dir {release_evidence_dir} "
             + " ".join(f"--config {path}" for path in config_paths)

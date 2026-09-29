@@ -33,7 +33,7 @@ from .build_master_dataset import (
     load_json,
     load_jsonl,
 )
-from .artifact_io import write_new
+from ..common.artifact_io import write_new
 from .merge_sources import SETSMART_SOURCE, YAHOO_SOURCE
 
 
@@ -612,15 +612,15 @@ def finalize_master_dataset_v1_1(
         "python_used_for_release": platform.python_version(),
         "install": "python -m pip install -r requirements.txt",
         "pipeline": [
-            "python -m src.data_ingestion.parse_setsmart_historical_trading --input <exports>",
-            "python -m src.data_ingestion.validate_setsmart_eod --run-manifest <setsmart-run-manifest>",
-            "python -m src.data_ingestion.normalize_setsmart_eod --run-manifest <setsmart-run-manifest> --validation-dir <validation>",
-            "python -m src.data_ingestion.merge_sources --setsmart-dir <setsmart-normalized> --yahoo-dir <yahoo-normalized>",
-            "python -m src.data_ingestion.reconcile_phase6 --normalized-dir <merged> --merge-dir <merged> --setsmart-validation-dir <validation> --historical-trading-dir <historical-trading>",
-            "python -m src.data_ingestion.build_master_dataset --normalized-dir <merged> --reconciliation-dir <reconciliation>",
-            "python -m src.data_ingestion.point_in_time_acceptance --master-dir <draft> --replay-cutoff <cutoff>",
-            "python -m src.data_ingestion.release_master_dataset --normalized-dir <merged> --canonical-master-dir <draft>",
-            "python -m src.data_ingestion.finalize_master_dataset_v1_1 --draft-dir <draft> --merge-dir <merged>",
+            "python -m src.data_ingestion.daily.parse_setsmart_historical_trading --input <exports>",
+            "python -m src.data_ingestion.daily.validate_setsmart_eod --run-manifest <setsmart-run-manifest>",
+            "python -m src.data_ingestion.daily.normalize_setsmart_eod --run-manifest <setsmart-run-manifest> --validation-dir <validation>",
+            "python -m src.data_ingestion.master.merge_sources --setsmart-dir <setsmart-normalized> --yahoo-dir <yahoo-normalized>",
+            "python -m src.data_ingestion.daily.reconcile_phase6 --normalized-dir <merged> --merge-dir <merged> --setsmart-validation-dir <validation> --historical-trading-dir <historical-trading>",
+            "python -m src.data_ingestion.master.build_master_dataset --normalized-dir <merged> --reconciliation-dir <reconciliation>",
+            "python -m src.data_ingestion.master.point_in_time_acceptance --master-dir <draft> --replay-cutoff <cutoff>",
+            "python -m src.data_ingestion.master.release_master_dataset --normalized-dir <merged> --canonical-master-dir <draft>",
+            "python -m src.data_ingestion.master.finalize_master_dataset_v1_1 --draft-dir <draft> --merge-dir <merged>",
         ],
         "verify": "python -m unittest discover -s tests -v",
         "expected_rows": final_table.num_rows,

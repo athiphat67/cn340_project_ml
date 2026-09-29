@@ -12,8 +12,8 @@ from typing import Any
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
-from .artifact_io import write_new
-from .fetch_yahoo_daily import sha256_hex
+from ..common.artifact_io import write_new
+from ..daily.fetch_yahoo_daily import sha256_hex
 
 
 SYMBOLS = ("KBANK", "ADVANC")

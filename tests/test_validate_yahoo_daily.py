@@ -4,7 +4,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.data_ingestion.validate_yahoo_daily import validate_run
+from src.data_ingestion.daily.validate_yahoo_daily import validate_run
 
 
 def write_phase3_run(root: Path) -> Path:

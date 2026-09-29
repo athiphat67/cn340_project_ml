@@ -4,8 +4,8 @@ import unittest
 from decimal import Decimal
 from pathlib import Path
 
-from src.data_ingestion.fetch_setsmart_eod import sha256_hex
-from src.data_ingestion.validate_setsmart_eod import validate_run
+from src.data_ingestion.daily.fetch_setsmart_eod import sha256_hex
+from src.data_ingestion.daily.validate_setsmart_eod import validate_run
 
 
 RETRIEVED_AT = "2026-08-29T15:01:31.010845+00:00"

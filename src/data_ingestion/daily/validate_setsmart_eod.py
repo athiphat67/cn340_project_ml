@@ -14,7 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
-from .artifact_io import write_new
+from ..common.artifact_io import write_new
 from .fetch_setsmart_eod import sha256_hex
 
 

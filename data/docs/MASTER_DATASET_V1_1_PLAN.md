@@ -83,7 +83,7 @@ gate ถาวรของทุก release ที่ไม่ถูกแทน
 1. รัน parser เก็บ Historical Trading เข้า run ถาวรเพื่อดึง `benefit_sign` (XD flag) มาใช้ใน Phase 7
 
    ```bash
-   python -m src.data_ingestion.parse_setsmart_historical_trading \
+   python -m src.data_ingestion.daily.parse_setsmart_historical_trading \
      --input ~/Downloads/HistoricalTrading.xlsx ~/Downloads/HistoricalTrading-2.xlsx
    ```
 
@@ -122,7 +122,7 @@ data/raw/yahoo_chart/1d/{SYMBOL}/{run_id}/response.json
 
 **วัตถุประสงค์** ยืนยันว่า payload จาก SETSMART มี field ครบ ชนิดถูก และหน่วยตรงกับ contract
 
-**สถานะ: ต้องเขียนใหม่ — `src/data_ingestion/validate_setsmart_eod.py`**
+**สถานะ: ต้องเขียนใหม่ — `src/data_ingestion/daily/validate_setsmart_eod.py`**
 
 ตอนนี้ `fetch_setsmart_eod.inspect_setsmart_response()` ตรวจได้ระดับหนึ่งแล้ว
 (field ครบ, symbol ตรง, flag ตรง, ช่วงวันถูก, ไม่ซ้ำ, เรียงถูก) แต่ Phase 4 ของ build guide
@@ -209,7 +209,7 @@ symbol ซึ่งสอดคล้องกันเอง จึงยอม
 
 **วัตถุประสงค์** แปลงทั้งสอง source ให้อยู่ใน schema เดียวกันโดยไม่ทำลายข้อมูลต้นฉบับ
 
-**สถานะ: ต้องเขียนใหม่ — `src/data_ingestion/normalize_setsmart_eod.py`**
+**สถานะ: ต้องเขียนใหม่ — `src/data_ingestion/daily/normalize_setsmart_eod.py`**
 
 เขียนตาม pattern ของ `normalize_yahoo_daily.py` โดยรับ manifest ของ Phase 1 กับ validation
 artifact ของ Phase 3–4 แล้วเขียน Parquet ที่ normalize แล้ว
@@ -278,7 +278,7 @@ artifact ของ Phase 3–4 แล้วเขียน Parquet ที่ nor
 
 **วัตถุประสงค์** รวมสอง source ให้เหลือ canonical record เดียวต่อ primary key
 
-**สถานะ: ต้องเขียนใหม่ — `src/data_ingestion/merge_sources.py`**
+**สถานะ: ต้องเขียนใหม่ — `src/data_ingestion/master/merge_sources.py`**
 
 **กฎการเลือก record** (ตาม `SETSMART_SOURCE_EVALUATION.md` หัวข้อ 6.3)
 

@@ -17,7 +17,7 @@ from typing import Any
 
 import yaml
 
-from .artifact_io import USER_AGENT, write_new
+from ..common.artifact_io import USER_AGENT, write_new
 
 
 FetchResult = tuple[bytes, int]

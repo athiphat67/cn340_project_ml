@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
-from src.data_ingestion.release_index_30m import _bar_grid, compare, reference_grid
+from src.data_ingestion.intraday_30m.release_index_30m import _bar_grid, compare, reference_grid
 
 
 BANGKOK = ZoneInfo("Asia/Bangkok")
