@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler
 import os
 
 from api._http import send_json
-from src.live_fetcher.worker import tick
+from src.live_fetcher.operations.worker import tick
 
 
 class handler(BaseHTTPRequestHandler):

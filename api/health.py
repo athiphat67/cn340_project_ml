@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler
 
-from src.live_fetcher.runtime import make_storage
-from src.live_fetcher.server import build_health
+from src.live_fetcher.operations.runtime import make_storage
+from src.live_fetcher.operations.server import build_health
 
 from api._http import send_json
 

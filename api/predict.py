@@ -6,7 +6,7 @@ import hmac
 import os
 from http.server import BaseHTTPRequestHandler
 
-from src.live_fetcher.runtime import run_predict
+from src.live_fetcher.operations.runtime import run_predict
 
 from api._http import send_json
 
