@@ -63,4 +63,4 @@ jobs:
       # cases that need them skip themselves; everything that guards the seal and
       # the cutoff is fixture-based and runs here in full.
       - name: Run tests
-        run: python -m pytest tests -q
+        run: python -m pytest tests src/live_fetcher -q

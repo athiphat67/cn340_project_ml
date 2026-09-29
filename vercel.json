@@ -4,7 +4,8 @@
   "functions": {
     "api/**/*.py": {
       "maxDuration": 30,
-      "excludeFiles": "{tests/**,deployment_test/**,src/task1/**,src/task2/**,src/task3/versions*/**,src/task3/requirements_task3.txt,src/task3/README.md,data/**,notebooks/**,artifacts/**,assets/**}"
+      "includeFiles": "{src/live_fetcher/model_bundles/task1/coursework-v1/**,src/live_fetcher/model_bundles/task2/next_session/**}",
+      "excludeFiles": "{tests/**,deployment_test/**,src/task1/preopen_v1/**,src/task1/preopen_v2/**,src/task2/**,src/task3/versions*/**,src/task3/requirements_task3.txt,src/task3/README.md,data/**,notebooks/**,artifacts/**,assets/**}"
     }
   }
 }

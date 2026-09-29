@@ -1,6 +1,7 @@
 """Regression checks for production trust boundaries; no live writes."""
 
 from datetime import UTC, datetime, timedelta
+from fnmatch import fnmatchcase
 import json
 import os
 from pathlib import Path
@@ -13,14 +14,14 @@ import unittest
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlparse
 
-from src.live_fetcher.fetch_once import fetch_once
-from src.live_fetcher.model_adapters import ModelAdapterError, Task2BundleAdapter, Task3JsonAdapter, build_default_providers
-from src.live_fetcher.oanor_client import OanorClient, OanorError, normalize_response
-from src.live_fetcher.prediction_adapter import PredictionAdapterError, prediction_and_audit
-from src.live_fetcher.prediction_runner import _numeric, run_prediction_batch
-from src.live_fetcher.runtime import make_client
-from src.live_fetcher.server import build_health
-from src.live_fetcher.supabase_storage import SupabaseStorage
+from src.live_fetcher.market_data.fetch_once import fetch_once
+from src.live_fetcher.prediction.model_adapters import ModelAdapterError, Task2BundleAdapter, Task3JsonAdapter, build_default_providers
+from src.live_fetcher.market_data.oanor_client import OanorClient, OanorError, normalize_response
+from src.live_fetcher.prediction.prediction_adapter import PredictionAdapterError, prediction_and_audit
+from src.live_fetcher.prediction.prediction_runner import _numeric, run_prediction_batch
+from src.live_fetcher.operations.runtime import make_client
+from src.live_fetcher.operations.server import build_health
+from src.live_fetcher.market_data.supabase_storage import SupabaseStorage
 from test_live_fetcher import FakeResponse, MemoryStorage, ScriptedClient, result_at
 from test_prediction_adapter import TIMING
 from test_prediction_runner import MemoryPredictionStorage, THAI
@@ -89,8 +90,11 @@ class ProductionReadinessTests(unittest.TestCase):
         context = SimpleNamespace(symbol="ADVANC", horizon="next_day", features={},
                                   origin_trade_date="2026-09-28", issued_at="2026-09-28T15:55:00+07:00",
                                   feature_cutoff_at="2026-09-28T15:59:00+07:00", latest_price=100,
-                                  last_bar_end="2026-09-28T15:54:00+07:00",
+                                  last_bar_end="2026-09-28T15:40:00+07:00",
                                   calendar_dates=("2026-09-28", "2026-09-29"))
+        with self.assertRaisesRegex(ModelAdapterError, "do not establish a complete"):
+            Task3JsonAdapter(ROOT).predict(context)
+        context.last_bar_complete = True
         with self.assertRaisesRegex(ModelAdapterError, "availability check failed"):
             Task3JsonAdapter(ROOT).predict(context)
         context.issued_at = "2026-09-28T15:59:10+07:00"
@@ -106,23 +110,28 @@ class ProductionReadinessTests(unittest.TestCase):
         rows = [row for row in result["predictions"] if row["task"] == "task1"]
         self.assertTrue(all(row["model_version"].startswith("fallback-") for row in rows))
 
-    def test_missing_anchor_is_an_error_not_a_successful_partial_batch(self):
+    def test_missing_anchor_still_records_each_slot_without_inventing_a_price(self):
         storage = MemoryPredictionStorage()
         storage.observations.clear()
         result = run_prediction_batch(storage, now=datetime(2026, 9, 28, 15, 56, tzinfo=THAI), dry_run=True)
-        self.assertEqual(result["status"], "error")
-        self.assertEqual(result["rows_created"], 8)
-        self.assertEqual(len(result["errors"]), 4)
+        self.assertEqual(result["status"], "degraded")
+        self.assertEqual(result["rows_created"], 12)
+        self.assertEqual(result["errors"], [])
+        blocked = [row for row in result["predictions"] if row["status"] == "BLOCKED"]
+        self.assertEqual(len(blocked), 12)
+        self.assertTrue(all(row["prediction_value"] is None for row in blocked))
+        self.assertTrue(all(row["prediction_source"] == "fallback" for row in blocked))
+        self.assertEqual(sum(audit["fallback_used"] for audit in result["audits"]), 0)
 
-    def test_model_finishing_after_deadline_is_not_marked_on_time(self):
+    def test_unverified_input_is_blocked_instead_of_becoming_a_late_prediction(self):
         before = datetime(2026, 9, 28, 15, 55, tzinfo=THAI)
         late = datetime(2026, 9, 28, 16, 0, tzinfo=THAI)
-        with patch("src.live_fetcher.prediction_runner.datetime", wraps=datetime) as clock:
+        with patch("src.live_fetcher.prediction.prediction_runner.datetime", wraps=datetime) as clock:
             clock.now.side_effect = [before, before] + [late] * 40
             result = run_prediction_batch(MemoryPredictionStorage(), dry_run=True, providers={
                 ("task1", "intraday"): lambda ctx: {"symbol": ctx.symbol, "predicted_label": "Odd", "probability_odd": 0.7},
             })
-        self.assertEqual(result["predictions"][0]["status"], "LATE")
+        self.assertEqual(result["predictions"][0]["status"], "BLOCKED")
         self.assertFalse(result["audits"][0]["deadline_met"])
 
     def test_fresh_poll_does_not_hide_stale_source(self):
@@ -139,7 +148,9 @@ class ProductionReadinessTests(unittest.TestCase):
 
     def test_runtime_packaging_includes_calendar_and_task3(self):
         docker = (ROOT / "Dockerfile").read_text()
+        self.assertIn("FROM python:3.11-slim", docker)
         self.assertIn("COPY configs/set_trading_calendar.json", docker)
+        self.assertIn("COPY public/index.html /app/public/index.html", docker)
         self.assertIn("COPY src/task3/deployment", docker)
         config = json.loads((ROOT / "vercel.json").read_text())
         exclusions = config["functions"]["api/**/*.py"]["excludeFiles"]
@@ -154,17 +165,60 @@ class ProductionReadinessTests(unittest.TestCase):
             }), self.assertRaisesRegex(ModelAdapterError, "differs from requested slot"):
                 Task2BundleAdapter(Path("test.joblib")).predict(context)
 
-    def test_docker_copy_scope_imports_in_isolated_stdlib_environment(self):
+    def test_dockerignore_copy_sources_form_an_importable_runtime(self):
         with tempfile.TemporaryDirectory(prefix="cn340-package-") as directory:
             root = Path(directory)
-            shutil.copytree(ROOT / "src/live_fetcher", root / "src/live_fetcher", ignore=shutil.ignore_patterns("__pycache__"))
-            shutil.copytree(ROOT / "src/task3/deployment", root / "src/task3/deployment", ignore=shutil.ignore_patterns("__pycache__"))
-            (root / "configs").mkdir()
-            shutil.copyfile(ROOT / "configs/set_trading_calendar.json", root / "configs/set_trading_calendar.json")
+            rules = [line.strip() for line in (ROOT / ".dockerignore").read_text().splitlines()
+                     if line.strip() and not line.lstrip().startswith("#")]
+
+            def ignored(path: Path) -> bool:
+                value = path.as_posix().lstrip("./")
+                result = False
+                for rule in rules:
+                    include = rule.startswith("!")
+                    pattern = (rule[1:] if include else rule).strip().rstrip("/")
+                    if fnmatchcase(value, pattern):
+                        result = not include
+                return result
+
+            def included(path: Path) -> bool:
+                return not any(ignored(parent) for parent in (*reversed(path.parents), path)
+                               if parent != Path("."))
+
+            copy_instructions = [line.split() for line in (ROOT / "Dockerfile").read_text().splitlines()
+                                 if line.lstrip().startswith("COPY ")]
+            self.assertTrue(copy_instructions)
+            for instruction in copy_instructions:
+                sources, destination = instruction[1:-1], instruction[-1]
+                for source_name in sources:
+                    source = ROOT / source_name
+                    relative_source = Path(source_name)
+                    self.assertTrue(source.exists(), source_name)
+                    self.assertTrue(included(relative_source), f"Docker COPY source is ignored: {source_name}")
+                    target = root / destination.removeprefix("/app/")
+                    if source.is_dir():
+                        target.mkdir(parents=True, exist_ok=True)
+                        copied_files = 0
+                        for file in source.rglob("*"):
+                            relative_file = file.relative_to(ROOT)
+                            if file.is_file() and included(relative_file):
+                                packaged = root / destination.removeprefix("/app/") / file.relative_to(source)
+                                packaged.parent.mkdir(parents=True, exist_ok=True)
+                                shutil.copyfile(file, packaged)
+                                copied_files += 1
+                        self.assertGreater(copied_files, 0, f"Docker COPY source has no included files: {source_name}")
+                    else:
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(source, target)
+
+            self.assertTrue((root / "requirements.txt").is_file())
+            self.assertTrue((root / "public/index.html").is_file())
             completed = subprocess.run([
                 sys.executable, "-S", "-c",
-                "import src.live_fetcher.server; from src.live_fetcher.model_adapters import build_default_providers; "
-                "assert set(build_default_providers()) == {('task3','intraday'),('task3','next_day')}",
+                "from pathlib import Path; from src.live_fetcher.operations.server import Application; "
+                "from src.live_fetcher.prediction.model_adapters import build_default_providers; "
+                "assert Application(object(), lambda: {}, 'secret').handle('GET', '/', {})[2] == Path('public/index.html').read_bytes(); "
+                "assert set(build_default_providers()) == {('task1','intraday'),('task2','next_day'),('task3','intraday'),('task3','next_day')}",
             ], cwd=root, capture_output=True, text=True, check=False)
             self.assertEqual(completed.returncode, 0, completed.stderr)
 

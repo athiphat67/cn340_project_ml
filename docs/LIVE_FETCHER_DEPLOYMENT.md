@@ -9,6 +9,11 @@ snapshots, not official SET minute OHLCV.
 No deployment, database migration, hosting project, or scheduler is created by the files
 in this repository. Apply each external step only after review.
 
+Implementation modules are grouped under `src/live_fetcher/market_data/`,
+`prediction/`, `operations/`, and `manual/`. The package root keeps shared constants
+and the `server` and `predict_once` compatibility entrypoints; Docker, API handlers,
+and current scripts import the grouped modules directly.
+
 ## 1. Prepare Supabase
 
 Review and apply [`../supabase/migrations/001_live_market_data.sql`](../supabase/migrations/001_live_market_data.sql),
@@ -70,7 +75,7 @@ export SUPABASE_URL='https://PROJECT.supabase.co'
 export SUPABASE_SERVICE_ROLE_KEY='...'
 export FETCH_ENDPOINT_SECRET='use-a-long-random-value'
 export PORT=7860
-python3.11 -m src.live_fetcher.server
+python3.11 -m src.live_fetcher.operations.server
 ```
 
 Check the read-only endpoints and trigger one authenticated fetch:
@@ -89,6 +94,18 @@ curl --fail -X POST \
 
 `GET /` and `GET /health` never contact Oanor. Only authenticated `POST /fetch`
 fetches and writes data.
+
+The local root and Vercel both serve `public/index.html`. The local server supports
+`/api/health`, `/api/candles`, and `/api/predictions` to keep the same read-only
+dashboard behavior. `/api/predictions?date=YYYY-MM-DD` retains target-date filtering;
+the dashboard uses `origin_date=YYYY-MM-DD` for its selected input date and may filter
+with `source=oanor_set` or `source=mt5_manual`; other source names are rejected. Without a source
+filter, prediction rows include both sources while the slot manifest counts only scheduled Oanor
+slots. A manual-only manifest is labeled unscheduled and does not imply a missed scheduler run.
+Prediction cards show the stored
+execution mode and provenance. `REAL_MODEL` identifies `peer_model` provenance only;
+it is not a production verification claim. Replay dry-runs are not persisted and are
+therefore absent from the live prediction ledger.
 
 ## 3. Free cloud schedule
 
@@ -121,20 +138,29 @@ and `/api/predictions` after each window. A successful Cron SQL run means
 the HTTP request was queued; it does not prove the API succeeded. Confirm
 six distinct intraday rows before 16:00 and six next-day rows after 17:00,
 each with an audit row and a database `created_at` before its deadline.
+Prediction responses also include a read-only `slot_manifest` by target date with its
+`slot_manifest_observed_at` timestamp. `PRESENT` means storage confirmed the persisted row;
+invisible writes and storage read errors remain `UNKNOWN`. Scheduled Oanor slots absent before
+their deadline are `PENDING` and become `MISSED` afterward. Manual MT5 recovery has no autonomous
+schedule, so absent slots remain `UNKNOWN`; dry-run rows are `SIMULATED`. Idle worker ticks reuse
+the last snapshot within a minute and refresh it once per minute. A later successful clock
+response can expose missed slots without inserting placeholder predictions; no clock invocation
+means there is no new telemetry.
 
 ## 4. Closed-market rehearsal
 
 Before enabling the cron job, run a closed-market contract rehearsal:
 
 ```bash
-python3.11 -m src.live_fetcher.predict_once \
+python3.11 -m src.live_fetcher.operations.predict_once \
   --origin-date 2026-09-28 \
   --as-of 2026-09-28T15:56:00+07:00 \
   --dry-run
 ```
 
 The rehearsal should report `expected_slots: 12` and `rows_created: 12` when
-fallback anchors exist. It reads Supabase but does not write predictions or
+fallback anchors exist. The separate manifest summarizes each affected target
+date's 12 expected identities. It reads Supabase but does not write predictions or
 audits. Twelve degraded rows prove only contract/fallback execution, not that
 any peer model is ready. Inspect `model_version`, `status`, and each audit reason.
 `--as-of` is supported only with `--dry-run`; live writes use the real clock.
@@ -203,4 +229,6 @@ produce a complete candle.
 The prediction scheduler uses the reviewed SET calendar snapshot in
 [`../configs/set_trading_calendar.json`](../configs/set_trading_calendar.json), sourced from
 the official SET annual calendar. A new year must be reviewed and added before it is used;
-an unknown year fails closed instead of guessing a next trading day.
+an unknown year fails closed instead of guessing a next trading day. The live policy in
+`src/live_fetcher/prediction/prediction_schedule.py` derives target dates, task/horizon timing, and expected
+slot identities from that calendar and the frozen release cutoffs.
