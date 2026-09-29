@@ -1,0 +1,24 @@
+{
+  "release_id": "task1-preopen-v1",
+  "status": "DEVELOPMENT_ONLY_PREOPEN_WORKFLOW",
+  "sealed_start": "2026-06-12",
+  "feature_cutoff": "15:45",
+  "timezone": "Asia/Bangkok",
+  "threshold": 0.5,
+  "seed": 340,
+  "validation_fraction": 0.2,
+  "models": {
+    "ADVANC": {
+      "kind": "extra_trees",
+      "n_estimators": 192,
+      "max_depth": 8,
+      "min_samples_leaf": 12
+    },
+    "KBANK": {
+      "kind": "forest",
+      "n_estimators": 192,
+      "max_depth": 5,
+      "min_samples_leaf": 20
+    }
+  }
+}
