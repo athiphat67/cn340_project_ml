@@ -19,7 +19,7 @@ from src.live_fetcher.prediction.model_adapters import ModelAdapterError, Task2B
 from src.live_fetcher.market_data.oanor_client import OanorClient, OanorError, normalize_response
 from src.live_fetcher.prediction.prediction_adapter import PredictionAdapterError, prediction_and_audit
 from src.live_fetcher.prediction.prediction_runner import _numeric, run_prediction_batch
-from src.live_fetcher.operations.runtime import make_client
+from src.live_fetcher.operations.runtime import missing_environment
 from src.live_fetcher.operations.server import build_health
 from src.live_fetcher.market_data.supabase_storage import SupabaseStorage
 from test_live_fetcher import FakeResponse, MemoryStorage, ScriptedClient, result_at
@@ -31,6 +31,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ProductionReadinessTests(unittest.TestCase):
+    def test_daily_market_history_is_private_and_source_isolated(self):
+        migration = (ROOT / "supabase/migrations/009_daily_market_history.sql").read_text()
+        importer = (ROOT / "src/live_fetcher/market_data/set_daily_history.py").read_text()
+        self.assertIn("primary key (source, symbol, trade_date)", migration)
+        self.assertIn("alter table public.daily_market_history enable row level security", migration)
+        self.assertIn("revoke all on table public.daily_market_history from public, anon, authenticated", migration)
+        self.assertIn('SOURCE = "set_web_daily"', importer)
+        self.assertNotIn("settrade_web", importer)
+        self.assertIn('"price_basis": "as_published"', importer)
+        self.assertIn("https://www.set.or.th/en/market/product/stock/quote/", importer)
+        self.assertNotIn("SETSMART_API_KEY", importer)
+
     def test_rejects_nonfinite_and_boolean_quotes(self):
         for price, volume in ((float("nan"), 0), (float("inf"), 0), (10, float("nan")), (True, 1)):
             with self.subTest(price=price, volume=volume), self.assertRaises(OanorError):
@@ -46,9 +58,13 @@ class ProductionReadinessTests(unittest.TestCase):
         with self.assertRaises(OanorError):
             client.fetch_quotes(("ADVANC",))
 
-    def test_runtime_honors_base_url(self):
-        with patch.dict("os.environ", {"OANOR_SET_API_KEY": "test", "OANOR_SET_API_BASE_URL": "https://example.invalid/feed"}):
-            self.assertEqual(make_client().url, "https://example.invalid/feed/v1/quote")
+    def test_runtime_accepts_service_credentials_without_retired_provider_key(self):
+        with patch.dict("os.environ", {
+            "SUPABASE_URL": "https://example.invalid",
+            "SUPABASE_SERVICE_ROLE_KEY": "fixture-only",
+            "FETCH_ENDPOINT_SECRET": "fixture-only",
+        }, clear=True):
+            self.assertEqual(missing_environment(), [])
 
     def test_all_current_bucket_minutes_are_rebuilt_without_thirty_minute_delay(self):
         storage = MemoryStorage()
@@ -150,7 +166,7 @@ class ProductionReadinessTests(unittest.TestCase):
         docker = (ROOT / "Dockerfile").read_text()
         self.assertIn("FROM python:3.11-slim", docker)
         self.assertIn("COPY configs/set_trading_calendar.json", docker)
-        self.assertIn("COPY public/index.html /app/public/index.html", docker)
+        self.assertIn("COPY public /app/public", docker)
         self.assertIn("COPY src/task3/deployment", docker)
         config = json.loads((ROOT / "vercel.json").read_text())
         exclusions = config["functions"]["api/**/*.py"]["excludeFiles"]
@@ -213,11 +229,14 @@ class ProductionReadinessTests(unittest.TestCase):
 
             self.assertTrue((root / "requirements.txt").is_file())
             self.assertTrue((root / "public/index.html").is_file())
+            self.assertTrue((root / "public/dashboard/styles.css").is_file())
+            self.assertTrue((root / "public/dashboard/app.js").is_file())
             completed = subprocess.run([
                 sys.executable, "-S", "-c",
                 "from pathlib import Path; from src.live_fetcher.operations.server import Application; "
                 "from src.live_fetcher.prediction.model_adapters import build_default_providers; "
                 "assert Application(object(), lambda: {}, 'secret').handle('GET', '/', {})[2] == Path('public/index.html').read_bytes(); "
+                "assert Application(object(), lambda: {}, 'secret').handle('GET', '/dashboard/app.js', {})[2] == Path('public/dashboard/app.js').read_bytes(); "
                 "assert set(build_default_providers()) == {('task1','intraday'),('task2','next_day'),('task3','intraday'),('task3','next_day')}",
             ], cwd=root, capture_output=True, text=True, check=False)
             self.assertEqual(completed.returncode, 0, completed.stderr)
