@@ -1,8 +1,10 @@
-"""Fetch one Oanor batch, persist observations, and build ready candles."""
+"""Persist one provider batch and build ready polling candles."""
 
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
+import hashlib
+import json
 from typing import Any, Callable
 from uuid import uuid4
 
@@ -54,6 +56,15 @@ def _observation_row(result: SourceBatch, batch_id: str, quote: SourceObservatio
     if source_time > result.received_time:
         raise ValueError("source data time is after receipt time")
     observation_time = floor_minute(source_time)
+    response_hash = result.response_hash
+    if result.source_id != SOURCE:
+        symbol_payload = [
+            quote.provenance, quote.kind.value, quote.symbol, quote.source_symbol,
+            source_time.isoformat(), quote.price, quote.source_volume,
+        ]
+        response_hash = hashlib.sha256(
+            json.dumps(symbol_payload, separators=(",", ":"), ensure_ascii=True).encode("ascii")
+        ).hexdigest()
     return {
         "batch_id": batch_id,
         "symbol": quote.symbol,
@@ -70,7 +81,7 @@ def _observation_row(result: SourceBatch, batch_id: str, quote: SourceObservatio
         "volume_delta": None,
         "latency_ms": result.latency_ms,
         "data_delay_seconds": round((result.received_time - source_time.astimezone(UTC)).total_seconds(), 3),
-        "response_hash": result.response_hash,
+        "response_hash": response_hash,
         "status": "OK",
         "error_message": None,
     }
@@ -180,7 +191,8 @@ def fetch_once(
     for row in observations:
         if row["status"] != "OK":
             continue
-        start, end, day_start = _window(_parse_time(row["source_data_time"]))
+        symbol_source_time = _parse_time(row["source_data_time"])
+        start, end, day_start = _window(symbol_source_time)
         same_day = [
             item for item in storage.observations_between(
                 row["symbol"], day_start.isoformat(), end.isoformat(), source=result.source_id,
@@ -206,7 +218,7 @@ def fetch_once(
         persistable, _, _ = deduplicate_minute_observations(persisted)
         recalculate_volume_deltas(persisted, previous_volume, previous_time)
         storage.upsert_observations(persistable)
-        current_minute = floor_minute(result.source_data_time)
+        current_minute = floor_minute(symbol_source_time)
         prior_minutes = [
             _parse_time(item["observation_time"])
             for item in same_day

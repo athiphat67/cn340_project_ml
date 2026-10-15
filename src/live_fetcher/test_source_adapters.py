@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
 import unittest
+from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from src.live_fetcher import SOURCE, SYMBOLS
@@ -81,6 +82,21 @@ class SourceAdapterTests(unittest.TestCase):
         row = _observation_row(batch, "batch-id", batch.observations["ADVANC"])
         self.assertEqual(row["source"], "market_feed_x")
         self.assertEqual(row["source_symbol"], "ADVANC.X")
+        self.assertNotEqual(row["response_hash"], batch.response_hash)
+
+    def test_oanor_observation_preserves_batch_response_hash(self) -> None:
+        class Client:
+            api_key = "secret"
+            url = "https://example.invalid"
+
+            def fetch_quotes(self, _symbols):
+                return self.result
+
+        client = Client()
+        client.result = self.result
+        batch = OanorSourceAdapter(client).fetch_batch(("ADVANC",))
+        row = _observation_row(batch, "batch-id", batch.observations["ADVANC"])
+        self.assertEqual(row["response_hash"], self.result.response_hash)
 
     def test_non_quote_kind_is_rejected_before_persistence(self) -> None:
         batch = SourceBatch(
@@ -177,6 +193,123 @@ class SourceAdapterTests(unittest.TestCase):
         self.assertEqual(result["recovery"]["retry"], "do_not_retry")
         self.assertTrue(all(row["source"] == "market_feed_x" for row in storage.rows))
 
+    def test_settrade_block_is_persisted_under_its_source_without_fallback(self) -> None:
+        class BlockedSource:
+            source_id = "settrade_web"
+
+            def fetch_batch(self, _symbols):
+                raise SourceError("Settrade HTTP 429", category="blocked")
+
+        class Storage:
+            service_role_key = "secret"
+
+            def upsert_observations(self, rows):
+                self.rows = rows
+
+        storage = Storage()
+        result = fetch_once(BlockedSource(), storage)
+        self.assertEqual(result["recovery"]["error_category"], "blocked")
+        self.assertEqual({row["source"] for row in storage.rows}, {"settrade_web"})
+        self.assertTrue(all(row["status"] == "ERROR" for row in storage.rows))
+
+    def test_non_oanor_revision_hash_is_symbol_local(self) -> None:
+        source_id = "future_provider_x"
+        source_time = datetime(2026, 9, 29, 2, 30, tzinfo=UTC)
+        received = datetime(2026, 9, 29, 2, 32, tzinfo=UTC)
+
+        def batch(response_hash: str, kbank_price: float) -> SourceBatch:
+            observations = {
+                symbol: SourceObservation(
+                    provenance=source_id, kind=DataKind.QUOTE_SNAPSHOT,
+                    source_data_time=source_time, symbol=symbol, source_symbol=symbol,
+                    price=350.0 if symbol == "ADVANC" else kbank_price, source_volume=100.0,
+                )
+                for symbol in ("ADVANC", "KBANK")
+            }
+            return SourceBatch(
+                source_id=source_id, request_time=source_time, received_time=received,
+                latency_ms=1, response_hash=response_hash, source_data_time=source_time,
+                observations=observations,
+            )
+
+        class Source:
+            def __init__(self):
+                self.source_id = source_id
+                self.result = batch("a" * 64, 245.0)
+
+            def fetch_batch(self, _symbols):
+                return self.result
+
+        class Storage:
+            service_role_key = "secret"
+
+            def __init__(self):
+                self.rows = {}
+
+            def upsert_observations(self, rows):
+                for row in rows:
+                    if row["status"] == "OK":
+                        self.rows[(row["symbol"], row["observation_time"])] = row.copy()
+
+            def observation_at(self, symbol, observation_time, **_kwargs):
+                return self.rows.get((symbol, observation_time))
+
+            def observations_between(self, *_args, **_kwargs): return []
+            def previous_observation(self, *_args, **_kwargs): return None
+            def upsert_candles(self, *_args, **_kwargs): pass
+
+        source, storage = Source(), Storage()
+        clock = lambda: received
+        fetch_once(source, storage, clock=clock)
+        source.result = batch("b" * 64, 246.0)
+        second = fetch_once(source, storage, clock=clock)
+        self.assertFalse(second["symbols"]["ADVANC"]["revision_detected"])
+        self.assertTrue(second["symbols"]["KBANK"]["revision_detected"])
+        self.assertNotEqual(
+            storage.rows[("ADVANC", source_time.isoformat())]["response_hash"],
+            storage.rows[("KBANK", source_time.isoformat())]["response_hash"],
+        )
+
+    def test_partial_source_batch_persists_valid_quotes_and_marks_missing_symbols(self) -> None:
+        quote = SourceObservation(
+            provenance="settrade_web", kind=DataKind.QUOTE_SNAPSHOT,
+            source_data_time=self.source_time, symbol="ADVANC", source_symbol="ADVANC",
+            price=210.5, source_volume=1200.0,
+        )
+        batch = SourceBatch(
+            source_id="settrade_web", request_time=self.source_time, received_time=self.source_time,
+            latency_ms=1, response_hash="a" * 64, source_data_time=self.source_time,
+            observations={"ADVANC": quote},
+        )
+
+        class Source:
+            source_id = "settrade_web"
+
+            def fetch_batch(self, _symbols):
+                return batch
+
+        class Storage:
+            service_role_key = "secret"
+
+            def __init__(self):
+                self.rows = {}
+
+            def upsert_observations(self, rows):
+                self.rows.update({row["symbol"]: row.copy() for row in rows})
+
+            def observation_at(self, *_args, **_kwargs): return None
+            def observations_between(self, *_args, **_kwargs): return []
+            def previous_observation(self, *_args, **_kwargs): return None
+            def upsert_candles(self, *_args, **_kwargs): pass
+
+        storage = Storage()
+        result = fetch_once(Source(), storage, clock=lambda: self.source_time)
+        rows = storage.rows
+        self.assertEqual(result["status"], "partial")
+        self.assertEqual(rows["ADVANC"]["status"], "OK")
+        self.assertEqual(rows["ADVANC"]["price"], 210.5)
+        self.assertTrue(all(rows[symbol]["status"] == "NO_DATA" for symbol in SYMBOLS if symbol != "ADVANC"))
+
     def test_source_batch_rejects_naive_source_time(self) -> None:
         with self.assertRaisesRegex(ValueError, "source_data_time must be timezone-aware"):
             SourceBatch(
@@ -244,6 +377,68 @@ class SourceAdapterTests(unittest.TestCase):
         self.assertEqual(candle["source"], "market_feed_x")
         self.assertEqual(candle["source_symbol"], "ADVANC.X")
         self.assertTrue(candle["raw_record_id"].startswith("market_feed_x:"))
+
+    def test_fetch_once_uses_each_quote_source_time_for_its_candle_window(self) -> None:
+        early = datetime(2026, 9, 29, 2, 30, tzinfo=UTC)
+        late = datetime(2026, 9, 29, 2, 31, tzinfo=UTC)
+        batch = SourceBatch(
+            source_id="settrade_web", request_time=early, received_time=datetime(2026, 9, 29, 2, 32, tzinfo=UTC),
+            latency_ms=1, response_hash="z" * 64, source_data_time=late,
+            observations={symbol: SourceObservation(
+                provenance="settrade_web", kind=DataKind.QUOTE_SNAPSHOT, source_data_time=source_time,
+                symbol=symbol, source_symbol=symbol, price=100.0, source_volume=10.0,
+            ) for symbol, source_time in (("ADVANC", early), ("KBANK", late))},
+        )
+
+        class Source:
+            source_id = "settrade_web"
+
+            def fetch_batch(self, _symbols):
+                return batch
+
+        class Storage:
+            service_role_key = "secret"
+
+            def __init__(self):
+                self.queries = []
+                self.observations = {
+                    "ADVANC": [{"symbol": "ADVANC", "source": "settrade_web", "status": "OK",
+                                "observation_time": "2026-09-29T02:30:00+00:00", "source_volume": 10.0,
+                                "volume_delta": 1.0, "price": 100.0, "response_hash": "a"}],
+                    "KBANK": [
+                        {"symbol": "KBANK", "source": "settrade_web", "status": "OK",
+                         "observation_time": "2026-09-29T02:30:00+00:00", "source_volume": 10.0,
+                         "volume_delta": 1.0, "price": 100.0, "response_hash": "a"},
+                        {"symbol": "KBANK", "source": "settrade_web", "status": "OK",
+                         "observation_time": "2026-09-29T02:31:00+00:00", "source_volume": 11.0,
+                         "volume_delta": 1.0, "price": 101.0, "response_hash": "b"},
+                    ],
+                }
+
+            def upsert_observations(self, _rows): pass
+            def observation_at(self, *_args, **_kwargs): return None
+            def observations_between(self, symbol, start, end, **_kwargs):
+                self.queries.append((symbol, end))
+                return [row.copy() for row in self.observations.get(symbol, [])
+                        if start <= row["observation_time"] < end]
+            def previous_observation(self, *_args, **_kwargs): return None
+            def upsert_candles(self, *_args, **_kwargs): pass
+
+        storage = Storage()
+        starts = {}
+
+        def capture_empty(_rows, *, symbol, start, **_kwargs):
+            starts.setdefault(symbol, start.isoformat())
+            return []
+
+        with patch("src.live_fetcher.market_data.fetch_once.build_closed_candles", return_value=[]), \
+                patch("src.live_fetcher.market_data.fetch_once.empty_closed_buckets", side_effect=capture_empty):
+            fetch_once(Source(), storage)
+        end_by_symbol = {symbol: end for symbol, end in storage.queries if symbol in {"ADVANC", "KBANK"}}
+        self.assertEqual(end_by_symbol["ADVANC"], "2026-09-29T02:31:00+00:00")
+        self.assertEqual(end_by_symbol["KBANK"], "2026-09-29T02:32:00+00:00")
+        self.assertEqual(starts["ADVANC"], "2026-09-29T00:00:00+07:00")
+        self.assertEqual(starts["KBANK"], "2026-09-29T09:35:00+07:00")
 
     def test_oanor_recovery_fields_classify_entitlement_and_transient_failures(self) -> None:
         from src.live_fetcher.market_data.fetch_once import fetch_once

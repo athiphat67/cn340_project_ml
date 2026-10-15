@@ -1,164 +1,138 @@
 <!doctype html>
-<html lang="en">
+<html lang="th">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
   <title>SET Live Fetcher · ตลาดหุ้นไทย</title>
-  <style>
-    :root { color-scheme: dark; font-family: Inter, ui-sans-serif, system-ui, sans-serif; background:#080d1b; color:#eef3ff; }
-    * { box-sizing:border-box; } body { width:100%; max-width:1680px; margin:auto; padding:30px clamp(16px,3vw,48px) 42px; }
-    header { display:flex; align-items:flex-end; justify-content:space-between; gap:18px; flex-wrap:wrap; }
-    h1 { margin:0; font-size:clamp(1.8rem,4vw,3rem); letter-spacing:-.04em; } h2 { margin:0; font-size:1.25rem; }
-    .muted, dt, .note { color:#9aa8c2; } .subtitle { margin-top:5px; color:#9aa8c2; font-size:.95rem; }
-    #overall { font-weight:800; text-transform:uppercase; letter-spacing:.08em; color:#70e2ac; }
-    .market-status { display:flex; align-items:center; gap:10px; margin-top:12px; padding:10px 14px; border:1px solid #2b3a5b; border-radius:12px; background:#101a2d; }
-    .market-dot { width:10px; height:10px; border-radius:50%; background:#70e2ac; box-shadow:0 0 12px #70e2ac; } .market-dot.closed { background:#9aa8c2; box-shadow:none; }
-    .toolbar { display:flex; align-items:center; gap:12px; flex-wrap:wrap; margin:26px 0 18px; }
-    select { background:#121b31; color:inherit; border:1px solid #425276; border-radius:9px; padding:9px 13px; font:inherit; }
-    .grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; }
-    .card { background:linear-gradient(145deg,#141e35,#10182b); border:1px solid #2b3a5b; border-radius:18px; padding:20px; box-shadow:0 14px 36px #0003; }
-    .card-head { display:flex; align-items:center; justify-content:space-between; gap:12px; }
-    .symbol-label { color:#9aa8c2; font-size:.76rem; letter-spacing:.12em; text-transform:uppercase; }
-    .badge { border-radius:999px; padding:6px 11px; font-size:.72rem; font-weight:800; letter-spacing:.08em; }
-    .HEALTHY { background:#103b2b; color:#70e2ac; } .MARKET_CLOSED { background:#273552; color:#c1cce1; }
-    .STALE,.NO_DATA { background:#493715; color:#ffd477; } .ERROR { background:#4b2029; color:#ff9caf; }
-    .quote { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin:18px 0 10px; }
-    .price { font-size:clamp(1.8rem,4vw,2.5rem); font-weight:850; letter-spacing:-.04em; color:#72e6ad; }
-    .quote-time { text-align:right; font-size:.78rem; color:#a9b5ca; }
-    .chart-wrap { margin-top:16px; border:1px solid #273653; border-radius:13px; overflow:hidden; background:#0c1426; }
-    .chart-title { display:flex; justify-content:space-between; gap:10px; padding:11px 13px 0; font-size:.82rem; color:#c9d4e9; }
-    .chart-tools { display:flex; align-items:center; gap:6px; padding:9px 12px 0; }
-    .chart-tools button { min-width:34px; padding:5px 9px; background:#17233a; color:#d7e2f5; border:1px solid #344666; border-radius:7px; font:inherit; cursor:pointer; }
-    .chart-tools button:hover { background:#223250; } .chart-tools button:focus-visible { outline:2px solid #72e6ad; outline-offset:2px; }
-    .chart-hint { margin-left:5px; color:#92a1bd; font-size:.72rem; }
-    .chart { min-height:340px; padding:8px 10px 12px; } svg { width:100%; height:320px; display:block; }
-    .chart svg { cursor:grab; touch-action:none; user-select:none; } .chart svg.dragging { cursor:grabbing; }
-    .ohlc { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-top:12px; }
-    .metric { background:#101a2d; border:1px solid #273653; border-radius:10px; padding:9px 10px; }
-    .metric span { display:block; color:#92a1bd; font-size:.7rem; text-transform:uppercase; letter-spacing:.07em; }
-    .metric strong { display:block; margin-top:3px; font-size:.9rem; }
-    .health { margin-top:16px; border-top:1px solid #2a3855; padding-top:14px; }
-    dl { display:grid; grid-template-columns:1fr 1.25fr; gap:7px 14px; margin:0; font-size:.82rem; } dd { margin:0; text-align:right; overflow-wrap:anywhere; }
-    .candles { margin-top:15px; } .candles-title { font-size:.82rem; color:#cbd6e9; margin-bottom:5px; }
-    .row { display:flex; justify-content:space-between; gap:14px; padding:3px 0; font-size:.82rem; } .ready { color:#70e2ac; } .missing { color:#ffd477; }
-    footer { margin-top:22px; padding-top:16px; border-top:1px solid #2a3855; display:flex; gap:24px; flex-wrap:wrap; color:#aab7ce; font-size:.88rem; }
-    .empty { display:grid; place-items:center; min-height:220px; color:#9aa8c2; font-size:.9rem; text-align:center; }
-    .prediction-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:10px; margin-top:14px; }
-    .prediction-item { background:#101a2d; border:1px solid #273653; border-radius:10px; padding:12px; }
-    .prediction-item strong,.prediction-item span { display:block; margin-top:5px; }
-    .prediction-item small { color:#9aa8c2; }
-    .prediction-summary { margin-top:8px; }
-    @media (max-width:900px) { .grid{grid-template-columns:1fr} }
-    @media (max-width:600px) { body{padding:22px 13px 34px}.card{padding:15px}.ohlc{grid-template-columns:repeat(2,1fr)}.quote{align-items:flex-start;flex-direction:column}.quote-time{text-align:left}.chart{min-height:285px;padding:6px}.chart svg{height:265px} }
-  </style>
+  <link rel="stylesheet" href="/dashboard/styles.css">
 </head>
 <body>
-  <header><div><h1>SET Live Fetcher</h1><div class="subtitle">แดชบอร์ดติดตามราคาหุ้นไทยจากข้อมูล Oanor · ไม่ใช่ official minute OHLCV</div><div class="market-status"><span id="market-dot" class="market-dot"></span><strong id="market-label">กำลังตรวจสอบสถานะตลาด…</strong><span id="market-session" class="muted"></span></div></div><div id="overall">กำลังโหลด…</div></header>
-  <div class="toolbar"><label for="trade-date">วันที่ข้อมูลเข้า</label><input id="trade-date" type="date"><label for="prediction-source">แหล่งข้อมูลผลทำนาย</label><select id="prediction-source"><option value="">ทุกแหล่ง</option><option value="oanor_set">Oanor live</option><option value="mt5_manual">MT5 manual recovery</option></select><label for="interval">ช่วงเวลา</label><select id="interval"><option selected>1m</option><option>5m</option><option>10m</option><option>30m</option><option value="1d">1d · รายวัน</option></select><span class="muted">รีเฟรชอัตโนมัติทุก 45 วินาที · หมุนล้อเพื่อซูม · ลากเพื่อเลื่อน</span></div>
-  <main class="grid" id="cards"></main>
-  <section class="card" style="margin-top:22px" aria-labelledby="predictions-title"><h2 id="predictions-title">ผลทำนาย</h2><p class="note">REAL_MODEL ระบุแหล่งผลจาก peer model เท่านั้น ไม่ใช่การยืนยัน production · Replay dry-run ไม่ถูกบันทึกใน ledger นี้</p><p id="prediction-state" class="note">กำลังโหลดผลทำนาย…</p><p id="slot-state" class="note prediction-summary"></p><div id="predictions" class="prediction-grid"></div></section>
-  <footer><span>Database: <strong id="database">—</strong></span><span>Updated: <strong id="updated">—</strong></span></footer>
-  <script>
-    const symbols=['ADVANC','KBANK'];
-    const fields=[['ข้อมูลต้นทางล่าสุด','last_source_data_time',true],['นาที observation','last_observation_time',true],['รับข้อมูลล่าสุด','last_successful_received_time',true],['Latency','latency_ms',false,' ms'],['Data delay','data_delay_seconds',false,' s'],['พร้อมสร้างแท่ง','candle_ready']];
-    const text=(value,date,suffix='')=>value==null||value===''?'—':date?new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'medium',timeZone:'Asia/Bangkok'}).format(new Date(value)):`${value}${suffix}`;
-    const num=value=>value==null||value===''?'—':Number(value).toFixed(2);
-    const chartViews=new Map();
-    function drawChart(node,rows,interval,tradeDate,view){
-      node.replaceChildren(); if(!rows.length){const empty=document.createElement('div');empty.className='empty';empty.textContent='No complete candles yet';node.append(empty);return;}
-      view.count=Math.min(rows.length,Math.max(8,view.count||rows.length));view.start=Math.min(Math.max(0,view.start||0),rows.length-view.count);
-      const visible=rows.slice(view.start,view.start+view.count),w=1000,h=320,p={l:62,r:20,t:22,b:44}, prices=visible.flatMap(c=>[+c.high,+c.low]), rawMax=Math.max(...prices),rawMin=Math.min(...prices),rawSpan=rawMax-rawMin||Math.max(rawMax*.01,1),span=rawSpan*1.16/(view.zoom||1),center=view.yCenter??((rawMax+rawMin)/2),min=center-span/2,max=center+span/2;
-      const y=v=>h-p.b-((v-min)/span)*(h-p.t-p.b), step=(w-p.l-p.r)/visible.length, ns='http://www.w3.org/2000/svg';
-      const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',`0 0 ${w} ${h}`);svg.setAttribute('role','img');svg.setAttribute('aria-label','OHLC candle chart');
-      const add=(tag,attrs,textValue)=>{const el=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,v));if(textValue!=null)el.textContent=textValue;svg.append(el);return el;};
-      const ticks=4;
-      for(let i=0;i<=ticks;i++){const r=i/ticks,yy=p.t+r*(h-p.t-p.b),value=max-r*span;add('line',{x1:p.l,x2:w-p.r,y1:yy,y2:yy,stroke:'#233452','stroke-dasharray':'3 5'});add('text',{x:p.l-9,y:yy+4,fill:'#93a3c1','font-size':'12','text-anchor':'end'},value.toFixed(2));}
-      add('line',{x1:p.l,x2:p.l,y1:p.t,y2:h-p.b,stroke:'#61708b'});add('line',{x1:p.l,x2:w-p.r,y1:h-p.b,y2:h-p.b,stroke:'#61708b'});
-      const labelEvery=Math.max(1,Math.ceil(visible.length/6));
-      visible.forEach((c,i)=>{const x=p.l+step*i+step/2,up=+c.close>=+c.open,color=up?'#63dfa5':'#ff7189',wick=document.createElementNS(ns,'line');wick.setAttribute('x1',x);wick.setAttribute('x2',x);wick.setAttribute('y1',y(+c.high));wick.setAttribute('y2',y(+c.low));wick.setAttribute('stroke',color);wick.setAttribute('stroke-width','1.4');svg.append(wick);const body=document.createElementNS(ns,'rect'),top=y(Math.max(+c.open,+c.close)),bottom=y(Math.min(+c.open,+c.close));body.setAttribute('x',x-Math.max(2,step*.27));body.setAttribute('y',top);body.setAttribute('width',Math.max(4,step*.54));body.setAttribute('height',Math.max(2,bottom-top));body.setAttribute('fill',color);body.setAttribute('opacity',c.health==='healthy'?'1':c.health==='degraded'?'.62':c.health==='invalid'?'.32':'.48');body.setAttribute('rx','2');const quality=`${c.health||'unknown'} · ${c.actual_observations??'?'}/${c.expected_observations??'?'} observations · ${c.source||'oanor_set'} · ${(c.quality_flags||[]).join(', ')||'quality flags unavailable'}`;body.setAttribute('aria-label',quality);body.appendChild(document.createElementNS(ns,'title')).textContent=quality;svg.append(body);if(i%labelEvery===0||i===visible.length-1){const raw=c.timestamp||c.observation_time;const label=interval==='1d'?new Intl.DateTimeFormat('th-TH',{day:'numeric',month:'short',year:'2-digit',timeZone:'Asia/Bangkok'}).format(new Date(`${tradeDate}T00:00:00+07:00`)):raw?new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Bangkok'}).format(new Date(raw)):'';add('text',{x,y:h-p.b+22,fill:'#93a3c1','font-size':'11','text-anchor':'middle'},label);}});add('text',{x:12,y:p.t-6,fill:'#aebbd1','font-size':'11'},'ราคา');add('text',{x:w-p.r,y:h-8,fill:'#aebbd1','font-size':'11','text-anchor':'end'},interval==='1d'?'วันที่':'เวลา');node.append(svg);
-    }
-    const thaiDate=value=>new Intl.DateTimeFormat('th-TH',{dateStyle:'full',timeZone:'Asia/Bangkok'}).format(new Date(`${value}T00:00:00+07:00`));
-    const todayThai=()=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return `${parts.find(p=>p.type==='year').value}-${parts.find(p=>p.type==='month').value}-${parts.find(p=>p.type==='day').value}`;};
-    function statusThai(status){return ({HEALTHY:'ปกติ',MARKET_CLOSED:'ตลาดปิด',STALE:'ข้อมูลล่าช้า',NO_DATA:'ยังไม่มีข้อมูล',ERROR:'ผิดพลาด'}[status]||status||'ไม่ทราบสถานะ');}
-    async function getCandles(symbol,interval,tradeDate){const sourceInterval=interval==='1d'?'1m':interval;const r=await fetch(`/api/candles?symbol=${symbol}&interval=${sourceInterval}&date=${encodeURIComponent(tradeDate)}&limit=500`,{cache:'no-store'});if(!r.ok)throw Error();const rows=(await r.json()).candles||[];if(interval==='1d'&&rows.length){const prices=rows.map(c=>c.price).filter(v=>v!=null&&v!==''&&Number.isFinite(Number(v))).map(Number);return prices.length?[{open:prices[0],high:Math.max(...prices),low:Math.min(...prices),close:prices[prices.length-1],timestamp:rows[rows.length-1].observation_time,health:'unknown',source:'oanor_set',quality_flags:['POLLING_DAILY_SUMMARY']}]:[];}return interval==='1m'?rows.map(c=>({...c,open:c.price,high:c.price,low:c.price,close:c.price,timestamp:c.observation_time})):rows;}
-    function metric(label,value){const box=document.createElement('div');box.className='metric';box.innerHTML=`<span>${label}</span><strong>${value}</strong>`;return box;}
-    async function loadPredictions(tradeDate){
-      const query=new URLSearchParams({origin_date:tradeDate});const source=document.querySelector('#prediction-source').value;if(source)query.set('source',source);
-      const response=await fetch(`/api/predictions?${query}`,{cache:'no-store'});
-      if(!response.ok)throw Error('Prediction API unavailable');
-      const data=await response.json();data.predictions=(data.predictions||[]).sort((a,b)=>a.symbol.localeCompare(b.symbol)||a.prediction_type.localeCompare(b.prediction_type)||a.task.localeCompare(b.task)||String(a.source).localeCompare(String(b.source)));return data;
-    }
-    function showPredictions(data,tradeDate){
-      const rows=data.predictions||[];
-      const node=document.querySelector('#predictions');node.replaceChildren();
-      document.querySelector('#prediction-state').textContent=rows.length?`${rows.length} ช่องผลลัพธ์ · baseline/fallback ไม่ใช่คะแนนโมเดล`:'ยังไม่มีผลสำหรับวันที่เลือก';
-      const manifests=(data.slot_manifest||[]).map(manifest=>({...manifest,slots:(manifest.slots||[]).filter(slot=>slot.origin_trade_date===tradeDate)})).filter(manifest=>manifest.slots.length);
-      const slots=manifests.flatMap(manifest=>manifest.slots.map(slot=>({...slot,manifest_source:manifest.source,schedule_applicable:manifest.schedule_applicable})));
-      const sourceLabel=[...new Set(manifests.map(manifest=>manifest.schedule_applicable?`${manifest.source} scheduled slots`:`${manifest.source||'source'} observation only · no scheduled obligation`))].join(' · ');
-      const observed=data.slot_manifest_observed_at,age=observed?Date.now()-Date.parse(observed):Infinity,slotNode=document.querySelector('#slot-state');
-      if(!slots.length)slotNode.textContent=`สถานะช่องผลลัพธ์: UNKNOWN · ${sourceLabel||'ไม่มี manifest สำหรับวันที่เลือก'}`;
-      else if(!Number.isFinite(age)||age>180000)slotNode.textContent=`สถานะช่องผลลัพธ์: STALE · ${sourceLabel} · manifest ณ ${text(observed,true)}`;
-      else{const counts={};for(const slot of slots)counts[slot.state]=(counts[slot.state]||0)+1;slotNode.textContent=`${sourceLabel} · สถานะช่องผลลัพธ์ (${slots.length} ช่อง): ${Object.entries(counts).map(([state,count])=>`${state} ${count}`).join(' · ')} · ตรวจเมื่อ ${text(observed,true)}${counts.MISSED?' · MISSED คือไม่พบแถว ไม่ยืนยันว่า scheduler ทำงาน':''}${data.slot_manifest_notes?.length?` · manifest บางแหล่งอ่านไม่ได้: ${data.slot_manifest_notes.join(', ')}`:''}`;}
-      for(const row of rows){
-        const card=document.createElement('article');card.className='prediction-item';
-        const title=document.createElement('strong');title.textContent=`${row.symbol} · ${row.task} · ${row.prediction_type==='next_day'?'วันถัดไป':'วันนี้'}`;
-        const output=document.createElement('span');output.textContent=row.prediction_label??num(row.prediction_value);
-        const audit=row.prediction_audit||{},details=row.input_quality_details||{};
-        const status=document.createElement('small');status.textContent=`${row.display_kind||'UNKNOWN'} · ${row.status||'UNKNOWN'} · ${row.real_model_accuracy_eligible?'strict accuracy eligible':'not strict accuracy eligible'} · ${row.persisted_before_deadline===true?'persisted before deadline':row.persisted_before_deadline===false?'persisted late':'persistence time unknown'}`;
-        const provenance=document.createElement('small');provenance.textContent=`source ${row.source||'unknown'} · ${details.execution_mode||'mode unknown'} · run ${details.run_id||'unknown'} · ${row.model_version||'version unknown'}`;
-        const quality=document.createElement('small');quality.textContent=`input ${row.input_quality||'unknown'} · ${details.reason||details.feature_snapshot_error||'quality detail unavailable'} · provider ${details.provider||'unknown'} · type ${details.source_type||'unknown'} · is_live ${details.is_live??'unknown'} · snapshot ${details.feature_snapshot||'unknown'} · source time ${text(details.source_data_time,true)} · raw hash ${details.raw_sha256||'unknown'}`;
-        const timing=document.createElement('small');timing.textContent=`origin ${row.origin_trade_date||'unknown'} → target ${row.target_trade_date||'unknown'} · cutoff ${text(row.feature_cutoff,true)} · issued ${text(row.generated_at,true)} · audit ${audit.quality_status||'unknown'}`;
-        card.append(title,output,status,provenance,quality,timing);
-        if(audit?.fallback_reason){const reason=document.createElement('small');reason.textContent=audit.fallback_reason;card.append(reason);}
-        node.append(card);
-      }
-    }
-    async function buildCard(symbol,health,interval,tradeDate){
-      const card=document.createElement('section');card.className='card';
-      const head=document.createElement('div');head.className='card-head';head.innerHTML=`<div><div class="symbol-label">SET equity</div><h2>${symbol}</h2></div><span class="badge ${health.status||'ERROR'}">${statusThai(health.status)}</span>`;card.append(head);
-      const wrap=document.createElement('div');wrap.className='chart-wrap';const title=document.createElement('div');title.className='chart-title';title.innerHTML=`<strong>${interval==='1m'?'Price · 1m observations':`OHLC · ${interval}`}</strong><span class="muted">${thaiDate(tradeDate)}</span>`;wrap.append(title);const tools=document.createElement('div');tools.className='chart-tools';const chart=document.createElement('div');chart.className='chart';const viewKey=`${symbol}:${interval}:${tradeDate}`,view=chartViews.get(viewKey)||{start:0,count:0,zoom:1};chartViews.set(viewKey,view);const redraw=rows=>drawChart(chart,rows,interval,tradeDate,view);const candles=[];for(const [label,factor] of [['−',1.25],['+',.8]]){const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-label',factor>1?'ซูมออก':'ซูมเข้า');button.addEventListener('click',()=>{const total=candles.length;if(!total)return;if(total===1){view.zoom=Math.min(20,Math.max(1,(view.zoom||1)/factor));}else{const next=Math.min(total,Math.max(Math.min(8,total),Math.round(view.count*factor)));const middle=view.start+view.count/2;view.count=next;view.start=Math.max(0,Math.min(total-next,Math.round(middle-next/2)));}redraw(candles);});tools.append(button);}const reset=document.createElement('button');reset.type='button';reset.textContent='รีเซ็ต';reset.addEventListener('click',()=>{view.start=0;view.count=candles.length;view.zoom=1;view.yCenter=null;redraw(candles);});tools.append(reset);const hint=document.createElement('span');hint.className='chart-hint';hint.textContent='ล้อเมาส์: ซูม · ลาก: เลื่อน';tools.append(hint);wrap.append(tools,chart);card.append(wrap);
-      chart.addEventListener('wheel',event=>{event.preventDefault();const total=candles.length;if(!total)return;if(total===1){view.zoom=Math.min(20,Math.max(1,(view.zoom||1)*(event.deltaY<0?1.25:.8)));}else{const ratio=Math.max(0,Math.min(1,(event.clientX-chart.getBoundingClientRect().left)/chart.clientWidth)),anchor=view.start+view.count*ratio,next=Math.min(total,Math.max(Math.min(8,total),Math.round(view.count*(event.deltaY<0?.8:1.25))));view.count=next;view.start=Math.max(0,Math.min(total-next,Math.round(anchor-ratio*next)));}redraw(candles);},{passive:false});let dragX=0,dragY=0,dragStart=0,dragCenter=0;chart.addEventListener('pointerdown',event=>{if(!event.target.closest('svg'))return;chart.setPointerCapture(event.pointerId);dragX=event.clientX;dragY=event.clientY;dragStart=view.start;const prices=candles.flatMap(c=>[+c.high,+c.low]);dragCenter=view.yCenter??(Math.max(...prices)+Math.min(...prices))/2;chart.querySelector('svg')?.classList.add('dragging');});chart.addEventListener('pointermove',event=>{if(!chart.hasPointerCapture(event.pointerId))return;if(candles.length===1){const prices=candles.flatMap(c=>[+c.high,+c.low]),base=Math.max(...prices)-Math.min(...prices)||Math.max(Math.max(...prices)*.01,1);view.yCenter=dragCenter+(event.clientY-dragY)/chart.clientHeight*(base*1.16/(view.zoom||1));}else{const delta=event.clientX-dragX,step=chart.clientWidth/view.count;view.start=Math.max(0,Math.min(candles.length-view.count,dragStart-Math.round(delta/step)));}redraw(candles);chart.querySelector('svg')?.classList.add('dragging');});const endDrag=event=>{if(chart.hasPointerCapture(event.pointerId))chart.releasePointerCapture(event.pointerId);chart.querySelector('svg')?.classList.remove('dragging');};chart.addEventListener('pointerup',endDrag);chart.addEventListener('pointercancel',endDrag);
-      try{const loaded=await getCandles(symbol,interval,tradeDate);candles.push(...loaded);redraw(candles);}catch(_){chart.className='chart empty';chart.textContent='ไม่สามารถโหลดกราฟได้';}
-      if(interval==='1d'){title.querySelector('strong').textContent='1d · สรุป polling (อาจไม่ครบวัน)';}
-      const latest=candles[candles.length-1];const quote=document.createElement('div');quote.className='quote';quote.innerHTML=`<div class="price">${num(latest?.close)}</div><div class="quote-time">ราคาล่าสุดของวันที่เลือก<br>${text(latest?.timestamp,true)}</div>`;card.insertBefore(quote,wrap);
-      const ohlc=document.createElement('div');ohlc.className='ohlc';[['Open',latest?.open],['High',latest?.high],['Low',latest?.low],['Close',latest?.close]].forEach(([label,value])=>ohlc.append(metric(label,num(value))));card.append(ohlc);
-      const healthBox=document.createElement('div');healthBox.className='health';const list=document.createElement('dl');for(const [label,key,date,suffix] of fields){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text(health[key],date,suffix);list.append(dt,dd);}healthBox.append(list);const candlesBox=document.createElement('div');candlesBox.className='candles';const candlesTitle=document.createElement('div');candlesTitle.className='candles-title';candlesTitle.textContent='แท่งเทียนล่าสุดที่สมบูรณ์';candlesBox.append(candlesTitle);for(const item of ['5m','10m','30m']){const row=document.createElement('div');row.className='row';const info=health.candles?.[item]||{};const label=document.createElement('span');label.textContent=item;const quality=document.createElement('span');quality.className=info.available&&info.health==='healthy'?'ready':'missing';quality.textContent=info.available?`${info.health||'unknown'} · ${info.actual_observations??'?'}/${info.expected_observations??'?'} · ${(info.quality_flags||[]).join(', ')||'quality flags unavailable'} · ${text(info.last_candle_bar_end,true)}`:'missing';row.append(label,quality);candlesBox.append(row);}healthBox.append(candlesBox);if(health.error){const err=document.createElement('div');err.className='note';err.textContent=`ข้อผิดพลาดล่าสุด: ${health.error}`;healthBox.append(err);}card.append(healthBox);return card;
-    }
-    let refreshRequest=0;
-    async function refresh(){
-      const request=++refreshRequest;
-      try{
-        const r=await fetch('/api/health',{cache:'no-store'});
-        if(!r.ok)throw Error('Health API unavailable');
-        const data=await r.json();
-        const interval=document.querySelector('#interval').value,tradeDate=document.querySelector('#trade-date').value;
-        const [built,predictions]=await Promise.all([
-          Promise.all(symbols.map(symbol=>buildCard(symbol,data.symbols?.[symbol]||{},interval,tradeDate))),
-          loadPredictions(tradeDate).catch(()=>null),
-        ]);
-        if(request!==refreshRequest)return;
-        document.querySelector('#overall').textContent=`สถานะระบบ: ${data.status==='healthy'?'ปกติ':data.status==='degraded'?'มีข้อควรตรวจสอบ':'ผิดพลาด'}`;
-        document.querySelector('#database').textContent=data.database||'—';
-        document.querySelector('#updated').textContent=text(data.checked_at,true);
-        const knownMarket=typeof data.market_open==='boolean',isOpen=data.market_open===true;
-        document.querySelector('#market-dot').classList.toggle('closed',!isOpen);
-        document.querySelector('#market-label').textContent=knownMarket?(isOpen?'ช่วงเก็บข้อมูล SET':'ตลาด SET ปิด'):'ไม่ทราบสถานะตลาด';
-        document.querySelector('#market-session').textContent=data.market_session==='morning'?'ช่วงเช้า (09:30–12:30 รวม pre-open)':data.market_session==='afternoon'?'ช่วงบ่าย (13:30–16:40 รวม auction)':'';
-        document.querySelector('#cards').replaceChildren(...built);
-        if(predictions===null){document.querySelector('#prediction-state').textContent='โหลดผลทำนายไม่ได้ · ข้อมูลอาจไม่เป็นปัจจุบัน';}
-        else showPredictions(predictions,tradeDate);
-      }catch(_){
-        if(request!==refreshRequest)return;
-        document.querySelector('#overall').textContent='สถานะระบบ: ไม่พร้อมใช้งาน · ข้อมูลที่ค้างบนหน้าอาจล้าสมัย';
-        document.querySelector('#database').textContent='ไม่ทราบสถานะ';
-        document.querySelector('#market-label').textContent='ไม่ทราบสถานะตลาด';
-        document.querySelector('#market-session').textContent='';
-        document.querySelector('#market-dot').classList.add('closed');
-        document.querySelectorAll('.badge').forEach(badge=>{badge.className='badge ERROR';badge.textContent='ตรวจสอบข้อมูลไม่ได้';});
-        document.querySelector('#prediction-state').textContent='ตรวจสอบผลทำนายไม่ได้ · ข้อมูลอาจไม่เป็นปัจจุบัน';
-      }
-    }
-    const dateInput=document.querySelector('#trade-date');dateInput.value=todayThai();dateInput.max=todayThai();document.querySelector('#interval').addEventListener('change',refresh);document.querySelector('#prediction-source').addEventListener('change',refresh);dateInput.addEventListener('change',refresh);refresh();setInterval(refresh,45000);
-  </script>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="เมนูหลัก">
+      <a class="brand" href="#/overview" aria-label="SET Live Fetcher ภาพรวม">
+        <span class="brand-mark" aria-hidden="true">↗</span>
+        <span><strong>SET Live Fetcher</strong><small>Market workspace</small></span>
+      </a>
+      <nav class="primary-nav" aria-label="หน้าหลัก">
+        <a href="#/overview" data-nav="overview"><span aria-hidden="true">▦</span> ภาพรวม</a>
+        <a href="#/stock/ADVANC" data-nav="stock"><span aria-hidden="true">◷</span> หุ้นรายตัว</a>
+        <a href="#/predictions" data-nav="predictions"><span aria-hidden="true">≡</span> Predict log</a>
+        <a href="#/analysis" data-nav="analysis"><span aria-hidden="true">⌁</span> Analysis</a>
+        <a href="#/health" data-nav="health"><span aria-hidden="true">♡</span> Health</a>
+        <a href="#/data" data-nav="data"><span aria-hidden="true">▤</span> Data status</a>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="connection-dot" id="sidebar-dot"></span>
+        <span><strong id="sidebar-status">กำลังตรวจสอบ</strong><small id="sidebar-updated">รอสถานะ API</small></span>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <header class="topbar">
+        <div class="page-heading">
+          <p class="eyebrow">ตลาดหุ้นไทย · Settrade snapshots</p>
+          <h1 id="page-title">ภาพรวม</h1>
+          <p class="subtitle" id="page-subtitle">ภาพรวมข้อมูลราคาและสถานะหุ้นที่ติดตาม</p>
+        </div>
+        <div class="topbar-actions">
+          <div class="market-status" aria-live="polite">
+            <span id="market-dot" class="market-dot"></span>
+            <span><strong id="market-label">กำลังตรวจสอบสถานะตลาด…</strong><small id="market-session"></small></span>
+          </div>
+          <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" aria-label="เปลี่ยนเป็นธีมสว่าง">
+            <span aria-hidden="true" id="theme-icon">☼</span><span id="theme-label">ธีมสว่าง</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="system-banner" aria-live="polite">
+        <span id="overall">กำลังโหลดสถานะระบบ…</span>
+        <span>Database: <strong id="database">—</strong></span><span id="page-api-status" aria-live="polite">API: รอผล</span>
+        <span>อัปเดต: <strong id="updated">—</strong></span>
+      </div>
+
+      <div class="toolbar" aria-label="ตัวกรองข้อมูล">
+        <span id="trade-date-control" class="control-group">
+          <label for="trade-date">วันที่ข้อมูลเข้า</label>
+          <input id="trade-date" type="date" aria-describedby="date-error"><span id="date-error" class="field-error" role="alert"></span>
+        </span>
+        <span id="history-range-control" class="control-group" hidden>
+          <label for="history-from">Daily history</label>
+          <input id="history-from" type="date" aria-label="Daily history start date">
+          <span aria-hidden="true">to</span>
+          <input id="history-to" type="date" aria-label="Daily history end date">
+          <span id="history-error" class="field-error" role="alert"></span>
+        </span>
+        <span id="interval-control" class="control-group">
+          <label for="interval">ช่วงเวลา</label>
+          <select id="interval"><option selected>1m</option><option>5m</option><option>10m</option><option>30m</option><option value="1d">1d · รายวัน</option></select>
+        </span>
+        <span id="stock-control" class="control-group" hidden>
+          <label for="stock-symbol">หุ้น</label>
+          <select id="stock-symbol"></select>
+        </span>
+        <span class="refresh-note">รีเฟรชทุก 45 วินาที</span>
+      </div>
+
+      <section class="page-view" id="view-overview" data-view="overview" aria-labelledby="overview-title">
+        <div class="section-heading"><div><h2 id="overview-title">หุ้นที่ติดตาม</h2><p class="note">Settrade quote snapshots · แท่ง 1m/5m/10m/30m เป็นค่าประมาณจากการ polling ไม่ใช่ official OHLC</p><p class="note">เลือกหุ้นจากเมนู “หุ้นรายตัว” เพื่อดูกราฟและสถานะโดยละเอียด</p></div><span class="view-count" id="symbol-count">2 symbols</span></div>
+        <main class="grid" id="cards"></main>
+      </section>
+
+      <section class="page-view" id="view-stock" data-view="stock" aria-labelledby="stock-title" hidden>
+        <div class="section-heading"><div><h2 id="stock-title">รายละเอียดหุ้น</h2><p class="note">ราคา snapshot และแท่งที่คำนวณจาก polling · ไม่ใช่ official OHLC</p></div></div>
+        <div id="stock-card"></div>
+      </section>
+
+      <section class="page-view" id="view-predictions" data-view="predictions" aria-labelledby="predictions-title" hidden>
+        <section class="card" aria-labelledby="predictions-title">
+          <h2 id="predictions-title">Predict log · 12 logical slots</h2>
+          <p class="note">REAL_MODEL ระบุแหล่งผลจาก peer model เท่านั้น ไม่ใช่การยืนยัน production · Replay dry-run ไม่ถูกบันทึกใน ledger นี้</p>
+          <div class="prediction-filters" aria-label="ตัวกรอง Predict log">
+            <label for="prediction-source">แหล่งข้อมูล<select id="prediction-source"><option value="">ทุกแหล่ง</option><option value="oanor_set">Oanor live</option><option value="mt5_manual">MT5 manual recovery</option></select></label>
+            <label for="prediction-symbol-filter">Symbol<select id="prediction-symbol-filter"><option value="">ทั้งหมด</option><option>ADVANC</option><option>KBANK</option></select></label>
+            <label for="prediction-task-filter">Task<select id="prediction-task-filter"><option value="">ทั้งหมด</option><option>task1</option><option>task2</option><option>task3</option></select></label>
+            <label for="prediction-horizon-filter">Horizon<select id="prediction-horizon-filter"><option value="">ทั้งหมด</option><option value="intraday">วันนี้</option><option value="next_day">วันถัดไป</option></select></label>
+            <label for="prediction-state-filter">Slot / row status<select id="prediction-state-filter"><option value="">ทุกสถานะ</option></select></label>
+          </div>
+          <p id="prediction-state" class="note">กำลังโหลดผลทำนาย…</p>
+          <p id="slot-state" class="note prediction-summary"></p>
+          <p id="outcome-state" class="note">Outcome / actual close: UNKNOWN · Accuracy: UNKNOWN · ไม่มี outcome source ที่ยืนยันแล้ว</p>
+          <div id="predictions" class="prediction-grid"></div>
+        </section>
+      </section>
+
+      <section class="page-view" id="view-analysis" data-view="analysis" aria-labelledby="analysis-title" hidden>
+        <div class="section-heading"><div><h2 id="analysis-title">Metrics & analysis</h2><p class="note">สรุปผลตามช่วงวันที่และกลุ่ม prediction</p></div></div>
+        <div class="metric-grid">
+          <article class="card metric-card"><span>Prediction outcome</span><strong>UNKNOWN</strong><small>ยังไม่มีแหล่ง actual close ที่ยืนยัน</small></article>
+          <article class="card metric-card"><span>Accuracy / win rate</span><strong>—</strong><small>รอข้อมูลผลจริงและเกณฑ์ประเมิน</small></article>
+          <article class="card metric-card"><span>Sample size</span><strong>—</strong><small>ยังไม่คำนวณ metric</small></article>
+        </div>
+        <div class="card notice-card"><h3>สถานะการวัดผล</h3><p class="note">ระบบยังไม่มีข้อมูลผลจริงที่ตรวจสอบแหล่งที่มาได้ จึงแสดงสถานะ UNKNOWN และไม่คำนวณ accuracy, win rate หรือผลตอบแทนจากข้อมูลที่ยังไม่ยืนยัน</p></div>
+      </section>
+
+      <section class="page-view" id="view-health" data-view="health" aria-labelledby="health-title" hidden>
+        <div class="section-heading"><div><h2 id="health-title">Service health</h2><p class="note">สถานะ API, ฐานข้อมูล และ symbol จาก health endpoint ปัจจุบัน</p></div></div>
+        <p class="note health-source">Health payload source: <strong id="health-source">UNKNOWN</strong> · Checked at: <strong id="health-checked-at">—</strong></p>
+        <div class="health-summary-grid">
+          <article class="card metric-card"><span>Service</span><strong id="health-service">UNKNOWN</strong></article>
+          <article class="card metric-card"><span>Database</span><strong id="health-database">UNKNOWN</strong></article>
+          <article class="card metric-card"><span>Market session</span><strong id="health-session">UNKNOWN</strong></article>
+        </div>
+        <div class="card table-card"><h3>สถานะรายหุ้น</h3><p class="note">ข้อผิดพลาดแสดงรายการล่าสุดที่บันทึกไว้ อาจเกิดก่อนการกู้คืนล่าสุด</p><div class="table-scroll"><table class="health-table"><thead><tr><th>Symbol / source</th><th>Status</th><th>Source data</th><th>Observation</th><th>Received</th><th>Latest complete bar</th><th>Latency</th><th>Data delay</th><th>Candle ready</th><th>Latest recorded error</th></tr></thead><tbody id="health-rows"></tbody></table></div></div>
+      </section>
+
+      <section class="page-view" id="view-data" data-view="data" aria-labelledby="data-title" hidden>
+        <div class="section-heading"><div><h2 id="data-title">Data status</h2><p class="note">Source: <strong id="data-source">UNKNOWN</strong> · Per-symbol timestamps and latest reported candle quality</p></div></div>
+        <div class="card table-card"><div class="table-scroll"><table class="data-table"><thead><tr><th>Symbol</th><th>Source data</th><th>Observation</th><th>Received</th><th>Latency</th><th>Data delay</th><th>Candle ready</th><th>5m quality</th><th>10m quality</th><th>30m quality</th></tr></thead><tbody id="data-rows"></tbody></table></div></div>
+        <p class="note data-footnote">ข้อมูล 1m ที่มาจาก polling เป็น price snapshot ไม่ใช่ official minute OHLCV</p>
+      </section>
+
+      <footer><span>Market data: <strong>settrade_web</strong></span><span>Read-only dashboard · ไม่มีคำสั่งส่งซื้อขาย</span></footer>
+    </main>
+  </div>
+  <script type="module" src="/dashboard/app.js"></script>
 </body>
 </html>

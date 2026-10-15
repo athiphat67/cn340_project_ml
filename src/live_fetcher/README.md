@@ -1,0 +1,61 @@
+# Live Fetcher
+
+The dashboard reads market observations from the `settrade_web` source. Collection runs in the standalone Settrade browser worker; the API server does not fetch from a market-data website. The retired Oanor fetch endpoints return HTTP 410 and do not make provider requests.
+
+## Settrade browser collector
+
+The collector reads the Settrade quote pages for the seven configured market-data symbols and writes observations through the existing provider-neutral `SourceBatch` / `SourceObservation` boundary. Rows use source `settrade_web` and `QUOTE_SNAPSHOT`; the shared ingestion path keeps them degraded and derives polling candles under the same source key. MT5 remains a separate manual/recovery input. No source is selected or substituted automatically.
+
+## Daily dashboard history
+
+The dashboard's `1d` interval reads daily OHLC shown in the public SET
+historical-trading pages for `ADVANC` and `KBANK` from `daily_market_history`,
+source `set_web_daily`. These rows are copied from the visible published table;
+they do not share keys or storage with Settrade quote snapshots and are not
+wired into prediction features. The chart date range is limited to 31 calendar
+days. The importer waits for hydrated table rows, chooses and confirms the
+50-row page size, and rejects a page that does not reach the requested start
+date. It validates symbol, range, OHLC consistency, and the visible-table hash
+before previewing rows:
+
+```bash
+python3.11 -m src.live_fetcher.operations.import_set_daily_history \
+  --start-date YYYY-MM-DD --end-date YYYY-MM-DD
+```
+
+The command is dry-run by default and reads one public history page per symbol;
+it never calls the page's internal JSON endpoint and does not require an API key.
+It shows the requested range, row count, and up to five rows. The existing
+Playwright dependency is required. Applying migration 009 and running the
+command with `--apply` writes to Supabase; that step requires separate approval.
+Keep the dashboard behind access protection before serving the stored history.
+
+Only quote timestamps on the exact minute grid and no more than five minutes old are accepted. The adapter reads the displayed market status and accepts canonical observations only for `Open1` or `Open2`; `Closed` and `PreOpen` rows are excluded as non-circuit inactive results. Missing or unknown status is malformed. Inactive and stale quotes do not open the source-block circuit, and the worker does not assume a fixed afternoon continuous-open time. Valid symbols from a partially failed read are persisted; missing symbols get the existing `NO_DATA` row and per-symbol details appear in worker logs. HTTP blocks and malformed page contracts stop further symbol reads and end that worker session after any already-read valid observations are persisted.
+
+Install the browser-only dependency in an isolated Python 3.11 environment and install Chromium:
+
+```bash
+python3.11 -m venv .venv-browser
+.venv-browser/bin/python -m pip install -r src/live_fetcher/requirements_browser.txt
+.venv-browser/bin/python -m playwright install chromium
+```
+
+Set credentials for a **Supabase staging project** in `.env.local` (or the shell), then run one named session:
+
+```bash
+export SUPABASE_URL='https://STAGING_PROJECT.supabase.co'
+export SUPABASE_SERVICE_ROLE_KEY='...'
+scripts/fetch_local.sh morning
+```
+
+The other supported session is `--session afternoon`. The worker uses the repository SET trading calendar, anchors cycles to one-minute boundaries, skips missed ticks after slow cycles, and exits at session close. It logs one structured cycle summary per attempt. A source block, selector-contract failure, or opened circuit stops the current worker session. Transient page errors receive one retry; repeated transient failures open the adapter circuit. The circuit is latched for the process lifetime. There is no proxy, stealth mode, CAPTCHA handling, or automatic failover.
+
+Persistence uses migration 008's source-aware observation and candle keys. Re-reading the same source/symbol/minute is an idempotent upsert; the source timestamp for each symbol determines its own candle rebuild window. Failure rows are stored using the existing observations contract. No new migration or collection-run table is required for this worker: its per-cycle heartbeat is emitted to process logs, while persisted source observations provide the durable market-data record.
+
+Displayed volume is retained in the page's displayed units without conversion. The adapter does not assert official volume units, produce `True1mBar`, or alter Task 1/2/3 feature or release contracts. Confirm data-use rights and selector behavior for the intended deployment environment before enabling collection.
+
+Do not configure this worker as a Vercel function or API route. The dashboard server can run separately with `scripts/run_live_fetcher_local.sh`. The repository includes a manual GitHub Actions workflow, `Settrade market-session collector`, that runs one selected session in the cloud. It requires repository secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, plus migrations 001–008 in the target database. It is not scheduled automatically; private-repository free runner minutes are not enough for continuous collection throughout a full month. Applying migrations, writing to a production Supabase project, creating recurring cloud jobs, or deploying the dashboard remains a separate operation.
+
+## Prediction input readiness
+
+Task 1 feature preparation reuses the frozen coursework 47-feature snapshot code. It accepts only healthy, complete `True1mBar` rows for all seven symbols at the exact 15:45 Bangkok cutoff, plus explicitly sourced prior feature history and daily closes. The current live storage path provides quote snapshots, not that complete input set, so Task 1 remains blocked and falls back until a verified bar/history source is available. Its next-day release is unavailable. Task 2 remains fail-closed because the frozen live feature formulas are not available. This milestone does not change prediction input sources or the historical prediction/outcome records; Settrade snapshots are not yet eligible inputs for those workflows.

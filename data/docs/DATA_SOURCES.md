@@ -19,6 +19,16 @@ Oanor ส่ง snapshot ล่าสุดผ่าน REST และต้อ�
 [`deployment_test/docs/README.md`](../../deployment_test/docs/README.md) และ
 [`deployment_test/docs/SCOPE.md`](../../deployment_test/docs/SCOPE.md)
 
+## Live dashboard daily history
+
+The dashboard reads one visible table page from each public SET
+historical-trading page for `ADVANC` and `KBANK`, storing those values under
+`set_web_daily` in `daily_market_history`. The importer uses the rendered table
+only, not the page's internal JSON endpoint. Rows support display history only;
+they do not replace or join `settrade_web` quote snapshots or prediction inputs.
+The hosted dashboard must have access protection enabled before serving these
+stored rows.
+
 ## ข้อสรุปเบื้องต้น
 
 | ความต้องการ | Candidate ที่เหมาะที่สุด | สถานะการใช้งาน |

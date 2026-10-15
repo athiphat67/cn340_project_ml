@@ -1,13 +1,20 @@
 # Live stock fetcher deployment
 
-This service polls one Oanor request for the seven-symbol Task 1 context
-(`ADVANC,KBANK,BBL,KTB,SCB,TRUE,TTB`), persists minute
-observations in Supabase, derives only complete polling-based 5-minute, 10-minute, and 30-minute candles,
-and exposes a small health dashboard. The candles are approximations from quote
+The Settrade browser worker reads quote snapshots for the seven-symbol context
+(`ADVANC,KBANK,BBL,KTB,SCB,TRUE,TTB`), persists minute observations in Supabase,
+and derives polling-based 5-minute, 10-minute, and 30-minute candles. The dashboard
+reads `settrade_web` polling candles for intraday intervals and separate
+`set_web_daily` OHLC copied from the visible public SET history pages for
+`ADVANC` and `KBANK`.
+The daily records are isolated from quote snapshots and are not prediction inputs.
+Settrade observations and derived candles remain approximations from quote
 snapshots, not official SET minute OHLCV.
 
 No deployment, database migration, hosting project, or scheduler is created by the files
 in this repository. Apply each external step only after review.
+
+The dashboard exposes stored SET history through its read-only API. Enable
+hosting access protection before serving the history through the hosted app.
 
 Implementation modules are grouped under `src/live_fetcher/market_data/`,
 `prediction/`, `operations/`, and `manual/`. The package root keeps shared constants
@@ -20,7 +27,11 @@ Review and apply [`../supabase/migrations/001_live_market_data.sql`](../supabase
 then [`../supabase/migrations/002_live_market_data_5m.sql`](../supabase/migrations/002_live_market_data_5m.sql),
 then [`../supabase/migrations/003_live_pipeline_tables.sql`](../supabase/migrations/003_live_pipeline_tables.sql),
 then [`../supabase/migrations/004_prediction_contract.sql`](../supabase/migrations/004_prediction_contract.sql),
-and finally [`../supabase/migrations/005_task1_context_symbols.sql`](../supabase/migrations/005_task1_context_symbols.sql)
+then [`../supabase/migrations/005_task1_context_symbols.sql`](../supabase/migrations/005_task1_context_symbols.sql),
+then migrations [`006_live_data_quality.sql`](../supabase/migrations/006_live_data_quality.sql),
+[`007_manual_mt5_staging.sql`](../supabase/migrations/007_manual_mt5_staging.sql),
+[`008_source_aware_storage.sql`](../supabase/migrations/008_source_aware_storage.sql),
+and [`009_daily_market_history.sql`](../supabase/migrations/009_daily_market_history.sql)
 to the intended Supabase project. They create:
 
 - `public.observations`
@@ -29,13 +40,14 @@ to the intended Supabase project. They create:
 - `public.candles_30m`
 - `public.predictions`
 - `public.daily_outcomes`
+- `public.daily_market_history` (public SET history-page OHLC; source `set_web_daily`)
 
 Migration 005 permits the seven input-context symbols in observations and candle tables.
 Prediction and outcome rows remain limited to `ADVANC` and `KBANK`.
 
-The fetcher writes observations and the three candle tables. The prediction
+The Settrade worker writes observations and the three candle tables. The prediction
 worker writes `predictions` and `prediction_audit`; outcomes need a separately
-verified close-ingestion job. `POST /fetch` never writes predictions.
+verified close-ingestion job. The retired `POST /fetch` endpoint returns HTTP 410.
 
 `observations` is the 1-minute source contract for Task 3 users who want
 snapshot bars. It is not a true exchange 1-minute OHLCV feed: `price` is one
@@ -49,28 +61,38 @@ JavaScript.
 
 ## 2. Run locally
 
-Set the variables in the shell rather than committing a populated `.env` file:
-
-For a local smoke test, the repository includes two helpers. Put only the three
-connection values below in an ignored `.env.local` file (or the existing `.env`), then run:
+Put Supabase credentials in an ignored `.env.local` file or export them in the shell. Start the dashboard server with:
 
 ```bash
 ./scripts/run_live_fetcher_local.sh
 ```
 
-The helper creates `.live_fetcher_secret` once and reuses it, so a second
-terminal can trigger a fetch without manually copying the secret:
+The daily-history importer previews a bounded range from the public SET
+historical-trading page without writing:
 
 ```bash
-./scripts/fetch_local.sh
+python3.11 -m src.live_fetcher.operations.import_set_daily_history \
+  --start-date YYYY-MM-DD --end-date YYYY-MM-DD
+```
+
+It uses one rendered page per symbol and previews visible table rows only; it
+prints the fetched row count and at most five validated rows. The `--apply`
+flag performs a Supabase upsert and must be used only after reviewing the dry-run
+preview and getting approval for the database write. Apply migration 009 before
+using that flag.
+
+The market-data collector runs as a separate browser process. Start it in another terminal for one session:
+
+```bash
+./scripts/fetch_local.sh morning
+# or, during the afternoon session:
+./scripts/fetch_local.sh afternoon
 ```
 
 The helper prefers `.env.local`, falls back to `.env`, and respects an explicit
-`LIVE_FETCHER_ENV_FILE` override. Stop the server with `Ctrl+C`. These env files
-and `.live_fetcher_secret` are ignored by Git.
+`LIVE_FETCHER_ENV_FILE` override. Stop the server and worker with `Ctrl+C`. These env files and `.live_fetcher_secret` are ignored by Git.
 
 ```bash
-export OANOR_SET_API_KEY='...'
 export SUPABASE_URL='https://PROJECT.supabase.co'
 export SUPABASE_SERVICE_ROLE_KEY='...'
 export FETCH_ENDPOINT_SECRET='use-a-long-random-value'
@@ -78,26 +100,28 @@ export PORT=7860
 python3.11 -m src.live_fetcher.operations.server
 ```
 
-Check the read-only endpoints and trigger one authenticated fetch:
+Check the read-only health endpoint. The authenticated prediction endpoint remains available:
 
 ```bash
 curl --fail http://127.0.0.1:7860/health
-curl --fail -X POST \
-  -H "X-Fetch-Secret: $FETCH_ENDPOINT_SECRET" \
-  http://127.0.0.1:7860/fetch
 
-# After the data clock has collected the latest eligible context:
+# After the Settrade collector has collected the latest eligible context:
 curl --fail -X POST \
   -H "X-Fetch-Secret: $FETCH_ENDPOINT_SECRET" \
   http://127.0.0.1:7860/predict
 ```
 
-`GET /` and `GET /health` never contact Oanor. Only authenticated `POST /fetch`
-fetches and writes data.
+`GET /` and `GET /health` read stored Settrade observations only. The old local `POST /fetch` and Vercel `POST /api/fetch` endpoints return HTTP 410; they do not contact Oanor. The Settrade worker reads its quote pages and writes observations to Supabase.
 
-The local root and Vercel both serve `public/index.html`. The local server supports
+The dashboard shell is `public/index.html`; its stylesheet and JavaScript modules
+live under `public/dashboard/`. Vercel serves these files directly from `public/`,
+and the local server exposes them under `/dashboard/` with CSS and JavaScript
+content types. The Docker image copies the complete `public/` directory. The local server supports
 `/api/health`, `/api/candles`, and `/api/predictions` to keep the same read-only
-dashboard behavior. `/api/predictions?date=YYYY-MM-DD` retains target-date filtering;
+dashboard behavior. `/api/health` and intraday `/api/candles` read only
+`settrade_web`; daily `/api/candles?interval=1d` reads only `set_web_daily` and
+requires `from` / `to` dates spanning at most 31 calendar days. Other source
+names are rejected. `/api/predictions?date=YYYY-MM-DD` retains target-date filtering;
 the dashboard uses `origin_date=YYYY-MM-DD` for its selected input date and may filter
 with `source=oanor_set` or `source=mt5_manual`; other source names are rejected. Without a source
 filter, prediction rows include both sources while the slot manifest counts only scheduled Oanor
@@ -110,8 +134,7 @@ therefore absent from the live prediction ledger.
 ## 3. Free cloud schedule
 
 Vercel Hobby serves the dashboard and Python APIs. Its server-side environment
-must contain `OANOR_SET_API_KEY`, `SUPABASE_URL`,
-`SUPABASE_SERVICE_ROLE_KEY`, and `FETCH_ENDPOINT_SECRET` for both Production
+must contain `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `FETCH_ENDPOINT_SECRET` for prediction and clock endpoints in both Production
 and Preview. Never expose the service-role key or endpoint secret to browser
 JavaScript. The Vercel branch deployment is the URL in
 [`../supabase/scheduler_free.sql`](../supabase/scheduler_free.sql).
@@ -120,19 +143,20 @@ Use the existing **Supabase Free** project as the clock: enable `pg_cron`,
 `pg_net`, and Vault in its dashboard; store the **existing** Vercel
 `FETCH_ENDPOINT_SECRET` as the Vault secret `cn340_fetch_endpoint_secret`;
 then apply `scheduler_free.sql` once in the SQL Editor. The named job is
-idempotent on reapplication. While Oanor returns HTTP 429, this schedule
+idempotent on reapplication. This schedule
 invokes authenticated `POST /api/predict` only from 15:46 to 15:59 and
 17:00 to 17:09 Bangkok time. Task 1 becomes due at 15:46, Task 2 at
 15:55, Task 3 at 15:59, and six next-day slots at 17:00. Repeated calls
 read stored identities and never overwrite a prior prediction. Missing
 features or peer bundles produce explicitly audited baselines, not model
-scores. The minute fetcher is **not scheduled** until Oanor quota is resolved.
+scores. This schedule does not collect market snapshots.
 
 This uses the existing free services, not a paid worker. It is still
 best-effort: a missed 15:59 cron invocation, Vercel cold start, or Supabase
 outage can prevent an on-time Task 3 row. There is no free-tier timing SLA.
-Oanor 429 means current-session candles will not be collected by this schedule;
-missing minute observations cannot be recreated from polling.
+The repository includes a manual GitHub Actions workflow, `Settrade market-session collector`, for cloud runs without leaving a personal computer on. Before starting it, add repository Actions secrets named `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, and apply the source-aware migration 008 to the intended database. From the Actions tab, run the workflow on the default branch and choose `morning` or `afternoon`. A run starts one full session and polls once per minute; late starts skip elapsed minute slots. If it stops or Settrade blocks the page, snapshots are absent or stale and cannot be recreated by polling.
+
+The workflow is manual only; it does not create an automatic schedule. A GitHub Free private repository includes 2,000 standard-runner minutes per month, while both daily market sessions would use about 370 runner minutes per trading day before setup overhead. Automatic full-session collection would exceed that monthly allowance. The worker itself cannot provide a timing guarantee, and a workflow run must fit within GitHub's six-hour hosted-job limit. See [GitHub Actions billing](https://docs.github.com/en/billing/concepts/product-billing/github-actions) and [workflow schedule limits](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows).
 Check Vercel function logs, Supabase Cron history, `pg_net` HTTP responses,
 and `/api/predictions` after each window. A successful Cron SQL run means
 the HTTP request was queued; it does not prove the API succeeded. Confirm

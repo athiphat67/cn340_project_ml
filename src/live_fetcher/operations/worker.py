@@ -1,4 +1,4 @@
-"""Single-process cloud collector and prediction clock (Asia/Bangkok)."""
+"""Prediction and slot-manifest clock (Asia/Bangkok)."""
 
 from __future__ import annotations
 
@@ -6,8 +6,7 @@ from datetime import UTC, datetime
 import logging
 import time as clock_time
 
-from .. import SESSIONS
-from .runtime import missing_environment, observe_prediction_slots, run_fetch, run_predict
+from .runtime import missing_environment, observe_prediction_slots, run_predict
 from ..prediction.prediction_schedule import THAI, due_jobs
 from ..prediction.trading_calendar import load_calendar
 
@@ -15,12 +14,11 @@ from ..prediction.trading_calendar import load_calendar
 LOG = logging.getLogger(__name__)
 
 
-def tick(now: datetime, completed: set[str], *, fetch=run_fetch, predict=run_predict,
+def tick(now: datetime, completed: set[str], *, predict=run_predict,
          observe=None, manifest_cache: dict | None = None) -> dict:
     """Attempt each due job once; storage keys make a restart safe to repeat."""
     report: dict = {
-        "status": "ok", "jobs": [], "fetch_status": None,
-        "slot_manifest": [], "missed_slots": [],
+        "status": "ok", "jobs": [], "slot_manifest": [], "missed_slots": [],
     }
     local = now.astimezone(THAI)
     day = local.date().isoformat()
@@ -72,15 +70,6 @@ def tick(now: datetime, completed: set[str], *, fetch=run_fetch, predict=run_pre
     report["missed_slots"] = missed
     if missed:
         LOG.warning("Prediction slots absent after deadline: %s", missed)
-    if any(start <= moment.strftime("%H:%M") < end for _, start, end in SESSIONS):
-        key = f"{day}:fetch:{local:%H:%M}"
-        if key not in completed:
-            completed.add(key)  # Do not hammer Oanor repeatedly inside one minute.
-            result = fetch()
-            report["fetch_status"] = result.get("status")
-            if result.get("status") != "ok":
-                report["status"] = "error"
-                LOG.warning("Fetcher result: %s", result.get("status"))
     return report
 
 

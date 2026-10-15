@@ -100,6 +100,42 @@ class SupabaseStorage:
                 prefer="resolution=merge-duplicates,return=minimal",
             )
 
+    def upsert_daily_market_history(self, rows: list[dict[str, Any]]) -> None:
+        """Upsert official daily OHLC under its isolated source and date key."""
+        if rows:
+            self._request(
+                "POST",
+                "daily_market_history",
+                query=[("on_conflict", "source,symbol,trade_date")],
+                rows=rows,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+
+    def daily_market_rows(
+        self, symbol: str, start_date: str, end_date: str, *, limit: int = 31,
+        source: str = "set_web_daily",
+    ) -> list[dict[str, Any]]:
+        """Read a bounded official daily OHLC range, oldest first."""
+        if symbol not in {"ADVANC", "KBANK"} or source != "set_web_daily":
+            raise ValueError("unsupported daily market-history query")
+        start = date.fromisoformat(start_date)
+        end = date.fromisoformat(end_date)
+        if start > end or (end - start).days > 30:
+            raise ValueError("daily history range must contain at most 31 calendar days")
+        return self._request(
+            "GET",
+            "daily_market_history",
+            query=[
+                ("select", "trade_date,symbol,source,source_symbol,open,high,low,close,volume,price_basis,retrieved_at,raw_sha256"),
+                ("symbol", f"eq.{symbol}"),
+                ("source", f"eq.{source}"),
+                ("trade_date", f"gte.{start.isoformat()}"),
+                ("trade_date", f"lte.{end.isoformat()}"),
+                ("order", "trade_date.asc"),
+                ("limit", str(max(1, min(int(limit), 31)))),
+            ],
+        ) or []
+
     def upsert_manual_mt5_bars(self, rows: list[dict[str, Any]]) -> None:
         """Idempotently stage validated MT5 bars without touching live candles."""
         if rows:
@@ -163,7 +199,11 @@ class SupabaseStorage:
         )
         return rows[0] if rows else None
 
-    def health_rows(self) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+    def health_rows(
+        self, *, source: str = SOURCE,
+    ) -> tuple[list[dict[str, Any]], dict[str, list[dict[str, Any]]]]:
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("market-data source must be non-empty")
         symbol_filter = f"in.({','.join(SYMBOLS)})"
         observations = self._request(
             "GET",
@@ -171,7 +211,7 @@ class SupabaseStorage:
             query=[
                 ("select", "symbol,status,error_message,request_time,received_time,source_data_time,observation_time,latency_ms,data_delay_seconds"),
                 ("symbol", symbol_filter),
-                ("source", f"eq.{SOURCE}"),
+                ("source", f"eq.{source}"),
                 ("order", "request_time.desc"),
                 ("limit", "100"),
             ],
@@ -184,7 +224,7 @@ class SupabaseStorage:
                 query=[
                     ("select", "symbol,bar_end,health,expected_observations,actual_observations,missing_observations,coverage_ratio,quality_flags"),
                     ("symbol", symbol_filter),
-                    ("source", f"eq.{SOURCE}"),
+                    ("source", f"eq.{source}"),
                     ("order", "bar_end.desc"),
                     ("limit", "20"),
                 ],

@@ -11,7 +11,7 @@ COPY src/live_fetcher /app/src/live_fetcher
 COPY src/task1 /app/src/task1
 COPY src/task3/deployment /app/src/task3/deployment
 COPY configs/set_trading_calendar.json /app/configs/set_trading_calendar.json
-COPY public/index.html /app/public/index.html
+COPY public /app/public
 
 USER 1000:1000
 EXPOSE 7860

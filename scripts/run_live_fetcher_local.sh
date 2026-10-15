@@ -20,7 +20,7 @@ if [ -f "$env_file" ]; then
 fi
 
 missing=""
-for name in OANOR_SET_API_KEY SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
+for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
     eval "value=\${$name-}"
     if [ -z "$value" ]; then
         missing="$missing $name"
@@ -39,6 +39,6 @@ fi
 export FETCH_ENDPOINT_SECRET=$(tr -d '\r\n' < .live_fetcher_secret)
 export PORT=${PORT:-7860}
 
-echo "Starting local live fetcher on http://127.0.0.1:${PORT}"
-echo "Fetch secret is stored locally in .live_fetcher_secret (not displayed)."
+echo "Starting local Settrade dashboard API on http://127.0.0.1:${PORT}"
+echo "Run scripts/fetch_local.sh morning or afternoon in another terminal to collect snapshots."
 exec python3.11 -m src.live_fetcher.operations.server

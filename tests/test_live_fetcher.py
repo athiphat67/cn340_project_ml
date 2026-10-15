@@ -119,20 +119,25 @@ class MemoryStorage:
         ]
         return max(rows, key=lambda row: row["observation_time"]).copy() if rows else None
 
-    def health_rows(self) -> tuple[list[dict], dict[str, list[dict]]]:
+    def health_rows(self, **_kwargs) -> tuple[list[dict], dict[str, list[dict]]]:
         return self.observations.copy(), {
             "5m": self.candles_5m.copy(),
             "10m": self.candles.copy(),
             "30m": self.candles_30m.copy(),
         }
 
-    def candle_rows(self, symbol: str, interval: str, limit: int = 120) -> list[dict]:
-        source = {
+    def candle_rows(
+        self, symbol: str, interval: str, limit: int = 120, trade_date: str | None = None,
+        received_before: str | None = None, source: str = SOURCE,
+    ) -> list[dict]:
+        source_rows = {
             "5m": self.candles_5m,
             "10m": self.candles,
             "30m": self.candles_30m,
-        }[interval]
-        rows = [row.copy() for row in source if row["symbol"] == symbol]
+        }
+        rows = [row.copy() for row in source_rows[interval] if row["symbol"] == symbol
+                and (trade_date is None or row.get("trade_date") == trade_date)
+                and row.get("source", SOURCE) == source]
         return sorted(rows, key=lambda row: row["timestamp"], reverse=True)[:limit]
 
 
@@ -558,6 +563,49 @@ class AggregationTests(unittest.TestCase):
 
 
 class ServerTests(unittest.TestCase):
+    def test_local_candle_api_reads_daily_history_without_using_polling_candles(self) -> None:
+        class DailyStorage(MemoryStorage):
+            def daily_market_rows(self, symbol, start_date, end_date, **kwargs):
+                self.daily_request = (symbol, start_date, end_date, kwargs)
+                return [{"source": "set_web_daily", "trade_date": "2026-10-01", "close": 102}]
+
+        storage = DailyStorage()
+        app = Application(storage, None, "fetch-secret")
+        status, _, body = app.handle(
+            "GET", "/api/candles?symbol=ADVANC&interval=1d&source=set_web_daily&from=2026-10-01&to=2026-10-31", {},
+        )
+        payload = json.loads(body)
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["source"], "set_web_daily")
+        self.assertEqual(payload["candles"][0]["close"], 102)
+        self.assertEqual(storage.daily_request[:3], ("ADVANC", "2026-10-01", "2026-10-31"))
+        self.assertEqual(storage.candles, [])
+
+    def test_vercel_candle_api_selects_the_daily_source_and_range(self) -> None:
+        from api.candles import read_candles
+
+        class DailyStorage:
+            def daily_market_rows(self, symbol, start_date, end_date, **kwargs):
+                self.request = (symbol, start_date, end_date, kwargs)
+                return [{"source": "set_web_daily", "trade_date": "2026-10-01"}]
+
+            def candle_rows(self, *_args, **_kwargs):
+                raise AssertionError("daily requests must not read Settrade polling candles")
+
+        storage = DailyStorage()
+        status, payload = read_candles(storage, {
+            "symbol": ["ADVANC"], "interval": ["1d"], "source": ["set_web_daily"],
+            "from": ["2026-10-01"], "to": ["2026-10-31"],
+        })
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["source"], "set_web_daily")
+        self.assertEqual(storage.request[:3], ("ADVANC", "2026-10-01", "2026-10-31"))
+        status, error = read_candles(storage, {
+            "symbol": ["ADVANC"], "interval": ["1d"], "source": ["settrade_web"],
+        })
+        self.assertEqual(status, 400)
+        self.assertEqual(error["error"], "Invalid candle query")
+
     def test_prediction_route_requires_secret_and_calls_action(self) -> None:
         calls = []
         app = Application(
@@ -577,6 +625,7 @@ class ServerTests(unittest.TestCase):
         storage = MemoryStorage()
         storage.candles_5m.append({
             "symbol": "ADVANC",
+            "source": "settrade_web",
             "timestamp": "2026-09-02T10:00:00+07:00",
             "bar_end": "2026-09-02T10:05:00+07:00",
             "open": 200,
@@ -673,7 +722,7 @@ class ServerTests(unittest.TestCase):
 
     def test_database_failure_never_returns_secret(self) -> None:
         class BrokenStorage(MemoryStorage):
-            def health_rows(self):
+            def health_rows(self, **_kwargs):
                 raise StorageError("failed with supabase-secret")
 
         app = Application(BrokenStorage(), lambda: (_ for _ in ()).throw(StorageError("supabase-secret")), "fetch-secret")

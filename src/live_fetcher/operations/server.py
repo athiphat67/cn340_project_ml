@@ -9,12 +9,12 @@ import json
 import os
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, unquote, urlsplit
 from zoneinfo import ZoneInfo
 
 from .. import SESSIONS, SYMBOLS, TIMEZONE
-from ..market_data.fetch_once import fetch_once, floor_candle
-from .runtime import make_source, make_storage, missing_environment, run_predict
+from ..market_data.fetch_once import floor_candle
+from .runtime import make_storage, missing_environment, run_predict
 from ..market_data.supabase_storage import StorageError, SupabaseStorage
 from ..prediction.trading_calendar import CalendarError, load_calendar
 
@@ -22,8 +22,10 @@ from ..prediction.trading_calendar import CalendarError, load_calendar
 THAI_TIMEZONE = ZoneInfo(TIMEZONE)
 STALE_AFTER_SECONDS = 180
 TRADING_CALENDAR = load_calendar()
+MARKET_DATA_SOURCE = "settrade_web"
 
 DASHBOARD_PATH = Path(__file__).resolve().parents[3] / "public" / "index.html"
+DASHBOARD_ASSET_ROOT = DASHBOARD_PATH.parent / "dashboard"
 
 
 def utc_now() -> datetime:
@@ -65,10 +67,12 @@ def market_session(now: datetime) -> str:
     return "closed"
 
 
-def build_health(storage: SupabaseStorage, *, now: datetime | None = None) -> dict[str, Any]:
+def build_health(
+    storage: SupabaseStorage, *, now: datetime | None = None, source: str = MARKET_DATA_SOURCE,
+) -> dict[str, Any]:
     checked_at = now or utc_now()
     try:
-        observations, candles_by_interval = storage.health_rows()
+        observations, candles_by_interval = storage.health_rows(source=source)
     except StorageError:
         return {
             "status": "error",
@@ -88,7 +92,7 @@ def build_health(storage: SupabaseStorage, *, now: datetime | None = None) -> di
                 for symbol in SYMBOLS
             },
             "database": "error",
-            "source": "oanor_set",
+            "source": source,
         }
 
     health: dict[str, dict[str, Any]] = {}
@@ -133,6 +137,7 @@ def build_health(storage: SupabaseStorage, *, now: datetime | None = None) -> di
         candle_ready = bool(observation_time and candle_end and candle_end >= floor_candle(observation_time))
         health[symbol] = {
             "status": status,
+            "source": source,
             "last_observation_time": success.get("observation_time") if success else None,
             "last_source_data_time": success.get("source_data_time") if success else None,
             "last_successful_received_time": success.get("received_time") if success else None,
@@ -167,7 +172,7 @@ def build_health(storage: SupabaseStorage, *, now: datetime | None = None) -> di
         "market_session": market_session(checked_at),
         "symbols": health,
         "database": "ok",
-        "source": "oanor_set",
+        "source": source,
     }
 
 
@@ -175,7 +180,7 @@ class Application:
     def __init__(
         self,
         storage: SupabaseStorage,
-        fetch_action: Callable[[], dict[str, Any]],
+        fetch_action: Callable[[], dict[str, Any]] | None,
         fetch_secret: str,
         predict_action: Callable[[], dict[str, Any]] | None = None,
     ) -> None:
@@ -200,8 +205,23 @@ class Application:
             except OSError:
                 return self._json(503, {"status": "error", "error": "Dashboard unavailable"})
             return 200, "text/html; charset=utf-8", dashboard
+        if method == "GET" and route.startswith("/dashboard/"):
+            relative_path = unquote(route.removeprefix("/dashboard/"))
+            try:
+                asset_path = (DASHBOARD_ASSET_ROOT / relative_path).resolve()
+                asset_path.relative_to(DASHBOARD_ASSET_ROOT.resolve())
+            except (OSError, ValueError):
+                return self._json(404, {"status": "error", "error": "Not found"})
+            asset_types = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+            content_type = asset_types.get(asset_path.suffix)
+            if not content_type or not asset_path.is_file():
+                return self._json(404, {"status": "error", "error": "Not found"})
+            try:
+                return 200, content_type, asset_path.read_bytes()
+            except OSError:
+                return self._json(404, {"status": "error", "error": "Not found"})
         if method == "GET" and route in {"/health", "/api/health"}:
-            payload = build_health(self.storage)
+            payload = build_health(self.storage, source=MARKET_DATA_SOURCE)
             return self._json(200 if payload.get("database") == "ok" else 503, payload)
         if method == "GET" and route == "/api/predictions":
             from api.predictions import read_predictions
@@ -212,19 +232,37 @@ class Application:
             symbol = query.get("symbol", [""])[0].upper()
             interval = query.get("interval", [""])[0]
             trade_date = query.get("date", [None])[0]
+            source = query.get("source", ["set_web_daily" if interval == "1d" else MARKET_DATA_SOURCE])[0]
             try:
                 limit = int(query.get("limit", ["120"])[0])
-                rows = (
-                    self.storage.candle_rows(symbol, interval, limit, trade_date)
-                    if trade_date
-                    else self.storage.candle_rows(symbol, interval, limit)
-                )
+                if interval == "1d":
+                    if source != "set_web_daily":
+                        raise ValueError("unsupported daily source")
+                    rows = self.storage.daily_market_rows(
+                        symbol, query.get("from", [""])[0], query.get("to", [""])[0],
+                        limit=limit, source=source,
+                    )
+                else:
+                    if source != MARKET_DATA_SOURCE:
+                        raise ValueError("unsupported intraday source")
+                    rows = (
+                        self.storage.candle_rows(symbol, interval, limit, trade_date, source=source)
+                        if trade_date else
+                        self.storage.candle_rows(symbol, interval, limit, source=source)
+                    )
             except (KeyError, ValueError, TypeError):
                 return self._json(400, {"status": "error", "error": "Invalid candle query"})
             except StorageError:
                 return self._json(503, {"status": "error", "error": "Database unavailable"})
-            return self._json(200, {"status": "ok", "symbol": symbol, "interval": interval, "candles": list(reversed(rows))})
+            return self._json(200, {"status": "ok", "symbol": symbol, "interval": interval,
+                                   "source": source,
+                                   "candles": rows if interval == "1d" else list(reversed(rows))})
         if method == "POST" and route == "/fetch":
+            if self.fetch_action is None:
+                return self._json(410, {
+                    "status": "disabled",
+                    "error": "Use the Settrade browser collector for market-data collection",
+                })
             supplied = headers.get("x-fetch-secret", "")
             if not hmac.compare_digest(supplied, self.fetch_secret):
                 return self._json(401, {"status": "error", "error": "Unauthorized"})
@@ -280,10 +318,9 @@ def main() -> None:
     if invalid:
         raise SystemExit("Invalid environment: " + "; ".join(invalid))
     storage = make_storage()
-    client = make_source()
     Handler.app = Application(
         storage,
-        lambda: fetch_once(client, storage),
+        None,
         os.environ["FETCH_ENDPOINT_SECRET"],
         predict_action=run_predict,
     )

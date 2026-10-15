@@ -75,6 +75,15 @@ rows keep it `NULL` because their original schedule date cannot be recovered
 reliably. Prediction revisions are append-only and scoped by source and logical
 slot.
 
+The live dashboard's daily OHLC uses a separate `daily_market_history` table and
+source id `set_web_daily`, populated from the visible table on each public SET
+historical-trading page. It is limited to `ADVANC` and `KBANK`, retains values
+as published, and is not mixed with `settrade_web` polling snapshots or
+prediction inputs. The dashboard read range is capped at 31 calendar days. Keep
+hosted access private before serving the stored history. See
+[`src/live_fetcher/README.md`](../src/live_fetcher/README.md) for the dry-run
+command and the separate approval required for database writes.
+
 ## Yahoo 1-minute emergency replay
 
 One-shot intraday import (not a scheduler or production feed):

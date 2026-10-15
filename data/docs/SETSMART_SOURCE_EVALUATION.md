@@ -421,3 +421,12 @@ python -m src.data_ingestion.daily.parse_setsmart_historical_trading \
 - [SET: SETSMART overview](https://www.set.or.th/th/education-research/research/database/setsmart/overview)
 - [SET: web-based data service](https://www.set.or.th/en/services/connectivity-and-data/data/web-based)
 - [SET: how to subscribe listed company fundamental data](https://www.set.or.th/app/online-data/fundamental-data?lang=en)
+
+## Live dashboard use
+
+The live dashboard history is a separate source from this document's SETSMART
+API evaluation. It reads the visible table from the public SET historical-trading
+pages for `ADVANC` and `KBANK`, storing values under `set_web_daily` in
+`daily_market_history`. It does not use a SETSMART key or the page's internal
+JSON endpoint. Keep this display path behind access protection before serving
+stored rows; it is separate from polling observations and model inputs.

@@ -3,6 +3,8 @@
 !requirements.txt
 !public/
 !public/index.html
+!public/dashboard/
+!public/dashboard/**
 !src/
 src/*
 !src/live_fetcher/
