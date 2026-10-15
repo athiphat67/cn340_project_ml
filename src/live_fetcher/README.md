@@ -50,6 +50,28 @@ scripts/fetch_local.sh morning
 
 The other supported session is `--session afternoon`. The worker uses the repository SET trading calendar, anchors cycles to one-minute boundaries, skips missed ticks after slow cycles, and exits at session close. It logs one structured cycle summary per attempt. A source block, selector-contract failure, or opened circuit stops the current worker session. Transient page errors receive one retry; repeated transient failures open the adapter circuit. The circuit is latched for the process lifetime. There is no proxy, stealth mode, CAPTCHA handling, or automatic failover.
 
+For a persistent Linux cloud host, run:
+
+```bash
+python3.11 -m src.live_fetcher.operations.collect_settrade --continuous
+```
+
+It waits for the
+current or next collection window using the same reviewed calendar, skips
+weekends and holidays, and closes Chromium between sessions. Calendar coverage
+must be renewed before a new uncovered year. A block, malformed page, or opened
+circuit exits with code 78 so the supplied supervisor will not restart around
+the source stop. Missing credentials or calendar coverage also exit 78;
+unexpected runtime failures exit 1.
+
+[`../../Dockerfile.collector`](../../Dockerfile.collector) packages the existing
+browser dependency without model packages. The Linux service example and setup
+commands are in the [persistent cloud host guide](../../docs/LIVE_FETCHER_DEPLOYMENT.md#31-persistent-cloud-host).
+This mode still reloads Settrade pages once per minute during collection windows;
+it does not turn quote snapshots into a tick stream. The DOM observer in the
+scratch experiment has not established that an unattended page receives live
+updates. Supabase Realtime would only forward database changes to the dashboard.
+
 Persistence uses migration 008's source-aware observation and candle keys. Re-reading the same source/symbol/minute is an idempotent upsert; the source timestamp for each symbol determines its own candle rebuild window. Failure rows are stored using the existing observations contract. No new migration or collection-run table is required for this worker: its per-cycle heartbeat is emitted to process logs, while persisted source observations provide the durable market-data record.
 
 Displayed volume is retained in the page's displayed units without conversion. The adapter does not assert official volume units, produce `True1mBar`, or alter Task 1/2/3 feature or release contracts. Confirm data-use rights and selector behavior for the intended deployment environment before enabling collection.

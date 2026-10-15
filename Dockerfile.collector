@@ -1,0 +1,20 @@
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+
+WORKDIR /app
+COPY src/live_fetcher/requirements_browser.txt /app/requirements_browser.txt
+RUN python -m pip install --no-cache-dir -r requirements_browser.txt \
+    && python -m playwright install --with-deps chromium \
+    && useradd --create-home --uid 1000 collector
+
+COPY src/live_fetcher/__init__.py /app/src/live_fetcher/__init__.py
+COPY src/live_fetcher/market_data /app/src/live_fetcher/market_data
+COPY src/live_fetcher/operations/__init__.py src/live_fetcher/operations/collect_settrade.py /app/src/live_fetcher/operations/
+COPY src/live_fetcher/prediction/__init__.py src/live_fetcher/prediction/trading_calendar.py /app/src/live_fetcher/prediction/
+COPY configs/set_trading_calendar.json /app/configs/set_trading_calendar.json
+
+USER collector
+CMD ["python", "-m", "src.live_fetcher.operations.collect_settrade", "--continuous"]

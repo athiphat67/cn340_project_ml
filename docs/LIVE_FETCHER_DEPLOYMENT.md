@@ -171,6 +171,113 @@ the last snapshot within a minute and refresh it once per minute. A later succes
 response can expose missed slots without inserting placeholder predictions; no clock invocation
 means there is no new telemetry.
 
+## 3.1 Persistent cloud host
+
+A persistent VM can run the collector without a personal computer or a cron
+invocation every minute. Cron starts a process; polling requests new data;
+streaming receives events pushed by a source. The current GitHub workflow already
+starts one process per session, with a minute loop inside it. Waiting for a
+WebSocket event on that same runner would still consume runner wall-clock time.
+
+The current upstream is a rendered public Settrade page, reloaded once per
+minute. It is not a verified streaming subscription. The scratch DOM observer
+can detect changes only if the page receives updates while left open; that must
+be observed during an active market session before replacing reloads. There is
+no production WebSocket consumer yet. A future entitled stream can use the
+existing provider boundary, but event aggregation and its timestamp/volume
+semantics need their own review. Saving only price changes would miss volume at
+the same price and would not establish complete minute coverage. Supabase
+Realtime forwards database changes; it cannot obtain prices from SET itself.
+
+Oracle Cloud **standard Free Tier with Always Free resources** is a candidate
+for this browser worker, subject to actual signup and capacity:
+
+- [Oracle's Free Tier documentation](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier.htm)
+  says the card is not charged unless the account is upgraded. Do not upgrade to
+  Pay As You Go. The separate trial credits expire; use only Always Free resources
+  from the start, in the selected home region.
+- The [Oracle FAQ](https://www.oracle.com/cloud/free/faq/) says card verification
+  can place a temporary authorization hold, normally released by the bank within
+  three to five days. This is not a service charge. Free Tier has no SLA.
+- The [current Always Free limits](https://docs.oracle.com/en-us/iaas/Content/FreeTier/freetier_topic-Always_Free_Resources.htm)
+  list A1 compute totaling 2 OCPUs / 12 GB RAM (1,500 OCPU hours / 9,000 GB hours
+  per month), and 200 GB combined boot/block storage. Check the Console limits
+  at signup; a candidate is one Ubuntu A1 VM with 2 OCPUs, 6 GB RAM, and a 50 GB
+  boot disk within those allowances. Capacity is not guaranteed, and idle VMs
+  can be reclaimed under Oracle's published seven-day utilization criteria.
+
+These terms support a no-service-charge setup while the account stays free;
+they do not guarantee resource availability, permanent uptime, or successful
+access to Settrade from the chosen data-center IP. Keep the existing manual
+GitHub session available for short rehearsals within its remaining allowance.
+Do not upgrade an account to work around capacity shortages.
+
+On an approved Linux VM with Docker already installed, build the worker from
+the repository root:
+
+```bash
+sudo docker build -f Dockerfile.collector -t cn340-settrade:local .
+sudo touch /etc/cn340-settrade.env
+sudo chmod 600 /etc/cn340-settrade.env
+sudoedit /etc/cn340-settrade.env
+```
+
+Enter only the two environment assignments in that root-readable file:
+
+```dotenv
+SUPABASE_URL=https://PROJECT.supabase.co
+SUPABASE_SERVICE_ROLE_KEY=REPLACE_ON_HOST
+```
+
+GitHub Actions secrets do not automatically appear on the VM. Transfer the
+credentials privately on the host, never through committed files, screenshots,
+or command-line arguments containing their values. Apply the reviewed database
+migrations and authorize production writes separately before starting collection.
+The worker requires outbound HTTPS, not a public inbound application port.
+
+Install the [systemd service example](../deploy/systemd/cn340-settrade.service)
+after confirming that Docker is `/usr/bin/docker` on the VM:
+
+```bash
+sudo install -m 644 deploy/systemd/cn340-settrade.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now cn340-settrade.service
+sudo journalctl -u cn340-settrade.service -f
+```
+
+The service starts the container in `--continuous` mode. During off-hours the
+process waits without Chromium, source requests, or database polling. It opens a
+fresh browser for each configured session, polls once per minute, and closes
+the browser afterward. Actual page market status still determines whether a
+quote is accepted. No cloud scheduler is required for collection; the existing
+prediction cron is separate and unchanged.
+
+Unexpected failures restart after 60 seconds, capped at three starts per hour.
+Exit 78 stops automatic restarts for source blocks, malformed pages, a latched
+circuit, missing credentials, or missing calendar coverage. Inspect and resolve
+the cause before `sudo systemctl reset-failed cn340-settrade.service` followed by
+`sudo systemctl start cn340-settrade.service`. Do not add a Docker restart policy
+that bypasses this stop. For maintenance, stop the unit with
+`sudo systemctl stop cn340-settrade.service`; rebuild the image and start it after reviewing
+updates. Collection starts after this setup is actually performed, not after a
+Git push.
+
+For the first active-market rehearsal, verify all of the following:
+
+1. The log changes from `collection_wait` to `collection_cycle` in the expected
+   Bangkok session; inspect per-symbol statuses and skipped slots.
+2. Database `settrade_web` timestamps advance, and the dashboard shows the same
+   source, observation time, freshness, and available intraday candles.
+3. `1d` history appears only after migration 009 and an approved historical
+   import; intraday data before collection began cannot be reconstructed from
+   current snapshots. Keep hosted history access private.
+4. Observe an unattended quote page during active trading before claiming
+   automatic DOM updates or removing reloads. A successful session does not
+   establish a tick feed, official minute OHLCV, or model input readiness.
+
+Stop the rehearsal if the page blocks requests or changes its contract, and
+review that result rather than restarting around the circuit.
+
 ## 4. Closed-market rehearsal
 
 Before enabling the cron job, run a closed-market contract rehearsal:

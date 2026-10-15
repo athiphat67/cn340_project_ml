@@ -1,4 +1,4 @@
-"""Explicit one-session Settrade browser collector; not an HTTP/API handler."""
+"""Settrade browser collector for a market session or a persistent cloud host."""
 
 from __future__ import annotations
 
@@ -15,11 +15,12 @@ from .. import SESSIONS
 from ..market_data.fetch_once import fetch_once
 from ..market_data.settrade_browser import SettradeBrowserAdapter
 from ..market_data.supabase_storage import SupabaseStorage
-from ..prediction.trading_calendar import SetTradingCalendar, load_calendar
+from ..prediction.trading_calendar import CalendarError, SetTradingCalendar, load_calendar
 
 THAI = ZoneInfo("Asia/Bangkok")
 LOG = logging.getLogger(__name__)
 BLOCKING_CATEGORIES = {"blocked", "circuit_open", "malformed"}
+STOP_EXIT_CODE = 78
 
 
 def _utc_now() -> datetime:
@@ -102,21 +103,76 @@ def run_session(
             "cycles": cycles, "skipped_slots": skipped_slots}
 
 
+def next_collection_window(
+    now: datetime, calendar: SetTradingCalendar,
+) -> tuple[str, datetime, datetime]:
+    """Return the current or next reviewed collection window in Bangkok time."""
+    local_now = now.astimezone(THAI)
+    day = local_now.date()
+    if calendar.is_trading_day(day):
+        for session, _start, _end in SESSIONS:
+            start, end = _session_bounds(day, session)
+            if local_now < end:
+                return session, start, end
+    day = calendar.next_trading_day(day)
+    session = SESSIONS[0][0]
+    start, end = _session_bounds(day, session)
+    return session, start, end
+
+
+def run_continuous(
+    storage: SupabaseStorage,
+    *,
+    calendar: SetTradingCalendar,
+    source_factory: Callable[[], Any] = SettradeBrowserAdapter,
+    clock: Callable[[], datetime] = _utc_now,
+    sleep: Callable[[float], None] = sleep_clock.sleep,
+    run: Callable[..., dict[str, Any]] = run_session,
+) -> dict[str, Any]:
+    """Wait between sessions without keeping Chromium open; stop on source errors."""
+    while True:
+        session, start, _end = next_collection_window(clock(), calendar)
+        remaining = (start - clock().astimezone(THAI)).total_seconds()
+        if remaining > 0:
+            LOG.info(json.dumps({"record_type": "collection_wait", "session": session,
+                                 "next_start": start.isoformat()}, separators=(",", ":")))
+            sleep(remaining)
+            # Recheck the clock after waking; the host may have been suspended.
+            continue
+        with source_factory() as source:
+            result = run(session, source, storage, calendar=calendar, clock=clock, sleep=sleep)
+        LOG.info(json.dumps({"record_type": "collection_session", **result}, separators=(",", ":")))
+        if result["status"] not in {"completed_window", "market_closed", "window_elapsed"}:
+            return result
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--session", choices=("morning", "afternoon"), required=True)
+    mode = parser.add_mutually_exclusive_group(required=True)
+    mode.add_argument("--session", choices=("morning", "afternoon"))
+    mode.add_argument("--continuous", action="store_true", help="wait for each reviewed SET session")
     args = parser.parse_args()
     missing = [name for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY") if not os.environ.get(name)]
     if missing:
-        raise SystemExit("Missing required environment: " + ", ".join(missing))
+        parser.exit(STOP_EXIT_CODE, "Missing required environment: " + ", ".join(missing) + "\n")
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-    calendar = load_calendar()
-    storage = SupabaseStorage(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
-    with SettradeBrowserAdapter() as source:
-        result = run_session(args.session, source, storage, calendar=calendar)
+    try:
+        calendar = load_calendar()
+        storage = SupabaseStorage(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+        if args.continuous:
+            result = run_continuous(storage, calendar=calendar)
+        else:
+            with SettradeBrowserAdapter() as source:
+                result = run_session(args.session, source, storage, calendar=calendar)
+    except CalendarError:
+        LOG.error("Reviewed SET calendar unavailable; update the calendar before restarting")
+        raise SystemExit(STOP_EXIT_CODE)
+    except Exception as error:
+        LOG.error("Collector failed (%s); inspect host/browser/database readiness", type(error).__name__)
+        raise SystemExit(1)
     print(json.dumps(result, separators=(",", ":")))
     if result["status"] not in {"completed_window", "market_closed", "window_elapsed"}:
-        raise SystemExit(1)
+        raise SystemExit(STOP_EXIT_CODE if result["status"] == "stopped_on_source_error" else 1)
 
 
 if __name__ == "__main__":
