@@ -317,6 +317,50 @@ class OanorTests(unittest.TestCase):
 
 
 class SupabaseStorageTests(unittest.TestCase):
+    def test_daily_market_history_is_source_isolated_and_range_bounded(self) -> None:
+        requests = []
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            return FakeResponse(b"[]")
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        storage.upsert_daily_market_history([{"source": "set_web_daily", "symbol": "ADVANC"}])
+        rows = storage.daily_market_rows("ADVANC", "2026-10-01", "2026-10-31", limit=90)
+        self.assertEqual(rows, [])
+        upsert_query = parse_qs(urlparse(requests[0].full_url).query)
+        self.assertEqual(upsert_query["on_conflict"], ["source,symbol,trade_date"])
+        select_query = parse_qs(urlparse(requests[1].full_url).query)
+        self.assertEqual(select_query["source"], ["eq.set_web_daily"])
+        self.assertEqual(select_query["trade_date"], ["gte.2026-10-01", "lte.2026-10-31"])
+        self.assertEqual(select_query["limit"], ["31"])
+        self.assertEqual(select_query["order"], ["trade_date.asc"])
+        with self.assertRaises(ValueError):
+            storage.daily_market_rows("ADVANC", "2026-10-01", "2026-11-01")
+        with self.assertRaises(ValueError):
+            storage.daily_market_rows("BBL", "2026-10-01", "2026-10-31")
+
+    def test_outcome_rows_uses_explicit_source_and_preserves_default(self) -> None:
+        requests = []
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            return FakeResponse(b"[]")
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        storage.outcome_rows("ADVANC")
+        storage.outcome_rows("ADVANC", source="selected_official_close")
+        self.assertEqual(
+            parse_qs(urlparse(requests[0].full_url).query)["source"],
+            [f"eq.{SOURCE}"],
+        )
+        self.assertEqual(
+            parse_qs(urlparse(requests[1].full_url).query)["source"],
+            ["eq.selected_official_close"],
+        )
+        with self.assertRaises(ValueError):
+            storage.outcome_rows("ADVANC", source=" ")
+
     def test_upsert_uses_unique_key_and_keeps_service_key_out_of_url(self) -> None:
         requests = []
 

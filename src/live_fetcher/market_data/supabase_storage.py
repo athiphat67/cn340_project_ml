@@ -406,11 +406,13 @@ class SupabaseStorage:
 
     def outcome_rows(
         self, symbol: str, *, limit: int = 120, before_date: str | None = None,
-        retrieved_before: str | None = None,
+        retrieved_before: str | None = None, source: str = SOURCE,
     ) -> list[dict[str, Any]]:
-        """Return prior observed closes for feature builders, newest first."""
+        """Return prior closes from one explicitly selected source, newest first."""
         if symbol not in {"ADVANC", "KBANK"}:
             raise ValueError("unsupported prediction symbol")
+        if not isinstance(source, str) or not source.strip():
+            raise ValueError("outcome source must be non-empty")
         limit = max(1, min(int(limit), 500))
         return self._request(
             "GET",
@@ -418,7 +420,7 @@ class SupabaseStorage:
             query=[
                 ("select", "symbol,trade_date,close,previous_close,source,retrieved_at"),
                 ("symbol", f"eq.{symbol}"),
-                ("source", f"eq.{SOURCE}"),
+                ("source", f"eq.{source}"),
                 ("order", "trade_date.desc"),
                 ("limit", str(limit)),
             ] + ([("trade_date", f"lt.{before_date}")] if before_date else [])
