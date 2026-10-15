@@ -399,7 +399,11 @@ def _context_for(
     input_quality = "unknown"
     input_quality_details: Mapping[str, Any] = {}
     feature_reason = {
-        "task1": "requires_frozen_1m_feature_snapshot_and_prior_history",
+        "task1": (
+            "next_day_release_unavailable"
+            if horizon == "next_day"
+            else "requires_healthy_true_1m_bars_for_all_seven_symbols_and_prior_feature_and_close_history"
+        ),
         "task2": "requires_frozen_30m_feature_snapshot_and_official_close_history",
         "task3": "requires_verified_complete_1m_ohlc_and_history",
     }[task]

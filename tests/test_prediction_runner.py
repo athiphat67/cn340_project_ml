@@ -423,6 +423,11 @@ class PredictionRunnerTests(unittest.TestCase):
         self.assertEqual({row["prediction_source"] for row in intraday_task1}, {"fallback"})
         self.assertTrue(all(row["input_quality"] == "degraded" for row in intraday_task1))
         self.assertTrue(all("feature_snapshot" in row["input_quality_details"] for row in intraday_task1))
+        self.assertTrue(all(
+            row["input_quality_details"]["feature_snapshot_reason"]
+            == "requires_healthy_true_1m_bars_for_all_seven_symbols_and_prior_feature_and_close_history"
+            for row in intraday_task1
+        ))
         self.assertTrue(all(not audit["fallback_used"] for audit in result["audits"]
                             if audit["prediction_id"] in {row["prediction_id"] for row in intraday_task1}))
 
