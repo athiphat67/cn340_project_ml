@@ -2,6 +2,51 @@
 
 The dashboard reads market observations from the `settrade_web` source. Collection runs in the standalone Settrade browser worker; the API server does not fetch from a market-data website. The retired Oanor fetch endpoints return HTTP 410 and do not make provider requests.
 
+## M6 runtime and live preview
+
+SET collection stays at one attempt per minute during the reviewed market
+windows; it does not depend on finding a public WebSocket. Use the persistent
+host command below on a platform that keeps the process alive:
+
+```bash
+python3.11 -m src.live_fetcher.operations.collector_host
+```
+
+`PORT` defaults to 7860. `GET /livez` reports HTTP-process liveness; `GET /health`
+reports worker state, last attempted/successful cycle, symbol counts, and the
+next scheduled start. A waiting worker is not evidence of a healthy data feed.
+Source blocks and calendar/runtime errors leave the HTTP process alive with a
+degraded worker status, so platform liveness checks cannot bypass the source
+circuit by restarting it. Investigate before manually restarting a stopped worker.
+
+Check database table/column access without collecting or writing:
+
+```bash
+python3.11 -m src.live_fetcher.operations.collector_host --check
+```
+
+This checks read access only, not migration indexes or write privileges. Apply
+the reviewed migrations before collection, including 008 for provider-scoped
+keys and 009 for daily history. A service-role key cannot apply SQL migrations
+through the Data API. Hosting must be provisioned separately. The browser workload
+did not complete a seven-symbol batch within five minutes in a local Docker
+rehearsal limited to Render Free's 0.1 CPU / 512 MB, so that plan is not a verified
+minute-collection host. See the [deployment evidence](../../docs/LIVE_FETCHER_DEPLOYMENT.md#33-m6-acceptance-evidence).
+
+The dashboard's **ทดลอง feed สหรัฐ** page (`#/demo`) uses Twelve Data's published
+`apikey=demo` example for AAPL one-minute candles, fetched directly by the browser
+with an explicit UTC timezone. It requests once per calendar minute while that
+page is active, excludes forming candles, and displays stale or unavailable
+states. No user API key is used. It is a development preview with no guaranteed
+availability, coverage, or exchange entitlement. It never writes to Supabase,
+fills SET charts, creates predictions, or proves autonomous collection when the
+browser is closed. Dashboard background tabs do not poll.
+
+M6 deployment acceptance requires database readiness, private access for stored
+SET history, a running cloud collector, and an observed active-market run with
+advancing source timestamps and candle coverage. Passing local tests or seeing
+AAPL in the demo does not satisfy those external checks.
+
 ## Settrade browser collector
 
 The collector reads the Settrade quote pages for the seven configured market-data symbols and writes observations through the existing provider-neutral `SourceBatch` / `SourceObservation` boundary. Rows use source `settrade_web` and `QUOTE_SNAPSHOT`; the shared ingestion path keeps them degraded and derives polling candles under the same source key. MT5 remains a separate manual/recovery input. No source is selected or substituted automatically.

@@ -13,6 +13,11 @@ snapshots, not official SET minute OHLCV.
 No deployment, database migration, hosting project, or scheduler is created by the files
 in this repository. Apply each external step only after review.
 
+The `#/demo` page is an isolated AAPL development preview using Twelve Data's
+published demo API directly from the browser. It shows closed one-minute bars
+and freshness without writing to this database or supplying prediction inputs.
+It is not a substitute for deployment acceptance of the SET collector.
+
 The dashboard exposes stored SET history through its read-only API. Enable
 hosting access protection before serving the history through the hosted app.
 
@@ -277,6 +282,91 @@ For the first active-market rehearsal, verify all of the following:
 
 Stop the rehearsal if the page blocks requests or changes its contract, and
 review that result rather than restarting around the circuit.
+
+## 3.2 Web-service collector and hosting limits
+
+For a persistent Docker web-service host, override the image's default command:
+
+```bash
+python3.11 -m src.live_fetcher.operations.collector_host
+```
+
+This uses the same minute collector and calendar as the one-session CLI. It
+opens only an HTTP status port alongside the worker; it does not expose stored
+SET prices, prediction APIs, or the service-role key. The dashboard remains a
+separate application. Set `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` privately
+on the approved host. The host's `PORT` is respected.
+
+| Route | Meaning |
+| --- | --- |
+| `/livez` or `/` | HTTP process is responding; no database request is made |
+| `/health` | Collector state, last cycle/success times, counts, next start; HTTP 503 when the worker has stopped |
+
+Use `/livez` for the platform's health check. A source circuit stop must not
+trigger platform restarts that immediately retry the blocked source. Use
+`/health` for monitoring; a live web process is not proof of fresh stored data.
+Unexpected worker failures also require inspection and manual restart in this
+web-service mode. The standalone CLI/systemd mode retains its existing exit codes.
+
+Before starting collection, the read-only database check is:
+
+```bash
+python3.11 -m src.live_fetcher.operations.collector_host --check
+```
+
+It reports table/column access for observations, the three candle tables, and
+daily history. It does not verify source-aware unique indexes or actual upsert
+permissions. Confirm migration 008 through the SQL dashboard; apply migration
+009 and import the reviewed daily preview before expecting a month of `1d` bars.
+
+[Render's official overview](https://render.com/articles/platforms-with-a-real-free-tier-for-developers-in-2026)
+allows signup without a credit card, but its [Free compute](https://render.com/docs/compute-plans)
+is only 0.1 CPU / 512 MB RAM. In the 2026-10-16 local Docker rehearsal with those
+limits, the unmodified seven-symbol browser batch still had not completed after
+five minutes and was stopped. A second probe skipping images, fonts and media
+also exceeded one minute; that unproven optimization was not retained. These are
+resource-limit probes, not measurements on Render infrastructure. Do not choose
+Render Free for a promised one-minute cadence with this browser workload.
+[Free services](https://render.com/docs/free) sleep after 15 minutes without
+inbound traffic, share 750 instance hours per month, may restart, and may be
+suspended for unusually high service-initiated traffic. With no payment method,
+usage that would incur charges suspends services or builds instead of billing.
+Do not add a paid plan or payment method for this setup.
+
+An external HTTP monitor can request `/health` periodically during collection
+windows and make a warm-up request before opening. For example,
+[cron-job.org](https://cron-job.org/en/faq/) is free and supports minute schedules;
+such a monitor can use a lower frequency than the collector. Creating that job
+is a separate external step. It does not create prices, bypass source quotas,
+guarantee uptime, or recover observations missed while the host was asleep.
+
+## 3.3 M6 acceptance evidence
+
+Keep these checks separate when reporting completion:
+
+1. **Local implementation:** targeted tests, Python 3.11 syntax, JS syntax,
+   asset loading, Docker startup, and the minute loop pass.
+2. **Database:** migrations 008/009 and write privileges are confirmed; a reviewed
+   daily-history import is present; the dashboard is private before serving it.
+3. **Cloud:** the selected host is actually running and its worker state can be
+   observed independently of dashboard visits.
+4. **Active SET market:** per-symbol source times advance; attempted and skipped
+   slots are reported; stored candle coverage matches observations; blocked,
+   stale, and missing inputs are never reported as complete.
+
+On 2026-10-16, the read-only Supabase check reached the observation and three
+candle tables, but `daily_market_history` was unavailable through REST (404).
+A separate filtered query found no stored `settrade_web` observations. Migration
+008's indexes and actual write permissions were not verified. A daily-history
+dry run read 21 rows per symbol for ADVANC/KBANK for 2026-09-16 through 2026-10-16;
+no database import was performed. These findings are a point-in-time readiness
+report, not permanent schema assertions.
+
+The optional AAPL demo validates a real provider-to-browser chart path only.
+It uses no personal credentials, applies UTC parsing, excludes the forming bar,
+and requests at most once per calendar minute per open page. It labels old data
+as stale and provider errors as unavailable. Free demo access is not an SLA or
+an assertion that the feed is suitable for models or public redistribution.
 
 ## 4. Closed-market rehearsal
 
