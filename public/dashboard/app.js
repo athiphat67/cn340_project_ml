@@ -1,6 +1,7 @@
 import { text, num, thaiDate, todayThai, statusThai } from './format.js';
 import { drawChart, resetLatest, hoverIndex, shouldRedrawChart } from './charts.js';
 import { fetchJson, getCandles, loadPredictions, settleApis, validTradeDate, validHistoryRange, isCurrentRefresh, filterPredictionSlots, predictionStateOptions, healthStatusRows } from './api.js';
+import { loadDemo } from './demo.js';
 const symbols=['ADVANC','KBANK'];
 const predictionSymbols=['ADVANC','KBANK'],tasks=['task1','task2','task3'],horizons=['intraday','next_day'];
 const fields=[['ข้อมูลต้นทางล่าสุด','last_source_data_time',true],['นาที observation','last_observation_time',true],['รับข้อมูลล่าสุด','last_successful_received_time',true],['Latency','latency_ms',false,' ms'],['Data delay','data_delay_seconds',false,' s'],['พร้อมสร้างแท่ง','candle_ready']];
@@ -109,6 +110,7 @@ const pageInfo={
   analysis:{title:'Analysis',subtitle:'Metrics จะพร้อมเมื่อมี outcome ที่ตรวจสอบแหล่งที่มาได้'},
   health:{title:'Health',subtitle:'สถานะ service, database และการรับข้อมูล'},
   data:{title:'Data status',subtitle:'เวลาข้อมูลและความพร้อมของ candles'},
+  demo:{title:'ทดลอง feed สหรัฐ',subtitle:'AAPL · ข้อมูล demo จาก Twelve Data · แยกจากระบบหุ้นไทย'},
 };
 let refreshRequest=0;
 let currentPage={name:'overview',symbol:'ADVANC'};
@@ -129,6 +131,7 @@ function applyRoute(){
   });
   document.querySelector('#page-title').textContent=pageInfo[currentPage.name].title;
   document.querySelector('#page-subtitle').textContent=pageInfo[currentPage.name].subtitle;
+  document.querySelector('#market-eyebrow').textContent=currentPage.name==='demo'?'US equity · provider demo':'ตลาดหุ้นไทย · Settrade snapshots';
   document.querySelector('#interval-control').hidden=!['overview','stock'].includes(currentPage.name);
   const chartPage=['overview','stock'].includes(currentPage.name),dailyRange=chartPage&&document.querySelector('#interval').value==='1d';
   document.querySelector('#trade-date-control').hidden=!(currentPage.name==='predictions'||(chartPage&&!dailyRange));
@@ -238,8 +241,44 @@ function clearHealthStatus(reason='health refresh failed'){
   document.querySelector('#data-rows').replaceChildren();
 }
 
+async function refreshDemo(request){
+  if(document.querySelector('#market-label').textContent!=='AAPL · provider demo'){
+    clearHealthStatus('แยกจาก SET · ไม่ตรวจฐานข้อมูลในหน้า demo');
+    document.querySelector('#overall').textContent='กำลังตรวจ feed demo สหรัฐ';
+    document.querySelector('#updated').textContent='กำลังโหลด…';
+    document.querySelector('#page-api-status').textContent='กำลังตรวจ Twelve Data demo API';
+  }
+  document.querySelector('#database').textContent='ไม่ใช้งานใน demo';
+  document.querySelector('#market-label').textContent='AAPL · provider demo';
+  try{
+    const data=await loadDemo();
+    if(!isCurrentRefresh(request,refreshRequest))return;
+    const latest=data.rows.at(-1),label=data.state==='recent'?'ข้อมูลล่าสุด':'ข้อมูลล่าช้า';
+    document.querySelector('#demo-price').textContent=`${num(latest.close)} USD`;
+    document.querySelector('#demo-time').textContent=`แท่งเริ่ม ${text(latest.timestamp,true)}`;
+    document.querySelector('#demo-status').textContent=`${label} · ${data.rows.length} แท่งที่ปิดแล้ว · อายุหลังปิดแท่ง ${data.ageSeconds} วินาที · twelvedata_demo`;
+    document.querySelector('#overall').textContent=`Feed demo: ${label}`;
+    document.querySelector('#updated').textContent=text(data.checkedAt,true);
+    document.querySelector('#sidebar-status').textContent=`AAPL demo · ${label}`;
+    document.querySelector('#sidebar-updated').textContent=text(data.checkedAt,true);
+    document.querySelector('#sidebar-dot').classList.toggle('is-error',data.state!=='recent');
+    document.querySelector('#page-api-status').textContent='Twelve Data demo API: OK · ไม่บันทึก DB';
+    const chart=document.querySelector('#demo-chart');chart.dataset.apiStatus='ok';
+    drawChart(chart,data.rows,'1m',latest.timestamp.slice(0,10),{followLatest:true});
+    document.querySelector('#demo-ohlc').replaceChildren(...['open','high','low','close'].map(key=>metric(key.toUpperCase(),num(latest[key]))));
+  }catch(_){
+    if(!isCurrentRefresh(request,refreshRequest))return;
+    document.querySelector('#demo-status').textContent='Demo API ไม่พร้อมใช้งาน · ไม่ยืนยันความสดของกราฟเดิม · จะลองใหม่ในนาทีถัดไป';
+    document.querySelector('#overall').textContent='Feed demo: ไม่พร้อมใช้งาน';
+    document.querySelector('#page-api-status').textContent='Twelve Data demo API: unavailable';
+    document.querySelector('#sidebar-status').textContent='AAPL demo · ไม่พร้อมใช้งาน';
+    document.querySelector('#sidebar-dot').classList.add('is-error');
+  }
+}
+
 async function refresh(){
   const request=++refreshRequest;
+  if(currentPage.name==='demo'){await refreshDemo(request);return;}
   const tradeDate=document.querySelector('#trade-date').value,dateError=document.querySelector('#date-error');
   const interval=document.querySelector('#interval').value,chartPage=['overview','stock'].includes(currentPage.name),dailyRange=chartPage&&interval==='1d';
   const historyStart=document.querySelector('#history-from').value,historyEnd=document.querySelector('#history-to').value;
@@ -316,4 +355,6 @@ applyTheme(savedTheme,false);
 if(!location.hash)history.replaceState(null,'','#/overview');
 applyRoute();
 refresh();
-setInterval(refresh,45000);
+function scheduleRefresh(){setTimeout(()=>{if(!document.hidden)refresh();scheduleRefresh();},60000-Date.now()%60000+1500);}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
+scheduleRefresh();

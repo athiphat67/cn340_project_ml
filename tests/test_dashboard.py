@@ -17,6 +17,7 @@ ASSET_FILES = (
     "dashboard/api.js",
     "dashboard/charts.js",
     "dashboard/format.js",
+    "dashboard/demo.js",
 )
 
 
@@ -343,7 +344,51 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('href="#/stock/${symbol}"', app)
         self.assertIn("window.addEventListener('hashchange'", app)
         self.assertIn("history.replaceState(null,'','#/overview')", app)
-        self.assertIn("setInterval(refresh,45000)", app)
+        self.assertIn("60000-Date.now()%60000+1500", app)
+        self.assertIn("if(!document.hidden)refresh()", app)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_demo_feed_validates_candles_and_reuses_one_request_per_minute(self):
+        import base64
+
+        source = (ROOT / "public/dashboard/demo.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ demoBars, createDemoFeed }} from {module!r};
+          let now=Date.parse('2026-10-16T14:05:30Z'),calls=0;
+          const payload={{status:'ok',meta:{{symbol:'AAPL',interval:'1min'}},values:[
+            {{datetime:'2026-10-16 14:05:00',open:'100',high:'103',low:'99',close:'102',volume:'10'}},
+            {{datetime:'2026-10-16 14:04:00',open:'100',high:'103',low:'99',close:'102',volume:'10'}}
+          ]}};
+          const data=demoBars(payload,now);
+          assert.equal(data.rows.length,1,'forming bar excluded');
+          assert.equal(data.rows[0].timestamp,'2026-10-16T14:04:00Z');
+          assert.equal(data.rows[0].source,'twelvedata_demo');
+          assert.equal(data.state,'recent');
+          assert.equal(demoBars(payload,now+600000).state,'stale');
+          assert.throws(()=>demoBars({{...payload,meta:{{symbol:'KBANK',interval:'1min'}}}},now));
+          assert.throws(()=>demoBars({{...payload,values:[{{...payload.values[1],high:'90'}}]}},now));
+          assert.throws(()=>demoBars({{...payload,values:[payload.values[1],payload.values[1]]}},now));
+          for(const invalid of [true,null,'',Infinity])assert.throws(()=>demoBars({{...payload,values:[{{...payload.values[1],volume:invalid}}]}},now));
+          assert.throws(()=>demoBars({{...payload,values:[{{...payload.values[1],datetime:'2026-02-30 14:04:00'}}]}},now));
+          const load=createDemoFeed(async url=>{{calls++;assert.ok(url.includes('apikey=demo'));assert.ok(url.includes('timezone=UTC'));return {{ok:true,json:async()=>payload}}}},()=>now);
+          await Promise.all([load(),load()]);assert.equal(calls,1);
+          now+=60000;await load();assert.equal(calls,2);
+          let errors=0;const failed=createDemoFeed(async()=>{{errors++;throw Error('fixture')}},()=>now);
+          await assert.rejects(failed());await assert.rejects(failed());assert.equal(errors,1);
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_demo_route_remains_separate_from_set_data_and_predictions(self):
+        page = (ROOT / "public/index.html").read_text()
+        demo = (ROOT / "public/dashboard/demo.js").read_text()
+        self.assertIn('data-nav="demo"', page)
+        self.assertIn('data-view="demo"', page)
+        self.assertIn("ไม่บันทึกฐานข้อมูล", page)
+        self.assertNotIn("supabase", demo.lower())
+        self.assertNotIn("/api/predictions", demo)
 
     def test_dashboard_theme_is_accessible_and_remembered(self) -> None:
         page = (ROOT / "public" / "index.html").read_text()

@@ -21,6 +21,7 @@
         <a href="#/analysis" data-nav="analysis"><span aria-hidden="true">⌁</span> Analysis</a>
         <a href="#/health" data-nav="health"><span aria-hidden="true">♡</span> Health</a>
         <a href="#/data" data-nav="data"><span aria-hidden="true">▤</span> Data status</a>
+        <a href="#/demo" data-nav="demo"><span aria-hidden="true">◇</span> ทดลอง feed สหรัฐ</a>
       </nav>
       <div class="sidebar-foot">
         <span class="connection-dot" id="sidebar-dot"></span>
@@ -31,7 +32,7 @@
     <main class="workspace">
       <header class="topbar">
         <div class="page-heading">
-          <p class="eyebrow">ตลาดหุ้นไทย · Settrade snapshots</p>
+          <p class="eyebrow" id="market-eyebrow">ตลาดหุ้นไทย · Settrade snapshots</p>
           <h1 id="page-title">ภาพรวม</h1>
           <p class="subtitle" id="page-subtitle">ภาพรวมข้อมูลราคาและสถานะหุ้นที่ติดตาม</p>
         </div>
@@ -72,7 +73,7 @@
           <label for="stock-symbol">หุ้น</label>
           <select id="stock-symbol"></select>
         </span>
-        <span class="refresh-note">รีเฟรชทุก 45 วินาที</span>
+        <span class="refresh-note">รีเฟรชทุกนาที</span>
       </div>
 
       <section class="page-view" id="view-overview" data-view="overview" aria-labelledby="overview-title">
@@ -130,7 +131,19 @@
         <p class="note data-footnote">ข้อมูล 1m ที่มาจาก polling เป็น price snapshot ไม่ใช่ official minute OHLCV</p>
       </section>
 
-      <footer><span>Market data: <strong>settrade_web</strong></span><span>Read-only dashboard · ไม่มีคำสั่งส่งซื้อขาย</span></footer>
+      <section class="page-view" id="view-demo" data-view="demo" aria-labelledby="demo-title" hidden>
+        <div class="section-heading"><div><h2 id="demo-title">AAPL · NASDAQ · USD</h2><p class="note">Twelve Data official demo · แท่ง 1 นาทีที่ปิดแล้ว · เวลาแกนกราฟแสดงเป็นเวลาไทย</p></div></div>
+        <article class="card">
+          <p class="note">หน้านี้ใช้ทดสอบ feed และกราฟเท่านั้น ไม่บันทึกฐานข้อมูล ไม่ใช้ทำนาย และไม่ยืนยันว่า SET collector ทำงานแล้ว</p>
+          <div class="quote"><strong class="price" id="demo-price">—</strong><span class="quote-time" id="demo-time">กำลังโหลด…</span></div>
+          <p class="note" id="demo-status" role="status">กำลังตรวจข้อมูล demo…</p>
+          <div class="chart" id="demo-chart"></div>
+          <div class="ohlc" id="demo-ohlc"></div>
+          <p class="note">Demo อาจมีข้อจำกัดหรือหยุดให้บริการได้ แสดงสถานะล่าช้าเมื่อข้อมูลเก่า และไม่สลับมาแทนหุ้น SET</p>
+        </article>
+      </section>
+
+      <footer><span>SET source: <strong>settrade_web</strong> · US preview: <strong>twelvedata_demo</strong></span><span>Read-only dashboard · ไม่มีคำสั่งส่งซื้อขาย</span></footer>
     </main>
   </div>
   <script type="module" src="/dashboard/app.js"></script>
