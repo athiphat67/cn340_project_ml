@@ -26,8 +26,9 @@ hosting access protection before serving the history through the hosted app.
 The repository and Docker runtimes stay on Python 3.11. Vercel's current
 [supported Python versions](https://vercel.com/docs/functions/runtimes/python/python-version)
 start at 3.12. The API directory therefore has its own `.python-version` (3.12)
-and `requirements.txt`, which includes the root requirements without changing
-their pins. Keeping both files beside the function handlers makes Vercel's
+and `requirements.txt`, which mirrors the root dependency pins. Vercel rejected
+the parent `-r ../requirements.txt` include during a real build, so a targeted
+test enforces equality between these manifests. Keeping both files beside the function handlers makes Vercel's
 dependency project use the API pin instead of asking `uv sync` to use the
 repository's unavailable 3.11 interpreter. This changes web packaging only;
 it does not establish model correctness or permit retraining on a new runtime.

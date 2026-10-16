@@ -175,9 +175,10 @@ class ProductionReadinessTests(unittest.TestCase):
     def test_vercel_python_pin_is_local_to_api_dependency_project(self):
         self.assertEqual((ROOT / ".python-version").read_text().strip(), "3.11")
         self.assertEqual((ROOT / "api/.python-version").read_text().strip(), "3.12")
-        requirements = [line.strip() for line in (ROOT / "api/requirements.txt").read_text().splitlines()
-                        if line.strip() and not line.lstrip().startswith("#")]
-        self.assertEqual(requirements, ["-r ../requirements.txt"])
+        def requirements(path):
+            return [line.strip() for line in (ROOT / path).read_text().splitlines()
+                    if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(requirements("api/requirements.txt"), requirements("requirements.txt"))
 
     def test_task2_checks_bundle_symbol_and_horizon_before_scoring(self):
         context = SimpleNamespace(symbol="ADVANC", horizon="intraday", features={"r1": 0.1})
