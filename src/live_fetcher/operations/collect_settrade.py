@@ -27,6 +27,12 @@ def _utc_now() -> datetime:
     return datetime.now(UTC)
 
 
+def _record(payload: dict[str, Any], on_event: Callable[[dict[str, Any]], None] | None) -> None:
+    LOG.info(json.dumps(payload, separators=(",", ":")))
+    if on_event is not None:
+        on_event(payload)
+
+
 def _session_bounds(day, session: str) -> tuple[datetime, datetime]:
     try:
         _, start_text, end_text = next(item for item in SESSIONS if item[0] == session)
@@ -47,6 +53,7 @@ def run_session(
     clock: Callable[[], datetime] = _utc_now,
     sleep: Callable[[float], None] = sleep_clock.sleep,
     fetch: Callable[..., dict[str, Any]] = fetch_once,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Collect one named market session on fixed minute boundaries."""
     local_now = clock().astimezone(THAI)
@@ -77,7 +84,7 @@ def run_session(
             return {"status": "error", "session": session, "source": source.source_id,
                     "error_type": type(error).__name__, "cycles": cycles, "skipped_slots": skipped_slots}
         cycles += 1
-        LOG.info(json.dumps({
+        _record({
             "record_type": "collection_cycle", "source": source.source_id, "session": session,
             "scheduled_at": slot.isoformat(), "status": result.get("status"),
             "batch_id": result.get("batch_id"),
@@ -86,7 +93,7 @@ def run_session(
             "candles_upserted": result.get("candles_upserted", 0),
             "recovery": result.get("recovery", {}),
             "source_symbol_errors": getattr(source, "last_symbol_errors", {}),
-        }, separators=(",", ":")))
+        }, on_event)
         category = result.get("recovery", {}).get("error_category")
         if category is None:
             category = getattr(source, "circuit_reason", None)
@@ -128,20 +135,21 @@ def run_continuous(
     clock: Callable[[], datetime] = _utc_now,
     sleep: Callable[[float], None] = sleep_clock.sleep,
     run: Callable[..., dict[str, Any]] = run_session,
+    on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Wait between sessions without keeping Chromium open; stop on source errors."""
     while True:
         session, start, _end = next_collection_window(clock(), calendar)
         remaining = (start - clock().astimezone(THAI)).total_seconds()
         if remaining > 0:
-            LOG.info(json.dumps({"record_type": "collection_wait", "session": session,
-                                 "next_start": start.isoformat()}, separators=(",", ":")))
+            _record({"record_type": "collection_wait", "session": session,
+                     "next_start": start.isoformat()}, on_event)
             sleep(remaining)
             # Recheck the clock after waking; the host may have been suspended.
             continue
         with source_factory() as source:
-            result = run(session, source, storage, calendar=calendar, clock=clock, sleep=sleep)
-        LOG.info(json.dumps({"record_type": "collection_session", **result}, separators=(",", ":")))
+            result = run(session, source, storage, calendar=calendar, clock=clock, sleep=sleep, on_event=on_event)
+        _record({"record_type": "collection_session", **result}, on_event)
         if result["status"] not in {"completed_window", "market_closed", "window_elapsed"}:
             return result
 

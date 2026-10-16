@@ -61,6 +61,24 @@ class CollectorWorkerTests(unittest.TestCase):
         self.assertEqual(result["status"], "market_closed")
         self.assertEqual(calls, [])
 
+    def test_worker_collects_each_minute_and_emits_persisted_cycle_counts(self):
+        now = datetime(2026, 9, 29, 5, 28, tzinfo=UTC)  # two minutes before morning close
+        calls, events = [], []
+
+        def sleep(seconds):
+            nonlocal now
+            now += timedelta(seconds=seconds)
+
+        def fetch(_source, _storage, *, clock):
+            calls.append(clock())
+            return {"status": "ok", "symbols": {"ADVANC": {"status": "OK"}}, "candles_upserted": 2}
+
+        result = run_session("morning", self.source, self.storage, calendar=self.calendar,
+                             clock=lambda: now, sleep=sleep, fetch=fetch, on_event=events.append)
+        self.assertEqual(result["cycles"], 2)
+        self.assertEqual((calls[1] - calls[0]).total_seconds(), 60)
+        self.assertEqual([event["symbols_ok"] for event in events], [1, 1])
+
     def test_next_window_respects_session_edges_weekends_and_holidays(self):
         calendar = SetTradingCalendar("SET", "Asia/Bangkok", "test", {
             2026: frozenset({date(2026, 10, 19)}),
@@ -206,6 +224,10 @@ class CollectorWorkerTests(unittest.TestCase):
                                     cwd=target, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn("--continuous", result.stdout)
+            host_result = subprocess.run([sys.executable, "-S", "-m", "src.live_fetcher.operations.collector_host", "--help"],
+                                         cwd=target, capture_output=True, text=True)
+            self.assertEqual(host_result.returncode, 0, host_result.stderr)
+            self.assertIn("--check", host_result.stdout)
 
 
 if __name__ == "__main__":

@@ -12,9 +12,11 @@ RUN python -m pip install --no-cache-dir -r requirements_browser.txt \
 
 COPY src/live_fetcher/__init__.py /app/src/live_fetcher/__init__.py
 COPY src/live_fetcher/market_data /app/src/live_fetcher/market_data
-COPY src/live_fetcher/operations/__init__.py src/live_fetcher/operations/collect_settrade.py /app/src/live_fetcher/operations/
+COPY src/live_fetcher/operations/__init__.py src/live_fetcher/operations/collect_settrade.py src/live_fetcher/operations/collector_host.py src/live_fetcher/operations/import_set_daily_history.py /app/src/live_fetcher/operations/
 COPY src/live_fetcher/prediction/__init__.py src/live_fetcher/prediction/trading_calendar.py /app/src/live_fetcher/prediction/
 COPY configs/set_trading_calendar.json /app/configs/set_trading_calendar.json
 
 USER collector
+ENV PORT=7860
+EXPOSE 7860
 CMD ["python", "-m", "src.live_fetcher.operations.collect_settrade", "--continuous"]
