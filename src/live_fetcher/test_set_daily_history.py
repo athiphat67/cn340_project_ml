@@ -43,23 +43,31 @@ class FakeLocator:
         self.first = self
 
     def wait_for(self, **_kwargs):
+        if self.role == "option":
+            self.page.option_waited = True
+            if not self.page.offer_50:
+                raise TimeoutError("50-row option did not become visible")
         return None
 
-    def all(self):
-        if self.role == "options" and self.page.offer_50:
-            return [FakeLocator(page=self.page, role="option", text="50")]
-        return []
+    def filter(self, *, has_text):
+        if self.role != "options" or not has_text.fullmatch("50"):
+            raise AssertionError("expected the exact 50-row option")
+        return FakeLocator(page=self.page, role="option", text="50")
+
+    def locator(self, selector):
+        if self.role != "control" or selector != ".multiselect__content-wrapper li":
+            raise AssertionError("options must belong to the selected visible paginator")
+        return FakeLocator(page=self.page, role="options")
 
     def inner_text(self, **_kwargs):
         if self.role == "selected":
             return self.page.selected
         return self.text
 
-    def is_visible(self):
-        return True
-
     def click(self, **_kwargs):
         if self.role == "option":
+            if not self.page.option_waited:
+                raise AssertionError("must wait for the asynchronously opened menu")
             self.page.selected = self.text
 
     def evaluate_all(self, _script):
@@ -75,6 +83,7 @@ class FakePage:
         self.offer_50 = offer_50
         self.selected = selected
         self.hydration_waited = False
+        self.option_waited = False
         self.locator_calls = []
 
     def goto(self, url, **_kwargs):
@@ -192,6 +201,7 @@ class SetDailyHistoryTests(unittest.TestCase):
         self.assertIn("table:visible", page.locator_calls)
         self.assertIn(".set-pagination .multiselect:visible", page.locator_calls)
         self.assertTrue(page.hydration_waited)
+        self.assertTrue(page.option_waited)
         self.assertEqual(page.selected, "50")
 
     def test_blocked_page_is_reported_without_fallback(self):

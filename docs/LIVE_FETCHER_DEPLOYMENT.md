@@ -372,13 +372,24 @@ Keep these checks separate when reporting completion:
    slots are reported; stored candle coverage matches observations; blocked,
    stale, and missing inputs are never reported as complete.
 
-On 2026-10-16, the read-only Supabase check reached the observation and three
+The initial 2026-10-16 read-only Supabase check reached the observation and three
 candle tables, but `daily_market_history` was unavailable through REST (404).
 A separate filtered query found no stored `settrade_web` observations. Migration
 008's indexes and actual write permissions were not verified. A daily-history
 dry run read 21 rows per symbol for ADVANC/KBANK for 2026-09-16 through 2026-10-16;
-no database import was performed. These findings are a point-in-time readiness
-report, not permanent schema assertions.
+no database import had yet been performed.
+
+After separate approval and verification of private hosted access, the unchanged
+migrations 009 and 008 were applied through SQL Editor. Six schema checks passed
+(observation source key, all three candle source keys, prediction origin column,
+prediction source-slot index, daily-history RLS, and no anonymous/authenticated
+history grants). The importer then wrote 21 rows per symbol, 42 total; a read-back
+confirmed dates 2026-09-16 through 2026-10-15. The requested end was 2026-10-16,
+but the visible source did not yet supply that day's row. The local candle API
+returned HTTP 200 with 21 ADVANC daily candles. Source-page menu reads now wait
+for the 50-row option within the selected visible paginator, avoiding a hidden
+duplicate menu. These findings are point-in-time evidence; they do not establish
+an active cloud SET collector or minute coverage.
 
 The optional AAPL demo validates a real provider-to-browser chart path only.
 It uses no personal credentials, applies UTC parsing, excludes the forming bar,

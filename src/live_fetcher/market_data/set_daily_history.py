@@ -245,10 +245,13 @@ def _fetch_page(page, symbol: str, start_date: date, end_date: date,
         ).strip()
         if selected != "50":
             page_size_control.click(timeout=PAGE_TIMEOUT_MS)
-            options = page.locator(".set-pagination .multiselect__content-wrapper li").all()
-            fifty = next((option for option in options if option.inner_text().strip() == "50" and option.is_visible()), None)
-            if fifty is None:
-                raise RuntimeError("partial coverage: SET page-size menu does not offer 50 rows")
+            fifty = page_size_control.locator(".multiselect__content-wrapper li").filter(
+                has_text=re.compile(r"^\s*50\s*$")
+            ).first
+            try:
+                fifty.wait_for(state="visible", timeout=PAGE_TIMEOUT_MS)
+            except Exception as error:
+                raise RuntimeError("partial coverage: SET page-size menu does not offer 50 rows") from error
             fifty.click(timeout=PAGE_TIMEOUT_MS)
         page.wait_for_function(r"""() => {
           const selected = document.querySelector('.set-pagination .multiselect__single');
