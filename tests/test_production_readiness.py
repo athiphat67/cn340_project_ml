@@ -172,6 +172,13 @@ class ProductionReadinessTests(unittest.TestCase):
         exclusions = config["functions"]["api/**/*.py"]["excludeFiles"]
         self.assertNotIn("src/task3/**", exclusions)
 
+    def test_vercel_python_pin_is_local_to_api_dependency_project(self):
+        self.assertEqual((ROOT / ".python-version").read_text().strip(), "3.11")
+        self.assertEqual((ROOT / "api/.python-version").read_text().strip(), "3.12")
+        requirements = [line.strip() for line in (ROOT / "api/requirements.txt").read_text().splitlines()
+                        if line.strip() and not line.lstrip().startswith("#")]
+        self.assertEqual(requirements, ["-r ../requirements.txt"])
+
     def test_task2_checks_bundle_symbol_and_horizon_before_scoring(self):
         context = SimpleNamespace(symbol="ADVANC", horizon="intraday", features={"r1": 0.1})
         for metadata in ({"symbol": "KBANK"}, {"symbol": "ADVANC", "target": "next_session_close_gt_current_session_close"}):

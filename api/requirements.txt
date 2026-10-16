@@ -1,0 +1,2 @@
+# Keep Vercel's dependency project beside its Python 3.12 version pin.
+-r ../requirements.txt

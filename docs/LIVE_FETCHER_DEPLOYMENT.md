@@ -21,6 +21,23 @@ It is not a substitute for deployment acceptance of the SET collector.
 The dashboard exposes stored SET history through its read-only API. Enable
 hosting access protection before serving the history through the hosted app.
 
+### Python runtime separation on Vercel
+
+The repository and Docker runtimes stay on Python 3.11. Vercel's current
+[supported Python versions](https://vercel.com/docs/functions/runtimes/python/python-version)
+start at 3.12. The API directory therefore has its own `.python-version` (3.12)
+and `requirements.txt`, which includes the root requirements without changing
+their pins. Keeping both files beside the function handlers makes Vercel's
+dependency project use the API pin instead of asking `uv sync` to use the
+repository's unavailable 3.11 interpreter. This changes web packaging only;
+it does not establish model correctness or permit retraining on a new runtime.
+
+Use **Vercel Authentication / All Deployments** for private hosted access,
+including historical deployment URLs and production aliases. On 2026-10-16 this
+was enabled on `richgithub/cn340-project-ml`; unauthenticated requests to the
+previously reachable dashboard, health API and candle API returned login
+redirects. Recheck protection after changing project settings or domains.
+
 Implementation modules are grouped under `src/live_fetcher/market_data/`,
 `prediction/`, `operations/`, and `manual/`. The package root keeps shared constants
 and the `server` and `predict_once` compatibility entrypoints; Docker, API handlers,
