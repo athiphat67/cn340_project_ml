@@ -332,6 +332,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("validHistoryRange(historyStart,historyEnd)", app)
         self.assertIn("history-range-control", app)
         self.assertIn("source:'set_web_daily'", api)
+        self.assertIn("daily?'ประวัติรายวัน':statusThai(health.status)", app)
+        self.assertIn("สถานะ snapshot สดดูที่หน้า Health", app)
         self.assertNotIn("POLLING_SNAPSHOT_DAILY_SUMMARY", api)
 
     def test_dashboard_navigation_and_views_cover_operational_sections(self) -> None:
