@@ -33,23 +33,34 @@ did not complete a seven-symbol batch within five minutes in a local Docker
 rehearsal limited to Render Free's 0.1 CPU / 512 MB, so that plan is not a verified
 minute-collection host. See the [deployment evidence](../../docs/LIVE_FETCHER_DEPLOYMENT.md#33-m6-acceptance-evidence).
 
-The dashboard's **ทดลอง feed สหรัฐ** page (`#/demo`) uses Twelve Data's published
-`apikey=demo` example for AAPL one-minute candles, fetched directly by the browser
-with an explicit UTC timezone. It requests once per calendar minute while that
-page is active, excludes forming candles, and displays stale or unavailable
-states. No user API key is used. It is a development preview with no guaranteed
-availability, coverage, or exchange entitlement. It never writes to Supabase,
-fills SET charts, creates predictions, or proves autonomous collection when the
-browser is closed. Dashboard background tabs do not poll.
+The dashboard's US market page (`#/us-market`) requests read-only one-minute
+bars from Alpaca's IEX feed through `/api/us_market`. Configure `ALPACA_API_KEY`,
+`ALPACA_API_SECRET`, and `DASHBOARD_US_SYMBOLS` on the server. Without credentials,
+the page reports that provider data is unavailable. Credentials stay server-side;
+US bars are not written to SET storage or used as prediction inputs. The endpoint
+does not imply a current market session unless provider data confirms one.
 
 M6 deployment acceptance requires database readiness, private access for stored
 SET history, a running cloud collector, and an observed active-market run with
 advancing source timestamps and candle coverage. Passing local tests or seeing
-AAPL in the demo does not satisfy those external checks.
+An available US quote does not satisfy those external checks.
 
 ## Settrade browser collector
 
 The collector reads the Settrade quote pages for the seven configured market-data symbols and writes observations through the existing provider-neutral `SourceBatch` / `SourceObservation` boundary. Rows use source `settrade_web` and `QUOTE_SNAPSHOT`; the shared ingestion path keeps them degraded and derives polling candles under the same source key. MT5 remains a separate manual/recovery input. No source is selected or substituted automatically.
+
+At the end of each successfully completed market session, the worker rebuilds
+closed 5-, 10-, and 30-minute candles from that session's stored observations.
+This final pass covers the last bar when the regular polling loop ends exactly
+at the session boundary. It reuses the existing candle coverage rules and
+source-scoped upserts; it does not backfill missing observations or make an
+incomplete candle healthy. A session with a source-block or collection error
+does not run the final pass.
+
+M6 still needs an observed cloud session before its live-data acceptance gate
+can pass. Current read-only evidence found no `settrade_web` observations and
+the collector workflow had no recorded run; the local implementation does not
+by itself prove continuous cloud collection or active-market coverage.
 
 ## Daily dashboard history
 

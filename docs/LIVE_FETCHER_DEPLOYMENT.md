@@ -13,13 +13,25 @@ snapshots, not official SET minute OHLCV.
 No deployment, database migration, hosting project, or scheduler is created by the files
 in this repository. Apply each external step only after review.
 
-The `#/demo` page is an isolated AAPL development preview using Twelve Data's
-published demo API directly from the browser. It shows closed one-minute bars
-and freshness without writing to this database or supplying prediction inputs.
-It is not a substitute for deployment acceptance of the SET collector.
+The `#/us-market` page reads read-only one-minute bars from Alpaca's IEX feed
+through `/api/us_market`. Set `ALPACA_API_KEY`, `ALPACA_API_SECRET`, and the
+comma-separated `DASHBOARD_US_SYMBOLS` on the deployment. Credentials remain on
+the server and are never sent to the browser. Without credentials the page
+reports that US data is unavailable; it does not use demo or simulated prices.
+This endpoint does not write US data into SET storage or prediction inputs.
 
 The dashboard exposes stored SET history through its read-only API. Enable
 hosting access protection before serving the history through the hosted app.
+
+`/api/metrics` is read-only and uses only `daily_outcomes` rows whose source is
+`set_web_daily`, matched by symbol and target date to the latest prediction
+revision per model slot. It further requires the existing strict live-model
+eligibility audit. Task 1 uses the existing SET tick-parity target helper; Task
+2 compares the official close with its stored previous close; Task 3 reports
+close-price MAE and RMSE. Missing actuals or eligible matches return an explicit
+unavailable state. The dashboard does not currently collect these daily
+outcomes, so metrics remain unavailable until an approved actual-close writer
+has populated them.
 
 ### Python runtime separation on Vercel
 
@@ -391,11 +403,29 @@ for the 50-row option within the selected visible paginator, avoiding a hidden
 duplicate menu. These findings are point-in-time evidence; they do not establish
 an active cloud SET collector or minute coverage.
 
-The optional AAPL demo validates a real provider-to-browser chart path only.
-It uses no personal credentials, applies UTC parsing, excludes the forming bar,
-and requests at most once per calendar minute per open page. It labels old data
-as stale and provider errors as unavailable. Free demo access is not an SLA or
-an assertion that the feed is suitable for models or public redistribution.
+The optional US market page validates a provider-to-browser chart path only.
+The server uses private Alpaca credentials and an explicit IEX feed selection;
+the browser never receives those credentials. The endpoint excludes forming
+bars and labels stale data or provider failures. Availability depends on the
+configured account's IEX entitlement and is not an assertion that the feed is
+suitable for models or public redistribution.
+
+### M6.1 implementation follow-up (2026-10-17)
+
+The collector now performs a final candle pass after a session completes. It
+re-reads that session's stored observations and idempotently upserts closed
+5-, 10-, and 30-minute bars, so the last closed bucket is not skipped when the
+minute loop reaches session close. Existing coverage and source-isolation rules
+remain in force. The dashboard's Health/Data page indicator now reflects the
+health response, and Settrade snapshot, empty-candle, prediction-slot, and
+candle-quality labels distinguish recorded status from an active collector.
+
+This is local implementation evidence only. The latest recorded remote checks
+still found no `settrade_web` observation rows, and the GitHub Actions collector
+workflow had no run. The deployment is private, and official daily history is
+present, but an always-on collector and active-market minute coverage remain
+unverified. Do not report M6 cloud/live acceptance as complete until a real
+session shows advancing per-symbol source timestamps and stored candles.
 
 ## 4. Closed-market rehearsal
 
