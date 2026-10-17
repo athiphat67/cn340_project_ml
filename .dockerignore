@@ -2,6 +2,8 @@
 !Dockerfile
 !Dockerfile.collector
 !requirements.txt
+!api/
+!api/**
 !public/
 !public/index.html
 !public/dashboard/

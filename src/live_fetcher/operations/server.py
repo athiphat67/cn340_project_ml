@@ -223,6 +223,20 @@ class Application:
         if method == "GET" and route in {"/health", "/api/health"}:
             payload = build_health(self.storage, source=MARKET_DATA_SOURCE)
             return self._json(200 if payload.get("database") == "ok" else 503, payload)
+        if method == "GET" and route == "/api/capabilities":
+            from ..dashboard.catalog import dashboard_capabilities
+
+            return self._json(200, dashboard_capabilities())
+        if method == "GET" and route == "/api/us_market":
+            from api.us_market import read_us_market
+
+            status, payload = read_us_market(query)
+            return self._json(status, payload)
+        if method == "GET" and route == "/api/metrics":
+            from api.metrics import read_metrics
+
+            status, payload = read_metrics(self.storage, query)
+            return self._json(status, payload)
         if method == "GET" and route == "/api/predictions":
             from api.predictions import read_predictions
 

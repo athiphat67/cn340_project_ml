@@ -7,6 +7,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 WORKDIR /app
 COPY requirements.txt /app/requirements.txt
 RUN python -m pip install --no-cache-dir -r /app/requirements.txt
+COPY api /app/api
 COPY src/live_fetcher /app/src/live_fetcher
 COPY src/task1 /app/src/task1
 COPY src/task3/deployment /app/src/task3/deployment
