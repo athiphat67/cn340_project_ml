@@ -431,10 +431,15 @@ class SupabaseStorage:
         self,
         *,
         target_trade_date: str | None = None,
+        target_from: str | None = None,
+        target_to: str | None = None,
         origin_trade_date: str | None = None,
         source: str | None = None,
         limit: int = 120,
         include_audit: bool = False,
+        offset: int = 0,
+        filters: dict[str, str] | None = None,
+        sort: str = "desc",
     ) -> list[dict[str, Any]]:
         """Read recent predictions for a dashboard or evaluator."""
         limit = max(1, min(int(limit), 500))
@@ -451,9 +456,33 @@ class SupabaseStorage:
         ]
         if target_trade_date:
             query.append(("target_trade_date", f"eq.{target_trade_date}"))
+        if target_from:
+            query.append(("target_trade_date", f"gte.{target_from}"))
+        if target_to:
+            query.append(("target_trade_date", f"lte.{target_to}"))
         if origin_trade_date:
             query.append(("origin_trade_date", f"eq.{origin_trade_date}"))
         if source:
             query.append(("source", f"eq.{source}"))
-        query.extend([("order", "issued_at.desc"), ("limit", str(limit))])
+        filter_columns = {
+            "symbol": "symbol", "task": "task", "prediction_type": "prediction_horizon",
+            "model_version": "model_version", "prediction_source": "prediction_source",
+            "status": "status",
+        }
+        for key, column in filter_columns.items():
+            if filters and filters.get(key):
+                query.append((column, f"eq.{filters[key]}"))
+        issued_from = filters.get("issued_from") if filters else None
+        issued_to = filters.get("issued_to") if filters else None
+        if issued_from and issued_to:
+            query.append(("and", f"(issued_at.gte.{issued_from},issued_at.lte.{issued_to})"))
+        elif issued_from:
+            query.append(("issued_at", f"gte.{issued_from}"))
+        elif issued_to:
+            query.append(("issued_at", f"lte.{issued_to}"))
+        order = "asc" if sort == "asc" else "desc"
+        query.extend([
+            ("order", f"issued_at.{order},prediction_id.{order}"),
+            ("limit", str(limit)), ("offset", str(max(0, int(offset)))),
+        ])
         return self._request("GET", "predictions", query=query) or []

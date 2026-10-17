@@ -4,6 +4,7 @@ import unittest
 from unittest.mock import ANY, patch
 
 from api.predictions import handler
+from src.live_fetcher.market_data.supabase_storage import SupabaseStorage
 
 
 class PredictionsApiTests(unittest.TestCase):
@@ -190,6 +191,83 @@ class PredictionsApiTests(unittest.TestCase):
         self.assertEqual(sum(r["real_model_accuracy_eligible"] for r in results), 1)
         self.assertEqual(len(payload["slot_manifest"]), 1)
         self.assertIsNone(next(r for r in results if r["display_kind"] == "BLOCKED")["prediction_audit"])
+
+    def test_history_view_applies_filters_pages_raw_revisions_and_skips_schedule_observation(self) -> None:
+        class Storage:
+            kwargs = None
+
+            def prediction_rows(self, **kwargs):
+                self.kwargs = kwargs
+                rows = [
+                    {"source": "oanor_set", "symbol": "ADVANC", "task": "task1",
+                     "origin_trade_date": "2026-10-01", "target_trade_date": "2026-10-01",
+                     "prediction_horizon": "intraday", "revision_no": index,
+                     "issued_at": f"2026-10-01T10:0{index}:00+07:00", "feature_cutoff_at": None,
+                     "deadline_at": None, "created_at": None, "prediction_source": "peer_model",
+                     "status": "PREDICTED", "prediction_audit": None}
+                    for index in range(3)
+                ]
+                return rows[kwargs.get("offset", 0):kwargs.get("offset", 0) + kwargs.get("limit", 120)]
+
+        storage = Storage()
+        request = object.__new__(handler)
+        request.path = "/api/predictions?view=history&page=2&page_size=2&sort=asc&symbol=ADVANC&task=task1&prediction_type=intraday&model_version=model-a&issued_from=2026-10-01T00%3A00%3A00%2B07%3A00"
+        with patch("api.predictions.make_storage", return_value=storage), \
+                patch("api.predictions.observe_prediction_slots") as observe, \
+                patch("api.predictions.send_json") as send:
+            request.do_GET()
+        status, payload = send.call_args.args[1:]
+        self.assertEqual(status, 200)
+        self.assertEqual(len(payload["predictions"]), 1)
+        self.assertEqual(payload["predictions"][0]["revision_no"], 2)
+        self.assertEqual(payload["history"]["page"], 2)
+        self.assertFalse(payload["history"]["has_more"])
+        self.assertEqual(storage.kwargs["offset"], 2)
+        self.assertEqual(storage.kwargs["filters"]["symbol"], "ADVANC")
+        self.assertEqual(storage.kwargs["filters"]["model_version"], "model-a")
+        self.assertEqual(storage.kwargs["filters"]["prediction_type"], "intraday")
+        self.assertEqual(storage.kwargs["sort"], "asc")
+        self.assertEqual(payload["history"]["sort"], "asc")
+        observe.assert_not_called()
+
+    def test_history_rejects_invalid_filters_and_bounds_page_size(self) -> None:
+        request = object.__new__(handler)
+        request.path = "/api/predictions?view=history&page_size=101"
+        with patch("api.predictions.make_storage") as make_storage, patch("api.predictions.send_json") as send:
+            request.do_GET()
+        self.assertEqual(send.call_args.args[1], 400)
+        make_storage.assert_not_called()
+
+    def test_storage_history_filters_precede_bounded_stable_page(self) -> None:
+        storage = SupabaseStorage("https://example.invalid", "secret")
+        with patch.object(storage, "_request", return_value=[]) as request:
+            storage.prediction_rows(
+                limit=51, offset=100, filters={
+                    "symbol": "ADVANC", "task": "task1", "prediction_type": "intraday",
+                    "model_version": "model-a", "prediction_source": "baseline",
+                    "status": "PREDICTED", "issued_from": "2026-10-01T00:00:00+07:00",
+                    "issued_to": "2026-10-01T23:59:59+07:00",
+                }, include_audit=True,
+            )
+        args = request.call_args.kwargs
+        query = dict(args["query"])
+        self.assertEqual(request.call_args.args[1], "predictions")
+        self.assertEqual(query["symbol"], "eq.ADVANC")
+        self.assertEqual(query["task"], "eq.task1")
+        self.assertEqual(query["prediction_horizon"], "eq.intraday")
+        self.assertEqual(query["model_version"], "eq.model-a")
+        self.assertEqual(query["and"], "(issued_at.gte.2026-10-01T00:00:00+07:00,issued_at.lte.2026-10-01T23:59:59+07:00)")
+        self.assertEqual(query["order"], "issued_at.desc,prediction_id.desc")
+        self.assertEqual(query["limit"], "51")
+        self.assertEqual(query["offset"], "100")
+
+    def test_storage_history_uses_ascending_order_before_pagination(self) -> None:
+        storage = SupabaseStorage("https://example.invalid", "secret")
+        with patch.object(storage, "_request", return_value=[]) as request:
+            storage.prediction_rows(limit=3, offset=50, sort="asc")
+        query = dict(request.call_args.kwargs["query"])
+        self.assertEqual(query["order"], "issued_at.asc,prediction_id.asc")
+        self.assertEqual(query["offset"], "50")
 
 
 if __name__ == "__main__":

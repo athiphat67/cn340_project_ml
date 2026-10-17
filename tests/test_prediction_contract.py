@@ -78,6 +78,13 @@ class PredictionStorageTests(unittest.TestCase):
         self.assertTrue(self.requests[0].full_url.endswith("/rest/v1/prediction_audit"))
         self.assertTrue(self.requests[1].full_url.endswith("/rest/v1/daily_outcomes"))
 
+    def test_prediction_reads_accept_bounded_target_date_range(self) -> None:
+        self.storage.prediction_rows(target_from="2026-09-01", target_to="2026-09-30", limit=500, include_audit=True)
+        query = parse_qs(urlparse(self.requests[0].full_url).query)
+        self.assertEqual(query["target_trade_date"], ["gte.2026-09-01", "lte.2026-09-30"])
+        self.assertEqual(query["limit"], ["500"])
+        self.assertEqual(query["order"], ["issued_at.desc,prediction_id.desc"])
+
     def test_twelve_slots_per_target_date_can_include_blocked_artifacts(self) -> None:
         requests = []
         for symbol in ("ADVANC", "KBANK"):

@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from http.server import BaseHTTPRequestHandler
+import re
 from urllib.parse import parse_qs, urlsplit
 
 from api._http import send_json
@@ -21,6 +22,11 @@ def read_predictions(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
     selected = query.get("date", [None])[0]
     origin_date = query.get("origin_date", [None])[0]
     source = query.get("source", [None])[0] or None
+    history = query.get("view", [""])[0] == "history"
+    page = 1
+    page_size = 50
+    history_sort = "desc"
+    history_filters = {}
     try:
         if selected is not None:
             date.fromisoformat(selected)
@@ -28,31 +34,69 @@ def read_predictions(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
             date.fromisoformat(origin_date)
         if source is not None and source not in {SOURCE, MT5_SOURCE}:
             return 400, {"status": "error", "error": "Invalid prediction source"}
+        if history:
+            page = int(query.get("page", ["1"])[0])
+            page_size = int(query.get("page_size", ["50"])[0])
+            history_sort = query.get("sort", ["desc"])[0]
+            if page < 1 or page > 10000 or page_size < 1 or page_size > 100:
+                return 400, {"status": "error", "error": "Invalid history page"}
+            if history_sort not in {"asc", "desc"}:
+                return 400, {"status": "error", "error": "Invalid history sort"}
+            for key in ("symbol", "task", "prediction_type", "model_version", "prediction_source", "status"):
+                value = query.get(key, [""])[0]
+                if value:
+                    if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
+                        return 400, {"status": "error", "error": f"Invalid {key} filter"}
+                    history_filters[key] = value
+            for key in ("issued_from", "issued_to"):
+                value = query.get(key, [""])[0]
+                if value:
+                    datetime.fromisoformat(value.replace("Z", "+00:00"))
+                    history_filters[key] = value
+            if history_filters.get("issued_from") and history_filters.get("issued_to"):
+                issued_from = datetime.fromisoformat(history_filters["issued_from"].replace("Z", "+00:00"))
+                issued_to = datetime.fromisoformat(history_filters["issued_to"].replace("Z", "+00:00"))
+                if issued_from.replace(tzinfo=issued_from.tzinfo or timezone.utc).astimezone(timezone.utc) > issued_to.replace(tzinfo=issued_to.tzinfo or timezone.utc).astimezone(timezone.utc):
+                    return 400, {"status": "error", "error": "Invalid issued-at range"}
         storage = storage or make_storage()
-        rows = storage.prediction_rows(
-            target_trade_date=selected, origin_trade_date=origin_date,
-            source=source, limit=500, include_audit=True,
-        )
+        if history:
+            fetched = storage.prediction_rows(
+                target_trade_date=selected, origin_trade_date=origin_date,
+                source=source, limit=page_size + 1, offset=(page - 1) * page_size,
+                filters=history_filters, include_audit=True, sort=history_sort,
+            )
+            has_more = len(fetched) > page_size
+            rows = fetched[:page_size]
+        else:
+            rows = storage.prediction_rows(
+                target_trade_date=selected, origin_trade_date=origin_date,
+                source=source, limit=500, include_audit=True,
+            )
+            has_more = False
     except (ValueError, TypeError):
         return 400, {"status": "error", "error": "Invalid prediction date"}
     except StorageError:
         return 503, {"status": "error", "error": "Database unavailable"}
 
     latest: dict[tuple[str, str, str, str, str | None, str], dict] = {}
-    for row in rows:
-        key = (
-            row.get("source", SOURCE), row["task"], row["prediction_horizon"],
-            row["symbol"], row.get("origin_trade_date"), row["target_trade_date"],
-        )
-        current = latest.get(key)
-        if current is None or (
-            int(row.get("revision_no", 0)), row.get("issued_at", "")
-        ) > (
-            int(current.get("revision_no", 0)), current.get("issued_at", "")
-        ):
-            latest[key] = row
+    if history:
+        records = rows
+    else:
+        for row in rows:
+            key = (
+                row.get("source", SOURCE), row["task"], row["prediction_horizon"],
+                row["symbol"], row.get("origin_trade_date"), row["target_trade_date"],
+            )
+            current = latest.get(key)
+            if current is None or (
+                int(row.get("revision_no", 0)), row.get("issued_at", "")
+            ) > (
+                int(current.get("revision_no", 0)), current.get("issued_at", "")
+            ):
+                latest[key] = row
+        records = list(latest.values())
     results = []
-    for row in latest.values():
+    for row in records:
         result = dict(row)
         audit = result.get("prediction_audit")
         if isinstance(audit, list):
@@ -78,7 +122,7 @@ def read_predictions(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
         result["real_model_accuracy_eligible"] = real_model_accuracy_eligible(row, audit)
         results.append(result)
 
-    sources = [source] if source else [SOURCE]
+    sources = [] if history else ([source] if source else [SOURCE])
     manifests = []
     manifest_times = []
     manifest_notes = []
@@ -95,12 +139,16 @@ def read_predictions(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
             manifest_notes.extend(observed.get("slot_manifest_notes", []))
         except Exception as error:
             manifest_notes.append(f"{input_source}: {type(error).__name__}")
-    return 200, {
+    response = {
         "status": "ok", "predictions": results,
         "slot_manifest_observed_at": max(manifest_times, default=None),
         "slot_manifest": manifests,
         "slot_manifest_notes": manifest_notes,
     }
+    if history:
+        response["history"] = {"page": page, "page_size": page_size, "has_more": has_more, "sort": history_sort,
+                                "returned": len(results), "filters": history_filters}
+    return 200, response
 
 
 class handler(BaseHTTPRequestHandler):
