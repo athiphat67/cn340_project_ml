@@ -1,6 +1,6 @@
 # Task 3 v6 — Spectrogram CNN
 
-- Status: `M-PRE` **DONE** (2026-10-17) — ทุก decision `LOCKED` · ถัดไป M0 (ยังไม่มีโค้ด ยังไม่มีผล)
+- Status: `M0` **DONE** (2026-10-17) — ภาพครบ 1,118 วัน/หุ้น, population ตรง v5.3 · ถัดไป M1 (ยังไม่มีผลโมเดล)
 - Opened: `2026-10-17`
 - Symbols: `KBANK`, `ADVANC` (เป้าหมาย) · peer 1m สำหรับเทรนร่วมตาม D5
 
@@ -24,10 +24,12 @@ AGENTS.md              กติกาที่ห้ามละเมิด �
 02_MILESTONES.md       M0–M5 พร้อมเกณฑ์จบ
    ↓
 EXPERIMENT_LOG.md      ทุกการรัน: config, seed, ผล validation, ข้อสังเกต
+   ↓
+04_M0_REPORT.md        M0: ตรวจข้อมูลและสร้างภาพ
 ```
 
 `03_PROTOCOL.md` (label, baseline, metric, fold ที่ล็อกแล้ว) จะเขียนใน M1 หลัง D1a, D6–D8 ล็อก
-`configs/` และ `pipeline/` จะเริ่มใน M0
+โค้ดอยู่ใน `pipeline/` (เริ่ม M0) และค่าที่เปลี่ยนได้อยู่ใน `configs/`
 
 ## Decision register
 

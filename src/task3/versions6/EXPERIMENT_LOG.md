@@ -25,3 +25,6 @@
 
 | date | run_id | hypothesis | change | config | expected | seeds | val_result | baseline | notes | decision |
 |---|---|---|---|---|---|---|---|---|---|---|
+| 2026-10-17 | v6-m0-20261017-a | M0 | — (ε = 1e-12) | `configs/m0.yaml` | ภาพครบ, population ตรง v5.3 | — | ไม่มี (ไม่เทรน) | — | population/L_t ตรงครบ · frame ที่ราคาไม่ขยับ (~1%) ได้ log power −27.6 โดดจากช่วงปกติ | `RERUN` แก้ ε |
+| 2026-10-17 | v6-m0-20261017-b | M0 | ε 1e-12 → 1e-7 | `configs/m0.yaml` | frame ที่ไม่ขยับอยู่ที่ปลายล่างของช่วงปกติ | — | ไม่มี | — | ε = 1st percentile ของ frame ที่ขยับ (fold 1 train, input เท่านั้น) | `KEEP` |
+| 2026-10-17 | v6-m0-20261017-c | M0 | แก้ป้ายแกน y ของรูปตัวอย่างเท่านั้น | `configs/m0.yaml` | ภาพเหมือน -b ทุก byte | — | ไม่มี | — | ภาพและ summary ตรงกับ -b (deterministic) | `KEEP` — run ที่ยอมรับ |

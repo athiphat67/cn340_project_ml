@@ -1,0 +1,37 @@
+milestone: "M0"
+approved_by: "big"
+approved_on: "2026-10-17"
+
+symbols: ["KBANK", "ADVANC"]
+
+data:
+  # Development partition only. The loader refuses any path containing "sealed".
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot/development"
+  calendar:
+    path: "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json"
+    sha256: "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf"
+  corporate_actions: "data/processed/reconciliation/task3-v5-reconcile-20260910/corporate_action_ledger.json"
+
+population:
+  # D6: v6 scores exactly the v5.3 pairs. Read as data, not imported as code.
+  fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+  expected_sessions: 1118
+  origin_dates_sha256: "5e25d853c1dcfcda68599325de6ed6b091937bfa0883723af7c517850c2df86a"
+  origin_target_pair_sha256: "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe"
+
+image:  # D2-D4
+  cutoff: "15:59:00"
+  window: 240
+  stft_window: 32
+  hop: 8
+  # M0 2026-10-17: ~1% of frames have no price change at all, so their power is exactly 0.
+  # With 1e-12 they sat at log -27.6, 11 units below every other value. 1e-7 (log -16.1)
+  # puts them at the 1st percentile of frames that did move (fold 1 train, inputs only).
+  eps: 1.0e-7
+
+diagnostics:
+  large_move_ticks: 10
+  samples_per_kind: 3     # quiet and volatile example days per symbol, fold 1 train only
+
+artifacts:
+  root: "artifacts/task3/v6"
