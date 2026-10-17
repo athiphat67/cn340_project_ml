@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from .market_data.candles import build_closed_candles, empty_closed_buckets, recalculate_volume_deltas
 from .market_data.contracts import DataKind
-from .market_data.fetch_once import fetch_once
+from .market_data.fetch_once import fetch_once, finalize_session_candles
 from .market_data.source_adapters import SourceBatch, SourceObservation
 
 
@@ -29,6 +29,31 @@ def observations(start: datetime, count: int, *, missing: set[int] = frozenset()
 
 
 class CandleTests(unittest.TestCase):
+    def test_session_finalizer_upserts_closed_tail_bars_from_stored_observations(self) -> None:
+        start = datetime(2026, 9, 2, 9, 30, tzinfo=THAI)
+        rows = observations(start, 10)
+        for row in rows:
+            row["source"] = "settrade_web"
+
+        class Storage:
+            def __init__(self):
+                self.writes = []
+
+            def observations_between(self, symbol, _start, _end, *, source):
+                return [row.copy() for row in rows if row["symbol"] == symbol and row["source"] == source]
+
+            def upsert_candles(self, values, *, table):
+                self.writes.append((table, [row.copy() for row in values]))
+
+        storage = Storage()
+        counts = finalize_session_candles(
+            storage, "settrade_web", start, start + timedelta(minutes=10),
+        )
+        self.assertEqual(counts, {"5m": 2, "10m": 1, "30m": 0})
+        self.assertEqual([table for table, _ in storage.writes], ["candles_5m", "candles_10m", "candles_30m"])
+        tail = next(row for table, values in storage.writes if table == "candles_10m" for row in values)
+        self.assertEqual((tail["source"], tail["open"], tail["close"]), ("settrade_web", 100, 109))
+
     def test_late_out_of_order_rows_are_sorted_and_buckets_recover_independently(self) -> None:
         start = datetime(2026, 9, 2, 10, 0, tzinfo=THAI)
         rows = observations(start, 20, missing={3})

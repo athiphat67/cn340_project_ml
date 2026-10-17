@@ -12,7 +12,7 @@ from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
 from .. import SESSIONS
-from ..market_data.fetch_once import fetch_once
+from ..market_data.fetch_once import fetch_once, finalize_session_candles
 from ..market_data.settrade_browser import SettradeBrowserAdapter
 from ..market_data.supabase_storage import SupabaseStorage
 from ..prediction.trading_calendar import CalendarError, SetTradingCalendar, load_calendar
@@ -53,6 +53,7 @@ def run_session(
     clock: Callable[[], datetime] = _utc_now,
     sleep: Callable[[float], None] = sleep_clock.sleep,
     fetch: Callable[..., dict[str, Any]] = fetch_once,
+    finalize: Callable[[SupabaseStorage, str, datetime, datetime], dict[str, int]] = finalize_session_candles,
     on_event: Callable[[dict[str, Any]], None] | None = None,
 ) -> dict[str, Any]:
     """Collect one named market session on fixed minute boundaries."""
@@ -106,8 +107,15 @@ def run_session(
         while slot <= local_now:
             slot += timedelta(minutes=1)
             skipped_slots += 1
+    try:
+        finalized = finalize(storage, source.source_id, start, end)
+    except Exception as error:
+        LOG.exception("Settrade session candle finalization failed")
+        return {"status": "finalization_error", "session": session, "source": source.source_id,
+                "cycles": cycles, "skipped_slots": skipped_slots,
+                "error_type": type(error).__name__}
     return {"status": "completed_window", "session": session, "source": source.source_id,
-            "cycles": cycles, "skipped_slots": skipped_slots}
+            "cycles": cycles, "skipped_slots": skipped_slots, "candles_finalized": finalized}
 
 
 def next_collection_window(

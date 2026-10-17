@@ -63,7 +63,7 @@ class CollectorWorkerTests(unittest.TestCase):
 
     def test_worker_collects_each_minute_and_emits_persisted_cycle_counts(self):
         now = datetime(2026, 9, 29, 5, 28, tzinfo=UTC)  # two minutes before morning close
-        calls, events = [], []
+        calls, events, finalized = [], [], []
 
         def sleep(seconds):
             nonlocal now
@@ -73,11 +73,20 @@ class CollectorWorkerTests(unittest.TestCase):
             calls.append(clock())
             return {"status": "ok", "symbols": {"ADVANC": {"status": "OK"}}, "candles_upserted": 2}
 
+        def finalize(storage, source_id, start, end):
+            finalized.append((storage, source_id, start, end))
+            return {"5m": 1, "10m": 1, "30m": 0}
+
         result = run_session("morning", self.source, self.storage, calendar=self.calendar,
-                             clock=lambda: now, sleep=sleep, fetch=fetch, on_event=events.append)
+                             clock=lambda: now, sleep=sleep, fetch=fetch, finalize=finalize,
+                             on_event=events.append)
         self.assertEqual(result["cycles"], 2)
         self.assertEqual((calls[1] - calls[0]).total_seconds(), 60)
         self.assertEqual([event["symbols_ok"] for event in events], [1, 1])
+        self.assertEqual(result["candles_finalized"], {"5m": 1, "10m": 1, "30m": 0})
+        self.assertEqual(finalized, [(self.storage, "settrade_web",
+                                      datetime(2026, 9, 29, 9, 30, tzinfo=THAI),
+                                      datetime(2026, 9, 29, 12, 30, tzinfo=THAI))])
 
     def test_next_window_respects_session_edges_weekends_and_holidays(self):
         calendar = SetTradingCalendar("SET", "Asia/Bangkok", "test", {

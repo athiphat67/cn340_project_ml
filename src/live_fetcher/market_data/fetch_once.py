@@ -123,6 +123,36 @@ def _window(source_time: datetime) -> tuple[datetime, datetime, datetime]:
     return start, end, local_day_start
 
 
+def finalize_session_candles(
+    storage: SupabaseStorage,
+    source_id: str,
+    start: datetime,
+    end: datetime,
+    *,
+    max_missing_observations: int = 1,
+    minimum_coverage_ratio: float = 0.8,
+) -> dict[str, int]:
+    """Build any final closed bars from observations collected in a session."""
+    candles_by_interval = {"5m": [], "10m": [], "30m": []}
+    for symbol in SYMBOLS:
+        rows = storage.observations_between(
+            symbol, start.isoformat(), end.isoformat(), source=source_id,
+        )
+        rows = [row for row in rows if row.get("source", source_id) == source_id]
+        for minutes, interval in ((5, "5m"), (10, "10m"), (30, "30m")):
+            candles_by_interval[interval].extend(build_closed_candles(
+                rows,
+                symbol=symbol,
+                now=end + timedelta(seconds=1),
+                candle_minutes=minutes,
+                max_missing_observations=max_missing_observations,
+                minimum_coverage_ratio=minimum_coverage_ratio,
+            ))
+    for interval, candles in candles_by_interval.items():
+        storage.upsert_candles(candles, table=f"candles_{interval}")
+    return {interval: len(candles) for interval, candles in candles_by_interval.items()}
+
+
 def fetch_once(
     client: Any,
     storage: SupabaseStorage,
