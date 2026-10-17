@@ -59,6 +59,38 @@ def test_test_rows_cannot_change_scalers_or_other_predictions() -> None:
     assert np.array_equal(clean[1:], moved[1:])
 
 
+def _market(days: int = 30) -> tuple[pd.DataFrame, pd.DataFrame]:
+    rng = np.random.default_rng(1)
+    dates = pd.bdate_range("2024-01-01", periods=days)
+    bars = []
+    for day in dates:
+        start = pd.to_datetime([f"{day.date()} {hm}" for hm in ("10:00", "10:01", "14:00", "15:58", "15:59")])
+        close = 100 * np.exp(rng.normal(0, 0.01, len(start)))
+        bars.append(pd.DataFrame({
+            "trade_date": day.date(), "timestamp": start.tz_localize("Asia/Bangkok"),
+            "bar_end": (start + pd.Timedelta(minutes=1)).tz_localize("Asia/Bangkok"),
+            "open": close * 0.999, "high": close * 1.002, "low": close * 0.998, "close": close,
+            "is_complete": True, "is_set_trading_window": True}))
+    daily = pd.DataFrame({"symbol": "KBANK", "trade_date": dates.date,
+                          "close": 100 * np.exp(rng.normal(0, 0.01, days))})
+    return pd.concat(bars, ignore_index=True), daily
+
+
+def test_f0_of_day_t_ignores_its_own_official_close_and_everything_later() -> None:
+    from datetime import time
+
+    from src.task3.versions6.pipeline.features import build_f0
+
+    bars, daily = _market()
+    t = daily["trade_date"].iloc[25]
+    base = build_f0(bars, daily, "KBANK", time(15, 59)).loc[t]
+    assert base.notna().all()  # 25 prior closes cover volatility_20d
+    late = (bars["trade_date"] > t) | ((bars["trade_date"] == t) & (bars["timestamp"].dt.strftime("%H:%M") == "15:59"))
+    bars.loc[late, ["open", "high", "low", "close"]] = 1e6   # the 15:59 bar ends at 16:00
+    daily.loc[daily["trade_date"] >= t, "close"] = 1e6
+    assert build_f0(bars, daily, "KBANK", time(15, 59)).loc[t].equals(base)
+
+
 def test_mean_score_averages_seeds_in_the_gate_layout() -> None:
     one = {"pooled": {"rmse": 1.0, "mae": 0.5}, "folds": {1: {"rmse": 1.0}, 2: {"rmse": 2.0}}}
     two = {"pooled": {"rmse": 3.0, "mae": 1.5}, "folds": {1: {"rmse": 3.0}, 2: {"rmse": 4.0}}}
