@@ -21,6 +21,8 @@ AGENTS.md              กติกาที่ห้ามละเมิด �
    ↓
 01_RESEARCH_PLAN.md    โจทย์ สมมติฐาน H1–H5 ข้อมูล design space และ paper ที่ต้องอ่าน
    ↓
+DESIGN_RATIONALE.md    ทำไมถึงเลือกแต่ละค่า/วิธี เป็นภาษาธรรมดา
+   ↓
 02_MILESTONES.md       M0–M5 พร้อมเกณฑ์จบ
    ↓
 EXPERIMENT_LOG.md      ทุกการรัน: config, seed, ผล validation, ข้อสังเกต
