@@ -1,0 +1,23 @@
+milestone: "M3-analysis"   # reads finished runs only; trains nothing, selects nothing
+
+symbols: ["KBANK", "ADVANC"]
+labels: "artifacts/task3/v6/v6-m1-20261017-a/m1/labels.parquet"
+fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+
+runs:  # run name -> predictions; numbers-only of H2/H3 equals M2 bit for bit, so it is not counted twice
+  M2: "artifacts/task3/v6/v6-m2-20261017-a/m2/predictions.parquet"
+  H6: "artifacts/task3/v6/v6-m3-h6-20261017-a/m3/predictions.parquet"
+  H2: "artifacts/task3/v6/v6-m3-h2-20261017-a/m3/predictions.parquet"
+  H3: "artifacts/task3/v6/v6-m3-h3-20261017-a/m3/predictions.parquet"
+  H4: "artifacts/task3/v6/v6-m3-h4-20261017-a/m3/predictions.parquet"
+duplicates: [["H2", "numbers"], ["H3", "numbers"]]
+
+# fixed before looking at any result of this analysis
+newey_west_lag: 10        # two trading weeks
+bootstrap:
+  block: 10               # moving blocks of 10 consecutive validation days
+  resamples: 5000
+  seed: 340
+
+artifacts:
+  root: "artifacts/task3/v6"
