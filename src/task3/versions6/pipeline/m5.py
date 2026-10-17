@@ -28,6 +28,7 @@ import torch
 import yaml
 
 from src.task3.versions6.pipeline.features import build_f0
+from src.task3.versions6.pipeline.images import eligible_bars
 from src.task3.versions6.pipeline.m0 import _digest, _read_development, build_symbol, load_population
 from src.task3.versions6.pipeline.m1 import evaluate_gates, inner_split, last_close_at_cutoff, score
 from src.task3.versions6.pipeline.m2 import MODES, _spec, assemble, fit_predict, mean_score, predict_from_state
@@ -191,7 +192,7 @@ def stage_b(config: dict[str, Any], out: Path, dry_run: bool, open_sealed: bool)
     peer_inputs, peer_rows = [], {}
     for path in sorted(Path(config["test_peers"]["dev_root"]).glob("*_1m.parquet")):
         symbol, bars = load_peer(config, path, dry_run, open_sealed)
-        days = set(bars["trade_date"].unique())
+        days = set(eligible_bars(bars, time.fromisoformat(config["label"]["cutoff"]))["trade_date"].unique())
         daily = _closing(bars, symbol)
         f0 = build_f0(bars, daily, symbol, time.fromisoformat(config["label"]["cutoff"]))
         ok = [o in days and o in f0.index and np.isfinite(f0.loc[o].to_numpy()).all() for o in test["origin"]]
@@ -266,6 +267,23 @@ def stage_c(config: dict[str, Any], out: Path, dry_run: bool, open_sealed: bool)
         lc = last_close_at_cutoff(bars, train["origin"], time.fromisoformat(config["label"]["cutoff"]))
         drift[symbol] = float(np.mean(np.log(train["target"].map(d).to_numpy() / lc.to_numpy())))
 
+    def extra_report(sym: pd.DataFrame, per: dict[str, list], one: pd.DataFrame) -> dict[str, Any]:
+        """Plan §5 report-only rows: error shape, direction on moving days, calendar quarters."""
+        quarter = pd.PeriodIndex(pd.to_datetime(one["origin"]), freq="Q").astype(str).to_numpy()
+        se_b0 = (one["last_close"] - one["target_close"]).to_numpy() ** 2
+        moved = (one["target_close"] != one["last_close"]).to_numpy()
+        actual = np.sign((one["target_close"] - one["last_close"]).to_numpy())
+        out_ = {"b0_by_quarter": {q: float(np.sqrt(se_b0[quarter == q].mean())) for q in sorted(set(quarter))},
+                "quarter_rows": {q: int((quarter == q).sum()) for q in sorted(set(quarter))}, "moving_days": int(moved.sum())}
+        for m in MODES:
+            mean_pred = sym[sym["mode"] == m].groupby("origin")["predicted"].mean().reindex(one["origin"]).to_numpy()
+            se_m = (mean_pred - one["target_close"].to_numpy()) ** 2
+            out_[m] = {k: float(np.mean([p["pooled"][k] for p in per[m]])) for k in ("median_ae", "p95_ae", "mean_signed_error")}
+            out_[m]["direction_on_moving_days"] = float(np.mean(np.sign(mean_pred - one["last_close"].to_numpy())[moved]
+                                                                == actual[moved]))
+            out_[m]["by_quarter"] = {q: float(np.sqrt(se_m[quarter == q].mean())) for q in sorted(set(quarter))}
+        return out_
+
     result: dict[str, Any] = {"stage": "C", "dry_run": dry_run, "alpha": alpha, "symbols": {}}
     for symbol in config["symbols"]:
         sym = predictions[predictions["symbol"] == symbol].sort_values("origin")
@@ -290,7 +308,9 @@ def stage_c(config: dict[str, Any], out: Path, dry_run: bool, open_sealed: bool)
                                      "vs_b0": compare(se[m], se_b0, idx, lag)} for m in MODES},
                        "drift": {"y_hat": drift[symbol], "vs_b0": compare(se_drift, se_b0, idx, lag)},
                        "blocks": {m: {b: float(np.mean([p["folds"][b]["rmse"] for p in per[m]])) for b in per[m][0]["folds"]}
-                                  for m in MODES}}}
+                                  for m in MODES},
+                       "b0_detail": {k: b0["pooled"][k] for k in ("mae", "median_ae", "p95_ae", "mean_signed_error")},
+                       "detail": extra_report(sym, per, one)}}
     pooled = pd.concat([predictions, peers], ignore_index=True)[["symbol", "origin", "y", "y_hat", "fold", "mode", "seed"]]
     with tempfile.TemporaryDirectory() as tmp:
         pooled.to_parquet(Path(tmp) / "pooled.parquet", index=False)
