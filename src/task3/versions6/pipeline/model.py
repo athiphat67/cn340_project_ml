@@ -2,6 +2,7 @@
 
 mode "hybrid" uses both branches; "image" drops the number branch; "numbers" drops the CNN.
 Everything after the concat is identical, so the three modes differ only in their input (D6).
+`n_out` is 1 for the regression head (D1a) and the bin count for the HL-Gauss head (H6).
 """
 
 from __future__ import annotations
@@ -16,7 +17,7 @@ def _block(c_in: int, c_out: int) -> nn.Sequential:
 
 
 class SpectrogramNet(nn.Module):
-    def __init__(self, mode: str = "hybrid", n_numbers: int = 8) -> None:
+    def __init__(self, mode: str = "hybrid", n_numbers: int = 8, n_out: int = 1) -> None:
         super().__init__()
         if mode not in ("hybrid", "image", "numbers"):
             raise ValueError(f"unknown mode: {mode}")
@@ -24,7 +25,7 @@ class SpectrogramNet(nn.Module):
         self.cnn = nn.Sequential(_block(1, 8), _block(8, 16), nn.Flatten()) if mode != "numbers" else None
         self.dense_numbers = nn.Sequential(nn.Linear(n_numbers, 16), nn.LeakyReLU()) if mode != "image" else None
         width = (384 if self.cnn is not None else 0) + (16 if self.dense_numbers is not None else 0)
-        self.trunk = nn.Sequential(nn.Linear(width, 32), nn.LeakyReLU(), nn.Dropout(0.5), nn.Linear(32, 1))
+        self.trunk = nn.Sequential(nn.Linear(width, 32), nn.LeakyReLU(), nn.Dropout(0.5), nn.Linear(32, n_out))
 
     def forward(self, image: torch.Tensor, numbers: torch.Tensor) -> torch.Tensor:
         parts = []
@@ -32,4 +33,5 @@ class SpectrogramNet(nn.Module):
             parts.append(self.cnn(image))
         if self.dense_numbers is not None:
             parts.append(self.dense_numbers(numbers))
-        return self.trunk(torch.cat(parts, dim=1)).squeeze(1)
+        out = self.trunk(torch.cat(parts, dim=1))
+        return out.squeeze(1) if out.shape[1] == 1 else out

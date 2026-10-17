@@ -1,0 +1,53 @@
+milestone: "M3"
+approved_by: "big"   # "ทำต่อเลย" 2026-10-17: H6 is fully specified in D1a, no new decision
+approved_on: "2026-10-17"
+
+symbols: ["KBANK", "ADVANC"]   # order fixes the symbol flag: KBANK = 0, ADVANC = 1
+
+data:
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot/development"
+  calendar:
+    path: "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json"
+    sha256: "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf"
+
+population:
+  fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+  expected_sessions: 1118
+  origin_dates_sha256: "5e25d853c1dcfcda68599325de6ed6b091937bfa0883723af7c517850c2df86a"
+  origin_target_pair_sha256: "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe"
+
+label:
+  cutoff: "15:59:00"
+
+image:  # D2-D4, same as m0.yaml
+  cutoff: "15:59:00"
+  window: 240
+  stft_window: 32
+  hop: 8
+  eps: 1.0e-7
+
+inner_split:  # D8
+  val_share: 0.20
+  gap_sessions: 1
+
+seeds: [340, 341, 342]   # D9, same for every config (D7)
+
+train:  # D9 -- fixed, no search in M2/M3
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 300
+  patience: 20
+  # H6 (D1a): the only change from the M2 reference is this head and its loss
+  head: "hlgauss"          # regression | hlgauss
+  hl_gauss: {lo: -0.05, hi: 0.05, bins: 100, sigma_ratio: 0.75}
+
+reference_predictions: "artifacts/task3/v6/v6-m2-20261017-a/m2/predictions.parquet"   # accepted M2 hybrid
+
+gates:  # D7
+  min_fold_wins: 3
+  max_fold_regression: 0.05
+  max_mae_regression: 0.01
+
+artifacts:
+  root: "artifacts/task3/v6"

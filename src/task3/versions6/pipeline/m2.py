@@ -60,6 +60,21 @@ def _tensor(array: np.ndarray) -> torch.Tensor:
     return torch.as_tensor(np.ascontiguousarray(array), dtype=torch.float32)
 
 
+def hl_gauss(hl: dict[str, Any]) -> tuple[torch.Tensor, float]:
+    """Bin edges over the y range and the Gaussian sigma of the H6 label (D1a)."""
+    edges = torch.linspace(hl["lo"], hl["hi"], hl["bins"] + 1, dtype=torch.float64)
+    return edges, hl["sigma_ratio"] * (hl["hi"] - hl["lo"]) / hl["bins"]
+
+
+def hl_gauss_targets(y: np.ndarray, hl: dict[str, Any]) -> np.ndarray:
+    """Gaussian around y integrated over each bin, renormalised; y beyond the range is clipped to it."""
+    edges, sigma = hl_gauss(hl)
+    centre = torch.as_tensor(np.clip(y, hl["lo"], hl["hi"]), dtype=torch.float64)[:, None]
+    cdf = torch.special.ndtr((edges[None] - centre) / sigma)
+    probs = cdf[:, 1:] - cdf[:, :-1]
+    return (probs / probs.sum(dim=1, keepdim=True)).numpy()
+
+
 def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: np.ndarray,
                 mode: str, seed: int, cfg: dict[str, Any]) -> dict[str, Any]:
     """Fit on inner-train `train`, early-stop on `val`, return y-hat for `test` plus diagnostics."""
@@ -67,17 +82,25 @@ def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: 
     row_mean = image[train].mean(axis=(0, 2), keepdims=True)
     row_std = image[train].std(axis=(0, 2), keepdims=True) + 1e-8
     num_mean, num_std = numbers[train].mean(axis=0), numbers[train].std(axis=0) + 1e-8
-    y_scale = float(y[train].std())  # no mean shift: y-hat = 0 stays B0
+    head = cfg.get("head", "regression")
+    hl = cfg.get("hl_gauss")
+    # regression: y / std, no mean shift so y-hat = 0 stays B0 · hlgauss: raw y, the bins are in log-return units
+    y_scale = float(y[train].std()) if head == "regression" else 1.0
 
     def prep(rows: np.ndarray) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         return (_tensor(((image[rows] - row_mean) / row_std)[:, None]),
-                _tensor((numbers[rows] - num_mean) / num_std), _tensor(y[rows] / y_scale))
+                _tensor((numbers[rows] - num_mean) / num_std),
+                _tensor(y[rows] / y_scale if head == "regression" else hl_gauss_targets(y[rows], hl)))
 
     (xi_tr, xn_tr, y_tr), (xi_va, xn_va, y_va), (xi_te, xn_te, _) = prep(train), prep(val), prep(test)
     torch.manual_seed(seed)
-    net = SpectrogramNet(mode, n_numbers=numbers.shape[1])
+    net = SpectrogramNet(mode, n_numbers=numbers.shape[1], n_out=1 if head == "regression" else hl["bins"])
     opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
-    loss_fn = nn.MSELoss()
+    if head == "regression":
+        loss_fn = nn.MSELoss()
+    else:
+        loss_fn = lambda out, target: -(target * torch.log_softmax(out, dim=1)).sum(dim=1).mean()
+        centers = ((hl_gauss(hl)[0][:-1] + hl_gauss(hl)[0][1:]) / 2).to(torch.float32)
     generator = torch.Generator().manual_seed(seed)
     best, best_state, best_epoch = float("inf"), copy.deepcopy(net.state_dict()), 0
     for epoch in range(cfg["max_epochs"]):
@@ -100,9 +123,14 @@ def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: 
     net.load_state_dict(best_state)
     net.eval()
     with torch.no_grad():
-        y_hat = net(xi_te, xn_te).numpy().astype(np.float64) * y_scale
+        out = net(xi_te, xn_te)
+        y_hat = (out.numpy().astype(np.float64) * y_scale if head == "regression"
+                 else (torch.softmax(out, dim=1) @ centers).numpy().astype(np.float64))
+    # "zero" baseline: y-hat = 0 for regression; the training-label average distribution for HL-Gauss
+    zero_loss = (float(np.mean(y_va.numpy() ** 2)) if head == "regression"
+                 else float(-(y_va * torch.log(y_tr.mean(dim=0, keepdim=True).clamp_min(1e-12))).sum(dim=1).mean()))
     return {"y_hat": y_hat, "epochs_run": epoch + 1, "best_epoch": best_epoch,
-            "inner_val_mse": best, "inner_val_zero_mse": float(np.mean(y_va.numpy() ** 2)),
+            "inner_val_mse": best, "inner_val_zero_mse": zero_loss,
             "parameters": int(sum(p.numel() for p in net.parameters())), "y_scale": y_scale}
 
 
@@ -122,7 +150,7 @@ def _dig(obj: dict[str, Any], path: tuple[str, ...]) -> dict[str, Any]:
 
 def run(config_path: Path, run_id: str) -> dict[str, Any]:
     config = yaml.safe_load(config_path.read_text())
-    out = Path(config["artifacts"]["root"]) / run_id / "m2"
+    out = Path(config["artifacts"]["root"]) / run_id / config["milestone"].lower()
     if out.exists():
         raise FileExistsError(f"run output already exists: {out}")
     torch.use_deterministic_algorithms(True)
@@ -169,6 +197,15 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
                                                         config["gates"]),
                  "numbers_vs_b0": evaluate_gates(per_mode["numbers"], b0, config["gates"]),
                  "image_vs_b0": evaluate_gates(per_mode["image"], b0, config["gates"])}
+        if config.get("reference_predictions"):  # M3: variant hybrid vs the accepted M2 hybrid (seed-mean)
+            reference = pd.read_parquet(config["reference_predictions"])
+            reference = reference[(reference["symbol"] == symbol) & (reference["mode"] == "hybrid")]
+            keys = lambda f: sorted(map(tuple, f[KEYS].drop_duplicates().astype(str).to_numpy()))
+            if keys(reference) != keys(sym):
+                raise ValueError("reference run covers different rows than this run")
+            ref_scores = [score(reference[reference["seed"] == s]) for s in config["seeds"]]
+            gates["variant_hybrid_vs_reference_hybrid"] = evaluate_gates(
+                per_mode["hybrid"], mean_score(ref_scores), config["gates"])
         summary["symbols"][symbol] = {
             "b0": b0,
             "modes": {m: {"seed_rmse": [s["pooled"]["rmse"] for s in per_mode[m]],

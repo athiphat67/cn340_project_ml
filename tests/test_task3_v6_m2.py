@@ -96,3 +96,25 @@ def test_mean_score_averages_seeds_in_the_gate_layout() -> None:
     two = {"pooled": {"rmse": 3.0, "mae": 1.5}, "folds": {1: {"rmse": 3.0}, 2: {"rmse": 4.0}}}
     avg = mean_score([one, two])
     assert avg["pooled"] == {"rmse": 2.0, "mae": 1.0} and avg["folds"][2]["rmse"] == 3.0
+
+
+HL = {"lo": -0.05, "hi": 0.05, "bins": 100, "sigma_ratio": 0.75}
+
+
+def test_hl_gauss_label_is_a_distribution_centred_on_y_and_edge_bound_beyond_the_range() -> None:
+    from src.task3.versions6.pipeline.m2 import hl_gauss_targets
+
+    rows = hl_gauss_targets(np.array([0.0, 0.0123, 0.2, -0.2]), HL)
+    assert rows.shape == (4, 100) and np.allclose(rows.sum(axis=1), 1.0)
+    centers = np.linspace(-0.05, 0.05, 101)[:-1] + 0.0005
+    assert (rows[1] * centers).sum() == pytest.approx(0.0123, abs=2e-4)   # expected value recovers y
+    assert rows[2, -3:].sum() > 0.9 and rows[3, :3].sum() > 0.9            # |y| > 5% sits on the edge bins
+
+
+def test_hl_gauss_head_has_100_outputs_and_predicts_inside_the_range() -> None:
+    assert sum(p.numel() for p in SpectrogramNet("hybrid", n_out=100).parameters()) == 14305 + 99 * 33
+    cfg = {**CFG, "head": "hlgauss", "hl_gauss": HL}
+    data = _data()
+    data["frame"]["y"] = np.clip(data["frame"]["y"], -0.04, 0.04)
+    result = fit_predict(data, *SPLIT, "numbers", 340, cfg)
+    assert np.abs(result["y_hat"]).max() < 0.05 and result["inner_val_mse"] < result["inner_val_zero_mse"]
