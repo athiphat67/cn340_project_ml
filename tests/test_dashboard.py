@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from pathlib import Path
+import json
+import re
 import shutil
 import subprocess
 import unittest
@@ -17,7 +19,12 @@ ASSET_FILES = (
     "dashboard/api.js",
     "dashboard/charts.js",
     "dashboard/format.js",
-    "dashboard/demo.js",
+    "dashboard/router.js",
+    "dashboard/stock.js",
+    "dashboard/chart_interactions.js",
+    "dashboard/predictions_view.js",
+    "dashboard/metrics_view.js",
+    "dashboard/system_view.js",
 )
 
 
@@ -26,6 +33,100 @@ def dashboard_source() -> str:
 
 
 class DashboardTests(unittest.TestCase):
+    def test_dashboard_shell_uses_responsive_english_top_navigation(self) -> None:
+        page = (ROOT / "public" / "index.html").read_text()
+        styles = (ROOT / "public" / "dashboard" / "styles.css").read_text()
+        frontend = "\n".join((ROOT / "public" / name).read_text() for name in ASSET_FILES)
+
+        self.assertIn('<html lang="en">', page)
+        self.assertIn('<nav class="primary-nav" aria-label="Primary navigation">', page)
+        self.assertNotIn("class=\"sidebar\"", page)
+        for section in ("Overview", "Stocks", "Predictions", "Metrics", "System", "Data", "US Market"):
+            self.assertIn(section, page)
+        self.assertIn("@media (max-width: 1120px)", styles)
+        self.assertIn("overflow-x: auto", styles)
+        self.assertIsNone(re.search(r"[\u0E00-\u0E7F]", frontend))
+
+    def test_metrics_show_f1_support_and_confusion_matrix_disclosure(self) -> None:
+        frontend = dashboard_source()
+        self.assertIn("Macro F1", frontend)
+        self.assertIn("Class scores and confusion matrix", frontend)
+        self.assertIn("Rows: actual class; columns: predicted class", frontend)
+        self.assertIn("support ${row.support_by_class", frontend)
+
+    def test_mobile_prediction_history_uses_compact_labeled_records(self) -> None:
+        frontend = dashboard_source()
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+        self.assertIn("prediction-ledger", frontend)
+        self.assertIn("for(const [label,value] of [['Symbol',row.symbol],['Task',taskThai(row.task)]", frontend)
+        self.assertIn("dataset.label='Issued at'", frontend)
+        self.assertIn("dataset.label='Result'", frontend)
+        self.assertIn("dataset.label='Status'", frontend)
+        self.assertIn(".prediction-history-table table.prediction-ledger tr:not(.history-group-row) td::before", styles)
+        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", styles)
+
+    def test_us_chart_has_same_pan_zoom_and_reset_interaction_module(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        interactions = (ROOT / "public/dashboard/chart_interactions.js").read_text()
+        self.assertIn('id="us-chart-tools"', page)
+        self.assertIn("attachChartInteractions", app)
+        for behavior in ("Zoom in", "Zoom out", "Drag to pan", "wheel", "pointerdown", "resetLatest"):
+            self.assertIn(behavior, interactions)
+
+    def test_set_and_us_charts_share_interactions_and_disconnect_replaced_observers(self) -> None:
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        interactions = (ROOT / "public/dashboard/chart_interactions.js").read_text()
+        self.assertIn("const chartController=attachChartInteractions", app)
+        self.assertIn("disposeChartInteractions(mount)", app)
+        self.assertIn("observer?.disconnect()", interactions)
+        self.assertIn("chart.dashboardDestroy=", interactions)
+
+    def test_mobile_history_rules_follow_desktop_table_minimum_width(self) -> None:
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+        self.assertLess(styles.index("min-width: 930px"), styles.rindex(".prediction-history-table table.prediction-ledger { display: block; min-width: 0; }"))
+        self.assertIn("--chart-axis:", styles)
+        self.assertIn(".metrics-table { min-width: 920px; }", styles)
+        page=(ROOT / "public/index.html").read_text()
+        self.assertIn('class="card metrics-results" id="metrics-results"', page)
+        self.assertNotIn('class="card prediction-history-table" id="metrics-results"', page)
+        self.assertNotIn(".prediction-history-table tr:not(.history-group-row)", styles)
+        self.assertIn(":root[data-theme=\"light\"]", styles)
+
+    def test_us_market_updates_semantic_status_color_for_each_result(self) -> None:
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        self.assertIn("#overall').dataset.status=latest?(fresh?'good':'warning'):'error'", app)
+        self.assertIn("#overall').dataset.status='error'", app)
+        self.assertIn("data.status==='no_data'?'empty':'unavailable'", app)
+
+    def test_readiness_view_explains_unknown_execution_and_release_metadata(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
+        frontend = dashboard_source()
+        self.assertIn('data-system-nav="readiness"', page)
+        self.assertIn('id="readiness-cards"', page)
+        self.assertIn("Unknown until observed", frontend)
+        self.assertIn("Collector and scheduler process status are not observable", page)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_dashboard_router_resolves_public_routes_and_valid_symbols(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/router.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ pageInfo, readRoute }} from {module!r};
+          const symbols=['ADVANC','KBANK','BBL'];
+          assert.equal(readRoute('#/overview',symbols).name,'overview');
+          assert.deepEqual(readRoute('#/stock/BBL',symbols),{{name:'stock',symbol:'BBL'}});
+          assert.deepEqual(readRoute('#/stock/FAKE',symbols),{{name:'stock',symbol:'ADVANC'}});
+          assert.equal(readRoute('#/not-a-page',symbols).name,'overview');
+          assert.equal(readRoute('#/demo',symbols).name,'us-market');
+          assert.deepEqual(Object.keys(pageInfo),['overview','stock','predictions','analysis','health','data','readiness','us-market']);
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
     def test_daily_chart_uses_bounded_official_history_range(self) -> None:
         import base64
@@ -57,6 +158,65 @@ class DashboardTests(unittest.TestCase):
             [shutil.which("node"), "--input-type=module", "-e", script],
             capture_output=True, text=True, check=False,
         )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_minute_snapshots_remain_sampled_prices_not_synthetic_ohlc(self) -> None:
+        import base64
+
+        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ getCandles }} from {module!r};
+          const rows=await getCandles('BBL','1m','2026-10-16',undefined,undefined,async()=>({{
+            ok:true,json:async()=>({{candles:[{{price:121.5,observation_time:'2026-10-16T04:00:00Z',source:'settrade_web'}}]}})
+          }}));
+          assert.equal(rows[0].price,121.5);
+          assert.equal(rows[0].timestamp,'2026-10-16T04:00:00Z');
+          for(const field of ['open','high','low','close'])assert.equal(Object.hasOwn(rows[0],field),false);
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_fetch_timeout_aborts_the_underlying_request(self) -> None:
+        import base64
+
+        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ fetchJson }} from {module!r};
+          let aborted=false;
+          await assert.rejects(fetchJson('/slow',(_url,options)=>new Promise((resolve,reject)=>{{
+            options.signal.addEventListener('abort',()=>{{aborted=true;reject(Object.assign(new Error('aborted'),{{name:'AbortError'}}));}});
+          }}),1),/Request timed out/);
+          assert.equal(aborted,true);
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_prediction_history_query_is_opt_in_and_server_filtered(self) -> None:
+        import base64
+
+        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ loadPredictionHistory }} from {module!r};
+          let requested='';
+          const data=await loadPredictionHistory({{page:3,sort:'asc',source:'oanor_set',symbol:'ADVANC',task:'task1',prediction_type:'intraday',model_version:'m1',prediction_source:'baseline',status:'PREDICTED',issued_from:'2026-10-01T00:00:00+07:00'}},async url=>{{requested=url;return {{ok:true,json:async()=>({{history:true}})}};}});
+          assert.deepEqual(data,{{history:true}});
+          const query=new URL(requested,'https://dashboard.invalid').searchParams;
+          assert.equal(query.get('view'),'history');assert.equal(query.get('page'),'3');assert.equal(query.get('sort'),'asc');
+          assert.equal(query.get('symbol'),'ADVANC');assert.equal(query.get('task'),'task1');
+          assert.equal(query.get('prediction_type'),'intraday');assert.equal(query.get('model_version'),'m1');
+          assert.equal(query.get('prediction_source'),'baseline');assert.equal(query.get('status'),'PREDICTED');
+          assert.equal(query.get('issued_from'),'2026-10-01T00:00:00+07:00');
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
@@ -98,6 +258,40 @@ class DashboardTests(unittest.TestCase):
           assert.deepEqual(xLabelIndexes(100, 262), [0, 25, 50, 75]);
           assert.equal(shouldRedrawChart('unavailable'), false);
           assert.equal(shouldRedrawChart('ok'), true);
+        """
+        result = subprocess.run(
+            [shutil.which("node"), "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_chart_redraws_are_coalesced_to_one_per_animation_frame(self) -> None:
+        import base64
+
+        source = (ROOT / "public" / "dashboard" / "charts.js").read_bytes()
+        app = (ROOT / "public" / "dashboard" / "app.js").read_text()
+        interactions = (ROOT / "public" / "dashboard" / "chart_interactions.js").read_text()
+        styles = (ROOT / "public" / "dashboard" / "styles.css").read_text()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        self.assertIn("let redrawPending=false", interactions)
+        self.assertIn("redraw(rows)", interactions)
+        self.assertNotIn("pointerdown", app.split("async function buildCard", 1)[1].split("function renderStockHealth", 1)[0])
+        self.assertIn("touch-action: pan-y", styles)
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ createFrameScheduler }} from {module!r};
+          const frames=[],draws=[];
+          const schedule=createFrameScheduler(()=>draws.push('draw'),callback=>frames.push(callback));
+          schedule();schedule();schedule();
+          assert.equal(frames.length,1,'many input events request a single frame');
+          assert.equal(draws.length,0,'drawing waits until the browser frame');
+          frames.shift()();
+          assert.deepEqual(draws,['draw']);
+          schedule();
+          assert.equal(frames.length,1,'the next input burst can schedule the next frame');
+          frames.shift()();
+          assert.deepEqual(draws,['draw','draw']);
         """
         result = subprocess.run(
             [shutil.which("node"), "--input-type=module", "-e", script],
@@ -235,8 +429,16 @@ class DashboardTests(unittest.TestCase):
         for name, content_type in (
             ("styles.css", "text/css; charset=utf-8"),
             ("app.js", "text/javascript; charset=utf-8"),
+            ("router.js", "text/javascript; charset=utf-8"),
+            ("chart_interactions.js", "text/javascript; charset=utf-8"),
+            ("predictions_view.js", "text/javascript; charset=utf-8"),
+            ("metrics_view.js", "text/javascript; charset=utf-8"),
+            ("system_view.js", "text/javascript; charset=utf-8"),
         ):
-            status, actual_type, body = app.handle("GET", f"/dashboard/{name}", {})
+            path = f"/dashboard/{name}" if name.endswith(".css") else f"/dashboard/{name}"
+            if name == "router.js":
+                path = "/dashboard/router.js"
+            status, actual_type, body = app.handle("GET", path, {})
             self.assertEqual(status, 200)
             self.assertEqual(actual_type, content_type)
             self.assertEqual(body, (ROOT / "public" / "dashboard" / name).read_bytes())
@@ -264,56 +466,372 @@ class DashboardTests(unittest.TestCase):
         self.assertEqual(content_type, "application/json; charset=utf-8")
         self.assertIn(b'"predictions":[]', body)
 
+    def test_capabilities_separate_live_symbols_prediction_targets_and_research_peers(self) -> None:
+        from src.live_fetcher.dashboard.catalog import dashboard_capabilities
+        from yaml import safe_load
+
+        app = Application(object(), lambda: {}, "secret")
+        status, content_type, body = app.handle("GET", "/api/capabilities", {})
+        self.assertEqual((status, content_type), (200, "application/json; charset=utf-8"))
+        payload = json.loads(body)
+        self.assertEqual(len(payload["symbols"]), 7)
+        self.assertEqual(payload["prediction_targets"], ["ADVANC", "KBANK"])
+        self.assertTrue(all(item["prediction_target"] for item in payload["symbols"] if item["symbol"] in {"ADVANC", "KBANK"}))
+        self.assertFalse(any(item["prediction_target"] for item in payload["symbols"] if item["symbol"] not in {"ADVANC", "KBANK"}))
+        self.assertTrue(all(not item["prediction_target"] for item in payload["research_peers"]))
+        self.assertEqual({item["symbol"] for item in payload["research_peers"] if item["live_quote_subscription"]}, {"BBL", "KTB"})
+        self.assertEqual(len(payload["research_peers"]), 17)
+        self.assertEqual({item["symbol"] for item in payload["research_peers"]} & {item["symbol"] for item in payload["symbols"]}, {"BBL", "KTB"})
+        self.assertTrue(all(item["research_peer"] for item in payload["symbols"] if item["symbol"] in {"BBL", "KTB"}))
+        peer_config = safe_load((ROOT / "configs" / "task3_v5_peer_symbols.yaml").read_text())
+        configured_peers = set(peer_config["symbols"])
+        self.assertEqual(
+            {item["symbol"] for item in payload["research_peers"]},
+            configured_peers,
+        )
+        releases = {(row["task"], row["horizon"]): row for row in payload["prediction_releases"]}
+        self.assertFalse(releases[("task1", "next_day")]["release_available"])
+        self.assertFalse(releases[("task2", "intraday")]["release_available"])
+        self.assertTrue(releases[("task3", "next_day")]["baseline"])
+        self.assertEqual(releases[("task3", "next_day")]["execution_status"], "unknown_until_observed")
+        self.assertEqual(payload["us_market"]["status"], "credentials_required")
+        self.assertEqual(dashboard_capabilities(), payload)
+
     def test_dashboard_renders_state_provenance_and_quality_without_verification_claim(self) -> None:
         page = dashboard_source()
 
-        self.assertIn("row.display_kind||'UNKNOWN'", page)
-        self.assertIn("if(!slots.length)slotNode.textContent=`สถานะช่องผลลัพธ์: UNKNOWN", page)
-        self.assertIn("สถานะช่องผลลัพธ์: STALE", page)
-        for field in ("execution_mode", "run_id", "input_quality", "origin_trade_date", "target_trade_date",
-                      "real_model_accuracy_eligible", "quality_flags", "expected_observations", "Replay dry-run"):
+        self.assertIn("if(!slots.length)slotNode.textContent='No schedule status is available for the selected date.'", page)
+        for field in ("run_id", "input_quality", "target_trade_date", "real_model_accuracy_eligible"):
             self.assertIn(field, page)
-        self.assertIn("ไม่ใช่การยืนยัน production", page)
-        self.assertIn("quality flags unavailable", page)
-        self.assertIn("quality.textContent=info.available?", page)
+        self.assertIn("Excluded from real-model metrics", page)
+        self.assertIn("Schedule status last updated", page)
+        self.assertIn("function intervalCards(info,diagnostic=false)", page)
+        self.assertIn("Coverage", page)
+        self.assertIn("10-minute bar readiness", page)
         self.assertNotIn("row.innerHTML=`<span>${item}</span>", page)
-        self.assertIn("scheduled slots", page)
-        self.assertIn("observation only · no scheduled obligation", page)
         self.assertIn("manifest.schedule_applicable", page)
+        self.assertIn("prediction-details", page)
+        self.assertIn("openDetails.has(recordKey)", page)
+        self.assertIn("focusedKey", page)
 
     def test_dashboard_renders_two_market_symbols_twelve_slots_and_unknown_outcomes(self) -> None:
         page = dashboard_source()
 
-        self.assertIn("const symbols=['ADVANC','KBANK']", page)
-        self.assertIn("predictionSymbols=['ADVANC','KBANK'],tasks=['task1','task2','task3'],horizons=['intraday','next_day']", page)
+        self.assertIn("symbols=(catalog.symbols||[]).filter(item=>item.quote_configured).map(item=>item.symbol)", page)
+        self.assertIn("predictionSymbols=catalog.prediction_targets||[]", page)
+        self.assertIn("research universe", page.lower())
+        self.assertIn("tasks=catalog.prediction_tasks||[]", page)
+        self.assertIn("horizons=catalog.prediction_horizons||[]", page)
         self.assertIn("for(const symbol of predictionSymbols)for(const task of tasks)for(const horizon of horizons)", page)
         self.assertIn("slots.find(item=>matches(item)&&item.schedule_applicable)||slots.find(matches)", page)
         self.assertIn("saved.length?'PRESENT':'NO_RECORD'", page)
-        self.assertIn("12 logical slots", page)
-        self.assertIn("database created ${text(row.created_at,true)}", page)
-        self.assertIn("Outcome / accuracy: UNKNOWN", page)
-        self.assertIn("no verified daily close source", page)
-        self.assertIn("input gate eligible", page)
-        self.assertIn("deadline ${text(row.deadline_at,true)}", page)
+        self.assertIn("showing ${visibleSlots.length} of 12 slots", page)
+        self.assertIn("['Saved at',text(row.persisted_at||row.created_at,true)]", page)
+        self.assertIn("Actual: awaiting a verified closing price", page)
+        self.assertIn("predictionSourceThai(row.prediction_source)", page)
+        self.assertIn("task==='task1'?'Probability of odd':'Probability of price increase'", page)
 
-    def test_failed_refreshes_clear_old_prediction_and_slot_states(self) -> None:
+    def test_stock_refresh_preserves_same_scope_chart_and_empty_data_state(self) -> None:
+        app = (ROOT / "public" / "dashboard" / "app.js").read_text()
+        charts = (ROOT / "public" / "dashboard" / "charts.js").read_text()
+        self.assertIn("existing?.dataset.chartKey===chartKey&&typeof existing.dashboardUpdate==='function'", app)
+        self.assertIn("chart.dashboardUpdate=(rows,nextHealth={})=>", app)
+        self.assertIn("existing.dashboardUpdate(pageResult.status==='fulfilled'?pageResult.value:null,healthData.symbols?.[currentPage.symbol]||{})", app)
+        self.assertIn("renderStockHealth(healthBox,nextHealth)", app)
+        self.assertIn("chartController.setRows(rows||[])", app)
+        self.assertIn("function renderStockHealth(healthBox,health={})", app)
+        self.assertIn("rows.every(row=>row.price!=null&&row.close==null)", charts)
+        self.assertIn("content.dataset.apiStatus=latest?'ok':'empty'", app)
+        self.assertIn("'no price data'", app)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_stock_view_updater_preserves_chart_and_keeps_history_badge(self) -> None:
+        import base64
+
+        source = (ROOT / "public" / "dashboard" / "stock.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ refreshStockView, stockBadge }} from {module!r};
+          const chart={{dataset:{{}},textContent:'',classes:new Set(),classList:{{remove(value){{chart.classes.delete(value)}},add(value){{chart.classes.add(value)}}}}}};
+          const original=chart;let state='healthy',prices=[];
+          const refresh=(rows,health)=>refreshStockView({{chart,rows,health,redraw:()=>{{}},updatePrice:()=>{{}},updateHealth:value=>{{state=value.status||'unknown';}}}});
+          refresh([{{close:10}}],{{status:'HEALTHY'}});
+          refresh([{{close:11}}],{{status:'ERROR'}});
+          assert.equal(state,'ERROR');assert.equal(chart,original);assert.equal(chart.dataset.apiStatus,'ok');
+          refresh([{{close:12}}],{{}});
+          assert.equal(state,'unknown');assert.equal(chart,original);
+          assert.deepEqual(stockBadge('ERROR','Historical data'),{{text:'Historical data',className:'badge HISTORICAL'}});
+          assert.deepEqual(stockBadge('ERROR',null),{{text:'ERROR',className:'badge ERROR'}});
+          assert.equal(refreshStockView({{chart,rows:[],health:{{}},redraw:()=>{{}},updatePrice:()=>{{}},updateHealth:()=>{{}}}}),'empty');
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_prediction_history_controls_and_record_categories_are_present(self) -> None:
         page = dashboard_source()
-        self.assertIn("if(pageResult.status==='rejected')clearPredictionView('prediction API unavailable');", page)
+        for control in ("history-issued-from", "history-issued-to", "history-model", "history-kind", "history-status", "history-group", "history-sort", "history-previous", "history-next"):
+            self.assertIn(f'id="{control}"', page)
+        self.assertIn("Saved prediction attempts, including revisions, failures, baselines and blocked outputs.", page)
+        self.assertIn("function showPredictionHistory(data,{page=1,onData=()=>{}}={})", page)
+        self.assertIn("loadPredictionHistory(historyFiltersFromControls())", page)
+        self.assertIn("No saved prediction records match these filters.", page)
+        self.assertIn("Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())])", page)
+        self.assertIn("openDetails.has(recordKey)", page)
+        self.assertIn("node.querySelector(`[data-focus-key=\"${CSS.escape(focusedKey)}\"]`)?.focus()", page)
+        self.assertIn("['Error',row.error_message]", page)
+        self.assertIn("Exact model version<input id=\"history-model\"", (ROOT / "public/index.html").read_text())
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_stock_health_payload_transitions_from_healthy_to_unknown(self) -> None:
+        import base64
+
+        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ healthStatusRows }} from {module!r};
+          const healthy=healthStatusRows({{symbols:{{ADVANC:{{status:'HEALTHY',latency_ms:10}}}}}},['ADVANC'])[0];
+          const unavailable=healthStatusRows({{}},['ADVANC'])[0];
+          assert.equal(healthy.status,'HEALTHY');
+          assert.equal(unavailable.status,null);
+          assert.equal(unavailable.latency_ms,null);
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_failed_refreshes_clear_prediction_and_health_views(self) -> None:
+        page = dashboard_source()
+        self.assertIn("if(pageResult.status==='rejected'){clearPredictionView('Data connection unavailable');displayedPredictionScope=null;}", page)
         self.assertIn("document.querySelector('#predictions').replaceChildren()", page)
-        self.assertIn("document.querySelector('#slot-state').textContent=`Slot status: UNKNOWN", page)
+        self.assertIn("document.querySelector('#slot-state').textContent='Schedule status could not be checked.'", page)
         self.assertIn("document.querySelector('#cards').replaceChildren()", page)
         self.assertIn("clearHealthStatus()", page)
-        self.assertIn("const healthStatus=healthResult.status==='fulfilled'?'Health API: OK':'Health API: unavailable';", page)
-        self.assertIn("document.querySelector('#health-rows').replaceChildren()", page)
-        self.assertIn("document.querySelector('#data-rows').replaceChildren()", page)
+        self.assertIn("document.querySelector('#health-cards').replaceChildren()", page)
+        self.assertIn("document.querySelector('#data-cards').replaceChildren()", page)
+        self.assertIn("if(needsPredictionLoading(displayedPredictionScope,predictionScope,document.querySelector('#predictions').children.length>0))", page)
+        self.assertIn("Refreshing · showing latest results", page)
+        self.assertIn("function refresh(){return refreshCoordinator.run(performRefresh);}", page)
 
     def test_health_and_data_views_label_status_provenance_and_recorded_errors(self) -> None:
         page = dashboard_source()
-        for label in ("Health payload source", "Latest recorded error", "อาจเกิดก่อนการกู้คืนล่าสุด", "5m quality", "10m quality", "30m quality", "coverage ${coverage}", "latest ${text(candle.last_candle_bar_end,true)}", "complete ${text(candle.last_complete_bar_end,true)}"):
+        for label in ("Source:", "Latest error", "interval.slice(0,-1)", "Coverage"):
             self.assertIn(label, page)
-        self.assertIn("info.latestRecordedError||'none recorded'", page)
-        self.assertIn("const count=(value)=>value==null?'unknown':String(value)", page)
-        self.assertIn("candle.coverage_ratio==null?'unknown'", page)
+        self.assertIn("info.latestRecordedError||'—'", page)
+        self.assertIn("Invalid data", page)
+
+    def test_health_data_indicator_uses_health_result_and_source_labels_are_clear(self) -> None:
+        app = dashboard_source()
+        shell = (ROOT / "public/index.html").read_text()
+        self.assertIn("healthResult.status==='fulfilled'?healthResult.value.status:'unavailable'", app)
+        self.assertIn("Feed data status: ${healthStatusThai(pageStatus)}", app)
+        self.assertIn('id="page-api-status" aria-live="polite">Feed data status: waiting', shell)
+        self.assertNotIn("Data status: Available", app)
+        self.assertIn("settrade_web:'Settrade snapshot'", dashboard_source())
+        self.assertIn("'No bars are available.'", app)
+        self.assertIn("PENDING:'Pending'", (ROOT / "public/dashboard/format.js").read_text())
+
+    def test_dashboard_metrics_are_live_and_require_matched_verified_outcomes(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        self.assertIn('id="metrics-window"', page)
+        self.assertIn('id="metrics-results"', page)
+        self.assertIn("loadMetrics(document.querySelector('#metrics-window').value)", app)
+        self.assertIn("eligible live predictions matched to verified SET closing prices", page)
+        self.assertIn("No evaluated prediction records for the selected period.", (ROOT / "public/dashboard/metrics_view.js").read_text())
+        self.assertIn("real_model_accuracy_eligible", (ROOT / "api/metrics.py").read_text())
+
+    def test_health_and_data_use_responsive_per_symbol_status_and_quality_cards(self) -> None:
+        app = dashboard_source()
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+        self.assertIn("#health-cards", app)
+        self.assertIn("#data-cards", app)
+        self.assertIn("className='card diagnostic-card'", app)
+        self.assertIn("className='diagnostic-details'", app)
+        self.assertIn("interval-quality-grid", app)
+        self.assertIn(".diagnostic-grid { display: grid", styles)
+        self.assertNotIn("min-width: 1180px", styles)
+        self.assertIn("snapshot", (ROOT / "public/index.html").read_text())
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard helper checks")
+    def test_dashboard_format_helpers_use_clear_english_labels(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/format.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ sourceThai, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai }} from {module!r};
+          assert.equal(sourceThai('settrade_web'),'Settrade snapshot');
+          assert.equal(sourceThai('set_web_daily'),'SET published daily history');
+          assert.equal(predictionSourceThai('baseline'),'Baseline');
+          assert.equal(predictionSourceThai('legacy_unknown'),'Legacy result · source unknown');
+          assert.equal(predictionSourceThai(null),'Unknown result source');
+          assert.equal(taskThai('task1'),'Task 1 · Even or odd');
+          assert.equal(horizonThai('next_day'),'Next session');
+          assert.equal(predictionStatusThai('MISSED'),'No record observed after deadline');
+          assert.equal(predictionStatusThai('PREDICTED_DEGRADED'),'Predicted · degraded input');
+          assert.equal(predictionStatusClass('FAILED'),'status-error');
+          assert.equal(predictionStatusClass('BLOCKED'),'status-warn');
+          assert.equal(predictionStatusClass('LATE'),'status-warn');
+          assert.equal(qualityThai('invalid'),'Failed quality checks');
+        """
+        result = subprocess.run(
+            [shutil.which("node"), "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_prediction_refresh_state_preserves_same_scope_and_releases_busy_state(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/format.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ predictionScopeKey, showPredictionLoading, createRefreshCoordinator, candleIntervalLabel, qualityFlagsLabel }} from {module!r};
+          const scope=predictionScopeKey('2026-10-16','oanor_set');
+          assert.equal(showPredictionLoading(scope,scope,true),false,'same date/source refresh keeps existing results visible');
+          assert.equal(showPredictionLoading(scope,predictionScopeKey('2026-10-17','oanor_set'),true),true,'date change shows the new scope loading state');
+          assert.equal(showPredictionLoading(scope,predictionScopeKey('2026-10-16','mt5_manual'),true),true,'source change shows the new scope loading state');
+          assert.equal(candleIntervalLabel({{known:false,available:false,health:'invalid'}}),'Unknown');
+          assert.equal(candleIntervalLabel({{known:true,available:false,health:'invalid'}}),'No bar');
+          assert.equal(candleIntervalLabel({{available:true,health:'invalid'}}),'Invalid');
+          assert.equal(qualityFlagsLabel(null),'Quality flags unknown');
+          assert.equal(qualityFlagsLabel([]),'No quality flags');
+          const changes=[],invalidations=[];
+          let releaseFirst,resolveLatest,active=0,maxActive=0,generation=0,route='predictions';const coordinator=createRefreshCoordinator(value=>changes.push(value),()=>{{invalidations.push('stale');generation++;}}),rendered=[],latestDone=new Promise(resolve=>resolveLatest=resolve);
+          const first=coordinator.run(async()=>{{const request=++generation;active++;maxActive=Math.max(maxActive,active);await new Promise(resolve=>releaseFirst=resolve);if(request===generation)rendered.push(route);active--;}});
+          assert.equal(coordinator.isBusy(),true);
+          route='overview';await coordinator.run(async()=>{{throw Error('superseded action must not run');}});
+          route='predictions';await coordinator.run(async()=>{{const request=++generation;active++;maxActive=Math.max(maxActive,active);rendered.push(request===generation?route:'stale');active--;resolveLatest();}});
+          assert.equal(invalidations.length,2,'navigation while busy invalidates the old route result');
+          releaseFirst();await first;await latestDone;
+          await new Promise(resolve=>setTimeout(resolve,0));
+          assert.deepEqual(rendered,['predictions'],'latest route is refreshed after the old request settles');
+          assert.equal(maxActive,1,'manual, timer, and route refresh requests never overlap');
+          assert.equal(coordinator.isBusy(),false,'busy state clears after the queued refresh settles');
+          assert.deepEqual(changes,[true,false],'pending indicator stays active across the queued refresh');
+          const failureStates=[],failing=createRefreshCoordinator(value=>failureStates.push(value));
+          await assert.rejects(failing.run(async()=>{{throw Error('refresh failure');}}));
+          assert.equal(failing.isBusy(),false,'pending state clears after a failed refresh');
+          assert.deepEqual(failureStates,[true,false]);
+        """
+        result = subprocess.run(
+            [shutil.which("node"), "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_health_and_data_disclosures_keep_open_state_and_focus_on_refresh(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/format.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ captureDisclosureState, restoreDisclosureState }} from {module!r};
+          const makeNode=(key,open=false,focusable=false)=>({{dataset:{{disclosureKey:key,focusKey:focusable?key:undefined}},open,focus(){{document.activeElement=this;}}}});
+          const makeRoot=items=>({{items,querySelectorAll(selector){{return this.items.filter(item=>selector==='details[data-disclosure-key]'?item.dataset.disclosureKey:selector==='[data-focus-key]'?item.dataset.focusKey:null);}}}});
+          globalThis.document={{activeElement:null}};
+          for(const kind of ['health','data']){{
+            const key=`${{kind}}:ADVANC`,oldSummary=makeNode(key,false,true),oldDetails=makeNode(key,true);oldDetails.summary=oldSummary;
+            const oldRoot=makeRoot([oldDetails,oldSummary]);document.activeElement=oldSummary;
+            const state=captureDisclosureState(oldRoot),nextSummary=makeNode(key,false,true),nextDetails=makeNode(key,false);nextDetails.summary=nextSummary;
+            const nextRoot=makeRoot([nextDetails,nextSummary]);restoreDisclosureState(nextRoot,state);
+            assert.equal(nextDetails.open,true,`${{kind}} disclosure remains expanded after rerender`);
+            assert.equal(document.activeElement,nextSummary,`${{kind}} keyboard focus returns after rerender`);
+          }}
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_prediction_render_keeps_details_and_focus_and_separates_sources(self) -> None:
+        import base64
+
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        render = app[app.index("function showPredictions(data,tradeDate){"):app.index("\nfunction showPredictionLoading", app.index("function showPredictions(data,tradeDate){"))]
+        format_source = (ROOT / "public/dashboard/format.js").read_bytes()
+        api_source = (ROOT / "public/dashboard/api.js").read_bytes()
+        format_module = "data:text/javascript;base64," + base64.b64encode(format_source).decode()
+        api_module = "data:text/javascript;base64," + base64.b64encode(api_source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ text, num, sourceThai, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai, predictionDetailKey, showPredictionLoading }} from {format_module!r};
+          import {{ filterPredictionSlots, predictionStateOptions }} from {api_module!r};
+          const predictionSymbols=['ADVANC','KBANK'],tasks=['task1','task2','task3'],horizons=['intraday','next_day'];
+          class FakeNode{{constructor(tag='div'){{this.tagName=tag;this.children=[];this.dataset={{}};this.value='';this.open=false;this._text='';this.className='';}}append(...nodes){{for(const node of nodes)if(node)this.children.push(node);}}appendChild(node){{this.children.push(node);return node;}}replaceChildren(...nodes){{this.children=[...nodes];}}set textContent(value){{this._text=String(value);this.children=[];}}get textContent(){{return this._text;}}querySelectorAll(selector){{const nodes=[];const visit=node=>{{for(const child of node.children){{if(selector==='details[open]'&&child.tagName==='details'&&child.open)nodes.push(child);if(selector==='[data-focus-key]'&&child.dataset.focusKey)nodes.push(child);visit(child);}}}};visit(this);return nodes;}}focus(){{document.activeElement=this;}}}}
+          const ids=['#prediction-source','#predictions','#prediction-state','#slot-state','#prediction-state-filter','#prediction-symbol-filter','#prediction-task-filter','#prediction-horizon-filter','#outcome-state'];
+          const nodes=new Map(ids.map(id=>[id,new FakeNode(id==='#predictions'?'section':'div')]));
+          nodes.get('#prediction-source').value='';nodes.get('#prediction-symbol-filter').value='';nodes.get('#prediction-task-filter').value='';nodes.get('#prediction-horizon-filter').value='';nodes.get('#prediction-state-filter').value='';
+          globalThis.document={{activeElement:null,querySelector:id=>nodes.get(id),createElement:tag=>new FakeNode(tag)}};
+          let predictionData=null,predictionDate=null;
+          globalThis.Option=class FakeOption extends FakeNode{{constructor(label,value){{super('option');this.textContent=label;this.value=value;}}}};
+          globalThis.text=text;globalThis.num=num;globalThis.sourceThai=sourceThai;globalThis.predictionSourceThai=predictionSourceThai;globalThis.taskThai=taskThai;globalThis.horizonThai=horizonThai;globalThis.predictionStatusThai=predictionStatusThai;globalThis.predictionStatusClass=predictionStatusClass;globalThis.predictionStateThai=predictionStatusThai;globalThis.qualityThai=qualityThai;globalThis.predictionDetailKey=predictionDetailKey;globalThis.showPredictionLoading=showPredictionLoading;globalThis.filterPredictionSlots=filterPredictionSlots;globalThis.predictionStateOptions=predictionStateOptions;
+          {render}
+          const row=(source,id)=>({{source,symbol:'ADVANC',task:'task1',prediction_horizon:'intraday',origin_trade_date:'2026-10-16',target_trade_date:'2026-10-16',prediction_id:id,revision_no:0,prediction_label:'Odd',prediction_source:source==='oanor_set'?'peer_model':'fallback',input_quality:'healthy',status:'PREDICTED',issued_at:'2026-10-16T08:00:00Z',generated_at:'2026-10-16T08:00:01Z',deadline_at:'2026-10-16T09:00:00Z',created_at:'2026-10-16T08:00:02Z',persisted_before_deadline:true,real_model_accuracy_eligible:source==='oanor_set',input_quality_details:{{run_id:'run-1'}},prediction_audit:{{quality_status:'PASS',fallback_used:source!=='oanor_set',fallback_reason:source==='mt5_manual'?'manual replay':'',}}}});
+          const data={{predictions:[row('oanor_set','prediction-a'),row('mt5_manual','prediction-b')],slot_manifest:[],slot_manifest_observed_at:new Date().toISOString()}};
+          showPredictions(data,'2026-10-16');
+          const root=nodes.get('#predictions'),sameScopeChildren=root.children;
+          assert.equal(showPredictionLoading('2026-10-16:oanor_set','2026-10-16:oanor_set',root.children.length>0),false);
+          assert.equal(root.children,sameScopeChildren,'same-scope refresh leaves prior prediction cards mounted while request is pending');
+          const allDetails=[];const walk=node=>{{for(const child of node.children){{if(child.tagName==='details')allDetails.push(child);walk(child);}}}};walk(root);
+          assert.equal(allDetails.length,2);
+          assert.notEqual(allDetails[0].dataset.detailKey,allDetails[1].dataset.detailKey,'same slot from separate sources has distinct disclosures');
+          assert.equal(new Set(data.predictions.map(predictionDetailKey)).size,2);
+          assert.ok(allDetails[0].children.some(child=>child.tagName==='dl'&&child.children.some(item=>item.textContent==='Issued at')));
+          allDetails[0].open=true;const summary=allDetails[0].children[0];summary.dataset.focusKey=allDetails[0].dataset.detailKey;summary.focus();
+          showPredictions(data,'2026-10-16');
+          const refreshed=[];
+          const visit=node=>{{for(const child of node.children){{if(child.tagName==='details')refreshed.push(child);visit(child);}}}};visit(root);
+          assert.equal(refreshed[0].open,true,'open diagnostic remains open after same-scope refresh');
+          assert.equal(document.activeElement.dataset.focusKey,refreshed[0].dataset.detailKey,'keyboard focus returns to the same result disclosure');
+          assert.ok(refreshed[1].children.some(child=>child.tagName==='dl'&&child.children.some(item=>item.textContent==='Deadline')));
+        """
+        result = subprocess.run(
+            [shutil.which("node"), "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_history_label_separates_old_prices_from_live_feed_status(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/format.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ priceHistoryLabel }} from {module!r};
+          assert.equal(priceHistoryLabel('1m','2026-10-16','2026-10-17'),'Historical data');
+          assert.equal(priceHistoryLabel('1m','2026-10-17','2026-10-17'),null);
+          assert.equal(priceHistoryLabel('1d','2026-10-17','2026-10-17'),'Daily history');
+        """
+        result = subprocess.run(
+            [shutil.which("node"), "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_chart_accessible_quality_labels_are_english(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/charts.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ candleSource, candleHealth, dailyBasis }} from {module!r};
+          assert.equal(candleSource('settrade_web'),'Settrade snapshot');
+          assert.equal(candleSource('set_web_daily'),'SET published daily close');
+          assert.equal(candleHealth('degraded'),'Partial');
+          assert.equal(dailyBasis('as_published'),'As published');
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_dashboard_shell_references_external_assets(self) -> None:
         page = (ROOT / "public" / "index.html").read_text()
@@ -332,65 +850,77 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("validHistoryRange(historyStart,historyEnd)", app)
         self.assertIn("history-range-control", app)
         self.assertIn("source:'set_web_daily'", api)
-        self.assertIn("daily?'ประวัติรายวัน':statusThai(health.status)", app)
-        self.assertIn("สถานะ snapshot สดดูที่หน้า Health", app)
+        self.assertIn("priceHistoryLabel(interval,tradeDate,todayThai())", app)
+        self.assertIn("SET daily history", app)
         self.assertNotIn("POLLING_SNAPSHOT_DAILY_SUMMARY", api)
 
     def test_dashboard_navigation_and_views_cover_operational_sections(self) -> None:
         page = (ROOT / "public" / "index.html").read_text()
         app = (ROOT / "public" / "dashboard" / "app.js").read_text()
 
-        for view in ("overview", "stock", "predictions", "analysis", "health", "data"):
+        for view in ("overview", "stock", "predictions", "analysis", "health"):
             self.assertIn(f'data-nav="{view}"', page)
             self.assertIn(f'data-view="{view}"', page)
+        self.assertIn('data-system-nav="data"', page)
+        self.assertIn('data-view="data"', page)
+        self.assertIn('data-system-nav="readiness"', page)
+        self.assertIn('data-view="readiness"', page)
         self.assertIn('href="#/stock/${symbol}"', app)
         self.assertIn("window.addEventListener('hashchange'", app)
         self.assertIn("history.replaceState(null,'','#/overview')", app)
         self.assertIn("60000-Date.now()%60000+1500", app)
         self.assertIn("if(!document.hidden)refresh()", app)
+        self.assertIn('id="refresh-button"', page)
+        self.assertNotIn('id="prediction-refresh"', page)
+        self.assertIn("const refreshCoordinator=createRefreshCoordinator", app)
+        self.assertIn("refreshCoordinator.run(performRefresh)", app)
+
+    def test_us_market_route_is_separate_from_set_data_and_predictions(self):
+        page = (ROOT / "public/index.html").read_text()
+        self.assertIn('data-nav="us-market"', page)
+        self.assertIn('data-view="us-market"', page)
+        self.assertIn("Alpaca IEX · USD · America/New_York · exchange session status unknown", page)
+        self.assertIn('id="us-symbol"', page)
+        self.assertNotIn('data-nav="demo"', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
-    def test_demo_feed_validates_candles_and_reuses_one_request_per_minute(self):
+    def test_us_market_api_coalesces_and_caches_provider_requests_per_symbol(self):
         import base64
 
-        source = (ROOT / "public/dashboard/demo.js").read_bytes()
+        source = (ROOT / "public/dashboard/api.js").read_bytes()
         module = "data:text/javascript;base64," + base64.b64encode(source).decode()
         script = f"""
           import assert from 'node:assert/strict';
-          import {{ demoBars, createDemoFeed }} from {module!r};
-          let now=Date.parse('2026-10-16T14:05:30Z'),calls=0;
-          const payload={{status:'ok',meta:{{symbol:'AAPL',interval:'1min'}},values:[
-            {{datetime:'2026-10-16 14:05:00',open:'100',high:'103',low:'99',close:'102',volume:'10'}},
-            {{datetime:'2026-10-16 14:04:00',open:'100',high:'103',low:'99',close:'102',volume:'10'}}
-          ]}};
-          const data=demoBars(payload,now);
-          assert.equal(data.rows.length,1,'forming bar excluded');
-          assert.equal(data.rows[0].timestamp,'2026-10-16T14:04:00Z');
-          assert.equal(data.rows[0].source,'twelvedata_demo');
-          assert.equal(data.state,'recent');
-          assert.equal(demoBars(payload,now+600000).state,'stale');
-          assert.throws(()=>demoBars({{...payload,meta:{{symbol:'KBANK',interval:'1min'}}}},now));
-          assert.throws(()=>demoBars({{...payload,values:[{{...payload.values[1],high:'90'}}]}},now));
-          assert.throws(()=>demoBars({{...payload,values:[payload.values[1],payload.values[1]]}},now));
-          for(const invalid of [true,null,'',Infinity])assert.throws(()=>demoBars({{...payload,values:[{{...payload.values[1],volume:invalid}}]}},now));
-          assert.throws(()=>demoBars({{...payload,values:[{{...payload.values[1],datetime:'2026-02-30 14:04:00'}}]}},now));
-          const load=createDemoFeed(async url=>{{calls++;assert.ok(url.includes('apikey=demo'));assert.ok(url.includes('timezone=UTC'));return {{ok:true,json:async()=>payload}}}},()=>now);
-          await Promise.all([load(),load()]);assert.equal(calls,1);
-          now+=60000;await load();assert.equal(calls,2);
-          let errors=0;const failed=createDemoFeed(async()=>{{errors++;throw Error('fixture')}},()=>now);
-          await assert.rejects(failed());await assert.rejects(failed());assert.equal(errors,1);
+          import {{ loadUSMarket }} from {module!r};
+          let now=1000,calls=0;
+          const request=async (url)=>{{calls++;assert.equal(url,'/api/us_market?symbol=AAPL');return {{ok:true,json:async()=>({{status:'available'}})}}}};
+          const [first,coalesced]=await Promise.all([loadUSMarket('AAPL',request,()=>now),loadUSMarket('AAPL',request,()=>now)]);
+          assert.equal(calls,1);assert.equal(first.status,'available');assert.equal(coalesced.status,'available');
+          await loadUSMarket('AAPL',request,()=>now+54000);assert.equal(calls,1);
+          await loadUSMarket('AAPL',request,()=>now+56000);assert.equal(calls,2);
+          let error;
+          try{{await loadUSMarket('MSFT',async()=>({{ok:false,status:403,json:async()=>({{reason:'provider_access_denied'}})}}),()=>now)}}catch(value){{error=value}}
+          assert.equal(error.payload.reason,'provider_access_denied');
         """
         result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_demo_route_remains_separate_from_set_data_and_predictions(self):
-        page = (ROOT / "public/index.html").read_text()
-        demo = (ROOT / "public/dashboard/demo.js").read_text()
-        self.assertIn('data-nav="demo"', page)
-        self.assertIn('data-view="demo"', page)
-        self.assertIn("ไม่บันทึกฐานข้อมูล", page)
-        self.assertNotIn("supabase", demo.lower())
-        self.assertNotIn("/api/predictions", demo)
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_us_market_freshness_advances_from_checked_at_when_cached(self):
+        import base64
+
+        source = (ROOT / "public/dashboard/format.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ usBarFreshness }} from {module!r};
+          const checked=Date.parse('2026-10-16T20:05:30Z'),bar='2026-10-16T20:04:00Z';
+          assert.deepEqual(usBarFreshness(bar,new Date(checked).toISOString(),checked),{{known:true,ageSeconds:90,fresh:true}});
+          assert.deepEqual(usBarFreshness(bar,new Date(checked).toISOString(),checked+200000),{{known:true,ageSeconds:290,fresh:false}});
+          assert.deepEqual(usBarFreshness('bad','bad',checked),{{known:false,ageSeconds:null,fresh:false}});
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_dashboard_theme_is_accessible_and_remembered(self) -> None:
         page = (ROOT / "public" / "index.html").read_text()
@@ -401,16 +931,17 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("localStorage.setItem('dashboard-theme',selected)", app)
         self.assertIn("localStorage.getItem('dashboard-theme')", app)
         self.assertIn(':root[data-theme="light"]', styles)
-        self.assertIn("@media (max-width: 900px)", styles)
+        self.assertIn("@media (max-width: 1120px)", styles)
 
     def test_overview_uses_compact_stock_cards_and_detail_has_ohlc_hover(self) -> None:
         app = (ROOT / "public" / "dashboard" / "app.js").read_text()
+        interactions = (ROOT / "public" / "dashboard" / "chart_interactions.js").read_text()
         styles = (ROOT / "public" / "dashboard" / "styles.css").read_text()
 
         self.assertIn("buildOverviewCard(symbol", app)
         self.assertIn("buildSparkline(rows)", app)
-        self.assertIn("เปิดกราฟรายตัว", app)
-        self.assertIn("hover.textContent=", app)
+        self.assertIn("Open symbol chart", app)
+        self.assertIn("hover.textContent=formatPoint(rows[index])", interactions)
         for value in ("O ${num(candle.open)}", "H ${num(candle.high)}", "L ${num(candle.low)}", "C ${num(candle.close)}"):
             self.assertIn(value, app)
         self.assertIn(".summary-card", styles)

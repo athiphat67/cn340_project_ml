@@ -1,25 +1,34 @@
-import { text, num, thaiDate, todayThai, statusThai } from './format.js';
-import { drawChart, resetLatest, hoverIndex, shouldRedrawChart } from './charts.js';
-import { fetchJson, getCandles, loadPredictions, settleApis, validTradeDate, validHistoryRange, isCurrentRefresh, filterPredictionSlots, predictionStateOptions, healthStatusRows } from './api.js';
-import { loadDemo } from './demo.js';
-const symbols=['ADVANC','KBANK'];
-const predictionSymbols=['ADVANC','KBANK'],tasks=['task1','task2','task3'],horizons=['intraday','next_day'];
-const fields=[['ข้อมูลต้นทางล่าสุด','last_source_data_time',true],['นาที observation','last_observation_time',true],['รับข้อมูลล่าสุด','last_successful_received_time',true],['Latency','latency_ms',false,' ms'],['Data delay','data_delay_seconds',false,' s'],['พร้อมสร้างแท่ง','candle_ready']];
+import { text, num, thaiDate, todayThai, statusThai, sourceThai, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai, predictionScopeKey, predictionDetailKey, showPredictionLoading as needsPredictionLoading, priceHistoryLabel, usBarFreshness, createRefreshCoordinator } from './format.js';
+import { drawChart } from './charts.js';
+import { fetchJson, getCandles, loadPredictions, loadPredictionHistory, loadCapabilities, loadUSMarket, loadMetrics, settleApis, validTradeDate, validHistoryRange, isCurrentRefresh, filterPredictionSlots, predictionStateOptions } from './api.js';
+import { pageInfo, readRoute } from './router.js';
+import { stockBadge } from './stock.js';
+import { attachChartInteractions } from './chart_interactions.js';
+import { showPredictionHistory } from './predictions_view.js';
+import { renderMetrics } from './metrics_view.js';
+import { renderHealthRows, renderReadiness, clearHealthStatus } from './system_view.js';
+let symbols=[],predictionSymbols=[],researchPeerSymbols=[],usSymbols=[],tasks=[],horizons=[],predictionReleases=[];
+const fields=[['Source price time','last_source_data_time',true],['Received at','last_observation_time',true],['Last updated','last_successful_received_time',true],['Response time','latency_ms',false,' ms'],['Stale data','data_delay_seconds',false,' seconds']];
 const chartViews=new Map();
-let predictionData=null,predictionDate=null;
+function disposeChartInteractions(root){root?.querySelectorAll('.chart').forEach(chart=>chart.dashboardDestroy?.());}
+let predictionData=null,predictionDate=null,predictionHistoryData=null,displayedPredictionScope=null,catalogLoading=false,historyPage=1;
+const usChartRows=[],usChartView={start:0,count:0,zoom:1,zoomed:false,followLatest:true};
+const usChartController=attachChartInteractions({chart:document.querySelector('#us-chart'),tools:document.querySelector('#us-chart-tools'),hover:document.querySelector('#us-chart-hover'),rows:usChartRows,view:usChartView,redraw:rows=>drawChart(document.querySelector('#us-chart'),rows,'1m',rows.at(-1)?.timestamp?.slice(0,10)||todayThai(),usChartView,'America/New_York'),formatPoint:row=>`${formatUSDate(row.timestamp)} · Close ${num(row.close)} USD`});
 function metric(label,value){const box=document.createElement('div');box.className='metric';box.innerHTML=`<span>${label}</span><strong>${value}</strong>`;return box;}
+const predictionStateThai=predictionStatusThai;
+function candleReadyThai(ready){return ready==null?'Unknown status':ready?'Ready to aggregate':'No bars are available.';}
+function healthStatusThai(status){return status==='healthy'?'Healthy':status==='degraded'?'Degraded':status==='error'?'Error':'Unable to check';}
+function renderPredictionHistory(data){showPredictionHistory(data,{page:historyPage,onData:value=>{predictionHistoryData=value;}});}
 function showPredictions(data,tradeDate){
   const selectedSource=document.querySelector('#prediction-source').value,rows=(data.predictions||[]).filter(row=>!selectedSource||row.source===selectedSource);
-  const node=document.querySelector('#predictions');node.replaceChildren();
-  document.querySelector('#prediction-state').textContent=`${rows.length} persisted prediction records · 12 logical slots · baseline/fallback แยกจาก peer model`;
+  const node=document.querySelector('#predictions'),openDetails=new Set([...node.querySelectorAll('details[open]')].map(item=>item.dataset.detailKey)),focusedKey=document.activeElement?.dataset?.focusKey;node.replaceChildren();
+  document.querySelector('#prediction-state').textContent=`${rows.length} prediction records`;
   const manifests=(data.slot_manifest||[]).map(manifest=>({...manifest,slots:(manifest.slots||[]).filter(slot=>slot.origin_trade_date===tradeDate)})).filter(manifest=>manifest.slots.length&&(!selectedSource||manifest.source===selectedSource));
   const slots=manifests.flatMap(manifest=>manifest.slots.map(slot=>({...slot,manifest_source:manifest.source,schedule_applicable:manifest.schedule_applicable})));
-  const sourceLabel=[...new Set(manifests.map(manifest=>manifest.schedule_applicable?`${manifest.source} scheduled slots`:`${manifest.source||'source'} observation only · no scheduled obligation`))].join(' · ');
   const observed=data.slot_manifest_observed_at,age=observed?Date.now()-Date.parse(observed):Infinity,slotNode=document.querySelector('#slot-state');
-  const manifestNotes=data.slot_manifest_notes?.length?` · manifest notes: ${data.slot_manifest_notes.join(', ')}`:'';
-  if(!slots.length)slotNode.textContent=`สถานะช่องผลลัพธ์: UNKNOWN · ${sourceLabel||'ไม่มี manifest สำหรับวันที่เลือก'}${manifestNotes}`;
-  else if(!Number.isFinite(age)||age>180000)slotNode.textContent=`สถานะช่องผลลัพธ์: STALE · ${sourceLabel} · manifest ณ ${text(observed,true)}${manifestNotes}`;
-  else{const counts={};for(const slot of slots)counts[slot.state]=(counts[slot.state]||0)+1;slotNode.textContent=`${sourceLabel} · สถานะช่องผลลัพธ์ (${slots.length} ช่อง): ${Object.entries(counts).map(([state,count])=>`${state} ${count}`).join(' · ')} · ตรวจเมื่อ ${text(observed,true)}${counts.MISSED?' · MISSED คือไม่พบแถว ไม่ยืนยันว่า scheduler ทำงาน':''}${manifestNotes}`;}
+  if(!slots.length)slotNode.textContent='No schedule status is available for the selected date.';
+  else if(!Number.isFinite(age)||age>180000)slotNode.textContent=`Schedule status last updated ${text(observed,true)}`;
+  else{const counts={};for(const slot of slots)counts[slot.state]=(counts[slot.state]||0)+1;slotNode.textContent=`${slots.length} scheduled slots · ${Object.entries(counts).map(([state,count])=>`${predictionStateThai(state)} ${count}`).join(' · ')}`;}
   const stale=!Number.isFinite(age)||age>180000;
   predictionData=data;predictionDate=tradeDate;
   const allSlots=[];
@@ -29,53 +38,85 @@ function showPredictions(data,tradeDate){
     allSlots.push({symbol,task,horizon,saved,manifestSlot,states:[slotState,...saved.map(row=>row.status||'UNKNOWN'),saved.length?'PRESENT':'NO_RECORD'],sources:[...new Set([...saved.map(row=>row.source),manifestSlot?.manifest_source].filter(Boolean))]});
   }
   const stateSelect=document.querySelector('#prediction-state-filter'),selectedState=stateSelect.value,stateOptions=predictionStateOptions(allSlots.flatMap(slot=>slot.states),selectedState);
-  stateSelect.replaceChildren(new Option('ทุกสถานะ',''),...stateOptions.map(state=>new Option(state,state)));
+  stateSelect.replaceChildren(new Option('All statuses',''),...stateOptions.map(state=>new Option(predictionStateThai(state),state)));
   stateSelect.value=selectedState;
   const visibleSlots=filterPredictionSlots(allSlots,{symbol:document.querySelector('#prediction-symbol-filter').value,task:document.querySelector('#prediction-task-filter').value,horizon:document.querySelector('#prediction-horizon-filter').value,state:stateSelect.value,source:selectedSource});
   const outcomeState=document.querySelector('#outcome-state');
-  outcomeState.textContent='Outcome / actual close: UNKNOWN · Accuracy: UNKNOWN · ไม่มี verified daily-outcome read API/source; ไม่คำนวณ metric';
+  outcomeState.textContent='Awaiting a verified closing price to evaluate predictions';
   for(const logicalSlot of visibleSlots){
-    const {symbol,task,horizon,saved,manifestSlot}=logicalSlot,card=document.createElement('article');card.className='prediction-item';
-    const title=document.createElement('strong');title.textContent=`${symbol} · ${task} · ${horizon==='next_day'?'วันถัดไป':'วันนี้'}`;card.append(title);
-    const slotState=document.createElement('small');slotState.textContent=`Slot: ${stale&&manifestSlot?'STALE':manifestSlot?.state||'UNKNOWN'}${manifestSlot?.schedule_applicable===false?' · unscheduled source':''}`;card.append(slotState);
-    if(!saved.length){const missing=document.createElement('small');missing.textContent='Prediction record: not present';card.append(missing);}
+    const {symbol,task,horizon,saved,manifestSlot}=logicalSlot,key=`${symbol}:${task}:${horizon}`,card=document.createElement('article');card.className='prediction-item';
+    const head=document.createElement('div');head.className='prediction-item-head';const title=document.createElement('h3');title.textContent=`${symbol} · ${taskThai(task)} · ${horizonThai(horizon)}`;head.append(title);
+    const slotStatus=stale&&manifestSlot?'STALE':manifestSlot?.state||'UNKNOWN',slotState=document.createElement('span');slotState.className=`status-pill ${predictionStatusClass(slotStatus)}`;slotState.textContent=`Schedule · ${predictionStateThai(slotStatus)}`;head.append(slotState);card.append(head);
+    const target=document.createElement('p');target.className='prediction-target';target.textContent=`Target date · ${saved[0]?.target_trade_date||manifestSlot?.target_trade_date||'Not specified'}`;card.append(target);
+    if(!saved.length){const missing=document.createElement('p');missing.className='prediction-missing';missing.textContent='No saved prediction record.';card.append(missing);}
     for(const row of saved){
-      const audit=row.prediction_audit||{},details=row.input_quality_details||{};
-      const result=document.createElement('div');result.className='prediction-result';
-      const output=document.createElement('span');output.textContent=`${row.display_kind||'UNKNOWN'} · ${row.prediction_label??num(row.prediction_value)} · ${row.status||'UNKNOWN'}`;
-      const provenance=document.createElement('small');provenance.textContent=`source ${row.source||'unknown'} · ${details.execution_mode||'mode unknown'} · run ${details.run_id||'unknown'} · ${row.model_version||'version unknown'}`;
-      const quality=document.createElement('small');quality.textContent=`input ${row.input_quality||'unknown'} · ${details.reason||details.feature_snapshot_error||'quality detail unavailable'} · audit ${audit.quality_status||'unknown'} · fallback ${audit.fallback_used??'unknown'} · ${row.real_model_accuracy_eligible?'input gate eligible':'input gate not eligible'}`;
-      const timing=document.createElement('small');timing.textContent=`origin ${row.origin_trade_date||'unknown'} → target ${row.target_trade_date||'unknown'} · cutoff ${text(row.feature_cutoff,true)} · issued ${text(row.generated_at,true)} · deadline ${text(row.deadline_at,true)} · database created ${text(row.created_at,true)} · ${row.persisted_before_deadline===true?'persisted before deadline':row.persisted_before_deadline===false?'persisted late':'persistence time unknown'}`;
-      result.append(output,provenance,quality,timing);if(audit.fallback_reason){const reason=document.createElement('small');reason.textContent=`fallback reason: ${audit.fallback_reason}`;result.append(reason);}card.append(result);
+      const audit=row.prediction_audit||{},details=row.input_quality_details||{},result=document.createElement('div');result.className='prediction-result';
+      const output=document.createElement('strong');output.className='prediction-output';output.textContent=row.prediction_label??`${num(row.prediction_value)} THB`;
+      const status=document.createElement('span');status.className=`status-pill ${predictionStatusClass(row.status)}`;status.textContent=predictionStatusThai(row.status);result.append(output,status);
+      const source=document.createElement('p');source.className='prediction-provenance';source.textContent=`${sourceThai(row.source)} · ${predictionSourceThai(row.prediction_source)}${row.real_model_accuracy_eligible?' · Eligible input for evaluation':' · Excluded from real-model metrics'}`;result.append(source);
+      const recordKey=predictionDetailKey(row),disclosure=document.createElement('details');disclosure.className='prediction-details';disclosure.dataset.detailKey=recordKey;disclosure.open=openDetails.has(recordKey);const summary=document.createElement('summary');summary.textContent='Result and input details';summary.dataset.focusKey=recordKey;disclosure.append(summary);
+      const detailList=document.createElement('dl');detailList.className='prediction-detail-list';
+      const detailRows=[['Input source',sourceThai(row.source)],['Result type',predictionSourceThai(row.prediction_source)],['Input quality',qualityThai(row.input_quality)],['Audit status',audit.quality_status||'Unknown'],['Fallback',audit.fallback_used==null?'Unknown':audit.fallback_used?'Yes':'No'],['Model version',row.model_version||'Unspecified'],['Run ID',details.run_id||'Unspecified'],['Input cutoff',text(row.feature_cutoff,true)],['Issued at',text(row.issued_at,true)],['Model execution time',text(row.generated_at,true)],['Deadline',text(row.deadline_at,true)],['Target',row.target_trade_date||'Unspecified'],['Saved at',text(row.persisted_at||row.created_at,true)],['Saved before deadline',row.persisted_before_deadline===true?'Yes':row.persisted_before_deadline===false?'No':'Unknown'],['Evaluation eligibility',row.real_model_accuracy_eligible?'Eligible':'Ineligible']];
+      if(row.prediction_probability!=null&&['task1','task2'].includes(task))detailRows.push([task==='task1'?'Probability of odd':'Probability of price increase',`${num(Number(row.prediction_probability)*100)}%`]);
+      if(details.execution_mode)detailRows.push(['Execution mode',details.execution_mode]);
+      for(const [label,value] of detailRows){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=value;detailList.append(dt,dd);}
+      disclosure.append(detailList);const reason=audit.fallback_reason||details.reason||details.feature_snapshot_error;if(reason){const reasonNode=document.createElement('p');reasonNode.className='prediction-reason';reasonNode.textContent=`Reason / limitation: ${reason}`;disclosure.append(reasonNode);}result.append(disclosure);card.append(result);
     }
-    const outcome=document.createElement('small');outcome.textContent='Outcome / accuracy: UNKNOWN · no verified daily close source';card.append(outcome);node.append(card);
+    const outcome=document.createElement('small');outcome.className='prediction-outcome';outcome.textContent='Actual: awaiting a verified closing price';card.append(outcome);node.append(card);
   }
-  document.querySelector('#prediction-state').textContent=visibleSlots.length?`${rows.length} persisted prediction records · showing ${visibleSlots.length} of 12 logical slots`:'ไม่มี logical slots ที่ตรงกับตัวกรอง';
+  document.querySelector('#prediction-state').textContent=visibleSlots.length?`${rows.length} prediction records · showing ${visibleSlots.length} of 12 slots`:'No records match these filters.';
+  if(focusedKey){[...node.querySelectorAll('[data-focus-key]')].find(item=>item.dataset.focusKey===focusedKey)?.focus();}
 }
-function showPredictionLoading(tradeDate){predictionData=null;predictionDate=tradeDate;document.querySelector('#predictions').replaceChildren();document.querySelector('#prediction-state').textContent=`กำลังโหลด prediction และ slot manifest สำหรับ ${tradeDate}…`;document.querySelector('#slot-state').textContent='กำลังโหลด manifest…';document.querySelector('#outcome-state').textContent='Outcome / actual close: UNKNOWN · Accuracy: UNKNOWN · ไม่มี verified outcome source';}
-function clearPredictionView(reason){
+function showPredictionLoading(tradeDate){predictionData=null;predictionDate=tradeDate;document.querySelector('#predictions').replaceChildren();document.querySelector('#prediction-state').textContent=`Loading records for ${tradeDate}…`;document.querySelector('#slot-state').textContent='Checking prediction schedule…';document.querySelector('#outcome-state').textContent='Awaiting a verified closing price to evaluate predictions';}
+function clearPredictionCoverage(reason){
   predictionData=null;
   document.querySelector('#predictions').replaceChildren();
-  document.querySelector('#prediction-state').textContent=`Prediction records unavailable · ${reason} · previous results cleared`;
-  document.querySelector('#slot-state').textContent=`Slot status: UNKNOWN · ${reason}`;
-  document.querySelector('#outcome-state').textContent='Outcome / actual close: UNKNOWN · Accuracy: UNKNOWN · no verified outcome source';
+  document.querySelector('#prediction-state').textContent=`Could not load records · ${reason}`;
+  document.querySelector('#slot-state').textContent='Schedule status could not be checked.';
+  document.querySelector('#outcome-state').textContent='Awaiting a verified closing price to evaluate predictions';
+}
+function clearPredictionHistory(reason){
+  predictionHistoryData=null;document.querySelector('#prediction-history-table').replaceChildren();
+  document.querySelector('#history-state').textContent=`Could not load prediction history · ${reason}`;
+  document.querySelector('#history-previous').disabled=true;document.querySelector('#history-next').disabled=true;
+}
+function clearPredictionView(reason){clearPredictionCoverage(reason);clearPredictionHistory(reason);}
+function historyFiltersFromControls(){
+  const from=document.querySelector('#history-issued-from').value,to=document.querySelector('#history-issued-to').value;
+  return {page:historyPage,source:document.querySelector('#prediction-source').value,
+    symbol:document.querySelector('#prediction-symbol-filter').value,task:document.querySelector('#prediction-task-filter').value,
+    prediction_type:document.querySelector('#prediction-horizon-filter').value,
+    model_version:document.querySelector('#history-model').value.trim(),
+    prediction_source:document.querySelector('#history-kind').value,status:document.querySelector('#history-status').value,
+    sort:document.querySelector('#history-sort').value,
+    issued_from:from?`${from}T00:00:00+07:00`:'',issued_to:to?`${to}T23:59:59.999+07:00`:'',
+  };
 }
 async function buildCard(symbol,health,interval,tradeDate,loadedRows,historyStart,historyEnd){
   const card=document.createElement('section');card.className='card';
-  const daily=interval==='1d',rangeKey=daily?`${historyStart}:${historyEnd}`:tradeDate,rangeLabel=daily?`${historyStart} → ${historyEnd}`:thaiDate(tradeDate);
-  const head=document.createElement('div');head.className='card-head';head.innerHTML=`<div><div class="symbol-label">SET equity</div><h2>${symbol}</h2><a class="card-link" href="#/stock/${symbol}">ดูหุ้นรายตัว ↗</a></div><span class="badge ${daily?'MARKET_CLOSED':health.status||'ERROR'}">${daily?'ประวัติรายวัน':statusThai(health.status)}</span>`;card.append(head);
-  const wrap=document.createElement('div');wrap.className='chart-wrap';const title=document.createElement('div');title.className='chart-title';title.innerHTML=`<strong>${daily?'SET official EOD · 1d':interval==='1m'?'Settrade snapshot · 1m':`Settrade polling · ${interval}`}</strong><span class="muted">${rangeLabel}</span>`;wrap.append(title);const tools=document.createElement('div');tools.className='chart-tools';const chart=document.createElement('div');chart.className='chart';const viewKey=`${symbol}:${interval}:${rangeKey}`,view=chartViews.get(viewKey)||{start:0,count:0,zoom:1,zoomed:false,followLatest:true};chartViews.set(viewKey,view);const redraw=rows=>drawChart(chart,rows,interval,tradeDate,view);const candles=[];if(typeof ResizeObserver!=='undefined'){chart.resizeObserver=new ResizeObserver(()=>{if(chart.clientWidth&&shouldRedrawChart(chart.dataset.apiStatus))redraw(candles);});chart.resizeObserver.observe(chart);}for(const [label,factor] of [['−',1.25],['+',.8]]){const button=document.createElement('button');button.type='button';button.textContent=label;button.setAttribute('aria-label',factor>1?'ซูมออก':'ซูมเข้า');button.addEventListener('click',()=>{const total=candles.length;if(!total)return;if(total===1){view.zoom=Math.min(20,Math.max(1,(view.zoom||1)/factor));}else{const following=view.followLatest!==false,next=Math.min(total,Math.max(Math.min(8,total),Math.round(view.count*factor))),middle=view.start+view.count/2;view.zoomed=next<total;view.count=next;if(following)view.start=total-next;else view.start=Math.max(0,Math.min(total-next,Math.round(middle-next/2)));}redraw(candles);});tools.append(button);}const reset=document.createElement('button');reset.type='button';reset.textContent='รีเซ็ต';reset.addEventListener('click',()=>{resetLatest(view,candles.length);redraw(candles);});tools.append(reset);const hint=document.createElement('span');hint.className='chart-hint';hint.textContent='ล้อเมาส์: ซูม · ลาก: เลื่อน';tools.append(hint);wrap.append(tools,chart);card.append(wrap);
-  chart.addEventListener('wheel',event=>{event.preventDefault();const total=candles.length;if(!total)return;if(total===1){view.zoom=Math.min(20,Math.max(1,(view.zoom||1)*(event.deltaY<0?1.25:.8)));}else{const ratio=Math.max(0,Math.min(1,(event.clientX-chart.getBoundingClientRect().left)/chart.clientWidth)),following=view.followLatest!==false&&ratio>=.95,anchor=view.start+view.count*ratio,next=Math.min(total,Math.max(Math.min(8,total),Math.round(view.count*(event.deltaY<0?.8:1.25))));view.followLatest=following;view.zoomed=next<total;view.count=next;view.start=following?total-next:Math.max(0,Math.min(total-next,Math.round(anchor-ratio*next)));}redraw(candles);},{passive:false});let dragX=0,dragY=0,dragStart=0,dragCenter=0;chart.addEventListener('pointerdown',event=>{if(!event.target.closest('svg'))return;chart.setPointerCapture(event.pointerId);view.followLatest=false;dragX=event.clientX;dragY=event.clientY;dragStart=view.start;const prices=candles.flatMap(c=>[+c.high,+c.low]);dragCenter=view.yCenter??(Math.max(...prices)+Math.min(...prices))/2;chart.querySelector('svg')?.classList.add('dragging');});const hover=document.createElement('div');hover.className='chart-hover';hover.hidden=true;wrap.append(hover);chart.addEventListener('pointermove',event=>{if(chart.hasPointerCapture(event.pointerId)){if(candles.length===1){const prices=candles.flatMap(c=>[+c.high,+c.low]),base=Math.max(...prices)-Math.min(...prices)||Math.max(Math.max(...prices)*.01,1);view.yCenter=dragCenter+(event.clientY-dragY)/chart.clientHeight*(base*1.16/(view.zoom||1));}else{const delta=event.clientX-dragX,step=chart.clientWidth/view.count;view.start=Math.max(0,Math.min(candles.length-view.count,dragStart-Math.round(delta/step)));}redraw(candles);chart.querySelector('svg')?.classList.add('dragging');return;}if(!candles.length||!event.target.closest('svg'))return;const svg=chart.querySelector('svg'),svgRect=svg?.getBoundingClientRect();if(!svgRect)return;const index=hoverIndex(event.clientX,svgRect.left,svgRect.width,svg.viewBox.baseVal.width,Number(svg.dataset.plotLeft),Number(svg.dataset.plotRight),view.start,view.count,candles.length),candle=candles[index];if(!candle)return;hover.textContent=`${candle.trade_date||text(candle.timestamp||candle.observation_time,true)}   O ${num(candle.open)}   H ${num(candle.high)}   L ${num(candle.low)}   C ${num(candle.close)}`;hover.hidden=false;});chart.addEventListener('pointerleave',()=>{hover.hidden=true;});const endDrag=event=>{if(chart.hasPointerCapture(event.pointerId))chart.releasePointerCapture(event.pointerId);chart.querySelector('svg')?.classList.remove('dragging');};chart.addEventListener('pointerup',endDrag);chart.addEventListener('pointercancel',endDrag);
-  try{const loaded=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd):loadedRows;if(loaded===null)throw Error();chart.dataset.apiStatus='ok';candles.push(...loaded);redraw(candles);}catch(_){chart.dataset.apiStatus='unavailable';chart.className='chart empty';chart.textContent='ไม่สามารถโหลดกราฟได้';}
-  if(daily&&!['ADVANC','KBANK'].includes(symbol)){chart.className='chart empty';chart.textContent='Daily EOD history is configured for ADVANC and KBANK only.';}
-  const latest=candles[candles.length-1];const quote=document.createElement('div');quote.className='quote';quote.innerHTML=`<div class="price">${num(latest?.close)}</div><div class="quote-time">${daily?'ราคาปิดล่าสุดในช่วงที่เลือก':'ราคาล่าสุดของวันที่เลือก'}<br>${daily?(latest?.trade_date||'—'):text(latest?.timestamp,true)}</div>`;card.insertBefore(quote,wrap);
-  const ohlc=document.createElement('div');ohlc.className='ohlc';[['Open',latest?.open],['High',latest?.high],['Low',latest?.low],['Close',latest?.close]].forEach(([label,value])=>ohlc.append(metric(label,num(value))));card.append(ohlc);
-  if(daily){const provenance=document.createElement('p');provenance.className='note';provenance.textContent=`set_web_daily · ${candles.length} วัน · นำเข้าล่าสุด ${text(latest?.retrieved_at,true)} · สถานะ snapshot สดดูที่หน้า Health`;card.append(provenance);return card;}
-  const healthBox=document.createElement('div');healthBox.className='health';const list=document.createElement('dl');for(const [label,key,date,suffix] of fields){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text(health[key],date,suffix);list.append(dt,dd);}healthBox.append(list);const candlesBox=document.createElement('div');candlesBox.className='candles';const candlesTitle=document.createElement('div');candlesTitle.className='candles-title';candlesTitle.textContent='แท่งเทียนล่าสุดที่สมบูรณ์';candlesBox.append(candlesTitle);for(const item of ['5m','10m','30m']){const row=document.createElement('div');row.className='row';const info=health.candles?.[item]||{};const label=document.createElement('span');label.textContent=item;const quality=document.createElement('span');quality.className=info.available&&info.health==='healthy'?'ready':'missing';quality.textContent=info.available?`${info.health||'unknown'} · ${info.actual_observations??'?'}/${info.expected_observations??'?'} · ${(info.quality_flags||[]).join(', ')||'quality flags unavailable'} · ${text(info.last_candle_bar_end,true)}`:'missing';row.append(label,quality);candlesBox.append(row);}healthBox.append(candlesBox);if(health.error){const err=document.createElement('div');err.className='note';err.textContent=`ข้อผิดพลาดล่าสุด: ${health.error}`;healthBox.append(err);}card.append(healthBox);return card;
+  const daily=interval==='1d',historyLabel=priceHistoryLabel(interval,tradeDate,todayThai()),rangeKey=daily?`${historyStart}:${historyEnd}`:tradeDate,rangeLabel=daily?`${historyStart} → ${historyEnd}`:thaiDate(tradeDate);
+  const head=document.createElement('div');head.className='card-head';head.innerHTML=`<div><div class="symbol-label">SET symbol</div><h2>${symbol}</h2><a class="card-link" href="#/stock/${symbol}">Open symbol chart ↗</a></div><span class="badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}">${historyLabel||statusThai(health.status)}</span>`;card.append(head);
+  const intervalThai=interval==='5m'?'5 minutes':interval==='10m'?'10 minutes':'30 minutes';
+  const chartLabel=daily?'Daily close · SET':interval==='1m'?'Sampled prices · 1 minute':`Aggregated price · ${intervalThai}`;
+  const wrap=document.createElement('div');wrap.className='chart-wrap';const title=document.createElement('div');title.className='chart-title';title.innerHTML=`<strong>${chartLabel}</strong><span class="muted">${rangeLabel}</span>`;wrap.append(title);const tools=document.createElement('div');tools.className='chart-tools';const chart=document.createElement('div');chart.className='chart';const hover=document.createElement('div');hover.className='chart-hover';hover.hidden=true;const viewKey=`${symbol}:${interval}:${rangeKey}`,view=chartViews.get(viewKey)||{start:0,count:0,zoom:1,zoomed:false,followLatest:true};chartViews.set(viewKey,view);const candles=[];wrap.append(tools,chart,hover);card.append(wrap);
+  const chartController=attachChartInteractions({chart,tools,hover,rows:candles,view,redraw:rows=>drawChart(chart,rows,interval,tradeDate,view),formatPoint:candle=>interval==='1m'?`${text(candle.timestamp||candle.observation_time,true)} · Sampled price ${num(candle.price)}`:`${candle.trade_date||text(candle.timestamp||candle.observation_time,true)} · O ${num(candle.open)} · H ${num(candle.high)} · L ${num(candle.low)} · C ${num(candle.close)}`});
+  try{const loaded=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd):loadedRows;if(loaded===null)throw Error();chartController.setRows(loaded);}catch(_){chartController.clear('Chart data could not be loaded.','unavailable');}
+  if(daily&&!['ADVANC','KBANK'].includes(symbol))chartController.clear('No daily history is available for this symbol.');
+  const latest=candles[candles.length-1],latestPrice=interval==='1m'?latest?.price:latest?.close;const quote=document.createElement('div');quote.className='quote';quote.innerHTML=`<div class="price">${num(latestPrice)}</div><div class="quote-time">${daily?'Latest close in selected range':historyLabel?'Historical price for selected date':interval==='1m'?'Latest sampled price':'Latest price for selected date'}<br>${daily?(latest?.trade_date||'—'):text(latest?.timestamp,true)}</div>`;card.insertBefore(quote,wrap);
+  const ohlc=document.createElement('div');ohlc.className='ohlc';if(interval==='1m'){ohlc.append(metric('Sampled price',num(latestPrice)),metric('Observed at',text(latest?.timestamp,true)));}else [['Open',latest?.open],['High',latest?.high],['Low',latest?.low],['Close',latest?.close]].forEach(([label,value])=>ohlc.append(metric(label,num(value))));card.append(ohlc);
+  chart.dataset.chartKey=viewKey;let healthBox=null;
+  chart.dashboardUpdate=(rows,nextHealth={})=>{if(rows===null)chartController.clear('Chart data could not be loaded.','unavailable');else chartController.setRows(rows||[]);const current=rows?.at(-1),price=interval==='1m'?current?.price:current?.close;quote.querySelector('.price').textContent=num(price);quote.querySelector('.quote-time').innerHTML=`${daily?'Latest close in selected range':historyLabel?'Historical price for selected date':interval==='1m'?'Latest sampled price':'Latest price for selected date'}<br>${daily?(current?.trade_date||'—'):text(current?.timestamp,true)}`;if(interval==='1m')ohlc.replaceChildren(metric('Sampled price',num(price)),metric('Observed at',text(current?.timestamp,true)));else [['Open',current?.open],['High',current?.high],['Low',current?.low],['Close',current?.close]].forEach(([label,value],index)=>{const box=ohlc.children[index];if(box)box.querySelector('strong').textContent=num(value);});const badge=card.querySelector('.card-head .badge'),presentation=stockBadge(nextHealth.status,historyLabel);if(badge){badge.textContent=historyLabel||statusThai(nextHealth.status);badge.className=presentation.className;}if(healthBox)renderStockHealth(healthBox,nextHealth);};
+  if(daily){const provenance=document.createElement('p');provenance.className='note';provenance.textContent=`SET daily history · ${candles.length} sessions · updated ${text(latest?.retrieved_at,true)}`;card.append(provenance);return card;}
+  if(historyLabel){const note=document.createElement('p');note.className='note';note.textContent='Historical data · current feed health is shown under System';card.append(note);return card;}
+  healthBox=document.createElement('div');healthBox.className='health';renderStockHealth(healthBox,health);card.append(healthBox);return card;
+}
+
+function renderStockHealth(healthBox,health={}){
+  const list=document.createElement('dl');for(const [label,key,date,suffix] of fields){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text(health[key],date,suffix);list.append(dt,dd);}const candlesBox=document.createElement('div');candlesBox.className='candles';const candlesTitle=document.createElement('div');candlesTitle.className='candles-title';candlesTitle.textContent='Latest complete candles';candlesBox.append(candlesTitle);for(const item of ['5m','10m','30m']){const row=document.createElement('div');row.className='row';const info=health.candles?.[item]||{};const label=document.createElement('span');label.textContent=`${item.slice(0,-1)} minutes`;const quality=document.createElement('span');quality.className=info.available&&info.health==='healthy'?'ready':'missing';const count=`${info.actual_observations??'—'}/${info.expected_observations??'—'} points`;quality.textContent=info.available?`${info.health==='healthy'?'Complete':info.health==='degraded'?'Partial data':'Invalid data'} ${count} · ${text(info.last_candle_bar_end,true)}`:info.known===false||!Object.keys(info).length?'Status unknown':'No bars are available.';row.append(label,quality);candlesBox.append(row);}const children=[list,candlesBox];if(health.error){const err=document.createElement('div');err.className='note';err.textContent=`Latest error: ${health.error}`;children.push(err);}healthBox.replaceChildren(...children);
 }
 function buildSparkline(rows){
-  const points=rows.slice(-36).map(row=>Number(row.close)).filter(Number.isFinite);
-  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 240 56');svg.setAttribute('role','img');svg.setAttribute('aria-label','แนวโน้มราคาล่าสุด');
+  const points=rows.slice(-36).map(row=>Number(row.price??row.close)).filter(Number.isFinite);
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg');svg.setAttribute('viewBox','0 0 240 56');svg.setAttribute('role','img');svg.setAttribute('aria-label','Recent price trend');
   if(points.length<2)return svg;
   const min=Math.min(...points),span=Math.max(...points)-min||1;
   const path=document.createElementNS(svg.namespaceURI,'polyline');
@@ -85,54 +126,43 @@ function buildSparkline(rows){
 
 async function buildOverviewCard(symbol,health,interval,tradeDate,loadedRows,historyStart,historyEnd){
   const card=document.createElement('article');card.className='summary-card';
+  const historyLabel=priceHistoryLabel(interval,tradeDate,todayThai());
   const head=document.createElement('div');head.className='summary-head';
-  const identity=document.createElement('div');const label=document.createElement('span');label.className='symbol-label';label.textContent='SET equity';
+  const identity=document.createElement('div');const label=document.createElement('span');label.className='symbol-label';label.textContent='SET symbol';
   const title=document.createElement('h3');title.textContent=symbol;identity.append(label,title);
-  const badge=document.createElement('span');badge.className=`badge ${interval==='1d'?'MARKET_CLOSED':health.status||'ERROR'}`;badge.textContent=interval==='1d'?'ประวัติรายวัน':statusThai(health.status);head.append(identity,badge);
+  const badge=document.createElement('span');badge.className=`badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}`;badge.textContent=historyLabel||statusThai(health.status);head.append(identity,badge);
   const content=document.createElement('div');content.className='summary-content';
   try{
-    const rows=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd):loadedRows;if(rows===null)throw Error();const latest=rows.at(-1);content.dataset.apiStatus='ok';
-    const price=document.createElement('strong');price.className='summary-price';price.textContent=num(latest?.close);
-    const time=document.createElement('span');time.className='summary-time';time.textContent=latest?`${interval==='1d'?'SET EOD':'อัปเดต'} ${latest.trade_date||text(latest.timestamp||latest.observation_time,true)}`:interval==='1d'&&!['ADVANC','KBANK'].includes(symbol)?'ไม่มี daily EOD สำหรับหุ้นนี้':'ยังไม่มีข้อมูลราคาสำหรับวันที่เลือก';
+    const rows=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd):loadedRows;if(rows===null)throw Error();const latest=rows.at(-1);content.dataset.apiStatus=latest?'ok':'empty';
+    const price=document.createElement('strong');price.className='summary-price';price.textContent=num(interval==='1m'?latest?.price:latest?.close);
+    const time=document.createElement('span');time.className='summary-time';time.textContent=latest?`${historyLabel||(interval==='1m'?'Sampled':'Updated')} ${latest.trade_date||text(latest.timestamp||latest.observation_time,true)}`:interval==='1d'&&!['ADVANC','KBANK'].includes(symbol)?'No daily data for this symbol.':'No price data is available for the selected date.';
     const spark=buildSparkline(rows);spark.classList.add('summary-sparkline');
-    const intervalLabel=document.createElement('small');intervalLabel.className='muted';intervalLabel.textContent=`${interval} · ${rows.length} จุดข้อมูล`;
+    const intervalLabel=document.createElement('small');intervalLabel.className='muted';intervalLabel.textContent=`${interval==='1d'?'Daily':interval==='1m'?'Sampled prices':'Aggregated '+interval.replace('m',' minutes')} · ${rows.length} points`;
     content.append(price,time,spark,intervalLabel);
   }catch(_){
     content.dataset.apiStatus='unavailable';
-    const unavailable=document.createElement('p');unavailable.className='summary-unavailable';unavailable.textContent='โหลดข้อมูลราคาไม่ได้';content.append(unavailable);
+    const unavailable=document.createElement('p');unavailable.className='summary-unavailable';unavailable.textContent='Price data could not be loaded.';content.append(unavailable);
   }
-  const link=document.createElement('a');link.className='summary-link';link.href=`#/stock/${symbol}`;link.textContent='เปิดกราฟรายตัว ↗';card.append(head,content,link);return card;
+  const link=document.createElement('a');link.className='summary-link';link.href=`#/stock/${symbol}`;link.textContent='Open symbol chart ↗';card.append(head,content,link);return card;
 }
 
-const pageInfo={
-  overview:{title:'ภาพรวม',subtitle:'ภาพรวมข้อมูลราคาและสถานะหุ้นที่ติดตาม'},
-  stock:{title:'หุ้นรายตัว',subtitle:'กราฟราคาและรายละเอียดข้อมูลของหุ้นที่เลือก'},
-  predictions:{title:'Predict log',subtitle:'บันทึกผลและสถานะของ prediction slots'},
-  analysis:{title:'Analysis',subtitle:'Metrics จะพร้อมเมื่อมี outcome ที่ตรวจสอบแหล่งที่มาได้'},
-  health:{title:'Health',subtitle:'สถานะ service, database และการรับข้อมูล'},
-  data:{title:'Data status',subtitle:'เวลาข้อมูลและความพร้อมของ candles'},
-  demo:{title:'ทดลอง feed สหรัฐ',subtitle:'AAPL · ข้อมูล demo จาก Twelve Data · แยกจากระบบหุ้นไทย'},
-};
 let refreshRequest=0;
+const refreshCoordinator=createRefreshCoordinator(busy=>{const button=document.querySelector('#refresh-button');button.disabled=busy;button.textContent=busy?'Refreshing…':'Refresh';},()=>{refreshRequest++;});
 let currentPage={name:'overview',symbol:'ADVANC'};
 
-function readRoute(){
-  const [name,symbol]=location.hash.replace(/^#\/?/,'').split('/');
-  if(name==='stock')return {name,symbol:symbols.includes(symbol)?symbol:'ADVANC'};
-  return Object.hasOwn(pageInfo,name)?{name,symbol:'ADVANC'}:{name:'overview',symbol:'ADVANC'};
-}
-
 function applyRoute(){
-  currentPage=readRoute();
+  currentPage=readRoute(location.hash,symbols);
   document.querySelectorAll('[data-view]').forEach(view=>{view.hidden=view.dataset.view!==currentPage.name;});
   document.querySelectorAll('[data-nav]').forEach(link=>{
-    const active=link.dataset.nav===currentPage.name||(currentPage.name==='stock'&&link.dataset.nav==='stock');
+    const active=link.dataset.nav===currentPage.name||(['health','data','readiness'].includes(currentPage.name)&&link.dataset.nav==='health')||(currentPage.name==='stock'&&link.dataset.nav==='stock');
     link.classList.toggle('is-active',active);
     if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
   });
+  const systemPage=['health','data','readiness'].includes(currentPage.name),systemNav=document.querySelector('#system-subnav');systemNav.hidden=!systemPage;
+  systemNav.querySelectorAll('[data-system-nav]').forEach(link=>{const active=link.dataset.systemNav===currentPage.name;link.classList.toggle('is-active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
   document.querySelector('#page-title').textContent=pageInfo[currentPage.name].title;
   document.querySelector('#page-subtitle').textContent=pageInfo[currentPage.name].subtitle;
-  document.querySelector('#market-eyebrow').textContent=currentPage.name==='demo'?'US equity · provider demo':'ตลาดหุ้นไทย · Settrade snapshots';
+  document.querySelector('#market-eyebrow').textContent=currentPage.name==='us-market'?'US market · IEX feed':'SET market';
   document.querySelector('#interval-control').hidden=!['overview','stock'].includes(currentPage.name);
   const chartPage=['overview','stock'].includes(currentPage.name),dailyRange=chartPage&&document.querySelector('#interval').value==='1d';
   document.querySelector('#trade-date-control').hidden=!(currentPage.name==='predictions'||(chartPage&&!dailyRange));
@@ -148,164 +178,93 @@ function applyTheme(theme,persist=true){
   const toggle=document.querySelector('#theme-toggle');
   const isDark=selected==='dark';
   toggle.setAttribute('aria-pressed',String(!isDark));
-  toggle.setAttribute('aria-label',isDark?'เปลี่ยนเป็นธีมสว่าง':'เปลี่ยนเป็นธีมมืด');
+  toggle.setAttribute('aria-label',isDark?'Switch to light theme':'Switch to dark theme');
   document.querySelector('#theme-icon').textContent=isDark?'☼':'☾';
-  document.querySelector('#theme-label').textContent=isDark?'ธีมสว่าง':'ธีมมืด';
+  document.querySelector('#theme-label').textContent=isDark?'Light theme':'Dark theme';
   if(persist){try{localStorage.setItem('dashboard-theme',selected);}catch(_){}}
 }
 
 function updateSystemStatus(data){
-  const overall=data.status==='healthy'?'ปกติ':data.status==='degraded'?'มีข้อควรตรวจสอบ':'ผิดพลาด';
-  document.querySelector('#overall').textContent=`สถานะระบบ: ${overall}`;
-  document.querySelector('#database').textContent=data.database||'—';
+  const overall=data.status==='healthy'?'Healthy':data.status==='degraded'?'Degraded':'Error';
+  document.querySelector('#overall').textContent=`Feed data status: ${overall}`;
+  document.querySelector('#overall').dataset.status=data.status==='healthy'?'good':data.status==='degraded'?'warning':'error';
+  document.querySelector('#database').textContent=['ok','connected'].includes(data.database)?'Available':data.database||'—';
   document.querySelector('#updated').textContent=text(data.checked_at,true);
   document.querySelector('#sidebar-status').textContent=overall;
-  document.querySelector('#sidebar-updated').textContent=`ตรวจเมื่อ ${text(data.checked_at,true)}`;
+  document.querySelector('#sidebar-updated').textContent=`Checked ${text(data.checked_at,true)}`;
   document.querySelector('#sidebar-dot').classList.toggle('is-error',data.status==='error');
   const knownMarket=typeof data.market_open==='boolean',isOpen=data.market_open===true;
-  document.querySelector('#market-dot').classList.toggle('closed',!isOpen);
-  document.querySelector('#market-label').textContent=knownMarket?(isOpen?'ช่วงเก็บข้อมูล SET':'ตลาด SET ปิด'):'ไม่ทราบสถานะตลาด';
-  document.querySelector('#market-session').textContent=data.market_session==='morning'?'ช่วงเช้า (09:30–12:30 รวม pre-open)':data.market_session==='afternoon'?'ช่วงบ่าย (13:30–16:40 รวม auction)':'';
+  document.querySelector('#market-dot').classList.toggle('unknown',!knownMarket||!isOpen);document.querySelector('#market-dot').classList.remove('closed');
+  document.querySelector('#market-label').textContent=knownMarket&&isOpen?'SET collection window active':'Outside SET collection window · exchange state unknown';
+  document.querySelector('#market-session').textContent=data.market_session==='morning'?'Morning · 09:30–12:30':data.market_session==='afternoon'?'Afternoon · 13:30–16:40':'';
   document.querySelector('#health-service').textContent=overall;
-  document.querySelector('#health-database').textContent=data.database||'UNKNOWN';
-  document.querySelector('#health-session').textContent=knownMarket?(data.market_session|| (isOpen?'open':'closed')):'UNKNOWN';
-  document.querySelector('#health-source').textContent=data.source||'UNKNOWN';
-  document.querySelector('#data-source').textContent=data.source||'UNKNOWN';
+  document.querySelector('#health-database').textContent=['ok','connected'].includes(data.database)?'Available':data.database||'Unknown status';
+  document.querySelector('#health-session').textContent=knownMarket&&isOpen?'Collection window active':'Outside collection window · exchange state unknown';
+  const sourceName=sourceThai(data.source);
+  document.querySelector('#health-source').textContent=sourceName;
+  document.querySelector('#data-source').textContent=sourceName;
   document.querySelector('#health-checked-at').textContent=text(data.checked_at,true);
-  renderHealthRows(data);
+  renderHealthRows(data,symbols);
 }
 
-function addCell(row,value,className=''){
-  const cell=document.createElement('td');
-  if(className)cell.className=className;
-  cell.textContent=value==null||value===''?'—':String(value);
-  row.append(cell);
-}
-
-function renderHealthRows(data){
-  const healthRows=document.querySelector('#health-rows');
-  healthRows.replaceChildren();
-  const dataRows=document.querySelector('#data-rows');
-  dataRows.replaceChildren();
-  for(const info of healthStatusRows(data,symbols)){
-    const {symbol}=info;
-    const healthRow=document.createElement('tr');
-    addCell(healthRow,`${symbol} · ${info.source||'UNKNOWN'}`);
-    addCell(healthRow,statusThai(info.status),`status-cell ${info.status||'UNKNOWN'}`);
-    addCell(healthRow,text(info.last_source_data_time,true));
-    addCell(healthRow,text(info.last_observation_time,true));
-    addCell(healthRow,text(info.last_successful_received_time,true));
-    addCell(healthRow,text(info.last_complete_bar_end,true));
-    addCell(healthRow,info.latency_ms==null?'UNKNOWN':`${info.latency_ms} ms`);
-    addCell(healthRow,info.data_delay_seconds==null?'UNKNOWN':`${info.data_delay_seconds} s`);
-    addCell(healthRow,info.candle_ready==null?'UNKNOWN':info.candle_ready?'ready':'not ready');
-    addCell(healthRow,info.latestRecordedError||'none recorded');
-    healthRows.append(healthRow);
-
-    const dataRow=document.createElement('tr');
-    addCell(dataRow,symbol);
-    addCell(dataRow,text(info.last_source_data_time,true));
-    addCell(dataRow,text(info.last_observation_time,true));
-    addCell(dataRow,text(info.last_successful_received_time,true));
-    addCell(dataRow,info.latency_ms==null?'UNKNOWN':`${info.latency_ms} ms`);
-    addCell(dataRow,info.data_delay_seconds==null?'UNKNOWN':`${info.data_delay_seconds} s`);
-    addCell(dataRow,info.candle_ready==null?'UNKNOWN':info.candle_ready?'ready':'not ready');
-    for(const interval of ['5m','10m','30m']){
-      const candle=info.candles[interval];
-      const count=(value)=>value==null?'unknown':String(value);
-      const coverage=candle.coverage_ratio==null?'unknown':`${(Number(candle.coverage_ratio)*100).toFixed(1)}%`;
-      const flags=Array.isArray(candle.quality_flags)&&candle.quality_flags.length?candle.quality_flags.join(', '):candle.quality_flags?.length===0?'none':'unknown';
-      const availability=candle.known?(candle.available==null?'unknown':candle.available?'available':'missing'):'unknown';
-      addCell(dataRow,`${availability} · ${candle.health||'unknown'} · expected ${count(candle.expected_observations)} / actual ${count(candle.actual_observations)} / missing ${count(candle.missing_observations)} · coverage ${coverage} · flags ${flags} · latest ${text(candle.last_candle_bar_end,true)} · complete ${text(candle.last_complete_bar_end,true)}`);
-    }
-    dataRows.append(dataRow);
-  }
-}
-
-function clearHealthStatus(reason='health refresh failed'){
-  document.querySelector('#overall').textContent=`สถานะระบบ: ไม่พร้อมใช้งาน · ${reason}`;
-  document.querySelector('#database').textContent='ไม่ทราบสถานะ';
-  document.querySelector('#updated').textContent=`unknown · ${reason}`;
-  document.querySelector('#sidebar-status').textContent='ไม่พร้อมใช้งาน';
-  document.querySelector('#sidebar-updated').textContent=reason;
-  document.querySelector('#sidebar-dot').classList.add('is-error');
-  document.querySelector('#market-label').textContent='ไม่ทราบสถานะตลาด';
-  document.querySelector('#market-session').textContent='';
-  document.querySelector('#market-dot').classList.add('closed');
-  document.querySelector('#health-service').textContent='UNKNOWN';
-  document.querySelector('#health-database').textContent='UNKNOWN';
-  document.querySelector('#health-session').textContent='UNKNOWN';
-  document.querySelector('#health-source').textContent='UNKNOWN';
-  document.querySelector('#data-source').textContent='UNKNOWN';
-  document.querySelector('#health-checked-at').textContent=`UNKNOWN · ${reason}`;
-  document.querySelector('#health-rows').replaceChildren();
-  document.querySelector('#data-rows').replaceChildren();
-}
-
-async function refreshDemo(request){
-  if(document.querySelector('#market-label').textContent!=='AAPL · provider demo'){
-    clearHealthStatus('แยกจาก SET · ไม่ตรวจฐานข้อมูลในหน้า demo');
-    document.querySelector('#overall').textContent='กำลังตรวจ feed demo สหรัฐ';
-    document.querySelector('#updated').textContent='กำลังโหลด…';
-    document.querySelector('#page-api-status').textContent='กำลังตรวจ Twelve Data demo API';
-  }
-  document.querySelector('#database').textContent='ไม่ใช้งานใน demo';
-  document.querySelector('#market-label').textContent='AAPL · provider demo';
+const usReasonText={credentials_required:'Alpaca API credentials are not configured.',provider_rejected_credentials:'Alpaca rejected the configured credentials.',provider_access_denied:'Alpaca IEX access is unavailable for this account.',provider_rate_limited:'Alpaca rate limit reached. Retry later.',provider_error:'Alpaca returned an error.',provider_unavailable:'Alpaca could not be reached.',invalid_provider_response:'Alpaca returned an invalid response.',unsupported_symbol:'This US symbol is not configured.',no_bars_returned:'No provider bars are available for this symbol.'};
+function formatUSDate(value){return value?new Intl.DateTimeFormat('en-US',{dateStyle:'medium',timeStyle:'medium',timeZone:'America/New_York'}).format(new Date(value)):'Unknown time';}
+async function refreshUSMarket(request){
+  const symbol=document.querySelector('#us-symbol').value||usSymbols[0];
+  document.querySelector('#market-label').textContent='US provider status';document.querySelector('#market-session').textContent='Exchange session: unknown';document.querySelector('#market-dot').classList.add('unknown');document.querySelector('#market-dot').classList.remove('closed');document.querySelector('#database').textContent='—';
   try{
-    const data=await loadDemo();
-    if(!isCurrentRefresh(request,refreshRequest))return;
-    const latest=data.rows.at(-1),label=data.state==='recent'?'ข้อมูลล่าสุด':'ข้อมูลล่าช้า';
-    document.querySelector('#demo-price').textContent=`${num(latest.close)} USD`;
-    document.querySelector('#demo-time').textContent=`แท่งเริ่ม ${text(latest.timestamp,true)}`;
-    document.querySelector('#demo-status').textContent=`${label} · ${data.rows.length} แท่งที่ปิดแล้ว · อายุหลังปิดแท่ง ${data.ageSeconds} วินาที · twelvedata_demo`;
-    document.querySelector('#overall').textContent=`Feed demo: ${label}`;
-    document.querySelector('#updated').textContent=text(data.checkedAt,true);
-    document.querySelector('#sidebar-status').textContent=`AAPL demo · ${label}`;
-    document.querySelector('#sidebar-updated').textContent=text(data.checkedAt,true);
-    document.querySelector('#sidebar-dot').classList.toggle('is-error',data.state!=='recent');
-    document.querySelector('#page-api-status').textContent='Twelve Data demo API: OK · ไม่บันทึก DB';
-    const chart=document.querySelector('#demo-chart');chart.dataset.apiStatus='ok';
-    drawChart(chart,data.rows,'1m',latest.timestamp.slice(0,10),{followLatest:true});
-    document.querySelector('#demo-ohlc').replaceChildren(...['open','high','low','close'].map(key=>metric(key.toUpperCase(),num(latest[key]))));
-  }catch(_){
-    if(!isCurrentRefresh(request,refreshRequest))return;
-    document.querySelector('#demo-status').textContent='Demo API ไม่พร้อมใช้งาน · ไม่ยืนยันความสดของกราฟเดิม · จะลองใหม่ในนาทีถัดไป';
-    document.querySelector('#overall').textContent='Feed demo: ไม่พร้อมใช้งาน';
-    document.querySelector('#page-api-status').textContent='Twelve Data demo API: unavailable';
-    document.querySelector('#sidebar-status').textContent='AAPL demo · ไม่พร้อมใช้งาน';
-    document.querySelector('#sidebar-dot').classList.add('is-error');
-  }
+    const data=await loadUSMarket(symbol);if(!isCurrentRefresh(request,refreshRequest))return;
+    const latest=data.bars?.at(-1),freshness=latest?usBarFreshness(latest.timestamp,data.checked_at):{known:false,ageSeconds:null,fresh:false},age=freshness.ageSeconds,fresh=freshness.fresh;
+    document.querySelector('#us-price').textContent=latest?`${num(latest.close)} USD`:'—';
+    document.querySelector('#us-time').textContent=latest?`Latest bar · ${formatUSDate(latest.timestamp)}`:'No current bar';
+    document.querySelector('#us-status').textContent=latest?`Provider bars ${fresh?'current':'stale'} · Alpaca IEX · ${data.bars.length} one-minute bars · ${age} seconds since latest bar · exchange session unknown`:`${usReasonText[data.reason]||'US market data is unavailable.'} Exchange session unknown.`;
+    document.querySelector('#overall').textContent=`US market data: ${latest?(fresh?'Available':'Stale'):'Unavailable'}`;
+    document.querySelector('#overall').dataset.status=latest?(fresh?'good':'warning'):'error';
+    document.querySelector('#updated').textContent=formatUSDate(data.checked_at);
+    document.querySelector('#sidebar-status').textContent=`${symbol} · ${latest?(fresh?'Available':'Stale'):'Unavailable'}`;
+    document.querySelector('#sidebar-updated').textContent=latest?formatUSDate(latest.timestamp):usReasonText[data.reason]||'No provider data';
+    document.querySelector('#sidebar-dot').classList.toggle('is-error',!latest||!fresh);
+    document.querySelector('#page-api-status').textContent=latest?(fresh?'Data: Available':'Data: Stale'):`Data: ${usReasonText[data.reason]||'Unavailable'}`;
+    const chart=document.querySelector('#us-chart');chart.classList.remove('empty');
+    if(latest)usChartController.setRows(data.bars);else usChartController.clear(usReasonText[data.reason]||'No provider data is available.',data.status==='no_data'?'empty':'unavailable');
+    document.querySelector('#us-ohlc').replaceChildren(...(latest?['open','high','low','close'].map(key=>metric(key.toUpperCase(),num(latest[key]))):[]));
+  }catch(error){if(!isCurrentRefresh(request,refreshRequest))return;const message=usReasonText[error?.payload?.reason]||'Alpaca IEX data could not be loaded.';document.querySelector('#us-price').textContent='—';document.querySelector('#us-time').textContent='No current bar';document.querySelector('#us-status').textContent=`${message} Exchange session unknown.`;usChartController.clear(message,'unavailable');document.querySelector('#us-ohlc').replaceChildren();document.querySelector('#overall').textContent='US market data: unavailable';document.querySelector('#overall').dataset.status='error';document.querySelector('#page-api-status').textContent='Data: unavailable';document.querySelector('#sidebar-status').textContent=`${symbol} · Unavailable`;document.querySelector('#sidebar-dot').classList.add('is-error');}
 }
 
-async function refresh(){
+async function performRefresh(){
+  if(!symbols.length)return;
   const request=++refreshRequest;
-  if(currentPage.name==='demo'){await refreshDemo(request);return;}
+  if(currentPage.name==='us-market'){await refreshUSMarket(request);return;}
   const tradeDate=document.querySelector('#trade-date').value,dateError=document.querySelector('#date-error');
   const interval=document.querySelector('#interval').value,chartPage=['overview','stock'].includes(currentPage.name),dailyRange=chartPage&&interval==='1d';
   const historyStart=document.querySelector('#history-from').value,historyEnd=document.querySelector('#history-to').value;
   const validSelection=dailyRange?validHistoryRange(historyStart,historyEnd):!chartPage&&currentPage.name!=='predictions'?true:validTradeDate(tradeDate);
   if(!validSelection){
-    if(dailyRange)document.querySelector('#history-error').textContent='เลือกช่วงวันที่ไม่เกิน 31 วันและเรียงจากวันเริ่มถึงวันสิ้นสุด';
-    else dateError.textContent='กรุณาเลือกวันที่ที่ถูกต้อง';
+    if(dailyRange)document.querySelector('#history-error').textContent='Choose an ordered date range of up to 31 days.';
+    else dateError.textContent='Select a valid date';
     if(currentPage.name==='overview')document.querySelector('#cards').replaceChildren();
-    if(currentPage.name==='stock')document.querySelector('#stock-card').replaceChildren();
-    if(currentPage.name==='predictions')clearPredictionView('กรุณาเลือกวันที่ที่ถูกต้อง');
+    if(currentPage.name==='stock'){const mount=document.querySelector('#stock-card');disposeChartInteractions(mount);mount.replaceChildren();}
+    if(currentPage.name==='predictions'){clearPredictionView('Select a valid date');displayedPredictionScope=null;}
     if(currentPage.name==='health'||currentPage.name==='data'){
       const [healthResult]=await settleApis(fetchJson('/api/health'),Promise.resolve(null));
       if(!isCurrentRefresh(request,refreshRequest))return;
       if(healthResult.status==='fulfilled')updateSystemStatus(healthResult.value);else clearHealthStatus();
-      document.querySelector('#page-api-status').textContent=`Health API: ${healthResult.status==='fulfilled'?'OK':'unavailable'} · Page API: skipped · วันที่ไม่ถูกต้อง`;
-    }else document.querySelector('#page-api-status').textContent='API: ยังไม่ได้เรียก · วันที่ไม่ถูกต้อง';
+      document.querySelector('#page-api-status').textContent=`Data status: ${healthResult.status==='fulfilled'?'Available':'Unavailable'} · Invalid date`;
+    }else document.querySelector('#page-api-status').textContent='Check the selected date';
     return;
   }
   dateError.textContent='';document.querySelector('#history-error').textContent='';
-  if(currentPage.name==='predictions')showPredictionLoading(tradeDate);
+  const predictionScope=currentPage.name==='predictions'?predictionScopeKey(document.querySelector('#trade-date').value,document.querySelector('#prediction-source').value):null;
+  if(currentPage.name==='predictions'){
+    if(needsPredictionLoading(displayedPredictionScope,predictionScope,document.querySelector('#predictions').children.length>0)){
+      showPredictionLoading(tradeDate);displayedPredictionScope=predictionScope;
+    }else document.querySelector('#prediction-state').textContent='Refreshing · showing latest results';
+  }
   const healthRequest=fetchJson('/api/health');
-  const pageRequest=currentPage.name==='overview'?Promise.all(symbols.map(async symbol=>[symbol,await getCandles(symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null)])):currentPage.name==='stock'?getCandles(currentPage.symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null):currentPage.name==='predictions'?loadPredictions(tradeDate):Promise.resolve(null);
+  const pageRequest=currentPage.name==='overview'?Promise.all(symbols.map(async symbol=>[symbol,await getCandles(symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null)])):currentPage.name==='stock'?getCandles(currentPage.symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null):currentPage.name==='predictions'?Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())]):currentPage.name==='analysis'?loadMetrics(document.querySelector('#metrics-window').value):Promise.resolve(null);
   const [healthResult,pageResult]=await settleApis(healthRequest,pageRequest);
   if(!isCurrentRefresh(request,refreshRequest))return;
   if(healthResult.status==='fulfilled')updateSystemStatus(healthResult.value);else clearHealthStatus();
-  const healthStatus=healthResult.status==='fulfilled'?'Health API: OK':'Health API: unavailable';
   const healthData=healthResult.status==='fulfilled'?healthResult.value:{};
   if(currentPage.name==='overview'&&pageResult.status==='fulfilled'){
     const cards=await Promise.all(pageResult.value.map(([symbol,rows])=>buildOverviewCard(symbol,healthData.symbols?.[symbol]||{},interval,tradeDate,rows,historyStart,historyEnd)));
@@ -313,26 +272,36 @@ async function refresh(){
     document.querySelector('#cards').replaceChildren(...cards);
   }
   if(currentPage.name==='stock'){
-    const card=await buildCard(currentPage.symbol,healthData.symbols?.[currentPage.symbol]||{},interval,tradeDate,pageResult.status==='fulfilled'?pageResult.value:null,historyStart,historyEnd);
-    if(!isCurrentRefresh(request,refreshRequest))return;
-    const mount=document.querySelector('#stock-card');mount.querySelectorAll('.chart').forEach(oldChart=>oldChart.resizeObserver?.disconnect());mount.replaceChildren(card);
+    const mount=document.querySelector('#stock-card'),rangeKey=interval==='1d'?`${historyStart}:${historyEnd}`:tradeDate,chartKey=`${currentPage.symbol}:${interval}:${rangeKey}`,existing=mount.querySelector('.chart');
+    if(existing?.dataset.chartKey===chartKey&&typeof existing.dashboardUpdate==='function')existing.dashboardUpdate(pageResult.status==='fulfilled'?pageResult.value:null,healthData.symbols?.[currentPage.symbol]||{});
+    else{const card=await buildCard(currentPage.symbol,healthData.symbols?.[currentPage.symbol]||{},interval,tradeDate,pageResult.status==='fulfilled'?pageResult.value:null,historyStart,historyEnd);if(!isCurrentRefresh(request,refreshRequest)){disposeChartInteractions(card);return;}disposeChartInteractions(mount);mount.replaceChildren(card);}
   }
   if(currentPage.name==='predictions'){
-    if(pageResult.status==='rejected')clearPredictionView('prediction API unavailable');
-    else showPredictions(pageResult.value,tradeDate);
+    if(pageResult.status==='rejected'){clearPredictionView('Data connection unavailable');displayedPredictionScope=null;}
+    else{const [coverageResult,historyResult]=pageResult.value;if(coverageResult.status==='fulfilled'){showPredictions(coverageResult.value,tradeDate);displayedPredictionScope=predictionScope;}else{clearPredictionCoverage('Schedule and records unavailable');displayedPredictionScope=null;}if(historyResult.status==='fulfilled')renderPredictionHistory(historyResult.value);else clearPredictionHistory('Data connection unavailable');}
   }
-  const pageApi=currentPage.name==='predictions'?'Prediction API':(['overview','stock'].includes(currentPage.name)?'Candles API':'Page API');
+  if(currentPage.name==='analysis'){
+    if(pageResult.status==='fulfilled')renderMetrics(pageResult.value);
+    else renderMetrics({status:'unavailable',reason:'database_unavailable'});
+  }
   let pageStatus=pageResult.status==='fulfilled'?'OK':'unavailable';
+  if(currentPage.name==='analysis'&&pageResult.status==='fulfilled')pageStatus=pageResult.value.status||'unavailable';
+  if(currentPage.name==='predictions'&&pageResult.status==='fulfilled'){const outcomes=pageResult.value.map(result=>result.status);pageStatus=outcomes.every(status=>status==='fulfilled')?'OK':outcomes.some(status=>status==='fulfilled')?'partial':'unavailable';}
   if(['overview','stock'].includes(currentPage.name)&&pageResult.status==='fulfilled'){
     const selector=currentPage.name==='overview'?'.summary-content':'#stock-card .chart',states=[...document.querySelectorAll(selector)].map(node=>node.dataset.apiStatus);
-    pageStatus=states.length&&states.every(state=>state==='ok')?'OK':states.some(state=>state==='ok')?'partial':'unavailable';
+    pageStatus=states.length&&states.every(state=>state==='ok')?'OK':states.some(state=>state==='ok')?'partial':states.length&&states.every(state=>state==='empty')?'no price data':'unavailable';
   }
-  if(currentPage.name==='health'||currentPage.name==='data')pageStatus='not requested';
-  document.querySelector('#page-api-status').textContent=`${healthStatus} · ${pageApi}: ${pageStatus}`;
+  if(currentPage.name==='health'||currentPage.name==='data'){
+    pageStatus=healthResult.status==='fulfilled'?healthResult.value.status:'unavailable';
+    document.querySelector('#page-api-status').textContent=`Feed data status: ${healthStatusThai(pageStatus)}`;
+  }else{
+    const available=pageStatus==='OK'||pageStatus==='available';
+    document.querySelector('#page-api-status').textContent=`Data: ${available?'Available':pageStatus==='partial'?'Partial':pageStatus==='no price data'?'No price data':'Unavailable'}`;
+  }
 }
+function refresh(){return refreshCoordinator.run(performRefresh);}
 
 const stockSelect=document.querySelector('#stock-symbol');
-stockSelect.replaceChildren(...symbols.map(symbol=>{const option=document.createElement('option');option.value=symbol;option.textContent=symbol;return option;}));
 const dateInput=document.querySelector('#trade-date');
 dateInput.value=todayThai();
 dateInput.max=todayThai();
@@ -342,7 +311,20 @@ const historyStartDate=new Date(`${todayThai()}T00:00:00Z`);historyStartDate.set
 historyFrom.value=historyStartDate.toISOString().slice(0,10);historyFrom.max=todayThai();
 document.querySelector('#interval').addEventListener('change',()=>{applyRoute();refresh();});
 document.querySelector('#prediction-source').addEventListener('change',refresh);
-for(const id of ['prediction-symbol-filter','prediction-task-filter','prediction-horizon-filter','prediction-state-filter'])document.querySelector(`#${id}`).addEventListener('change',()=>{if(predictionData)showPredictions(predictionData,predictionDate);});
+document.querySelector('#refresh-button').addEventListener('click',()=>symbols.length?refresh():initializeCatalog());
+document.querySelector('#prediction-clear').addEventListener('click',()=>{
+  for(const id of ['prediction-source','prediction-symbol-filter','prediction-task-filter','prediction-horizon-filter','prediction-state-filter'])document.querySelector(`#${id}`).value='';
+  for(const id of ['history-issued-from','history-issued-to','history-model','history-kind','history-status'])document.querySelector(`#${id}`).value='';
+  historyPage=1;
+  if(predictionData)showPredictions(predictionData,predictionDate);
+  refresh();
+});
+for(const id of ['prediction-symbol-filter','prediction-task-filter','prediction-horizon-filter','prediction-state-filter'])document.querySelector(`#${id}`).addEventListener('change',()=>{historyPage=1;if(predictionData)showPredictions(predictionData,predictionDate);refresh();});
+document.querySelector('#history-apply').addEventListener('click',()=>{historyPage=1;refresh();});
+document.querySelector('#history-previous').addEventListener('click',()=>{historyPage=Math.max(1,historyPage-1);refresh();});
+document.querySelector('#history-next').addEventListener('click',()=>{historyPage++;refresh();});
+document.querySelector('#history-sort').addEventListener('change',()=>{historyPage=1;refresh();});
+document.querySelector('#history-group').addEventListener('change',()=>{if(predictionHistoryData)renderPredictionHistory(predictionHistoryData);});
 dateInput.addEventListener('change',refresh);
 historyFrom.addEventListener('change',refresh);historyTo.addEventListener('change',refresh);
 stockSelect.addEventListener('change',()=>{location.hash=`#/stock/${stockSelect.value}`;});
@@ -350,12 +332,47 @@ window.addEventListener('hashchange',()=>{applyRoute();refresh();});
 document.querySelector('#theme-toggle').addEventListener('click',()=>{
   applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 });
+document.querySelector('#us-symbol').addEventListener('change',()=>refresh());
+document.querySelector('#metrics-window').addEventListener('change',()=>refresh());
 let savedTheme='dark';
 try{savedTheme=localStorage.getItem('dashboard-theme')||'dark';}catch(_){}
 applyTheme(savedTheme,false);
 if(!location.hash)history.replaceState(null,'','#/overview');
+async function initializeCatalog(){
+  if(catalogLoading)return;catalogLoading=true;
+  try{
+    const catalog=await loadCapabilities();
+    symbols=(catalog.symbols||[]).filter(item=>item.quote_configured).map(item=>item.symbol);
+    predictionSymbols=catalog.prediction_targets||[];researchPeerSymbols=catalog.research_peer_symbols||[];
+    tasks=catalog.prediction_tasks||[];horizons=catalog.prediction_horizons||[];
+    predictionReleases=catalog.prediction_releases||[];renderReadiness(predictionReleases);
+    usSymbols=catalog.us_market?.symbols||[];
+    document.querySelector('#us-symbol').replaceChildren(...usSymbols.map(symbol=>new Option(symbol,symbol)));
+    document.querySelector('#us-status').textContent=catalog.us_market?.configured?'Checking Alpaca IEX…':'Alpaca API credentials are not configured.';
+    stockSelect.replaceChildren(...symbols.map(symbol=>new Option(symbol,symbol)));
+    document.querySelector('#prediction-symbol-filter').replaceChildren(new Option('All prediction targets',''),...predictionSymbols.map(symbol=>new Option(symbol,symbol)));
+    document.querySelector('#symbol-count').textContent=`${symbols.length} live symbols`;
+    const overlaps=researchPeerSymbols.filter(symbol=>symbols.includes(symbol));
+    document.querySelector('#research-coverage').textContent=`Research universe: ${researchPeerSymbols.length} Task 3 peers · ${researchPeerSymbols.length-overlaps.length} research-only · ${overlaps.length} also monitored live (${overlaps.join(', ')||'none'}). Peer symbols are not prediction targets.`;
+    if(!symbols.length)throw Error('No live symbols are configured');
+    applyRoute();await refresh();
+  }catch(_){
+    document.querySelector('#symbol-count').textContent='Symbol catalog unavailable';
+    document.querySelector('#research-coverage').textContent='Symbol coverage could not be loaded.';
+    document.querySelector('#overall').textContent='Dashboard configuration unavailable';
+    document.querySelector('#page-api-status').textContent='Could not load symbol and prediction coverage';
+    document.querySelector('#cards').replaceChildren();
+    document.querySelector('#predictions').replaceChildren();document.querySelector('#slot-state').textContent='Schedule status unavailable because dashboard configuration could not be loaded.';document.querySelector('#prediction-state').textContent='Prediction coverage unavailable.';
+    const historyMessage=document.createElement('p');historyMessage.className='empty-state';historyMessage.textContent='Prediction records could not be loaded because dashboard configuration is unavailable.';document.querySelector('#prediction-history-table').replaceChildren(historyMessage);document.querySelector('#history-state').textContent='Unavailable · dashboard configuration could not be loaded';
+    document.querySelector('#metrics-status-badge').className='status-pill status-neutral';document.querySelector('#metrics-status-badge').textContent='Unavailable';document.querySelector('#metrics-status').textContent='Evaluation metrics could not be checked because dashboard configuration is unavailable.';document.querySelector('#metrics-results').textContent='No verified evaluation data could be loaded.';
+    document.querySelector('#us-symbol').replaceChildren(new Option('Unavailable',''));document.querySelector('#us-status').textContent='US market data is unavailable because dashboard configuration could not be loaded.';document.querySelector('#us-time').textContent='No current bar';usChartController.clear('US market data is unavailable.','unavailable');
+    for(const id of ['#health-service','#health-database','#health-session'])document.querySelector(id).textContent='Unknown';
+    document.querySelector('#market-label').textContent='Market status unavailable';document.querySelector('#market-session').textContent='Exchange session unknown';document.querySelector('#market-dot').classList.add('unknown');
+    for(const [id,message] of [['#health-cards','Feed status is unavailable until the symbol catalog loads.'],['#data-cards','Data coverage is unavailable until the symbol catalog loads.']]){const empty=document.createElement('p');empty.className='empty-state';empty.textContent=message;document.querySelector(id).replaceChildren(empty);}
+  }finally{catalogLoading=false;}
+}
 applyRoute();
-refresh();
-function scheduleRefresh(){setTimeout(()=>{if(!document.hidden)refresh();scheduleRefresh();},60000-Date.now()%60000+1500);}
+initializeCatalog();
+function scheduleRefresh(){setTimeout(()=>{if(!document.hidden){if(symbols.length)refresh();else initializeCatalog();}scheduleRefresh();},60000-Date.now()%60000+1500);}
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh();});
 scheduleRefresh();

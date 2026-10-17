@@ -1,149 +1,183 @@
 <!doctype html>
-<html lang="th">
+<html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
-  <title>SET Live Fetcher · ตลาดหุ้นไทย</title>
+  <meta name="theme-color" content="#101827">
+  <title>Market Desk · SET and US Markets</title>
   <link rel="stylesheet" href="/dashboard/styles.css">
 </head>
 <body>
   <div class="app-shell">
-    <aside class="sidebar" aria-label="เมนูหลัก">
-      <a class="brand" href="#/overview" aria-label="SET Live Fetcher ภาพรวม">
+    <header class="app-header">
+      <a class="brand" href="#/overview" aria-label="Market Desk overview">
         <span class="brand-mark" aria-hidden="true">↗</span>
-        <span><strong>SET Live Fetcher</strong><small>Market workspace</small></span>
+        <span><strong>Market Desk</strong><small>SET &amp; US markets</small></span>
       </a>
-      <nav class="primary-nav" aria-label="หน้าหลัก">
-        <a href="#/overview" data-nav="overview"><span aria-hidden="true">▦</span> ภาพรวม</a>
-        <a href="#/stock/ADVANC" data-nav="stock"><span aria-hidden="true">◷</span> หุ้นรายตัว</a>
-        <a href="#/predictions" data-nav="predictions"><span aria-hidden="true">≡</span> Predict log</a>
-        <a href="#/analysis" data-nav="analysis"><span aria-hidden="true">⌁</span> Analysis</a>
-        <a href="#/health" data-nav="health"><span aria-hidden="true">♡</span> Health</a>
-        <a href="#/data" data-nav="data"><span aria-hidden="true">▤</span> Data status</a>
-        <a href="#/demo" data-nav="demo"><span aria-hidden="true">◇</span> ทดลอง feed สหรัฐ</a>
+      <nav class="primary-nav" aria-label="Primary navigation">
+        <a href="#/overview" data-nav="overview">Overview</a>
+        <a href="#/stock/ADVANC" data-nav="stock">Stocks</a>
+        <a href="#/predictions" data-nav="predictions">Predictions</a>
+        <a href="#/analysis" data-nav="analysis">Metrics</a>
+        <a href="#/health" data-nav="health">System</a>
+        <a href="#/us-market" data-nav="us-market">US Market</a>
       </nav>
-      <div class="sidebar-foot">
-        <span class="connection-dot" id="sidebar-dot"></span>
-        <span><strong id="sidebar-status">กำลังตรวจสอบ</strong><small id="sidebar-updated">รอสถานะ API</small></span>
+      <div class="header-actions">
+        <div class="connection-status" aria-live="polite">
+          <span class="connection-dot" id="sidebar-dot"></span>
+          <span><strong id="sidebar-status">Checking system</strong><small id="sidebar-updated">Waiting for status</small></span>
+        </div>
+        <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" aria-label="Switch to light theme">
+          <span aria-hidden="true" id="theme-icon">☼</span><span id="theme-label">Light theme</span>
+        </button>
       </div>
-    </aside>
+    </header>
 
     <main class="workspace">
       <header class="topbar">
         <div class="page-heading">
-          <p class="eyebrow" id="market-eyebrow">ตลาดหุ้นไทย · Settrade snapshots</p>
-          <h1 id="page-title">ภาพรวม</h1>
-          <p class="subtitle" id="page-subtitle">ภาพรวมข้อมูลราคาและสถานะหุ้นที่ติดตาม</p>
+          <p class="eyebrow" id="market-eyebrow">SET Market</p>
+          <h1 id="page-title">Overview</h1>
+          <p class="subtitle" id="page-subtitle">Latest available prices for monitored symbols</p>
         </div>
         <div class="topbar-actions">
+          <button class="button-secondary refresh-button" id="refresh-button" type="button" aria-live="polite">Refresh</button>
           <div class="market-status" aria-live="polite">
-            <span id="market-dot" class="market-dot"></span>
-            <span><strong id="market-label">กำลังตรวจสอบสถานะตลาด…</strong><small id="market-session"></small></span>
+            <span id="market-dot" class="market-dot unknown"></span>
+            <span><strong id="market-label">Checking market status…</strong><small id="market-session"></small></span>
           </div>
-          <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="false" aria-label="เปลี่ยนเป็นธีมสว่าง">
-            <span aria-hidden="true" id="theme-icon">☼</span><span id="theme-label">ธีมสว่าง</span>
-          </button>
         </div>
       </header>
 
+      <nav class="system-subnav" id="system-subnav" aria-label="System sections" hidden>
+        <a href="#/health" data-system-nav="health">Health</a>
+        <a href="#/data" data-system-nav="data">Data quality</a>
+        <a href="#/readiness" data-system-nav="readiness">Model readiness</a>
+      </nav>
+
       <div class="system-banner" aria-live="polite">
-        <span id="overall">กำลังโหลดสถานะระบบ…</span>
-        <span>Database: <strong id="database">—</strong></span><span id="page-api-status" aria-live="polite">API: รอผล</span>
-        <span>อัปเดต: <strong id="updated">—</strong></span>
+        <span id="overall">Loading feed status…</span>
+        <span>Database: <strong id="database">—</strong></span>
+        <span id="page-api-status" aria-live="polite">Feed data status: waiting</span>
+        <span>Updated: <strong id="updated">—</strong></span>
       </div>
 
-      <div class="toolbar" aria-label="ตัวกรองข้อมูล">
+      <div class="toolbar" aria-label="Data controls">
         <span id="trade-date-control" class="control-group">
-          <label for="trade-date">วันที่ข้อมูลเข้า</label>
+          <label for="trade-date">Date</label>
           <input id="trade-date" type="date" aria-describedby="date-error"><span id="date-error" class="field-error" role="alert"></span>
         </span>
         <span id="history-range-control" class="control-group" hidden>
-          <label for="history-from">Daily history</label>
-          <input id="history-from" type="date" aria-label="Daily history start date">
+          <label for="history-from">Date range</label>
+          <input id="history-from" type="date" aria-label="Start date">
           <span aria-hidden="true">to</span>
-          <input id="history-to" type="date" aria-label="Daily history end date">
+          <input id="history-to" type="date" aria-label="End date">
           <span id="history-error" class="field-error" role="alert"></span>
         </span>
         <span id="interval-control" class="control-group">
-          <label for="interval">ช่วงเวลา</label>
-          <select id="interval"><option selected>1m</option><option>5m</option><option>10m</option><option>30m</option><option value="1d">1d · รายวัน</option></select>
+          <label for="interval">Interval</label>
+          <select id="interval"><option value="1m" selected>1 minute</option><option value="5m">5 minutes</option><option value="10m">10 minutes</option><option value="30m">30 minutes</option><option value="1d">Daily</option></select>
         </span>
         <span id="stock-control" class="control-group" hidden>
-          <label for="stock-symbol">หุ้น</label>
+          <label for="stock-symbol">Symbol</label>
           <select id="stock-symbol"></select>
         </span>
-        <span class="refresh-note">รีเฟรชทุกนาที</span>
+        <span class="refresh-note">Refreshes every minute while this page is active</span>
       </div>
 
       <section class="page-view" id="view-overview" data-view="overview" aria-labelledby="overview-title">
-        <div class="section-heading"><div><h2 id="overview-title">หุ้นที่ติดตาม</h2><p class="note">Settrade quote snapshots · แท่ง 1m/5m/10m/30m เป็นค่าประมาณจากการ polling ไม่ใช่ official OHLC</p><p class="note">เลือกหุ้นจากเมนู “หุ้นรายตัว” เพื่อดูกราฟและสถานะโดยละเอียด</p></div><span class="view-count" id="symbol-count">2 symbols</span></div>
-        <main class="grid" id="cards"></main>
+        <div class="section-heading"><div><h2 id="overview-title">Watchlist</h2><p class="note">Latest available price and source status for configured SET symbols.</p></div><span class="view-count" id="symbol-count">— symbols</span></div>
+        <p class="note" id="research-coverage">Research universe: loading coverage…</p>
+        <div class="grid" id="cards"></div>
       </section>
 
       <section class="page-view" id="view-stock" data-view="stock" aria-labelledby="stock-title" hidden>
-        <div class="section-heading"><div><h2 id="stock-title">รายละเอียดหุ้น</h2><p class="note">ราคาและแท่งเทียนของหุ้นที่เลือก · แหล่งข้อมูลแสดงที่หัวกราฟ</p></div></div>
+        <div class="section-heading"><div><h2 id="stock-title">Symbol details</h2><p class="note">Price chart and OHLC details for the selected symbol.</p></div></div>
         <div id="stock-card"></div>
       </section>
 
       <section class="page-view" id="view-predictions" data-view="predictions" aria-labelledby="predictions-title" hidden>
         <section class="card" aria-labelledby="predictions-title">
-          <h2 id="predictions-title">Predict log · 12 logical slots</h2>
-          <p class="note">REAL_MODEL ระบุแหล่งผลจาก peer model เท่านั้น ไม่ใช่การยืนยัน production · Replay dry-run ไม่ถูกบันทึกใน ledger นี้</p>
-          <div class="prediction-filters" aria-label="ตัวกรอง Predict log">
-            <label for="prediction-source">แหล่งข้อมูล<select id="prediction-source"><option value="">ทุกแหล่ง</option><option value="oanor_set">Oanor live</option><option value="mt5_manual">MT5 manual recovery</option></select></label>
-            <label for="prediction-symbol-filter">Symbol<select id="prediction-symbol-filter"><option value="">ทั้งหมด</option><option>ADVANC</option><option>KBANK</option></select></label>
-            <label for="prediction-task-filter">Task<select id="prediction-task-filter"><option value="">ทั้งหมด</option><option>task1</option><option>task2</option><option>task3</option></select></label>
-            <label for="prediction-horizon-filter">Horizon<select id="prediction-horizon-filter"><option value="">ทั้งหมด</option><option value="intraday">วันนี้</option><option value="next_day">วันถัดไป</option></select></label>
-            <label for="prediction-state-filter">Slot / row status<select id="prediction-state-filter"><option value="">ทุกสถานะ</option></select></label>
+          <div class="section-heading prediction-heading"><div><h2 id="predictions-title">Prediction records</h2><p class="note">Task, target symbol, horizon, model and observed result status.</p></div><div class="prediction-actions"><button class="button-secondary" id="prediction-clear" type="button">Clear filters</button></div></div>
+          <div class="prediction-filters" aria-label="Prediction filters">
+            <label for="prediction-source">Source<select id="prediction-source"><option value="">All sources</option><option value="oanor_set">Legacy Oanor</option><option value="mt5_manual">MT5 manual entry</option></select></label>
+            <label for="prediction-symbol-filter">Symbol<select id="prediction-symbol-filter"><option value="">All prediction targets</option></select></label>
+            <label for="prediction-task-filter">Task<select id="prediction-task-filter"><option value="">All tasks</option><option>task1</option><option>task2</option><option>task3</option></select></label>
+            <label for="prediction-horizon-filter">Horizon<select id="prediction-horizon-filter"><option value="">All horizons</option><option value="intraday">Same day</option><option value="next_day">Next session</option></select></label>
+            <label for="prediction-state-filter">Status<select id="prediction-state-filter"><option value="">All statuses</option></select></label>
           </div>
-          <p id="prediction-state" class="note">กำลังโหลดผลทำนาย…</p>
-          <p id="slot-state" class="note prediction-summary"></p>
-          <p id="outcome-state" class="note">Outcome / actual close: UNKNOWN · Accuracy: UNKNOWN · ไม่มี outcome source ที่ยืนยันแล้ว</p>
-          <div id="predictions" class="prediction-grid"></div>
+          <section class="prediction-history" aria-labelledby="prediction-history-title">
+            <div class="section-heading"><div><h3 id="prediction-history-title">Prediction history</h3><p class="note">Saved prediction attempts, including revisions, failures, baselines and blocked outputs.</p></div><span id="history-state" class="note" role="status">Loading history…</span></div>
+            <div class="prediction-filters history-filters" aria-label="Prediction history filters">
+              <label for="history-issued-from">Issued from<input id="history-issued-from" type="date"></label>
+              <label for="history-issued-to">Issued through<input id="history-issued-to" type="date"></label>
+              <label for="history-model">Exact model version<input id="history-model" type="search" placeholder="Filter by exact version"></label>
+              <label for="history-kind">Result type<select id="history-kind"><option value="">All types</option><option value="peer_model">Model</option><option value="baseline">Baseline</option><option value="fallback">Fallback</option></select></label>
+              <label for="history-status">Run status<select id="history-status"><option value="">All statuses</option><option>PREDICTED</option><option>PREDICTED_DEGRADED</option><option>BLOCKED</option><option>FAILED</option><option>LATE</option></select></label>
+              <label for="history-group">Group this page by<select id="history-group"><option value="">No grouping</option><option value="task">Task</option><option value="model_version">Model</option><option value="symbol">Symbol</option><option value="prediction_type">Prediction type</option><option value="status">Status</option></select></label>
+              <label for="history-sort">Sort by time<select id="history-sort"><option value="desc">Newest first</option><option value="asc">Oldest first</option></select></label>
+              <button class="button-secondary" id="history-apply" type="button">Apply filters</button>
+            </div>
+            <div id="prediction-history-table" class="prediction-history-table"></div>
+            <div class="history-pagination"><button class="button-secondary" id="history-previous" type="button" disabled>Previous</button><span id="history-page">Page 1</span><button class="button-secondary" id="history-next" type="button" disabled>Next</button></div>
+            <p class="note">Grouping applies to the records on this page only.</p>
+          </section>
+          <details class="schedule-coverage">
+            <summary>Scheduled prediction coverage</summary>
+            <div class="prediction-overview"><p id="prediction-state" class="note" role="status">Loading schedule coverage…</p><p id="slot-state" class="note prediction-summary"></p><p id="outcome-state" class="note">Verified closing prices are not available for evaluation.</p></div>
+            <div id="predictions" class="prediction-grid"></div>
+          </details>
         </section>
       </section>
 
       <section class="page-view" id="view-analysis" data-view="analysis" aria-labelledby="analysis-title" hidden>
-        <div class="section-heading"><div><h2 id="analysis-title">Metrics & analysis</h2><p class="note">สรุปผลตามช่วงวันที่และกลุ่ม prediction</p></div></div>
-        <div class="metric-grid">
-          <article class="card metric-card"><span>Prediction outcome</span><strong>UNKNOWN</strong><small>ยังไม่มีแหล่ง actual close ที่ยืนยัน</small></article>
-          <article class="card metric-card"><span>Accuracy / win rate</span><strong>—</strong><small>รอข้อมูลผลจริงและเกณฑ์ประเมิน</small></article>
-          <article class="card metric-card"><span>Sample size</span><strong>—</strong><small>ยังไม่คำนวณ metric</small></article>
-        </div>
-        <div class="card notice-card"><h3>สถานะการวัดผล</h3><p class="note">ระบบยังไม่มีข้อมูลผลจริงที่ตรวจสอบแหล่งที่มาได้ จึงแสดงสถานะ UNKNOWN และไม่คำนวณ accuracy, win rate หรือผลตอบแทนจากข้อมูลที่ยังไม่ยืนยัน</p></div>
+        <div class="section-heading"><div><h2 id="analysis-title">Evaluation metrics</h2><p class="note">Scores require eligible live predictions matched to verified SET closing prices.</p></div><label for="metrics-window">Evaluation period<select id="metrics-window"><option value="7">7 calendar days</option><option value="30" selected>30 calendar days</option><option value="90">90 calendar days</option></select></label></div>
+        <div class="metric-readiness card"><span id="metrics-status-badge" class="status-pill status-neutral">Checking verified outcomes</span><p id="metrics-status" role="status">Metrics are calculated from matched records only.</p></div>
+        <div class="card metrics-results" id="metrics-results"></div>
+        <p class="note">Included rows must be LIVE peer-model predictions with healthy inputs, a passing audit, no fallback and an on-time deadline. Actual source: SET published daily closes. Task 1 parity uses the existing official SET tick-size target rule.</p>
       </section>
 
       <section class="page-view" id="view-health" data-view="health" aria-labelledby="health-title" hidden>
-        <div class="section-heading"><div><h2 id="health-title">Service health</h2><p class="note">สถานะ API, ฐานข้อมูล และ symbol จาก health endpoint ปัจจุบัน</p></div></div>
-        <p class="note health-source">Health payload source: <strong id="health-source">UNKNOWN</strong> · Checked at: <strong id="health-checked-at">—</strong></p>
+        <div class="section-heading"><div><h2 id="health-title">System health</h2><p class="note">Database status and stored market-data freshness. This does not prove the collector process is running.</p></div></div>
+        <div class="metric-readiness card"><span class="status-pill status-neutral">Snapshot feed</span><p>Check source timestamps and delay by symbol. Stored quotes are not a tick stream.</p></div>
+        <p class="note health-source">Source: <strong id="health-source">—</strong> · Checked: <strong id="health-checked-at">—</strong></p>
         <div class="health-summary-grid">
-          <article class="card metric-card"><span>Service</span><strong id="health-service">UNKNOWN</strong></article>
-          <article class="card metric-card"><span>Database</span><strong id="health-database">UNKNOWN</strong></article>
-          <article class="card metric-card"><span>Market session</span><strong id="health-session">UNKNOWN</strong></article>
+          <article class="card metric-card"><span>Feed data status</span><strong id="health-service">—</strong></article>
+          <article class="card metric-card"><span>Database</span><strong id="health-database">—</strong></article>
+          <article class="card metric-card"><span>Collection window</span><strong id="health-session">—</strong></article>
         </div>
-        <div class="card table-card"><h3>สถานะรายหุ้น</h3><p class="note">ข้อผิดพลาดแสดงรายการล่าสุดที่บันทึกไว้ อาจเกิดก่อนการกู้คืนล่าสุด</p><div class="table-scroll"><table class="health-table"><thead><tr><th>Symbol / source</th><th>Status</th><th>Source data</th><th>Observation</th><th>Received</th><th>Latest complete bar</th><th>Latency</th><th>Data delay</th><th>Candle ready</th><th>Latest recorded error</th></tr></thead><tbody id="health-rows"></tbody></table></div></div>
+        <div class="section-heading"><div><h2>Feed by symbol</h2><p class="note">Current source freshness. Historical chart data does not change this status.</p></div></div>
+        <div class="diagnostic-grid" id="health-cards"></div>
       </section>
 
       <section class="page-view" id="view-data" data-view="data" aria-labelledby="data-title" hidden>
-        <div class="section-heading"><div><h2 id="data-title">Data status</h2><p class="note">Source: <strong id="data-source">UNKNOWN</strong> · Per-symbol timestamps and latest reported candle quality</p></div></div>
-        <div class="card table-card"><div class="table-scroll"><table class="data-table"><thead><tr><th>Symbol</th><th>Source data</th><th>Observation</th><th>Received</th><th>Latency</th><th>Data delay</th><th>Candle ready</th><th>5m quality</th><th>10m quality</th><th>30m quality</th></tr></thead><tbody id="data-rows"></tbody></table></div></div>
-        <p class="note data-footnote">ข้อมูล 1m ที่มาจาก polling เป็น price snapshot ไม่ใช่ official minute OHLCV</p>
+        <div class="section-heading"><div><h2 id="data-title">Data quality</h2><p class="note">Source: <strong id="data-source">—</strong></p></div></div>
+        <div class="section-heading"><div><h2>Bar coverage</h2><p class="note">Observed and expected points by symbol and interval.</p></div></div>
+        <div class="diagnostic-grid" id="data-cards"></div>
+        <p class="note data-footnote">Intraday bars are aggregated from periodic quote snapshots, not official OHLCV. Daily history uses SET-published closing prices.</p>
       </section>
 
-      <section class="page-view" id="view-demo" data-view="demo" aria-labelledby="demo-title" hidden>
-        <div class="section-heading"><div><h2 id="demo-title">AAPL · NASDAQ · USD</h2><p class="note">Twelve Data official demo · แท่ง 1 นาทีที่ปิดแล้ว · เวลาแกนกราฟแสดงเป็นเวลาไทย</p></div></div>
+      <section class="page-view" id="view-readiness" data-view="readiness" aria-labelledby="readiness-title" hidden>
+        <div class="section-heading"><div><h2 id="readiness-title">Model readiness</h2><p class="note">Release metadata and input gates for the configured prediction targets.</p></div></div>
+        <div class="metric-readiness card"><span class="status-pill status-neutral">Execution unknown</span><p>Release availability does not prove a prediction ran. Collector and scheduler process status are not observable from this dashboard.</p></div>
+        <div class="readiness-grid" id="readiness-cards"></div>
+      </section>
+
+      <section class="page-view" id="view-us-market" data-view="us-market" aria-labelledby="us-market-title" hidden>
+        <div class="section-heading"><div><h2 id="us-market-title">US market</h2><p class="note">Alpaca IEX · USD · America/New_York · exchange session status unknown</p></div><label for="us-symbol">Symbol<select id="us-symbol"><option value="">Loading configured symbols…</option></select></label></div>
         <article class="card">
-          <p class="note">หน้านี้ใช้ทดสอบ feed และกราฟเท่านั้น ไม่บันทึกฐานข้อมูล ไม่ใช้ทำนาย และไม่ยืนยันว่า SET collector ทำงานแล้ว</p>
-          <div class="quote"><strong class="price" id="demo-price">—</strong><span class="quote-time" id="demo-time">กำลังโหลด…</span></div>
-          <p class="note" id="demo-status" role="status">กำลังตรวจข้อมูล demo…</p>
-          <div class="chart" id="demo-chart"></div>
-          <div class="ohlc" id="demo-ohlc"></div>
-          <p class="note">Demo อาจมีข้อจำกัดหรือหยุดให้บริการได้ แสดงสถานะล่าช้าเมื่อข้อมูลเก่า และไม่สลับมาแทนหุ้น SET</p>
+          <div class="quote"><strong class="price" id="us-price">—</strong><span class="quote-time" id="us-time">Waiting for provider data</span></div>
+          <p class="note" id="us-status" role="status">Checking Alpaca IEX availability…</p>
+          <div class="chart-wrap">
+            <div class="chart-tools" id="us-chart-tools" aria-label="Chart controls"></div>
+            <div class="chart" id="us-chart"></div>
+            <div class="chart-hover" id="us-chart-hover" hidden aria-live="polite"></div>
+          </div>
+          <div class="ohlc" id="us-ohlc"></div>
         </article>
       </section>
 
-      <footer><span>SET source: <strong>settrade_web</strong> · US preview: <strong>twelvedata_demo</strong></span><span>Read-only dashboard · ไม่มีคำสั่งส่งซื้อขาย</span></footer>
     </main>
   </div>
   <script type="module" src="/dashboard/app.js"></script>
