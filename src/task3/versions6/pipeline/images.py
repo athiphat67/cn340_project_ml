@@ -113,3 +113,42 @@ def spectrogram_image(returns: np.ndarray, spec: ImageSpec) -> np.ndarray:
     log_power = np.log(power[:, 1:] + spec.eps)
     direction = frames.sum(axis=1)
     return np.vstack([direction, log_power.T]).astype(np.float32)
+
+
+def volume_window(bars: pd.DataFrame, spec: ImageSpec) -> np.ndarray:
+    """Per-minute volume aligned minute for minute with `day_window(...).returns` (H2).
+
+    Same clock-minute grid as `day_window`: a minute without a bar has volume 0, and the first
+    minute of each session is dropped because it has no return. Left-padded with zeros.
+    """
+    bars = eligible_bars(bars, spec.cutoff)
+    timestamps = pd.to_datetime(bars["timestamp"])
+    last_start = timestamps.iloc[0].normalize() + pd.Timedelta(
+        hours=spec.cutoff.hour, minutes=spec.cutoff.minute - 1
+    )
+    pieces: list[np.ndarray] = []
+    for session in SESSIONS:
+        rows = bars.loc[bars["session"] == session]
+        if rows.empty:
+            continue
+        volume = pd.Series(
+            rows["volume"].astype(float).to_numpy(), index=pd.to_datetime(rows["timestamp"])
+        ).sort_index()
+        volume = volume[~volume.index.duplicated(keep="last")]
+        end = last_start if session == "afternoon" else volume.index[-1]
+        grid = pd.date_range(volume.index[0], end, freq="1min")
+        pieces.append(volume.reindex(grid).fillna(0.0).to_numpy()[1:])
+    series = np.concatenate(pieces)
+    tail = series[-spec.window:]
+    return np.concatenate([np.zeros(spec.window - len(tail)), tail])
+
+
+def volume_image(volume: np.ndarray, spec: ImageSpec, eps: float) -> np.ndarray:
+    """(stft_window/2 + 1, frames) image of log1p(volume): total-volume row, then log power of the STFT."""
+    if volume.shape != (spec.window,):
+        raise ValueError(f"expected {spec.window} volumes, got {volume.shape}")
+    starts = np.arange(spec.frames) * spec.hop
+    frames = np.stack([volume[s:s + spec.stft_window] for s in starts])
+    power = np.abs(np.fft.rfft(np.log1p(frames) * np.hanning(spec.stft_window), axis=1)) ** 2
+    total = np.log1p(frames.sum(axis=1))
+    return np.vstack([total, np.log(power[:, 1:] + eps).T]).astype(np.float32)

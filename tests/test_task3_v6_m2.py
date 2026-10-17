@@ -118,3 +118,57 @@ def test_hl_gauss_head_has_100_outputs_and_predicts_inside_the_range() -> None:
     data["frame"]["y"] = np.clip(data["frame"]["y"], -0.04, 0.04)
     result = fit_predict(data, *SPLIT, "numbers", 340, cfg)
     assert np.abs(result["y_hat"]).max() < 0.05 and result["inner_val_mse"] < result["inner_val_zero_mse"]
+
+
+def _session_bars(day: str = "2024-03-01") -> pd.DataFrame:
+    def part(first: str, last: str, session: str, volume: float) -> pd.DataFrame:
+        minutes = pd.date_range(f"{day} {first}", f"{day} {last}", freq="1min", tz="Asia/Bangkok")
+        return pd.DataFrame({"trade_date": pd.Timestamp(day).date(), "timestamp": minutes,
+                             "bar_end": minutes + pd.Timedelta(minutes=1), "close": 100.0 + np.arange(len(minutes)) % 3,
+                             "volume": volume, "session": session, "is_complete": True, "is_set_trading_window": True})
+    return pd.concat([part("10:00", "12:29", "morning", 1000.0), part("14:00", "15:58", "afternoon", 500.0)],
+                     ignore_index=True)
+
+
+def test_volume_window_is_aligned_with_the_return_window_and_zero_filled() -> None:
+    from src.task3.versions6.pipeline.images import ImageSpec, day_window, volume_image, volume_window
+
+    spec = ImageSpec()
+    bars = _session_bars()
+    bars = bars[bars["timestamp"].dt.strftime("%H:%M") != "10:30"]          # one minute with no bar
+    returns, volume = day_window(bars, spec), volume_window(bars, spec)
+    assert len(volume) == len(returns.returns) == 240
+    assert (volume[returns.n_pad:] == 0).sum() == 1                          # the missing minute has volume 0
+    assert volume[-1] == 500.0 and volume_image(volume, spec, 0.18).shape == (17, 27)
+    assert np.isfinite(volume_image(np.zeros(240), spec, 0.18)).all()        # an all-zero day does not blow up
+
+
+def test_prior_day_stack_orders_oldest_first_and_flags_absent_days() -> None:
+    from src.task3.versions6.pipeline.images import ImageSpec
+    from src.task3.versions6.pipeline.m2 import _prior_day_stack
+
+    spec = ImageSpec()
+    calendar = ["2024-03-01", "2024-03-04", "2024-03-05"]
+    rng = np.random.default_rng(0)
+    bars = pd.concat([_session_bars(d).assign(close=lambda x: 100 + rng.normal(0, 1, len(x)).cumsum())
+                      for d in calendar[:2]] + [_session_bars("2024-03-05")], ignore_index=True)
+    population = pd.DataFrame({"origin": [pd.Timestamp(d).date() for d in calendar]})
+    stack, missing = _prior_day_stack(bars, population, spec, calendar, 3)
+    assert stack.shape == (3, 3, 17, 27)
+    assert missing.tolist() == [[True, True, False], [True, False, False], [False, False, False]]
+    assert np.array_equal(stack[1, 2], stack[2, 1])    # origin 03-04's own image is origin 03-05's t-1
+    assert np.array_equal(stack[0, 2], stack[2, 0])    # origin 03-01's own image is origin 03-05's t-2
+
+
+def test_multi_channel_path_learns_and_ignores_absent_days() -> None:
+    rng = np.random.default_rng(0)
+    n = 480
+    image = rng.normal(size=(n, 2, 17, 27)).astype(np.float32)
+    missing = np.zeros((n, 2), dtype=bool)
+    missing[:5, 0] = True
+    image[:5, 0] = 0.0
+    y = 0.01 * image[:, 1, 3, :].mean(axis=1) * 5 + 0.001 * rng.normal(size=n)
+    data = {"image": image, "numbers": rng.normal(size=(n, 8)), "frame": pd.DataFrame({"y": y}), "missing": missing}
+    result = fit_predict(data, *SPLIT, "image", 340, CFG)
+    assert result["inner_val_mse"] < 0.7 * result["inner_val_zero_mse"]
+    assert sum(p.numel() for p in SpectrogramNet("hybrid", n_channels=3).parameters()) == 14305 + 2 * 72

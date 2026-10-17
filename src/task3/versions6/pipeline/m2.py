@@ -24,16 +24,92 @@ import yaml
 from torch import nn
 
 from src.task3.versions6.pipeline.features import FEATURE_NAMES, build_f0
-from src.task3.versions6.pipeline.images import ImageSpec
+from src.task3.versions6.pipeline.images import (
+    ImageSpec,
+    day_window,
+    spectrogram_image,
+    volume_image,
+    volume_window,
+)
 from src.task3.versions6.pipeline.m0 import _read_development, build_symbol, load_population
-from src.task3.versions6.pipeline.m1 import KEYS, build_labels, evaluate_gates, inner_split, score
+from src.task3.versions6.pipeline.m1 import (
+    KEYS,
+    build_labels,
+    evaluate_gates,
+    inner_split,
+    last_close_at_cutoff,
+    score,
+)
 from src.task3.versions6.pipeline.model import SpectrogramNet
 
 MODES = ("hybrid", "image", "numbers")
 
 
+def _day_images(bars: pd.DataFrame, spec: ImageSpec) -> dict:
+    """1-day image of every day that has bars; days that cannot be built are absent (H3 prior days)."""
+    images = {}
+    for day, rows in bars.groupby("trade_date", sort=False):
+        try:
+            images[day] = spectrogram_image(day_window(rows, spec).returns, spec)
+        except ValueError:
+            pass
+    return images
+
+
+def _volume_images(bars: pd.DataFrame, population: pd.DataFrame, spec: ImageSpec, eps: float) -> np.ndarray:
+    by_day = {day: rows for day, rows in bars.groupby("trade_date", sort=False)}
+    return np.stack([volume_image(volume_window(by_day[o], spec), spec, eps) for o in population["origin"]])
+
+
+def _prior_day_stack(bars: pd.DataFrame, population: pd.DataFrame, spec: ImageSpec, calendar: list[str],
+                     days: int) -> tuple[np.ndarray, np.ndarray]:
+    """(N, days, 17, 27) images of t-days+1 .. t by SET calendar, and an (N, days) mask of absent days (H3)."""
+    available = _day_images(bars, spec)
+    position = {day: i for i, day in enumerate(calendar)}
+    stack = np.zeros((len(population), days, spec.shape[0], spec.shape[1]), dtype=np.float32)
+    missing = np.zeros((len(population), days), dtype=bool)
+    for row, origin in enumerate(population["origin"]):
+        for slot in range(days):
+            index = position[str(origin)] - (days - 1 - slot)
+            day = pd.Timestamp(calendar[index]).date() if index >= 0 else None
+            if day in available:
+                stack[row, slot] = available[day]
+            else:
+                missing[row, slot] = True
+    return stack, missing
+
+
+def _peer_rows(config: dict[str, Any], population: pd.DataFrame, spec: ImageSpec, cutoff: time) -> dict[str, Any]:
+    """H4: training-only rows of the peer stocks. Official close = the closing_label bar's close, which
+    equals official_daily on every day KBANK / ADVANC have one (M3 check: 0 mismatches)."""
+    peers = config["peers"]
+    images, numbers, frames, counts = [], [], [], {}
+    for path in sorted(Path(peers["root"]).glob("*_1m.parquet")):
+        symbol = path.name.split("_")[0]
+        bars = _read_development(path)
+        closing = bars.loc[bars["session"] == "closing_label"].sort_values("timestamp")
+        official = closing.groupby("trade_date")["close"].last().astype(float)
+        daily = pd.DataFrame({"symbol": symbol, "trade_date": official.index, "close": official.to_numpy()})
+        f0 = build_f0(bars, daily, symbol, cutoff)
+        days = set(bars["trade_date"].unique())
+        keep = [bool(o in days and o in f0.index and np.isfinite(f0.loc[o].to_numpy()).all() and t in official.index)
+                for o, t in zip(population["origin"], population["target"])]
+        sub = population[keep].reset_index(drop=True)
+        counts[symbol] = len(sub)
+        if sub.empty:
+            continue
+        images.append(build_symbol(bars, sub, spec)[0])
+        flags = np.column_stack([np.zeros(len(sub)), np.ones(len(sub))])
+        numbers.append(np.column_stack([f0.reindex(sub["origin"]).to_numpy(dtype=np.float64), flags]))
+        frames.append(build_labels(bars, daily, sub.assign(validation_fold=-1), symbol, cutoff))
+    return {"image": np.concatenate(images).astype(np.float32), "numbers": np.concatenate(numbers),
+            "frame": pd.concat(frames, ignore_index=True), "rows_per_peer": counts}
+
+
 def assemble(config: dict[str, Any]) -> dict[str, Any]:
-    """Rows of both symbols stacked: images, 8 raw numbers (F0 + symbol flag), y and the label frame."""
+    """Rows of the target symbols stacked: images, raw numbers (F0 + symbol flag), y and the label frame.
+
+    Config switches, one per M3 hypothesis: image.volume (H2), image.days (H3), peers (H4)."""
     cutoff = time.fromisoformat(config["label"]["cutoff"])
     img = config["image"]
     spec = ImageSpec(cutoff=time.fromisoformat(img["cutoff"]), window=img["window"],
@@ -41,7 +117,9 @@ def assemble(config: dict[str, Any]) -> dict[str, Any]:
     population = load_population(config)
     root = Path(config["data"]["snapshot_root"])
     daily = _read_development(root / "official_daily.parquet")
-    images, numbers, frames = [], [], []
+    calendar = json.loads(Path(config["data"]["calendar"]["path"]).read_text())["dates"]
+    peers = config.get("peers")
+    images, numbers, frames, missing = [], [], [], []
     for flag, symbol in enumerate(config["symbols"]):
         bars = _read_development(root / f"intraday_{symbol}.parquet")
         labels = build_labels(bars, daily, population, symbol, cutoff)
@@ -49,11 +127,30 @@ def assemble(config: dict[str, Any]) -> dict[str, Any]:
         f0 = build_f0(bars, daily, symbol, cutoff).reindex(population["origin"])
         if f0.isna().any().any():  # a technical failure to report, never a row to drop (D6)
             raise ValueError(f"{symbol}: F0 missing on {int(f0.isna().any(axis=1).sum())} origins")
+        if img.get("volume"):
+            image = np.stack([image, _volume_images(bars, population, spec, img["volume_eps"])], axis=1)
+            missing.append(np.zeros((len(image), 2), dtype=bool))
+        elif img.get("days", 1) > 1:
+            image, gone = _prior_day_stack(bars, population, spec, calendar, img["days"])
+            missing.append(gone)
         images.append(image)
-        numbers.append(np.column_stack([f0.to_numpy(dtype=np.float64), np.full(len(f0), float(flag))]))
-        frames.append(labels)
-    return {"image": np.concatenate(images).astype(np.float32), "numbers": np.concatenate(numbers),
-            "frame": pd.concat(frames, ignore_index=True), "feature_names": FEATURE_NAMES + ["symbol_flag"]}
+        columns = [f0.to_numpy(dtype=np.float64), np.full((len(f0), 1), float(flag))]
+        if peers:  # two symbol columns: is_ADVANC, is_peer
+            columns.append(np.zeros((len(f0), 1)))
+        numbers.append(np.column_stack(columns))
+        frames.append(labels.assign(is_peer=False))
+    names = FEATURE_NAMES + (["is_second_symbol", "is_peer"] if peers else ["symbol_flag"])
+    data = {"image": np.concatenate(images).astype(np.float32), "numbers": np.concatenate(numbers),
+            "frame": pd.concat(frames, ignore_index=True), "feature_names": names}
+    if missing:
+        data["missing"] = np.concatenate(missing)
+    if peers:
+        extra = _peer_rows(config, population, spec, cutoff)
+        data["image"] = np.concatenate([data["image"], extra["image"]])
+        data["numbers"] = np.concatenate([data["numbers"], extra["numbers"]])
+        data["frame"] = pd.concat([data["frame"], extra["frame"].assign(is_peer=True)], ignore_index=True)
+        data["rows_per_peer"] = extra["rows_per_peer"]
+    return data
 
 
 def _tensor(array: np.ndarray) -> torch.Tensor:
@@ -79,8 +176,17 @@ def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: 
                 mode: str, seed: int, cfg: dict[str, Any]) -> dict[str, Any]:
     """Fit on inner-train `train`, early-stop on `val`, return y-hat for `test` plus diagnostics."""
     image, numbers, y = data["image"], data["numbers"], data["frame"]["y"].to_numpy(dtype=np.float64)
-    row_mean = image[train].mean(axis=(0, 2), keepdims=True)
-    row_std = image[train].std(axis=(0, 2), keepdims=True) + 1e-8
+    channels = image.ndim == 4  # H2 / H3: (N, C, 17, 27); M2 keeps the (N, 17, 27) path untouched
+    missing = data.get("missing")
+    if channels:
+        stats = [(image[r, c].mean(axis=(0, 2)), image[r, c].std(axis=(0, 2)))
+                 for c in range(image.shape[1])
+                 for r in [train[~missing[train, c]] if missing is not None else train]]
+        row_mean = np.stack([m for m, _ in stats])[None, :, :, None]
+        row_std = np.stack([sd for _, sd in stats])[None, :, :, None] + 1e-8
+    else:
+        row_mean = image[train].mean(axis=(0, 2), keepdims=True)
+        row_std = image[train].std(axis=(0, 2), keepdims=True) + 1e-8
     num_mean, num_std = numbers[train].mean(axis=0), numbers[train].std(axis=0) + 1e-8
     head = cfg.get("head", "regression")
     hl = cfg.get("hl_gauss")
@@ -88,13 +194,20 @@ def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: 
     y_scale = float(y[train].std()) if head == "regression" else 1.0
 
     def prep(rows: np.ndarray) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        return (_tensor(((image[rows] - row_mean) / row_std)[:, None]),
+        x = (image[rows] - row_mean) / row_std
+        if channels:
+            if missing is not None:
+                x[missing[rows]] = 0.0  # an absent day is the training mean after standardising
+        else:
+            x = x[:, None]
+        return (_tensor(x),
                 _tensor((numbers[rows] - num_mean) / num_std),
                 _tensor(y[rows] / y_scale if head == "regression" else hl_gauss_targets(y[rows], hl)))
 
     (xi_tr, xn_tr, y_tr), (xi_va, xn_va, y_va), (xi_te, xn_te, _) = prep(train), prep(val), prep(test)
     torch.manual_seed(seed)
-    net = SpectrogramNet(mode, n_numbers=numbers.shape[1], n_out=1 if head == "regression" else hl["bins"])
+    net = SpectrogramNet(mode, n_numbers=numbers.shape[1], n_out=1 if head == "regression" else hl["bins"],
+                         n_channels=image.shape[1] if channels else 1)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg["lr"], weight_decay=cfg["weight_decay"])
     if head == "regression":
         loss_fn = nn.MSELoss()
@@ -165,9 +278,12 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
     for fold in folds:
         parts = inner_split(fold["train_dates"], config["inner_split"]["val_share"],
                             config["inner_split"]["gap_sessions"])
-        rows = {name: np.flatnonzero(frame["origin"].isin(pd.to_datetime(dates).date).to_numpy())
-                for name, dates in (("train", parts["inner_train"]), ("val", parts["inner_val"]),
-                                    ("test", fold["validation_dates"]))}
+        # peer rows (H4) are training-only; early stopping and scoring see KBANK / ADVANC only
+        on = lambda dates: frame["origin"].isin(pd.to_datetime(dates).date).to_numpy()
+        target = ~frame["is_peer"].to_numpy(dtype=bool)
+        rows = {"train": np.flatnonzero(on(parts["inner_train"])),
+                "val": np.flatnonzero(on(parts["inner_val"]) & target),
+                "test": np.flatnonzero(on(fold["validation_dates"]) & target)}
         for mode in MODES:
             for seed in config["seeds"]:
                 result = fit_predict(data, rows["train"], rows["val"], rows["test"], mode, seed, cfg)

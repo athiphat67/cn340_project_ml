@@ -1,6 +1,6 @@
 # Task 3 v6 — Spectrogram CNN
 
-- Status: `M0` **DONE** (2026-10-17) — ภาพครบ 1,118 วัน/หุ้น, population ตรง v5.3 · M1 **DONE** (2026-10-17) — B0 + protocol ล็อก, v5.3 ทั้ง 13 โมเดลไม่ผ่านเกณฑ์ D7 เทียบ B0 · M2 **DONE** (2026-10-17) — วงจรครบ 36 โมเดล, hybrid ≈ B0 (KBANK −0.02%, ADVANC −0.53%), H1 และ H5 ไม่ผ่าน · M3 **IN PROGRESS** — H6 เสร็จ (ADVANC ผ่าน แต่เท่ากับ drift คงที่; KBANK ไม่ผ่าน), H2–H4 รอ design
+- Status: `M0` **DONE** (2026-10-17) — ภาพครบ 1,118 วัน/หุ้น, population ตรง v5.3 · M1 **DONE** (2026-10-17) — B0 + protocol ล็อก, v5.3 ทั้ง 13 โมเดลไม่ผ่านเกณฑ์ D7 เทียบ B0 · M2 **DONE** (2026-10-17) — วงจรครบ 36 โมเดล, hybrid ≈ B0 (KBANK −0.02%, ADVANC −0.53%), H1 และ H5 ไม่ผ่าน · M3 **DONE** (2026-10-17) — H1–H6 ครบ: H2, H3, H4 ไม่ผ่าน, H5 ไม่ผ่านทุกการเทียบ, H6 ผสม (ADVANC ผ่านแต่เท่ากับ drift) · ถัดไป M4
 - Opened: `2026-10-17`
 - Symbols: `KBANK`, `ADVANC` (เป้าหมาย) · peer 1m สำหรับเทรนร่วมตาม D5
 
