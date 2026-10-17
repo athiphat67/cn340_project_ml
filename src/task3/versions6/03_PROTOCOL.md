@@ -68,6 +68,8 @@ Metric หลักคือ pooled row-level price RMSE หน่วยบา�
 4. pooled MAE แย่กว่าตัวเทียบไม่เกิน 1%
 5. ทุก seed มี pooled RMSE ต่ำกว่าตัวเทียบ
 
+**ตัวเทียบที่สุ่มได้** (เช่น H5): ใช้ค่าเฉลี่ย 3 seed ของตัวเทียบเป็นตัวเทียบเดียว และข้อ 5 เทียบแต่ละ seed กับค่าเฉลี่ยนั้น (เพิ่มตอน M2, [05_M2_REPORT.md](05_M2_REPORT.md) §4)
+
 Secondary (รายงาน ไม่ตัดสิน): MAE, median AE, P95 AE, mean signed error, RMSE skill = 1 − RMSE/RMSE_B0, ผลราย fold ที่ `score` คำนวณให้แล้ว · ทิศทางของ `C_n(t) − L_t`, DM test และ block bootstrap เพิ่มใน M3 ถ้าต้องใช้
 
 ## 4. Baseline ที่ต้องชนะ

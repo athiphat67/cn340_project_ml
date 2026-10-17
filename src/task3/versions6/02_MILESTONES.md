@@ -7,7 +7,7 @@
 | **M-PRE** ตั้งโจทย์ | ตัดสินใจ D1–D11, อ่าน paper | ทุก decision ใน README เป็น `LOCKED` | `DONE` 2026-10-17 (16 paper · ticket 01, 02) |
 | **M0** ตรวจข้อมูล | โหลดแท่ง 1m, เช็กแท่งหาย, ช่วงพักเที่ยง, วัน XD, วันครึ่งวัน | รายงานสั้น ๆ ว่าข้อมูลมีปัญหาอะไรและแก้อย่างไร + วาด spectrogram ตัวอย่างวันนิ่ง/วันผันผวน | `DONE` 2026-10-17 · [04_M0_REPORT.md](04_M0_REPORT.md) |
 | **M1** Label + baseline | สร้าง label ตาม D1, fold ตาม D8, คำนวณ baseline ตาม D6, เขียน `03_PROTOCOL.md` | ตัวเลข baseline ที่ทุกโมเดลต้องชนะ + protocol ล็อก | `DONE` 2026-10-17 · [03_PROTOCOL.md](03_PROTOCOL.md) |
-| **M2** End-to-end แรก | hybrid ตาม D2–D9, D11 รันครบ pipeline บนทุก fold × 3 seed พร้อมตัวเทียบ D6 | ได้ผล validation แม้จะแย่ ขอแค่ครบวงจร และกลายเป็น config อ้างอิงของ M3 | `NOT_STARTED` |
+| **M2** End-to-end แรก | hybrid ตาม D2–D9, D11 รันครบ pipeline บนทุก fold × 3 seed พร้อมตัวเทียบ D6 | ได้ผล validation แม้จะแย่ ขอแค่ครบวงจร และกลายเป็น config อ้างอิงของ M3 | `DONE` 2026-10-17 · [05_M2_REPORT.md](05_M2_REPORT.md) |
 | **M3** การทดลอง | รัน H1–H6 ทีละข้อ (เปลี่ยนตัวแปรเดียวจาก hybrid) | ตาราง ablation (mean ± std ≥3 seed) | `NOT_STARTED` |
 | **M4** ความทนทาน | เพิ่ม seed, ดูผลราย fold, ทดสอบกับหุ้น peer ที่ไม่ได้เทรน | ผลยังคงอยู่ ไม่ใช่โชค | `NOT_STARTED` |
 | **M5** สรุปผล | เปิดชุดทดสอบ (reuse) ครั้งเดียว, วิเคราะห์ว่าทำไมได้หรือไม่ได้ผล | รายงานหรือสไลด์ | `NOT_STARTED` |
