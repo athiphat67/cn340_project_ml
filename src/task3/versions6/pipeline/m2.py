@@ -259,9 +259,27 @@ def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: 
     # "zero" baseline: y-hat = 0 for regression; the training-label average distribution for HL-Gauss
     zero_loss = (float(np.mean(y_va.numpy() ** 2)) if head == "regression"
                  else float(-(y_va * torch.log(y_tr.mean(dim=0, keepdim=True).clamp_min(1e-12))).sum(dim=1).mean()))
-    return {"y_hat": y_hat, "y_hat_extra": y_hat_extra, "epochs_run": epoch + 1, "best_epoch": best_epoch,
+    state = {"state_dict": copy.deepcopy(net.state_dict()), "mode": mode, "head": head, "n_numbers": numbers.shape[1],
+             "n_out": 1 if head == "regression" else hl["bins"], "n_channels": image.shape[1] if channels else 1,
+             "row_mean": row_mean, "row_std": row_std, "num_mean": num_mean, "num_std": num_std, "y_scale": y_scale}
+    return {"y_hat": y_hat, "y_hat_extra": y_hat_extra, "state": state, "epochs_run": epoch + 1, "best_epoch": best_epoch,
             "inner_val_mse": best, "inner_val_zero_mse": zero_loss,
             "parameters": int(sum(p.numel() for p in net.parameters())), "y_scale": y_scale}
+
+
+def predict_from_state(state: dict[str, Any], image: np.ndarray, numbers: np.ndarray) -> np.ndarray:
+    """y-hat of a stopped network saved by `fit_predict` (M5 stage B), same scaling as at fit time."""
+    if state["head"] != "regression":
+        raise ValueError("M5 scores the M2 regression head only")
+    net = SpectrogramNet(state["mode"], n_numbers=state["n_numbers"], n_out=state["n_out"],
+                         n_channels=state["n_channels"])
+    net.load_state_dict(state["state_dict"])
+    net.eval()
+    x = (image - state["row_mean"]) / state["row_std"]
+    with torch.no_grad():
+        out = net(_tensor(x if image.ndim == 4 else x[:, None]),
+                  _tensor((numbers - state["num_mean"]) / state["num_std"]))
+    return out.numpy().astype(np.float64) * state["y_scale"]
 
 
 def mean_score(scores: list[dict[str, Any]]) -> dict[str, Any]:
@@ -319,7 +337,7 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
                     mode=mode, seed=seed,
                     predicted=test["last_close"].to_numpy() * np.exp(result["y_hat"])))
                 runs.append({"fold": fold["fold_id"], "mode": mode, "seed": seed,
-                             **{k: v for k, v in result.items() if k not in ("y_hat", "y_hat_extra")},
+                             **{k: v for k, v in result.items() if k not in ("y_hat", "y_hat_extra", "state")},
                              "n_train": len(rows["train"]), "n_val": len(rows["val"]),
                              "n_test": len(rows["test"])})
                 print(f"fold {fold['fold_id']} {mode:7s} seed {seed}: epochs {result['epochs_run']:3d} "
