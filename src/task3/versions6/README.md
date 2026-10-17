@@ -1,6 +1,6 @@
 # Task 3 v6 — Spectrogram CNN
 
-- Status: `M0` **DONE** (2026-10-17) — ภาพครบ 1,118 วัน/หุ้น, population ตรง v5.3 · ถัดไป M1 (ยังไม่มีผลโมเดล)
+- Status: `M0` **DONE** (2026-10-17) — ภาพครบ 1,118 วัน/หุ้น, population ตรง v5.3 · M1 **DONE** (2026-10-17) — B0 + protocol ล็อก, v5.3 ทั้ง 13 โมเดลไม่ผ่านเกณฑ์ D7 เทียบ B0 · ถัดไป M2 (ยังไม่มีผลโมเดล v6)
 - Opened: `2026-10-17`
 - Symbols: `KBANK`, `ADVANC` (เป้าหมาย) · peer 1m สำหรับเทรนร่วมตาม D5
 
@@ -30,7 +30,7 @@ EXPERIMENT_LOG.md      ทุกการรัน: config, seed, ผล validat
 04_M0_REPORT.md        M0: ตรวจข้อมูลและสร้างภาพ
 ```
 
-`03_PROTOCOL.md` (label, baseline, metric, fold ที่ล็อกแล้ว) จะเขียนใน M1 หลัง D1a, D6–D8 ล็อก
+[03_PROTOCOL.md](03_PROTOCOL.md) (label, baseline, metric, fold ที่ล็อกแล้ว) เขียนใน M1
 โค้ดอยู่ใน `pipeline/` (เริ่ม M0) และค่าที่เปลี่ยนได้อยู่ใน `configs/`
 
 ## Decision register
