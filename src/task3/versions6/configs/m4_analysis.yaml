@@ -1,0 +1,21 @@
+milestone: "M4-analysis"   # reads finished M4 runs only; tests fixed in 08_M4_REPORT.md §0
+
+symbols: ["KBANK", "ADVANC"]
+labels: "artifacts/task3/v6/v6-m1-20261017-a/m1/labels.parquet"
+fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+
+runs:  # 10 seeds each
+  M4ref: "artifacts/task3/v6/v6-m4-ref-20261017-a/m4/predictions.parquet"
+  M4H6: "artifacts/task3/v6/v6-m4-h6-20261017-a/m4/predictions.parquet"
+  M4H4: "artifacts/task3/v6/v6-m4-h4-20261017-a/m4/predictions.parquet"
+duplicates: []
+peer_predictions: "artifacts/task3/v6/v6-m4-ref-20261017-a/m4/peer_predictions.parquet"
+
+newey_west_lag: 10
+bootstrap:
+  block: 10
+  resamples: 5000
+  seed: 340
+
+artifacts:
+  root: "artifacts/task3/v6"

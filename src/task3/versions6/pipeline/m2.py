@@ -79,12 +79,13 @@ def _prior_day_stack(bars: pd.DataFrame, population: pd.DataFrame, spec: ImageSp
     return stack, missing
 
 
-def _peer_rows(config: dict[str, Any], population: pd.DataFrame, spec: ImageSpec, cutoff: time) -> dict[str, Any]:
-    """H4: training-only rows of the peer stocks. Official close = the closing_label bar's close, which
+def _peer_rows(root: str, population: pd.DataFrame, spec: ImageSpec, cutoff: time,
+               flags: list[float]) -> dict[str, Any]:
+    """Rows of the peer stocks: training-only in H4, scored as unseen stocks in M4. `flags` are the
+    symbol columns given to every peer row. Official close = the closing_label bar's close, which
     equals official_daily on every day KBANK / ADVANC have one (M3 check: 0 mismatches)."""
-    peers = config["peers"]
     images, numbers, frames, counts = [], [], [], {}
-    for path in sorted(Path(peers["root"]).glob("*_1m.parquet")):
+    for path in sorted(Path(root).glob("*_1m.parquet")):
         symbol = path.name.split("_")[0]
         bars = _read_development(path)
         closing = bars.loc[bars["session"] == "closing_label"].sort_values("timestamp")
@@ -99,11 +100,17 @@ def _peer_rows(config: dict[str, Any], population: pd.DataFrame, spec: ImageSpec
         if sub.empty:
             continue
         images.append(build_symbol(bars, sub, spec)[0])
-        flags = np.column_stack([np.zeros(len(sub)), np.ones(len(sub))])
-        numbers.append(np.column_stack([f0.reindex(sub["origin"]).to_numpy(dtype=np.float64), flags]))
+        numbers.append(np.column_stack([f0.reindex(sub["origin"]).to_numpy(dtype=np.float64),
+                                        np.tile(np.asarray(flags, dtype=np.float64), (len(sub), 1))]))
         frames.append(build_labels(bars, daily, sub.assign(validation_fold=-1), symbol, cutoff))
     return {"image": np.concatenate(images).astype(np.float32), "numbers": np.concatenate(numbers),
             "frame": pd.concat(frames, ignore_index=True), "rows_per_peer": counts}
+
+
+def _spec(config: dict[str, Any]) -> ImageSpec:
+    img = config["image"]
+    return ImageSpec(cutoff=time.fromisoformat(img["cutoff"]), window=img["window"],
+                     stft_window=img["stft_window"], hop=img["hop"], eps=img["eps"])
 
 
 def assemble(config: dict[str, Any]) -> dict[str, Any]:
@@ -112,8 +119,7 @@ def assemble(config: dict[str, Any]) -> dict[str, Any]:
     Config switches, one per M3 hypothesis: image.volume (H2), image.days (H3), peers (H4)."""
     cutoff = time.fromisoformat(config["label"]["cutoff"])
     img = config["image"]
-    spec = ImageSpec(cutoff=time.fromisoformat(img["cutoff"]), window=img["window"],
-                     stft_window=img["stft_window"], hop=img["hop"], eps=img["eps"])
+    spec = _spec(config)
     population = load_population(config)
     root = Path(config["data"]["snapshot_root"])
     daily = _read_development(root / "official_daily.parquet")
@@ -145,7 +151,7 @@ def assemble(config: dict[str, Any]) -> dict[str, Any]:
     if missing:
         data["missing"] = np.concatenate(missing)
     if peers:
-        extra = _peer_rows(config, population, spec, cutoff)
+        extra = _peer_rows(peers["root"], population, spec, cutoff, [0.0, 1.0])
         data["image"] = np.concatenate([data["image"], extra["image"]])
         data["numbers"] = np.concatenate([data["numbers"], extra["numbers"]])
         data["frame"] = pd.concat([data["frame"], extra["frame"].assign(is_peer=True)], ignore_index=True)
@@ -173,8 +179,12 @@ def hl_gauss_targets(y: np.ndarray, hl: dict[str, Any]) -> np.ndarray:
 
 
 def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: np.ndarray,
-                mode: str, seed: int, cfg: dict[str, Any]) -> dict[str, Any]:
-    """Fit on inner-train `train`, early-stop on `val`, return y-hat for `test` plus diagnostics."""
+                mode: str, seed: int, cfg: dict[str, Any],
+                extra: tuple[np.ndarray, np.ndarray] | None = None) -> dict[str, Any]:
+    """Fit on inner-train `train`, early-stop on `val`, return y-hat for `test` plus diagnostics.
+
+    `extra` = raw (image, numbers) of rows outside `data` (M4 unseen peers); they are scaled with the
+    same inner-train statistics and predicted by the same stopped network as `test`."""
     image, numbers, y = data["image"], data["numbers"], data["frame"]["y"].to_numpy(dtype=np.float64)
     channels = image.ndim == 4  # H2 / H3: (N, C, 17, 27); M2 keeps the (N, 17, 27) path untouched
     missing = data.get("missing")
@@ -235,14 +245,21 @@ def fit_predict(data: dict[str, Any], train: np.ndarray, val: np.ndarray, test: 
             break
     net.load_state_dict(best_state)
     net.eval()
+    decode = lambda out: (out.numpy().astype(np.float64) * y_scale if head == "regression"
+                          else (torch.softmax(out, dim=1) @ centers).numpy().astype(np.float64))
     with torch.no_grad():
-        out = net(xi_te, xn_te)
-        y_hat = (out.numpy().astype(np.float64) * y_scale if head == "regression"
-                 else (torch.softmax(out, dim=1) @ centers).numpy().astype(np.float64))
+        y_hat = decode(net(xi_te, xn_te))
+        y_hat_extra = None
+        if extra is not None:
+            if channels and missing is not None:
+                raise ValueError("extra rows are not supported with absent-day channels")
+            xe = (extra[0] - row_mean) / row_std
+            y_hat_extra = decode(net(_tensor(xe if channels else xe[:, None]),
+                                     _tensor((extra[1] - num_mean) / num_std)))
     # "zero" baseline: y-hat = 0 for regression; the training-label average distribution for HL-Gauss
     zero_loss = (float(np.mean(y_va.numpy() ** 2)) if head == "regression"
                  else float(-(y_va * torch.log(y_tr.mean(dim=0, keepdim=True).clamp_min(1e-12))).sum(dim=1).mean()))
-    return {"y_hat": y_hat, "epochs_run": epoch + 1, "best_epoch": best_epoch,
+    return {"y_hat": y_hat, "y_hat_extra": y_hat_extra, "epochs_run": epoch + 1, "best_epoch": best_epoch,
             "inner_val_mse": best, "inner_val_zero_mse": zero_loss,
             "parameters": int(sum(p.numel() for p in net.parameters())), "y_scale": y_scale}
 
@@ -272,9 +289,12 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
     frame = data["frame"]
     folds = json.loads(Path(config["population"]["fold_manifest"]).read_text())["folds"]
     cfg = config["train"]
+    scored = config.get("score_peers")  # M4: peers never trained on, scored on the outer-validation days
+    peers = (_peer_rows(scored["root"], load_population(config), _spec(config),
+                        time.fromisoformat(config["label"]["cutoff"]), [scored["symbol_flag"]]) if scored else None)
     out.mkdir(parents=True)
 
-    records, runs = [], []
+    records, runs, peer_records = [], [], []
     for fold in folds:
         parts = inner_split(fold["train_dates"], config["inner_split"]["val_share"],
                             config["inner_split"]["gap_sessions"])
@@ -284,15 +304,22 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
         rows = {"train": np.flatnonzero(on(parts["inner_train"])),
                 "val": np.flatnonzero(on(parts["inner_val"]) & target),
                 "test": np.flatnonzero(on(fold["validation_dates"]) & target)}
+        peer_rows = (np.flatnonzero(peers["frame"]["origin"].isin(pd.to_datetime(fold["validation_dates"]).date)
+                                    .to_numpy()) if peers else None)
         for mode in MODES:
             for seed in config["seeds"]:
-                result = fit_predict(data, rows["train"], rows["val"], rows["test"], mode, seed, cfg)
+                result = fit_predict(data, rows["train"], rows["val"], rows["test"], mode, seed, cfg,
+                                     extra=(peers["image"][peer_rows], peers["numbers"][peer_rows]) if peers else None)
+                if peers:
+                    peer_records.append(peers["frame"].iloc[peer_rows][["symbol", "origin", "target", "last_close",
+                                                                        "target_close", "y"]]
+                                        .assign(fold=fold["fold_id"], mode=mode, seed=seed, y_hat=result["y_hat_extra"]))
                 test = frame.iloc[rows["test"]]
                 records.append(test[KEYS + ["last_close", "target_close"]].assign(
                     mode=mode, seed=seed,
                     predicted=test["last_close"].to_numpy() * np.exp(result["y_hat"])))
                 runs.append({"fold": fold["fold_id"], "mode": mode, "seed": seed,
-                             **{k: v for k, v in result.items() if k != "y_hat"},
+                             **{k: v for k, v in result.items() if k not in ("y_hat", "y_hat_extra")},
                              "n_train": len(rows["train"]), "n_val": len(rows["val"]),
                              "n_test": len(rows["test"])})
                 print(f"fold {fold['fold_id']} {mode:7s} seed {seed}: epochs {result['epochs_run']:3d} "
@@ -300,6 +327,8 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
                       f"(zero-pred {result['inner_val_zero_mse']:.4f})", flush=True)
     predictions = pd.concat(records, ignore_index=True)
     predictions.to_parquet(out / "predictions.parquet", index=False)
+    if peers:
+        pd.concat(peer_records, ignore_index=True).to_parquet(out / "peer_predictions.parquet", index=False)
 
     summary: dict[str, Any] = {"run_id": run_id, "seeds": config["seeds"], "runs": runs, "symbols": {}}
     for symbol in config["symbols"]:

@@ -172,3 +172,12 @@ def test_multi_channel_path_learns_and_ignores_absent_days() -> None:
     result = fit_predict(data, *SPLIT, "image", 340, CFG)
     assert result["inner_val_mse"] < 0.7 * result["inner_val_zero_mse"]
     assert sum(p.numel() for p in SpectrogramNet("hybrid", n_channels=3).parameters()) == 14305 + 2 * 72
+
+
+def test_extra_rows_get_the_same_scaling_and_network_as_test_rows() -> None:
+    data = _data()
+    test = SPLIT[2]
+    plain = fit_predict(data, *SPLIT, "hybrid", 340, CFG)
+    with_extra = fit_predict(data, *SPLIT, "hybrid", 340, CFG, extra=(data["image"][test], data["numbers"][test]))
+    assert np.array_equal(plain["y_hat"], with_extra["y_hat"])                 # scoring extra rows changes nothing
+    assert np.allclose(with_extra["y_hat_extra"], with_extra["y_hat"], atol=1e-6)  # same rows -> same answer

@@ -90,6 +90,59 @@ def compare(se_c: np.ndarray, se_b: np.ndarray, idx: np.ndarray, lag: int) -> di
             "boot_p": float(np.mean(centred <= d.mean()))}
 
 
+def peer_analysis(path: str, lag: int, block: int, resamples: int, seed: int) -> dict[str, Any]:
+    """M4 T2 on unseen peers (pre-registered in 08_M4_REPORT.md §0). Error in log-return units so stocks
+    at different price levels weigh the same; every peer of a day is resampled together."""
+    frame = pd.read_parquet(path)
+    rows = frame.groupby(["mode", "symbol", "origin"]).agg(y=("y", "first"), y_hat=("y_hat", "mean"),
+                                                           fold=("fold", "first")).reset_index()
+    days = np.array(sorted(rows["origin"].unique()))
+    day_of = {d: i for i, d in enumerate(days)}
+    idx = block_indices(len(days), block, resamples, seed)
+
+    def daily(values: pd.Series, origin: pd.Series) -> np.ndarray:
+        return np.bincount(origin.map(day_of).to_numpy(), weights=values.to_numpy(), minlength=len(days))
+
+    by_mode = {m: g.set_index(["symbol", "origin"]).sort_index() for m, g in rows.groupby("mode")}
+    any_mode = next(iter(by_mode.values()))
+    origin = any_mode.index.get_level_values("origin").to_series(index=any_mode.index)
+    count = daily(pd.Series(1.0, index=any_mode.index), origin)
+    sq_b0 = daily(any_mode["y"] ** 2, origin)
+
+    def versus(cand: str, comp: str | None) -> dict[str, float]:
+        sq_c = daily((by_mode[cand]["y_hat"] - by_mode[cand]["y"]) ** 2, origin)
+        sq_r = sq_b0 if comp is None else daily((by_mode[comp]["y_hat"] - by_mode[comp]["y"]) ** 2, origin)
+        stat, p = dm((sq_c - sq_r) / count, lag)
+        boot = 1 - np.sqrt(sq_c[idx].sum(axis=1) / sq_r[idx].sum(axis=1))
+        return {"skill": float(1 - np.sqrt(sq_c.sum() / sq_r.sum())), "ci_low": float(np.quantile(boot, 0.025)),
+                "ci_high": float(np.quantile(boot, 0.975)), "dm_stat": stat, "dm_p": p}
+
+    def ranking(mode: str) -> dict[str, float]:
+        g = by_mode[mode].reset_index()
+        key = [g["symbol"], g["fold"]]
+        a = (g["y_hat"] - g.groupby(key)["y_hat"].transform("mean")).to_numpy()
+        b = (g["y"] - g.groupby(key)["y"].transform("mean")).to_numpy()
+        o = g["origin"]
+        sab, saa, sbb = (daily(pd.Series(v), o) for v in (a * b, a * a, b * b))
+        r = float(sab.sum() / np.sqrt(saa.sum() * sbb.sum()))
+        boot = sab[idx].sum(axis=1) / np.sqrt(saa[idx].sum(axis=1) * sbb[idx].sum(axis=1))
+        return {"corr_within": r, "ci_low": float(np.quantile(boot, 0.025)), "ci_high": float(np.quantile(boot, 0.975)),
+                "p": float(np.mean(boot - r >= r))}
+
+    per_peer = {}
+    for symbol, g in rows.groupby("symbol"):
+        piv = g.pivot_table(index="origin", columns="mode", values=["y_hat", "y"], aggfunc="first")
+        y = piv["y"].iloc[:, 0]
+        per_peer[symbol] = {"rows": int(len(y)), **{m: float(1 - np.sqrt(((piv["y_hat"][m] - y) ** 2).mean() / (y ** 2).mean()))
+                                                    for m in piv["y_hat"].columns}}
+    return {"rows": int(count.sum()), "days": len(days), "peers": int(rows["symbol"].nunique()),
+            "P1_hybrid_vs_b0": versus("hybrid", None), "P2_hybrid_vs_numbers": versus("hybrid", "numbers"),
+            "P3_numbers_ranking": ranking("numbers"),
+            "report": {"numbers_vs_b0": versus("numbers", None), "image_vs_b0": versus("image", None),
+                       "hybrid_ranking": ranking("hybrid"), "image_ranking": ranking("image")},
+            "skill_per_peer": per_peer}
+
+
 def run(config_path: Path, run_id: str) -> dict[str, Any]:
     config = yaml.safe_load(config_path.read_text())
     out = Path(config["artifacts"]["root"]) / run_id / "m3_analysis"
@@ -151,7 +204,8 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
         idx = block_indices(len(t), bs["block"], bs["resamples"], bs["seed"])
         for name in config["runs"]:
             if (name, "hybrid", symbol) in runs:
-                numbers = runs.get((name, "numbers", symbol), runs[("M2", "numbers", symbol)])
+                key = (name, "numbers", symbol)  # H2/H3 numbers-only is a duplicate of the first run's
+                numbers = runs[key] if key in runs else runs[(next(iter(config["runs"])), "numbers", symbol)]
                 h5.append({"symbol": symbol, "run": name, **compare(per_day(t, runs[(name, "hybrid", symbol)])["se"].to_numpy(),
                                                                        per_day(t, numbers)["se"].to_numpy(), idx, lag)})
     summary = {"run_id": run_id, "tests": len(keys), "m_eff_all": m_eff, "m_eff_by_symbol": by_symbol,
@@ -159,6 +213,8 @@ def run(config_path: Path, run_id: str) -> dict[str, Any]:
                "corr_median_cross_symbol": float(np.median(off[~same_symbol])),
                "table": family.to_dict("records") + table[table["run"] == "drift"].to_dict("records"),
                "h5_hybrid_vs_numbers": h5}
+    if config.get("peer_predictions"):
+        summary["peers"] = peer_analysis(config["peer_predictions"], lag, bs["block"], bs["resamples"], bs["seed"])
     out.mkdir(parents=True)
     (out / "summary.json").write_text(json.dumps(summary, indent=2, default=str))
     return summary
@@ -170,7 +226,7 @@ def main() -> int:
     parser.add_argument("--run-id", required=True)
     args = parser.parse_args()
     s = run(args.config, args.run_id)
-    print(json.dumps({k: v for k, v in s.items() if k not in ("table", "h5_hybrid_vs_numbers")}, indent=2))
+    print(json.dumps({k: v for k, v in s.items() if k not in ("table", "h5_hybrid_vs_numbers", "peers")}, indent=2))
     return 0
 
 
