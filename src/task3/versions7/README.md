@@ -1,6 +1,6 @@
 # Task 3 v7 — ชนะ B0 อย่างซื่อตรง: XD + shrinkage + spectrogram ไร้ bounce (ข้อมูลทั้งวัน)
 
-- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · `M0` รอบแรก DONE 2026-10-18 ([01_M0_REPORT.md](01_M0_REPORT.md)) · `DATA` **DONE** 2026-10-18 ([02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md), E13) · `M0` รอบ 2 (รวม E13) **DONE** 2026-10-18 · `M0-R` ตรวจ M0 **DONE** 2026-10-18 ([03_M0_REVIEW.md](03_M0_REVIEW.md)) · `E14` (M1-a ถึง M1-h) `LOCKED` 2026-10-18 · `M1` เทรนครบ + `E15` λ = 0.2 ทุกโมเดล, variant = V-C `LOCKED` 2026-10-18 · ถัดไป: รายงาน `05_M1_REPORT.md` แล้วเริ่ม M2 · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) และเช็กราคาลดวัน XD แล้ว (E4-c)
+- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · `M0` รอบแรก DONE 2026-10-18 ([01_M0_REPORT.md](01_M0_REPORT.md)) · `DATA` **DONE** 2026-10-18 ([02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md), E13) · `M0` รอบ 2 (รวม E13) **DONE** 2026-10-18 · `M0-R` ตรวจ M0 **DONE** 2026-10-18 ([03_M0_REVIEW.md](03_M0_REVIEW.md)) · `E14` (M1-a ถึง M1-h) `LOCKED` 2026-10-18 · `M1` เทรนครบ + `E15` λ = 0.2 ทุกโมเดล, variant = V-C `LOCKED` 2026-10-18 · `M1` **DONE** 2026-10-18 ([05_M1_REPORT.md](05_M1_REPORT.md)) · ถัดไป: ล็อก M2-a ถึง M2-c แล้วเริ่ม M2 · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) และเช็กราคาลดวัน XD แล้ว (E4-c)
 - Symbols: `KBANK`, `ADVANC`
 - ที่มา: [00_DIRECTION_SOURCE.md](00_DIRECTION_SOURCE.md) (ผล research ทิศทาง v7) + การเปลี่ยนของเจ้าของ 2026-10-18 ด้านล่าง
 
@@ -85,8 +85,8 @@ research doc เขียนโดยสมมติว่ายังตัด�
 | Milestone | สถานะ |
 |---|---|
 | M-PRE · DATA · M0 · M0-R | `DONE` 2026-10-18 |
-| M1 เทรนบน dev, λ, variant | เทรนครบ · λ และ variant `LOCKED` (E15) · เหลือรายงาน |
-| M2 pre-registration | ภายใน 2026-10-25 |
+| M1 เทรนบน dev, λ, variant | `DONE` 2026-10-18 · λ = 0.2, V-C (E15) · [รายงาน](05_M1_REPORT.md) |
+| M2 pre-registration | `NEXT` · ภายใน 2026-10-25 · ต้องล็อก M2-a ถึง M2-c ก่อน |
 | M3 ให้คะแนนครั้งเดียว | หลังตลาดปิด 2026-11-20 |
 | M4 รายงาน | ~2026-11-26 |
 

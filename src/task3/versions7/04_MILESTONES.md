@@ -12,8 +12,8 @@
 | **DATA** ข้อมูลเพิ่ม | 1m ปี 2017–2020 เป็นแถวเทรน + ledger 2017–2020 (E13) | ไฟล์ตรง SHA ต้นทาง · กฎ E13-c คัดวันแล้ว | Sonnet | `DONE` 2026-10-18 · [02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md) |
 | **M0** ข้อมูล + ภาพ + label | fork pipeline v6, label ทั้งวัน, ภาพ raw / V-A / V-C, ledger XD, diagnostic | population ตรง v5.3 · ATC = ราคาปิดทางการ · run ซ้ำได้ผลเดิม | Sonnet | `DONE` 2026-10-18 · [01_M0_REPORT.md](01_M0_REPORT.md) · run `v7-m0-20261018-c` |
 | **M0-R** ตรวจ M0 | คำนวณซ้ำจากข้อมูลที่ตัดที่วัน t, label XD, จุดตัด 16:30 | ไม่มี leakage · รายการที่ M1 ต้องทำให้ถูก | Opus xhigh | `DONE` 2026-10-18 · [03_M0_REVIEW.md](03_M0_REVIEW.md) |
-| **M1** เทรนบน dev | ทุกขั้นของตาราง decomposition บน 4 fold · ประมาณ λ · เลือก variant | ดู [§M1 เกณฑ์จบ](#เกณฑ์จบ-m1) · λ และ variant `LOCKED` ใน README | Sonnet high เขียน/รัน · Opus xhigh เลือก λ, variant | เทรนครบ · λ, variant `LOCKED` 2026-10-18 (E15) · เหลือ `05_M1_REPORT.md` |
-| **M2** Pre-registration | เทรนโมเดลสุดท้าย, เขียนโค้ดให้คะแนน, ล็อกทุกอย่างด้วย commit | commit ล็อก **ภายใน 2026-10-25** | Opus xhigh | — |
+| **M1** เทรนบน dev | ทุกขั้นของตาราง decomposition บน 4 fold · ประมาณ λ · เลือก variant | ดู [§M1 เกณฑ์จบ](#เกณฑ์จบ-m1) · λ และ variant `LOCKED` ใน README | Sonnet high เขียน/รัน · Opus xhigh เลือก λ, variant | `DONE` 2026-10-18 · [05_M1_REPORT.md](05_M1_REPORT.md) · run `v7-m1-20261018-a` · λ = 0.2, V-C (E15) |
+| **M2** Pre-registration | เทรนโมเดลสุดท้าย, เขียนโค้ดให้คะแนน, ล็อกทุกอย่างด้วย commit | commit ล็อก **ภายใน 2026-10-25** | Opus xhigh | `NEXT` |
 | ช่วงรอ | 2026-10-26 → ตลาดปิด 2026-11-20 | ไม่เปิดข้อมูลราคาใหม่ | — | — |
 | **M3** ให้คะแนนครั้งเดียว | ดาวน์โหลดครั้งเดียว ให้คะแนนครั้งเดียว | ตาราง decomposition + H1–H3 + คำตัดสิน E12 บนชุดใหม่ | Opus xhigh | — |
 | **M4** รายงาน | รายงานสุดท้าย + power/MDE + สไลด์ | ส่ง **~2026-11-26** | Sonnet high | — |
@@ -121,7 +121,7 @@
 - [x] λ ของทุกโมเดลอยู่ในกริด และมี slope ก่อนปัดบันทึกไว้
 - [x] variant ล็อกตามกฎ M1-h และ README เปลี่ยนเป็น `LOCKED` (E15: V-C)
 - [x] ตาราง decomposition บน dev ครบทุกแถว รวม sensitivity (`decomposition.csv`)
-- [ ] `05_M1_REPORT.md` + แถว EXPERIMENT_LOG + สถานะใน README และไฟล์นี้
+- [x] `05_M1_REPORT.md` + แถว EXPERIMENT_LOG + สถานะใน README และไฟล์นี้
 
 ### กฎหยุด
 
