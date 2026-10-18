@@ -1,6 +1,6 @@
 # Task 3 v7 — ชนะ B0 อย่างซื่อตรง: XD + shrinkage + spectrogram ไร้ bounce (ข้อมูลทั้งวัน)
 
-- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · ถัดไป M0 (ยังไม่มีโค้ด) · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) · เหลือเช็กราคาลดวัน XD (E4-c) ใน M0
+- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · `M0` **DONE** 2026-10-18 ([01_M0_REPORT.md](01_M0_REPORT.md)) · ถัดไป M1 · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) และเช็กราคาลดวัน XD แล้ว (E4-c)
 - Symbols: `KBANK`, `ADVANC`
 - ที่มา: [00_DIRECTION_SOURCE.md](00_DIRECTION_SOURCE.md) (ผล research ทิศทาง v7) + การเปลี่ยนของเจ้าของ 2026-10-18 ด้านล่าง
 
@@ -80,7 +80,7 @@ research doc เขียนโดยสมมติว่ายังตัด�
 | Milestone | งาน | เกณฑ์จบ |
 |---|---|---|
 | M-PRE | ล็อก E3–E12 | `DONE` 2026-10-18 |
-| M0 | fork pipeline v6 → `versions7/pipeline/`, ภาพ/label ทั้งวันบน dev, ledger XD + วันประกาศ, diagnostic lag-1 autocorr + สเปกตรัมของภาพ v6 / V-A / V-C | B0 ใหม่บน dev + ledger ตรวจแล้ว + ตาราง diagnostic (รายงาน ไม่ใช่เกณฑ์) |
+| M0 | fork pipeline v6 → `versions7/pipeline/`, ภาพ/label ทั้งวันบน dev, ledger XD + วันประกาศ, diagnostic lag-1 autocorr + สเปกตรัมของภาพ v6 / V-A / V-C | `DONE` 2026-10-18 ([รายงาน](01_M0_REPORT.md)) |
 | M1 | เทรนบน dev ทุกขั้นของตาราง decomposition, ประมาณ λ | λ ล็อก, ตัวเลข dev ครบ |
 | M2 | pre-registration: ล็อกโค้ด น้ำหนัก λ ρ variant seed ด้วย commit + เวลา **ภายใน ~25 ต.ค.** | commit ล็อก · ยังห้ามดาวน์โหลด (E10) |
 | M3 | หลังปิดตลาด 2026-11-20: ดาวน์โหลดครั้งเดียว ให้คะแนนครั้งเดียว | ตาราง decomposition บนข้อมูลใหม่ |

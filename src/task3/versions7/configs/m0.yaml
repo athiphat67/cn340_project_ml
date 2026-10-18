@@ -1,0 +1,38 @@
+milestone: "M0"
+approved_by: "big"   # "เริ่ม M0" 2026-10-18; scope = README milestone M0, nothing is fitted or trained
+approved_on: "2026-10-18"
+
+symbols: ["KBANK", "ADVANC"]
+
+data:
+  # Development partition only. The loader refuses any path containing "sealed".
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot/development"
+  calendar:
+    path: "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json"
+    sha256: "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf"
+  xd_ledger: "src/task3/versions7/registries/xd_ledger.csv"
+
+population:
+  # Same pairs as v5.3 / v6. Read as data, not imported as code.
+  fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+  expected_sessions: 1118
+  origin_dates_sha256: "5e25d853c1dcfcda68599325de6ed6b091937bfa0883723af7c517850c2df86a"
+  origin_target_pair_sha256: "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe"
+
+image:  # E7
+  cutoff: "16:30:00"
+  eps: 1.0e-7
+  variants: ["raw", "A", "C"]   # raw = v6 image ending 16:30 (sensitivity), A and C = bounce-free
+
+xd:  # E3, E4-c
+  rho: 1.0
+  sd_window: 60          # trading days before t, XD target days left out
+  flag_sd_multiple: 3
+
+bootstrap:  # E11-c
+  resamples: 10000
+  seed: 340
+  block: 5
+
+artifacts:
+  root: "artifacts/task3/v7"
