@@ -1,0 +1,42 @@
+milestone: "SECONDARY"
+approved_by: "big"   # 2026-10-18: "ทำหน่อย" = README E17
+approved_on: "2026-10-18"
+
+symbols: ["KBANK", "ADVANC"]
+
+m0_run: "artifacts/task3/v7/v7-m0-20261018-c/m0"                        # pre2021 + dev rows: the whole training set
+reuse_rows: "artifacts/task3/v7/v7-m2-20261018-a/m2/reuse_rows"          # scored rows, built in M2
+m1_lambda: "artifacts/task3/v7/v7-m1-20261018-a/m1/lambda.json"          # E15
+
+xd:
+  rho: 1.0
+  rho_sensitivity: 0.9
+
+variant: "C"
+variants: ["A", "C"]
+sensitivity_image: "raw"
+
+inner_split:  # E9-b rule on the training dates
+  val_share: 0.20
+  gap_sessions: 1
+
+seeds: [340, 341, 342, 343, 344, 345, 346, 347, 348, 349]
+
+train:  # E9-a
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 300
+  patience: 20
+
+holm_alpha: 0.05   # printed by score() but not a verdict here
+stats:
+  lag: 3
+  block: 5
+  resamples: 10000
+  seed: 340
+  top_days: 7
+
+workers: 6
+artifacts:
+  root: "artifacts/task3/v7"
