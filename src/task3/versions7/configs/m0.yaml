@@ -36,3 +36,7 @@ bootstrap:  # E11-c
 
 artifacts:
   root: "artifacts/task3/v7"
+
+extension:  # E13: 2017-2020 train-only rows from the data phase (02_DATA_PHASE_REPORT.md)
+  root: "data/final_data/task3-v7-pretrain-extension"
+  expected_origins: {KBANK: 907, ADVANC: 906}

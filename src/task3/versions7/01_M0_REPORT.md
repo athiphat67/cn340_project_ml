@@ -1,17 +1,43 @@
 # Task 3 v7 — M0 Data Check Report
 
-- Status: `DONE` 2026-10-18 (รอบแรก, dev 1,118 วันเท่านั้น · ต้องรันใหม่ให้รวมแถวเทรน E13 ดู [02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md)) · run ที่ยอมรับ: `v7-m0-20261018-a` (`-b` รันซ้ำ ภาพและตารางตรงทุก byte) · ดู [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)
-- ข้อมูล: development เท่านั้น · loader ปฏิเสธ path ที่มี `sealed` · ไม่เทรน ไม่ fit อะไร
-- โค้ด: [pipeline/images.py](pipeline/images.py) · [features.py](pipeline/features.py) · [xd.py](pipeline/xd.py) · [m0.py](pipeline/m0.py) · [configs/m0.yaml](configs/m0.yaml) · test `tests/test_task3_v7_m0.py` (13 ข้อผ่าน)
+- Status: `DONE` 2026-10-18 · **run ที่ยอมรับ: `v7-m0-20261018-c`** (รวมแถวเทรน 2017–2020 ตาม E13) · รอบแรก `-a`/`-b` (dev อย่างเดียว) อยู่ใน §1–§7 · ดู [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)
+- ข้อมูล: development + ช่วงเพิ่ม E13 (`data/final_data/task3-v7-pretrain-extension/`) · loader ปฏิเสธ path ที่มี `sealed` · ไม่เทรน ไม่ fit อะไร
+- โค้ด: [pipeline/images.py](pipeline/images.py) · [features.py](pipeline/features.py) · [xd.py](pipeline/xd.py) · [m0.py](pipeline/m0.py) · [configs/m0.yaml](configs/m0.yaml) · test `tests/test_task3_v7_m0.py` (15 ข้อผ่าน)
 
 ```bash
 OMP_NUM_THREADS=1 .venv/bin/python -m src.task3.versions7.pipeline.m0 \
   --config src/task3/versions7/configs/m0.yaml --run-id <new-run-id>
 ```
 
-Artifacts (Git ignore) ใต้ `artifacts/task3/v7/v7-m0-20261018-a/m0/`: `images_{raw,A,C}_{KBANK,ADVANC}.npy`, `dataset_*.parquet` (ราคาปิด, F0-v7, y, y_adj, ยอด XD), `facts_*`, `xd_price_check.csv`, `spectra.png`, `examples.png`, `summary.json` (SHA-256 `49d2c7e9…`)
+Artifacts (Git ignore) ใต้ `artifacts/task3/v7/v7-m0-20261018-c/m0/`: `images_{raw,A,C}_{KBANK,ADVANC}.npy`, `dataset_*.parquet` (มีคอลัมน์ `segment` = `pre2021` / `dev` และ `validation_fold` = −1 สำหรับแถวเทรนอย่างเดียว), `facts_*`, `xd_price_check.csv`, `spectra.png` (dev เท่านั้น), `examples.png`, `summary.json` (SHA-256 `51606b1e…`)
 
-## สรุปสั้น
+## รอบ 2 (`-c`): รวมแถวเทรน 2017–2020
+
+**ส่วน dev ไม่เปลี่ยนเลย:** dataset และภาพทั้ง 3 variant ของ 1,118 วัน dev ตรงกับรอบ `-a` ทุก byte ตัวเลข §1–§7 ด้านล่างจึงยังใช้ได้ทั้งหมด
+
+| | KBANK | ADVANC |
+|---|---:|---:|
+| origin ช่วงเพิ่ม / dev / รวม | 907 / 1,118 / 2,025 | 906 / 1,118 / 2,024 |
+| ค่าว่างใน dataset | 0 | 0 |
+| ราคาปิดทางการ = แท่ง ATC (ทั้งสองช่วง) | 2,016 / 2,016 | 2,009 / 2,009 |
+| ภาพที่ต้องเติมศูนย์ทางซ้าย (ช่วงเพิ่ม, ทุก variant) | 0 | 0 |
+| นาทีที่ไม่มีแท่ง (เติมราคาก่อนหน้า) ช่วงเพิ่ม / dev | 11.5% / 5.6% | 11.5% / 11.4% |
+| RMSE B0 ช่วงเพิ่ม (บาท) | 2.886 | 2.682 |
+
+**สิ่งที่ช่วงเพิ่มบอก**
+
+1. **ตลาดช่วง 2017–2020 ผันผวนกว่า dev** โดยเฉพาะ KBANK: SD ของ `previous_day_return` 2.1% เทียบ 1.5% และ `volatility_20d` เฉลี่ย 1.8% เทียบ 1.4% (ปี 2020 มีโควิด) ADVANC ต่างน้อยกว่า · scaler fit ต่อ fold อยู่แล้ว แต่โมเดลจะเห็นช่วงผันผวนสูงในข้อมูลเทรนมากขึ้น
+2. **`atc_jump` ได้ผลเดิมซ้ำในช่วงที่ไม่เคยดู:** corr กับ `y_adj` ช่วงเพิ่ม KBANK −0.096 [−0.167, −0.022] · ADVANC −0.125 [−0.191, −0.058] เครื่องหมายและขนาดใกล้ dev (−0.080, −0.122) · ยังเป็น exploratory ไม่นับใน Holm (E6-b)
+3. **ราคาร่วงวัน XD รวมทุกปี (33 เหตุการณ์):** median ratio รวม 0.71 [0.25, 1.01] · ราคาร่วงรวม ÷ ปันผลรวม 0.64 · ADVANC ใกล้ 1 (median 0.95) แต่ KBANK ต่ำ (0.22) · ช่วงเพิ่มไม่ใช้ offset (ไม่มีวันประกาศ) จึงไม่กระทบตาราง B0+XD · ρ ยังเป็น 1 ตาม E3-a / E4-c
+4. **ภาพช่วงเพิ่ม bounce น้อยกว่า dev เล็กน้อย:** autocorr lag 1 raw −0.37 / −0.38 (dev −0.42 / −0.40) · V-C −0.10 / −0.11 (dev −0.18 / −0.17)
+5. KBANK ช่วงเพิ่มมีนาทีที่ต้องเติมเป็นสองเท่าของ dev (11.5% เทียบ 5.6%) เพราะแท่งต่อวันปี 2017–2019 น้อยกว่า ถ้าภาพช่วงนี้ทำให้โมเดลเรียนผิด จะเห็นได้ใน M1 จากผลต่อ fold
+
+---
+
+# รอบแรก (`-a`, `-b`): dev อย่างเดียว
+
+- run ที่ยอมรับของรอบแรก: `v7-m0-20261018-a` (`-b` รันซ้ำ ภาพและตารางตรงทุก byte)
+## สรุปสั้น (รอบแรก)
 
 ข้อมูลพร้อมใช้ ทุกอย่างที่ล็อกไว้ตรวจผ่าน และ **เจอ 2 เรื่องที่เจ้าของควรรู้ก่อน M1**:
 

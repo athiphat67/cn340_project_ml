@@ -1,6 +1,6 @@
 # Task 3 v7 — ชนะ B0 อย่างซื่อตรง: XD + shrinkage + spectrogram ไร้ bounce (ข้อมูลทั้งวัน)
 
-- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · `M0` รอบแรก DONE 2026-10-18 ([01_M0_REPORT.md](01_M0_REPORT.md)) · `DATA` **DONE** 2026-10-18 ([02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md), E13) · ถัดไป **รัน M0 ใหม่ให้รวมช่วง 2017–2020** แล้วค่อย M1 · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) และเช็กราคาลดวัน XD แล้ว (E4-c)
+- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · `M0` รอบแรก DONE 2026-10-18 ([01_M0_REPORT.md](01_M0_REPORT.md)) · `DATA` **DONE** 2026-10-18 ([02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md), E13) · `M0` รอบ 2 (รวม E13) **DONE** 2026-10-18 · ถัดไป: Opus ตรวจ M0 แล้วเริ่ม M1 · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) และเช็กราคาลดวัน XD แล้ว (E4-c)
 - Symbols: `KBANK`, `ADVANC`
 - ที่มา: [00_DIRECTION_SOURCE.md](00_DIRECTION_SOURCE.md) (ผล research ทิศทาง v7) + การเปลี่ยนของเจ้าของ 2026-10-18 ด้านล่าง
 
@@ -82,7 +82,7 @@ research doc เขียนโดยสมมติว่ายังตัด�
 |---|---|---|
 | M-PRE | ล็อก E3–E12 | `DONE` 2026-10-18 |
 | DATA | เพิ่ม 1m ปี 2017–2020 เป็นแถวเทรน + ledger ปี 2017–2020 + ตรวจคุณภาพ (E13) | `DONE` 2026-10-18 ([รายงาน](02_DATA_PHASE_REPORT.md)) |
-| M0 | fork pipeline v6 → `versions7/pipeline/`, ภาพ/label ทั้งวันบน dev, ledger XD + วันประกาศ, diagnostic lag-1 autocorr + สเปกตรัมของภาพ v6 / V-A / V-C | รอบแรก `DONE` 2026-10-18 ([รายงาน](01_M0_REPORT.md)) · ต้องรันใหม่ให้รวมแถวเทรน E13 |
+| M0 | fork pipeline v6 → `versions7/pipeline/`, ภาพ/label ทั้งวันบน dev, ledger XD + วันประกาศ, diagnostic lag-1 autocorr + สเปกตรัมของภาพ v6 / V-A / V-C | `DONE` 2026-10-18 รวมแถวเทรน E13 (run `v7-m0-20261018-c`, [รายงาน](01_M0_REPORT.md)) |
 | M1 | เทรนบน dev ทุกขั้นของตาราง decomposition, ประมาณ λ | λ ล็อก, ตัวเลข dev ครบ |
 | M2 | pre-registration: ล็อกโค้ด น้ำหนัก λ ρ variant seed ด้วย commit + เวลา **ภายใน ~25 ต.ค.** | commit ล็อก · ยังห้ามดาวน์โหลด (E10) |
 | M3 | หลังปิดตลาด 2026-11-20: ดาวน์โหลดครั้งเดียว ให้คะแนนครั้งเดียว | ตาราง decomposition บนข้อมูลใหม่ |

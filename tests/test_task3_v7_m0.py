@@ -141,3 +141,21 @@ def test_extension_never_copies_rows_on_or_after_the_boundary(tmp_path) -> None:
     out = pd.read_parquet(tmp_path / "out.parquet")
     assert meta["rows"] == 1 and meta["end"] == "2020-12-30"
     assert out["close"].tolist() == [1.0]
+
+
+def test_extension_population_keeps_only_days_where_sources_agree() -> None:
+    from src.task3.versions7.pipeline.m0 import extension_population
+
+    days = ["2017-05-03", "2017-05-04", "2017-05-05", "2017-05-08", "2017-05-09", "2017-05-10", "2021-01-04"]
+    atc_close = [10.0, 11.0, 12.0, 13.0, 14.0, 99.0, 16.0]
+    bars = pd.concat([pd.concat([_session(d, "10:00", "10:05", "morning", 10.0),
+                                 _bars(d, [("16:39", c, "closing_label")])]) for d, c in zip(days, atc_close)],
+                     ignore_index=True)
+    official = {"2017-05-03": 10.0, "2017-05-04": 11.0,  # 2017-05-05 missing from the daily source
+                "2017-05-08": 13.0, "2017-05-09": 14.0, "2017-05-10": 15.0, "2021-01-04": 16.0}
+    close = pd.Series(official.values(), index=[date.fromisoformat(d) for d in official])
+    kept, dropped = extension_population(bars, close, date(2021, 1, 4))
+    assert [str(t) for t in kept["origin"]] == ["2017-05-03", "2017-05-08"]
+    assert set(dropped) == {"2017-05-04", "2017-05-05", "2017-05-09", "2017-05-10"}
+    assert "next session" in dropped["2017-05-04"] and dropped["2017-05-05"] == "no daily close"
+    assert "ATC" in dropped["2017-05-09"] and "ATC" in dropped["2017-05-10"]
