@@ -102,6 +102,29 @@ Only the frozen Task 3 next-day B0 may emit a number, and only from a valid 1m
 bar ending exactly at 15:59 with a known next SET session; unsupported paths
 remain explicit `BLOCKED` records with null predictions.
 
+## Yahoo 1-minute historical collection
+
+For a separate, read-only recent-history export for `ADVANC.BK` and `KBANK.BK`:
+
+```bash
+python3.11 -m pip install -r src/data_ingestion/requirements_yfinance_intraday.txt
+python3.11 scripts/collect_yfinance_1m.py
+```
+
+The collector requests the latest 30 calendar days in non-overlapping chunks of
+up to 7 days. Chunking respects the provider's recent-history limit; it does not
+extend Yahoo's retention window. `--end-date YYYY-MM-DD` selects an earlier end
+date only when it remains inside that 30-day window; the start is clipped to the
+provider's current retention boundary. Raw per-chunk Yahoo exports
+and their manifest are saved under a unique `data/raw/yfinance_1m/` run folder.
+Normalized provider candles, missing-minute rows, completeness reports and
+interactive charts go under `outputs/set_intraday/`. Those generated paths are
+ignored by Git. Timestamps include both Asia/Bangkok and UTC; the SET holiday
+calendar and regular morning/afternoon sessions define expected coverage.
+Invalid or duplicate rows are counted, missing candles are reported and never
+filled. Yahoo may delay, omit, revise, or refuse data, so coverage reports are
+descriptive evidence rather than a completeness guarantee.
+
 Timestamp folders มีเฉพาะ immutable raw run และ report evidence; canonical dataset ไม่ซ้อน
 interval/run-id ซ้ำใน path. ไฟล์ data ที่สร้างขึ้นถูก ignore โดย Git.
 

@@ -1,2 +1,4 @@
-# Optional, one-shot delayed Yahoo Finance intraday import; not a backend runtime dependency.
+# Optional delayed Yahoo Finance intraday tools; not backend runtime dependencies.
+pandas>=2.2,<4.0
 yfinance==1.7.0
+plotly>=5.20,<7
