@@ -130,3 +130,14 @@ def test_xd_event_off_the_target_grid_raises() -> None:
     ledger = _ledger([("X", date(2024, 3, 6), 1.0, date(2024, 2, 1), True)])
     with pytest.raises(ValueError):
         amounts(ledger, "X", [date(2024, 3, 4), date(2024, 3, 7)], [date(2024, 3, 5), date(2024, 3, 8)])
+
+
+def test_extension_never_copies_rows_on_or_after_the_boundary(tmp_path) -> None:
+    from src.task3.versions7.pipeline.data_extension import extract
+
+    days = [date(2020, 12, 30), date(2021, 1, 4), date(2026, 9, 7)]
+    pd.DataFrame({"trade_date": days, "close": [1.0, 2.0, 3.0]}).to_parquet(tmp_path / "src.parquet")
+    meta = extract(tmp_path / "src.parquet", date(2021, 1, 4), tmp_path / "out.parquet")
+    out = pd.read_parquet(tmp_path / "out.parquet")
+    assert meta["rows"] == 1 and meta["end"] == "2020-12-30"
+    assert out["close"].tolist() == [1.0]

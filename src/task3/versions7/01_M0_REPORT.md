@@ -1,6 +1,6 @@
 # Task 3 v7 — M0 Data Check Report
 
-- Status: `DONE` 2026-10-18 · run ที่ยอมรับ: `v7-m0-20261018-a` (`-b` รันซ้ำ ภาพและตารางตรงทุก byte) · ดู [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)
+- Status: `DONE` 2026-10-18 (รอบแรก, dev 1,118 วันเท่านั้น · ต้องรันใหม่ให้รวมแถวเทรน E13 ดู [02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md)) · run ที่ยอมรับ: `v7-m0-20261018-a` (`-b` รันซ้ำ ภาพและตารางตรงทุก byte) · ดู [EXPERIMENT_LOG.md](EXPERIMENT_LOG.md)
 - ข้อมูล: development เท่านั้น · loader ปฏิเสธ path ที่มี `sealed` · ไม่เทรน ไม่ fit อะไร
 - โค้ด: [pipeline/images.py](pipeline/images.py) · [features.py](pipeline/features.py) · [xd.py](pipeline/xd.py) · [m0.py](pipeline/m0.py) · [configs/m0.yaml](configs/m0.yaml) · test `tests/test_task3_v7_m0.py` (13 ข้อผ่าน)
 

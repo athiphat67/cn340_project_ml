@@ -1,0 +1,18 @@
+phase: "DATA"
+approved_by: "big"   # 2026-10-18: "ให้ใช้ข้อมูลมาเทรนเพิ่ม แต่ต้องทำ data phase ก่อน" · ledger source = Yahoo (E13)
+approved_on: "2026-10-18"
+
+symbols: ["KBANK", "ADVANC"]
+
+v5_snapshot_manifest: "data/final_data/task3-v5-pit-snapshot/snapshot_manifest.json"
+official_daily: "data/final_data/task3-v5-pit-snapshot/development/official_daily.parquet"
+
+# Rows strictly before this date are copied; it is the v5 development start, so the extension
+# and the development partition never overlap. Nothing at or after it is read.
+extension_end_exclusive: "2021-01-04"
+
+output_root: "data/final_data/task3-v7-pretrain-extension"
+
+qc:
+  short_day_bars: 200        # report days with fewer complete morning + afternoon bars
+  atc_jump_flag: 0.05        # report |log(official close / 16:29 close)| above this
