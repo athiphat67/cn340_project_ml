@@ -12,7 +12,7 @@
 | **DATA** ข้อมูลเพิ่ม | 1m ปี 2017–2020 เป็นแถวเทรน + ledger 2017–2020 (E13) | ไฟล์ตรง SHA ต้นทาง · กฎ E13-c คัดวันแล้ว | Sonnet | `DONE` 2026-10-18 · [02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md) |
 | **M0** ข้อมูล + ภาพ + label | fork pipeline v6, label ทั้งวัน, ภาพ raw / V-A / V-C, ledger XD, diagnostic | population ตรง v5.3 · ATC = ราคาปิดทางการ · run ซ้ำได้ผลเดิม | Sonnet | `DONE` 2026-10-18 · [01_M0_REPORT.md](01_M0_REPORT.md) · run `v7-m0-20261018-c` |
 | **M0-R** ตรวจ M0 | คำนวณซ้ำจากข้อมูลที่ตัดที่วัน t, label XD, จุดตัด 16:30 | ไม่มี leakage · รายการที่ M1 ต้องทำให้ถูก | Opus xhigh | `DONE` 2026-10-18 · [03_M0_REVIEW.md](03_M0_REVIEW.md) |
-| **M1** เทรนบน dev | ทุกขั้นของตาราง decomposition บน 4 fold · ประมาณ λ · เลือก variant | ดู [§M1 เกณฑ์จบ](#เกณฑ์จบ-m1) · λ และ variant `LOCKED` ใน README | Sonnet high เขียน/รัน · Opus xhigh เลือก λ, variant | `NEXT` |
+| **M1** เทรนบน dev | ทุกขั้นของตาราง decomposition บน 4 fold · ประมาณ λ · เลือก variant | ดู [§M1 เกณฑ์จบ](#เกณฑ์จบ-m1) · λ และ variant `LOCKED` ใน README | Sonnet high เขียน/รัน · Opus xhigh เลือก λ, variant | เทรนครบ · λ, variant `LOCKED` 2026-10-18 (E15) · เหลือ `05_M1_REPORT.md` |
 | **M2** Pre-registration | เทรนโมเดลสุดท้าย, เขียนโค้ดให้คะแนน, ล็อกทุกอย่างด้วย commit | commit ล็อก **ภายใน 2026-10-25** | Opus xhigh | — |
 | ช่วงรอ | 2026-10-26 → ตลาดปิด 2026-11-20 | ไม่เปิดข้อมูลราคาใหม่ | — | — |
 | **M3** ให้คะแนนครั้งเดียว | ดาวน์โหลดครั้งเดียว ให้คะแนนครั้งเดียว | ตาราง decomposition + H1–H3 + คำตัดสิน E12 บนชุดใหม่ | Opus xhigh | — |
@@ -115,12 +115,12 @@
 ### เกณฑ์จบ M1
 
 - [x] M1-a ถึง M1-h ล็อกแล้วก่อนรัน (E14, 2026-10-18)
-- [ ] test ทุกข้อผ่าน
-- [ ] ทุกโมเดลมี prediction ครบ 740 แถว/หุ้นใน validation และเป็น finite ทุกค่า · ถ้าทายไม่ได้ต้องรายงานเป็น technical failure ห้ามตัดทิ้ง
-- [ ] เลือก 1 คู่ (โมเดล, fold, seed) รันซ้ำ ได้ prediction เท่าเดิม
-- [ ] λ ของทุกโมเดลอยู่ในกริด และมี slope ก่อนปัดบันทึกไว้
-- [ ] variant ล็อกตามกฎ M1-h และ README เปลี่ยนเป็น `LOCKED`
-- [ ] ตาราง decomposition บน dev ครบทุกแถว รวม sensitivity
+- [x] test ทุกข้อผ่าน (24 ข้อ)
+- [x] ทุกโมเดลมี prediction ครบ 740 แถว/หุ้นใน validation และเป็น finite ทุกค่า · ถ้าทายไม่ได้ต้องรายงานเป็น technical failure ห้ามตัดทิ้ง
+- [x] เลือก 1 คู่ (โมเดล, fold, seed) รันซ้ำ ได้ prediction เท่าเดิม (hybrid V-C fold 3 seed 345)
+- [x] λ ของทุกโมเดลอยู่ในกริด และมี slope ก่อนปัดบันทึกไว้
+- [x] variant ล็อกตามกฎ M1-h และ README เปลี่ยนเป็น `LOCKED` (E15: V-C)
+- [x] ตาราง decomposition บน dev ครบทุกแถว รวม sensitivity (`decomposition.csv`)
 - [ ] `05_M1_REPORT.md` + แถว EXPERIMENT_LOG + สถานะใน README และไฟล์นี้
 
 ### กฎหยุด
