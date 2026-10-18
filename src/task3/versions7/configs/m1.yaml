@@ -1,0 +1,45 @@
+milestone: "M1"
+approved_by: "big"   # 2026-10-18: "ล็อก M1-a ถึง M1-h" = README E14; scope = train every decomposition step on dev, lambda, variant
+approved_on: "2026-10-18"
+
+symbols: ["KBANK", "ADVANC"]   # order fixes the symbol flag: KBANK = 0, ADVANC = 1
+
+# Accepted M0 run (dev rows + the 2017-2020 train-only rows of E13). The loader refuses any path containing "sealed".
+m0_run: "artifacts/task3/v7/v7-m0-20261018-c/m0"
+
+population:
+  fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+
+xd:
+  rho: 1.0              # E3-a, never estimated
+  rho_sensitivity: 0.9  # M1-f: offset only, models are not retrained
+
+inner_split:  # M1-d: last 20% of the fold's train dates (pre2021 included), one session dropped before it
+  val_share: 0.20
+  gap_sessions: 1
+
+seeds: [340, 341, 342, 343, 344, 345, 346, 347, 348, 349]   # M1-a
+
+variants: ["A", "C"]        # E7; the bounce-free variants that M1-h chooses between
+sensitivity_image: "raw"    # v6 image ending 16:30, sensitivity only (E7-c)
+
+train:  # E9-a = versions6/configs/m2.yaml, no search
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 300
+  patience: 20
+
+lambda_grid: [0.0, 0.05, 0.1, 0.2]   # E5-a
+
+stats:  # E11-c
+  lag: 3
+  block: 5
+  resamples: 10000
+  seed: 340
+  top_days: 7
+
+workers: 6   # CNN jobs run in parallel processes; each uses one thread (OMP_NUM_THREADS=1)
+
+artifacts:
+  root: "artifacts/task3/v7"
