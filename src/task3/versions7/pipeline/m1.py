@@ -150,8 +150,23 @@ def fit_predict(data: dict[str, Any], rows: dict[str, np.ndarray], kind: str, va
     xi, xn, _ = prep(idx)
     with torch.no_grad():
         y_hat = net(xi, xn).numpy().astype(np.float64) * sc["y_scale"]
+    state = {"state_dict": copy.deepcopy(net.state_dict()), "kind": kind, "variant": variant, "label": label,
+             "seed": seed, "image_shape": tuple(data["image"][variant].shape[1:]),
+             "n_numbers": data["numbers"].shape[1], **sc}
     return {"idx": idx, "y_hat": y_hat, "n_train_rows": len(rows["train"]), "epochs_run": epoch + 1,
-            "best_epoch": best_epoch, "inner_val_mse": best, "inner_val_zero_mse": float(np.mean(y_va.numpy() ** 2))}
+            "best_epoch": best_epoch, "inner_val_mse": best, "inner_val_zero_mse": float(np.mean(y_va.numpy() ** 2)),
+            "state": state}
+
+
+def predict_state(state: dict[str, Any], image: np.ndarray, numbers: np.ndarray) -> np.ndarray:
+    """y-hat of a network saved by `fit_predict`, scaled with the statistics it was fitted with (M2, M3)."""
+    net = SpectrogramNet(state["kind"], state["image_shape"], n_numbers=state["n_numbers"])
+    net.load_state_dict(state["state_dict"])
+    net.eval()
+    x = (image - state["row_mean"]) / state["row_std"]
+    with torch.no_grad():
+        out = net(_tensor(x[:, None]), _tensor((numbers - state["num_mean"]) / state["num_std"]))
+    return out.numpy().astype(np.float64) * state["y_scale"]
 
 
 _STATE: dict[str, Any] = {}
