@@ -17,10 +17,10 @@ from ..prediction.trading_calendar import CalendarError, load_calendar
 
 
 class CollectorStatus:
-    def __init__(self) -> None:
+    def __init__(self, *, mode: str = "settrade") -> None:
         self._lock = threading.Lock()
         self._values: dict[str, Any] = {
-            "source": "settrade_web", "state": "starting", "poll_interval_seconds": 60,
+            "source": "hybrid" if mode == "hybrid" else "settrade_web", "state": "starting", "poll_interval_seconds": 60,
             "started_at": datetime.now(UTC).isoformat(), "last_cycle_at": None,
             "last_success_at": None, "next_start": None,
         }
@@ -37,6 +37,12 @@ class CollectorStatus:
                     self._values[key] = event.get(key)
                 if event.get("symbols_ok", 0) > 0:
                     self._values["last_success_at"] = now
+                self._values["browser_circuit_open"] = event.get("browser_circuit_open", False)
+                self._values["symbols"] = {
+                    symbol: {key: item.get(key) for key in ("status", "source", "mode", "fallback_active", "invalid_rows")}
+                    for symbol, item in event.get("symbols", {}).items()
+                    if symbol in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB"} and isinstance(item, dict)
+                }
 
     def finish(self, state: str) -> None:
         with self._lock:
@@ -47,8 +53,14 @@ class CollectorStatus:
             return dict(self._values)
 
 
-def run_worker(status: CollectorStatus, storage: SupabaseStorage, *, calendar, run: Callable = run_continuous) -> None:
+def run_worker(status: CollectorStatus, storage: SupabaseStorage, *, calendar, run: Callable | None = None,
+               mode: str = "settrade") -> None:
     try:
+        if run is None:
+            if mode == "hybrid":
+                from .collect_market import run_continuous as run
+            else:
+                run = run_continuous
         result = run(storage, calendar=calendar, on_event=status.observe)
         status.finish(result["status"])
     except CalendarError:
@@ -65,7 +77,7 @@ def make_server(status: CollectorStatus, *, host: str = "0.0.0.0", port: int = 7
                 self.send_error(404)
                 return
             state = status.snapshot()
-            active = state["state"] in {"starting", "waiting", "collecting"}
+            active = state["state"] in {"starting", "waiting", "collecting"} and state.get("status") != "storage_error"
             # Liveness stays up after a source stop, so host health checks cannot reset its circuit.
             payload = {"status": "running", "collector_state": state["state"]} if self.path != "/health" else state
             body = json.dumps(payload, separators=(",", ":")).encode()
@@ -82,10 +94,13 @@ def make_server(status: CollectorStatus, *, host: str = "0.0.0.0", port: int = 7
     return ThreadingHTTPServer((host, port), Handler)
 
 
-def check_storage(storage: SupabaseStorage) -> dict[str, Any]:
+def check_storage(storage: SupabaseStorage, *, mode: str = "settrade") -> dict[str, Any]:
     """Read schema columns without fetching market rows or writing to the database."""
     checks = {}
-    for table in ("observations", "candles_5m", "candles_10m", "candles_30m", "daily_market_history"):
+    tables = ["observations", "candles_5m", "candles_10m", "candles_30m", "daily_market_history"]
+    if mode == "hybrid":
+        tables.append("market_bars_1m_latest")
+    for table in tables:
         try:
             storage._request("GET", table, query=[("select", "source,symbol"), ("limit", "0")])
             checks[table] = "accessible"
@@ -99,7 +114,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=os.environ.get("PORT", "7860"))
     parser.add_argument("--check", action="store_true", help="check database access without collecting or writing")
+    parser.add_argument("--collector", choices=("settrade", "hybrid"), default=os.environ.get("LIVE_MARKET_DATA_MODE", "settrade"))
+    parser.add_argument("--apply", action="store_true", help="enable hybrid collector database writes")
     args = parser.parse_args()
+    if args.collector == "hybrid" and not args.check and not args.apply:
+        parser.error("hybrid collection requires --apply; use --check for read-only readiness")
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
     missing = [name for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY") if not os.environ.get(name)]
@@ -112,12 +131,12 @@ def main() -> None:
         parser.exit(STOP_EXIT_CODE, "Reviewed SET calendar unavailable\n")
     storage = SupabaseStorage(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
     if args.check:
-        report = check_storage(storage)
+        report = check_storage(storage, mode=args.collector)
         print(json.dumps(report, separators=(",", ":")))
         raise SystemExit(0 if report["ready"] else STOP_EXIT_CODE)
-    status = CollectorStatus()
+    status = CollectorStatus(mode=args.collector)
     server = make_server(status, port=args.port)
-    threading.Thread(target=run_worker, args=(status, storage), kwargs={"calendar": calendar}, daemon=True).start()
+    threading.Thread(target=run_worker, args=(status, storage), kwargs={"calendar": calendar, "mode": args.collector}, daemon=True).start()
     try:
         server.serve_forever()
     except KeyboardInterrupt:

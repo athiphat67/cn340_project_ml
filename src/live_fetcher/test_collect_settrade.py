@@ -208,7 +208,7 @@ class CollectorWorkerTests(unittest.TestCase):
         dockerfile = (root / "Dockerfile.collector").read_text()
         self.assertNotIn("src/task", dockerfile)
         self.assertIn("USER collector", dockerfile)
-        self.assertIn("--continuous", dockerfile)
+        self.assertIn('"hybrid", "--apply"', dockerfile)
         self.assertIn("!Dockerfile.collector", (root / ".dockerignore").read_text())
         service = (root / "deploy/systemd/cn340-settrade.service").read_text()
         self.assertIn("RestartPreventExitStatus=78", service)
@@ -237,6 +237,10 @@ class CollectorWorkerTests(unittest.TestCase):
                                          cwd=target, capture_output=True, text=True)
             self.assertEqual(host_result.returncode, 0, host_result.stderr)
             self.assertIn("--check", host_result.stdout)
+            hybrid_result = subprocess.run([sys.executable, "-S", "-m", "src.live_fetcher.operations.collect_market", "--help"],
+                                           cwd=target, capture_output=True, text=True)
+            self.assertEqual(hybrid_result.returncode, 0, hybrid_result.stderr)
+            self.assertIn("--once", hybrid_result.stdout)
 
 
 if __name__ == "__main__":

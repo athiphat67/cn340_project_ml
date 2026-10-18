@@ -15,6 +15,7 @@
 !public/dashboard/logos/*.svg
 !configs/
 !configs/set_trading_calendar.json
+!configs/live_market_data.json
 !src/
 !src/__init__.py
 !src/live_fetcher/

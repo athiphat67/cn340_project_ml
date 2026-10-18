@@ -8,6 +8,16 @@
 - `master_prices_v1_2.yaml` — immutable daily raw-close refresh ถึง `2026-09-04` สำหรับ Task 3 v5
 - `symbols.yaml` — รายชื่อหุ้นและข้อมูลเฉพาะของแต่ละหุ้น
 - `set_trading_calendar.json` — reviewed SET closure dates used to find the next trading session
+- `live_market_data.json` — Yahoo polling, per-symbol failover/recovery thresholds, cooldowns and SET collection/drain windows for the hybrid collector
+
+Hybrid defaults poll every 60 seconds, accept up to 20 minutes of Yahoo bar age,
+and require two failed reads to start browser fallback and two successful reads
+to stop it. The 20-minute tolerance is a trial setting, not a provider latency
+guarantee. Morning collection starts at 09:55 and drains delayed bars until
+12:50; afternoon collection starts at 13:55 and drains until 17:00. Browser
+fallback is disabled during lunch and after 16:30. The reviewed holiday calendar
+remains authoritative; uncovered years fail closed. All Yahoo bars retain
+degraded quality and are not automatically eligible model features.
 
 ## แนวทางการใช้
 

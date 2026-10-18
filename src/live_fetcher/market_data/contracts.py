@@ -11,6 +11,8 @@ class DataKind(StrEnum):
     UNKNOWN = "unknown"
     QUOTE_SNAPSHOT = "quote_snapshot"
     TRUE_1M_BAR = "true_1m_bar"
+    PROVIDER_1M_BAR = "provider_1m_bar"
+    PROVIDER_AGGREGATE = "provider_aggregate"
     BAR_30M = "bar_30m"
 
 

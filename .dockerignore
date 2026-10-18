@@ -23,3 +23,6 @@ src/task3/*
 !configs/
 configs/*
 !configs/set_trading_calendar.json
+!configs/live_market_data.json
+**/__pycache__/
+**/*.pyc

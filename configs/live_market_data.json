@@ -1,0 +1,13 @@
+{
+  "poll_seconds": 60,
+  "request_timeout_seconds": 10,
+  "max_yahoo_lag_seconds": 1200,
+  "failure_threshold": 2,
+  "recovery_threshold": 2,
+  "retry_seconds": 120,
+  "rate_limit_retry_seconds": 300,
+  "sessions": [
+    {"name": "morning", "start": "09:55", "end": "12:30", "drain_until": "12:50"},
+    {"name": "afternoon", "start": "13:55", "end": "16:40", "drain_until": "17:00"}
+  ]
+}

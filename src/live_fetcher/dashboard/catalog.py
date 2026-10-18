@@ -6,6 +6,7 @@ import os
 
 from .. import CURRENCY, MARKET, SYMBOLS, TIMEZONE
 from .us_symbols import configured_symbols
+from ..market_data.feed_policy import hybrid_enabled
 from ..prediction.prediction_schedule import HORIZONS, PRIMARY_SYMBOLS, RELEASES, TASKS
 
 # Task 3 v5 information-source peers from configs/task3_v5_peer_symbols.yaml.
@@ -30,7 +31,7 @@ def dashboard_capabilities() -> dict[str, object]:
             "currency": CURRENCY,
             "timezone": TIMEZONE,
             "role": "prediction_target_and_live_context" if symbol in targets else "live_context_only",
-            "quote_source": LIVE_SOURCE,
+            "quote_source": "auto" if hybrid_enabled() else LIVE_SOURCE,
             "quote_configured": True,
             "prediction_target": symbol in targets,
         })
@@ -69,6 +70,10 @@ def dashboard_capabilities() -> dict[str, object]:
     return {
         "status": "ok",
         "market": MARKET,
+        "market_data": {"mode": "hybrid" if hybrid_enabled() else "settrade",
+                        "primary": "yahoo_chart_1m" if hybrid_enabled() else LIVE_SOURCE,
+                        "fallback": LIVE_SOURCE if hybrid_enabled() else None,
+                        "strict_ml_eligible": False},
         "symbols": symbols,
         "research_peers": peers,
         "research_peer_symbols": list(RESEARCH_PEER_SYMBOLS),

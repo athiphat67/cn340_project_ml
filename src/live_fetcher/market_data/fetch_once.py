@@ -89,6 +89,7 @@ def _observation_row(result: SourceBatch, batch_id: str, quote: SourceObservatio
 
 def _failure_rows(
     batch_id: str, request_time: datetime, status: str, error: str, *, source_id: str = SOURCE,
+    symbols: tuple[str, ...] = SYMBOLS,
 ) -> list[dict[str, Any]]:
     return [
         {
@@ -111,7 +112,7 @@ def _failure_rows(
             "status": status,
             "error_message": error,
         }
-        for symbol in SYMBOLS
+        for symbol in symbols
     ]
 
 
@@ -160,16 +161,19 @@ def fetch_once(
     clock: Callable[[], datetime] = utc_now,
     max_missing_observations: int = 1,
     minimum_coverage_ratio: float = 0.8,
+    symbols: tuple[str, ...] = SYMBOLS,
 ) -> dict[str, Any]:
+    if not symbols or len(set(symbols)) != len(symbols) or any(symbol not in SYMBOLS for symbol in symbols):
+        raise ValueError("unsupported collection symbols")
     batch_id = str(uuid4())
     request_started = clock()
     source_id = getattr(client, "source_id", SOURCE)
     try:
-        result = fetch_batch(client, SYMBOLS)
+        result = fetch_batch(client, symbols)
     except SourceError as error:
         status = "UNSUPPORTED_ENTITLEMENT" if error.category in {"quota", "entitlement"} else "ERROR"
         message = sanitize_error(error, (getattr(client, "api_key", ""), storage.service_role_key))
-        storage.upsert_observations(_failure_rows(batch_id, request_started, status, message, source_id=source_id))
+        storage.upsert_observations(_failure_rows(batch_id, request_started, status, message, source_id=source_id, symbols=symbols))
         retry = (
             "do_not_retry" if error.category in {"quota", "entitlement"}
             else "bounded_client_retries_exhausted" if error.category == "transient"
@@ -178,7 +182,7 @@ def fetch_once(
         return {
             "status": "error",
             "batch_id": batch_id,
-            "symbols": {symbol: {"status": status, "error": message} for symbol in SYMBOLS},
+            "symbols": {symbol: {"status": status, "error": message} for symbol in symbols},
             "candles_upserted": 0,
             "recovery": {
                 "backfill": (
@@ -193,7 +197,7 @@ def fetch_once(
 
     observations = []
     symbol_results: dict[str, dict[str, Any]] = {}
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         quote = result.observations.get(symbol)
         if quote is None:
             message = (
@@ -201,7 +205,8 @@ def fetch_once(
                 if result.source_id == SOURCE
                 else "source batch did not contain requested symbol"
             )
-            row = _failure_rows(batch_id, result.request_time, "NO_DATA", message, source_id=result.source_id)[SYMBOLS.index(symbol)]
+            row = _failure_rows(batch_id, result.request_time, "NO_DATA", message,
+                                source_id=result.source_id, symbols=(symbol,))[0]
             row["received_time"] = result.received_time.isoformat()
             row["response_hash"] = result.response_hash
             observations.append(row)

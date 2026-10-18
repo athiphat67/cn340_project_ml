@@ -1,5 +1,60 @@
 # Live stock fetcher deployment
 
+## Hybrid collector deployment
+
+The optional hybrid mode uses Yahoo Finance unadjusted 1-minute bars for
+ADVANC, KBANK, BBL, KTB, SCB, TRUE and TTB, with the existing Playwright Settrade
+adapter for per-symbol fallback. Run one persistent collector instance; Vercel
+serves the dashboard/API. Both hosts must target the same reviewed Supabase
+project. Existing Settrade-only mode remains the API default.
+
+1. Review [`010_yahoo_market_bars.sql`](../supabase/migrations/010_yahoo_market_bars.sql).
+   Applying it requires separate database approval. It adds private, append-only
+   minute-bar revisions and a service-role-only latest-revision view. Existing
+   observations and verified outcomes retain their original sources.
+2. Install `src/live_fetcher/requirements_collector.txt` in an isolated Python
+   3.11 environment, install Playwright Chromium, and run
+   `python -m src.live_fetcher.operations.collect_market --once`. This previews
+   Yahoo counts with no database writes or browser requests.
+3. Set the existing `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` privately on
+   the collector host. Run
+   `python -m src.live_fetcher.operations.collector_host --collector hybrid --check`
+   to check read-only access, including the new view. This does not prove SQL
+   indexes, insert privileges, or actual data freshness.
+4. After deployment/write approval, build `Dockerfile.collector` and run it on
+   an always-running host. The image's default command starts
+   `collector_host --collector hybrid --apply`, which writes data. Keep one
+   replica. `/livez` reports HTTP liveness; `/health` reports worker state and
+   per-symbol source/mode/counts. An idle worker waits until the next SET window.
+5. Set `LIVE_MARKET_DATA_MODE=hybrid` on the Vercel/dashboard host and on the
+   collector. Keep Supabase credentials server-side. Source choice occurs in
+   the shared read policy; charts do not stitch Yahoo OHLC into snapshot bars.
+6. Observe a real market session: all seven timestamps advance, missing-minute
+   coverage is disclosed, restart does not duplicate bars, and an injected
+   primary failure exercises browser fallback without mixing providers. Verify
+   browser resource usage on the actual host. Local tests/builds do not replace
+   this final operational acceptance.
+
+The trial freshness threshold is 20 minutes, configured in
+[`live_market_data.json`](../configs/live_market_data.json). Yahoo bars and
+derived candles remain degraded and are not automatically admitted to frozen
+ML feature contracts. Yahoo is not a replacement for the verified SET outcome
+importer. No migration, cloud configuration or database writes occur merely by
+adding these source files. The legacy Settrade deployment details follow.
+
+Local verification on 2026-10-19 passed 273 targeted tests and 28 subtests,
+including [`test_hybrid_collector.py`](../src/live_fetcher/test_hybrid_collector.py).
+Collector dependencies installed and passed `pip check` in a new Python 3.11
+environment, and the local Docker image built with Chromium. Migration 010
+was tested in an isolated PostgreSQL 16 container for SQL syntax, latest-revision
+selection, private-role access and append-only privileges. This was not an
+application to Supabase. Chromium checks against synthetic API fixtures passed
+Overview, Yahoo OHLC and fallback snapshot pages at 1440, 768 and 390px without
+JavaScript errors or document overflow. A real Yahoo `--once` preview before
+the SET opening returned zero current-day bars for all seven symbols; no live
+market acceptance is claimed. Production migration, writes and deployment have
+not been performed by these local checks.
+
 The Settrade browser worker reads quote snapshots for the seven-symbol context
 (`ADVANC,KBANK,BBL,KTB,SCB,TRUE,TTB`), persists minute observations in Supabase,
 and derives polling-based 5-minute, 10-minute, and 30-minute candles. The dashboard

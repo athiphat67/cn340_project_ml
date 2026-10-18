@@ -1,0 +1,4 @@
+# Isolated collector runtime; API/model requirements do not need Yahoo or Chromium.
+-r requirements_browser.txt
+yfinance==1.7.0
+pandas==3.0.1

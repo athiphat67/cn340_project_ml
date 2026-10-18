@@ -7,6 +7,7 @@
 # Python environments
 !.python-version
 .venv/
+.venv-collector/
 venv/
 env/
 

@@ -190,6 +190,7 @@ class ProductionReadinessTests(unittest.TestCase):
             *(f"public/dashboard/logos/{symbol}.svg" for symbol in
               ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB")),
             "configs/set_trading_calendar.json",
+            "configs/live_market_data.json",
             "src/live_fetcher/dashboard/us_symbols.py",
             "src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib",
             "src/live_fetcher/model_bundles/task1/coursework-v1/manifest.json",

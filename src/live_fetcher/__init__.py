@@ -1,4 +1,4 @@
-"""Live Oanor-to-Supabase market data collector."""
+"""Source-isolated SET market-data collectors and dashboard runtime."""
 
 # Task 1's pooled release needs current context for all seven configured stocks.
 # The prediction ledger still emits only ADVANC and KBANK rows.

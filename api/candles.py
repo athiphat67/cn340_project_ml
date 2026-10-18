@@ -3,21 +3,27 @@
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler
+from datetime import UTC, date, datetime
 from urllib.parse import parse_qs, urlsplit
 
 from src.live_fetcher.operations.runtime import make_storage
 from src.live_fetcher.market_data.supabase_storage import StorageError
+from src.live_fetcher import SYMBOLS
+from src.live_fetcher.market_data.feed_policy import hybrid_enabled
+from src.live_fetcher.market_data.market_feed import read_series
 
 from api._http import send_json
 
 
-def read_candles(storage, query: dict[str, list[str]]) -> tuple[int, dict[str, object]]:
+def read_candles(storage, query: dict[str, list[str]], *, now=None) -> tuple[int, dict[str, object]]:
     symbol = query.get("symbol", [""])[0].upper()
     interval = query.get("interval", [""])[0]
     trade_date = query.get("date", [None])[0]
-    source = query.get("source", ["set_web_daily" if interval == "1d" else "settrade_web"])[0]
+    source = query.get("source", ["set_web_daily" if interval == "1d" else "auto"])[0]
+    kind = None
+    chronological = False
     try:
-        limit = int(query.get("limit", ["120"])[0])
+        limit = max(1, min(int(query.get("limit", ["120"])[0]), 500))
         if interval == "1d":
             if source != "set_web_daily":
                 raise ValueError("unsupported daily source")
@@ -26,16 +32,28 @@ def read_candles(storage, query: dict[str, list[str]]) -> tuple[int, dict[str, o
                 limit=limit, source=source,
             )
         else:
-            if source != "settrade_web":
+            if symbol not in SYMBOLS or interval not in {"1m", "5m", "10m", "30m"}:
+                raise ValueError("unsupported intraday query")
+            if trade_date:
+                date.fromisoformat(trade_date)
+            if source == "auto" and not hybrid_enabled():
+                source = "settrade_web"
+            if source not in {"auto", "yahoo_chart_1m", "settrade_web"}:
                 raise ValueError("unsupported intraday source")
-            rows = storage.candle_rows(symbol, interval, limit, trade_date, source=source)
+            if source in {"auto", "yahoo_chart_1m"}:
+                source, rows, kind = read_series(storage, symbol, interval, day=trade_date,
+                                                 limit=limit, now=now or datetime.now(UTC), source=source)
+                chronological = True
+            else:
+                rows = storage.candle_rows(symbol, interval, limit, trade_date, source=source)
     except (KeyError, ValueError, TypeError):
         return 400, {"status": "error", "error": "Invalid candle query"}
     except StorageError:
         return 503, {"status": "error", "error": "Database unavailable"}
     return 200, {
         "status": "ok", "symbol": symbol, "interval": interval, "source": source,
-        "candles": rows if interval == "1d" else list(reversed(rows)),
+        "data_kind": kind or ("quote_snapshot" if interval == "1m" else "polling_aggregate" if interval != "1d" else "daily_ohlc"),
+        "candles": rows if interval == "1d" or chronological else list(reversed(rows)),
     }
 
 

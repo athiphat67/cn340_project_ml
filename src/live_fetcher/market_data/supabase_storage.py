@@ -149,6 +149,46 @@ class SupabaseStorage:
                 prefer="resolution=merge-duplicates,return=minimal",
             )
 
+    def provider_bar_rows(self, symbol: str, *, trade_date: str | None = None,
+                          limit: int = 500) -> list[dict[str, Any]]:
+        """Read latest Yahoo revisions for a bounded day, without mixing snapshot rows."""
+        if symbol not in SYMBOLS:
+            raise ValueError("unsupported provider bar symbol")
+        query = [("select", "*"), ("source", "eq.yahoo_chart_1m"), ("symbol", f"eq.{symbol}")]
+        if trade_date:
+            query.append(("trade_date", f"eq.{date.fromisoformat(trade_date).isoformat()}"))
+        query.extend([("order", "timestamp.desc"), ("limit", str(max(1, min(int(limit), 500))))])
+        return self._request("GET", "market_bars_1m_latest", query=query) or []
+
+    def append_provider_bars(self, rows: list[dict[str, Any]]) -> int:
+        """Append changed content, including A→B→A revisions; never rewrite receipt evidence."""
+        from .feed_policy import stamp
+
+        groups: dict[tuple[str, str], list[dict]] = {}
+        for row in rows:
+            if row.get("source") != "yahoo_chart_1m" or row.get("symbol") not in SYMBOLS:
+                raise ValueError("unsupported provider bar source")
+            groups.setdefault((row["symbol"], row["trade_date"]), []).append(row)
+        changes = []
+        for (symbol, day), values in groups.items():
+            current = {stamp(r["timestamp"]): r for r in self.provider_bar_rows(symbol, trade_date=day)}
+            for row in values:
+                key = stamp(row["timestamp"])
+                old = current.get(key)
+                if old and stamp(old["received_at"]) > stamp(row["received_at"]):
+                    continue
+                if old and old["content_hash"] == row["content_hash"]:
+                    continue
+                if old and stamp(old["received_at"]) == stamp(row["received_at"]):
+                    raise StorageError("conflicting provider content at the same receipt time")
+                changes.append(row)
+                current[key] = row
+        if changes:
+            self._request("POST", "market_bars_1m",
+                          query=[("on_conflict", "source,symbol,timestamp,received_at")], rows=changes,
+                          prefer="resolution=ignore-duplicates,return=minimal")
+        return len(changes)
+
     def upsert_candles(self, rows: list[dict[str, Any]], *, table: str = "candles_10m") -> None:
         if table not in {"candles_5m", "candles_10m", "candles_30m"}:
             raise ValueError("unsupported candle table")

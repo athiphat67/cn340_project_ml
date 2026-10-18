@@ -16,6 +16,7 @@ from .. import SESSIONS, SYMBOLS, TIMEZONE
 from ..market_data.fetch_once import floor_candle
 from .runtime import make_storage, missing_environment, run_predict
 from ..market_data.supabase_storage import StorageError, SupabaseStorage
+from ..market_data.feed_policy import hybrid_enabled
 from ..prediction.trading_calendar import CalendarError, load_calendar
 
 
@@ -69,8 +70,21 @@ def market_session(now: datetime) -> str:
 
 def build_health(
     storage: SupabaseStorage, *, now: datetime | None = None, source: str = MARKET_DATA_SOURCE,
+    _legacy_only: bool = False,
 ) -> dict[str, Any]:
     checked_at = now or utc_now()
+    if hybrid_enabled() and source == MARKET_DATA_SOURCE and not _legacy_only:
+        from ..market_data.market_feed import hybrid_health
+
+        legacy = build_health(storage, now=checked_at, source=MARKET_DATA_SOURCE, _legacy_only=True)
+        try:
+            return hybrid_health(storage, legacy, now=checked_at, calendar=TRADING_CALENDAR)
+        except StorageError:
+            return {**legacy, "source": "hybrid", "database": "error", "status": "error",
+                    "error": "Hybrid market-data schema unavailable; apply migration 010"}
+        except CalendarError:
+            return {**legacy, "source": "hybrid", "status": "degraded", "market_open": False,
+                    "market_session": "unknown", "calendar_state": "unavailable"}
     try:
         observations, candles_by_interval = storage.health_rows(source=source)
     except StorageError:

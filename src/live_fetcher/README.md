@@ -1,6 +1,81 @@
 # Live Fetcher
 
-The dashboard reads market observations from the `settrade_web` source. Collection runs in the standalone Settrade browser worker; the API server does not fetch from a market-data website. The retired Oanor fetch endpoints return HTTP 410 and do not make provider requests.
+The dashboard defaults to the compatible `settrade_web` source. Set
+`LIVE_MARKET_DATA_MODE=hybrid` on the API/dashboard host after migration 010 to
+read Yahoo minute bars with the existing Settrade browser collector as fallback.
+Collection runs in a separate worker; dashboard requests only read storage.
+The retired Oanor fetch endpoints return HTTP 410 and do not make provider requests.
+
+## Hybrid Yahoo / Playwright collector
+
+The hybrid collector covers ADVANC, KBANK, BBL, KTB, SCB, TRUE and TTB through
+their `.BK` Yahoo symbols. `market_data/yfinance_source.py` validates unadjusted
+elapsed 1-minute OHLCV; `provider_router.py` controls per-symbol fallback and
+cooldown; `bar_ingestion.py` aggregates provider bars; `operations/collect_market.py`
+owns the reviewed-calendar clock. Configuration lives in
+[`configs/live_market_data.json`](../../configs/live_market_data.json).
+
+Install the isolated Python 3.11 collector dependencies and preview Yahoo without
+database writes or browser fallback:
+
+```bash
+python3.11 -m venv .venv-collector
+.venv-collector/bin/python -m pip install -r src/live_fetcher/requirements_collector.txt
+.venv-collector/bin/python -m playwright install chromium
+.venv-collector/bin/python -m src.live_fetcher.operations.collect_market --once
+```
+
+`--once` prints counts and error categories, without prices or credentials. A
+non-trading day returns `market_closed`. Continuous collection and the HTTP host
+require Supabase credentials in the process environment. After reviewing and
+separately applying migration 010, check the selected database without writes:
+
+```bash
+.venv-collector/bin/python -m src.live_fetcher.operations.collector_host --collector hybrid --check
+```
+
+After operational write approval, use either continuous CLI collection or the
+HTTP host (both commands below write to the selected database):
+
+```bash
+.venv-collector/bin/python -m src.live_fetcher.operations.collect_market --continuous --apply
+# Alternative with /livez and /health on PORT, default 7860:
+.venv-collector/bin/python -m src.live_fetcher.operations.collector_host --collector hybrid --apply
+```
+
+The worker waits outside reviewed SET days/windows, starts at 09:55 / 13:55,
+and drains late Yahoo bars through 12:50 / 17:00. Yahoo is polled every 60 seconds
+with at most two concurrent symbol requests. It requests the provider's current
+day so a restarted worker can recover available bars. Missing bars stay missing;
+current unfinished bars are excluded. A changed bar appends a revision to
+`market_bars_1m`; repeated content is skipped. A→B→A reversions are retained.
+The latest-revision view drives charts; these records are not wired into model
+inputs or substituted for verified daily outcomes.
+
+Yahoo freshness tolerance defaults to 20 minutes as an experimental setting.
+It does not promise real-time prices. After two failed reads or excessive lag,
+only affected symbols use Playwright, retaining `settrade_web` snapshot semantics.
+Two successful primary reads stop fallback polling. HTTP/browser blocks latch
+the browser circuit while Yahoo continues. Database failures are reported and
+retried on the next clock cycle without being treated as source failures.
+No browser polling occurs during lunch or the close drain. One worker instance
+per database is the supported configuration.
+
+The API `source=auto` chooses one source for the entire symbol/date series;
+explicit `source=yahoo_chart_1m` or `source=settrade_web` remains available.
+Yahoo aggregates use real provider OHLCV and per-minute volume sums. Browser
+series remain sampled quotes/polling aggregates. All Yahoo bars/aggregates are
+marked degraded; `is_complete` on a 1-minute row means the provider interval
+has elapsed, not that official exchange completeness was verified. First receipt
+timestamps and immutable revisions are retained for future cutoff checks. The
+dashboard labels Yahoo as `Delayed`, browser substitution as `Fallback`, and
+shows source and source time. Strict ML readiness remains independently gated.
+
+`Dockerfile.collector` includes these dependencies and starts the HTTP hybrid
+host. Deploy it to an always-running host with the existing Supabase secrets;
+set the dashboard's mode separately. Migration/deployment/production writes and
+an observed seven-symbol market session remain external acceptance steps. See
+the [deployment guide](../../docs/LIVE_FETCHER_DEPLOYMENT.md#hybrid-collector-deployment).
 
 ## M6 runtime and live preview
 
@@ -45,7 +120,7 @@ SET history, a running cloud collector, and an observed active-market run with
 advancing source timestamps and candle coverage. Passing local tests or seeing
 An available US quote does not satisfy those external checks.
 
-## Settrade browser collector
+## Standalone Settrade browser collector (legacy mode)
 
 The collector reads the Settrade quote pages for the seven configured market-data symbols and writes observations through the existing provider-neutral `SourceBatch` / `SourceObservation` boundary. Rows use source `settrade_web` and `QUOTE_SNAPSHOT`; the shared ingestion path keeps them degraded and derives polling candles under the same source key. MT5 remains a separate manual/recovery input. No source is selected or substituted automatically.
 

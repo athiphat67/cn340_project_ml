@@ -2,8 +2,8 @@ const text=(value,date,suffix='')=>value==null||value===''?'—':date?new Intl.D
 const num=value=>value==null||value===''?'—':Number(value).toFixed(2);
 const thaiDate=value=>new Intl.DateTimeFormat('en-US',{dateStyle:'full',timeZone:'Asia/Bangkok'}).format(new Date(`${value}T00:00:00+07:00`));
 const todayThai=()=>{const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return `${parts.find(p=>p.type==='year').value}-${parts.find(p=>p.type==='month').value}-${parts.find(p=>p.type==='day').value}`;};
-function statusThai(status){return ({HEALTHY:'Healthy',MARKET_CLOSED:'Market closed',STALE:'Stale',NO_DATA:'No data',ERROR:'Error'}[status]||status||'Unknown');}
-const sourceThai=source=>({settrade_web:'Settrade snapshot',set_web_daily:'SET published daily history',oanor_set:'Legacy Oanor',mt5_manual:'MT5 manual entry',alpaca_iex:'Alpaca IEX'}[source]||source||'Unknown source');
+function statusThai(status){return ({HEALTHY:'Healthy',DELAYED:'Delayed',FALLBACK:'Fallback',MARKET_CLOSED:'Market closed',STALE:'Stale',NO_DATA:'No data',ERROR:'Error'}[status]||status||'Unknown');}
+const sourceThai=source=>({hybrid:'Yahoo + Settrade fallback',yahoo_chart_1m:'Yahoo minute bars',settrade_web:'Settrade snapshot',set_web_daily:'SET published daily history',oanor_set:'Legacy Oanor',mt5_manual:'MT5 manual entry',alpaca_iex:'Alpaca IEX'}[source]||source||'Unknown source');
 const predictionSourceThai=source=>({peer_model:'Model',baseline:'Baseline',fallback:'Fallback',legacy_unknown:'Legacy result · source unknown'}[source]||source||'Unknown result source');
 const taskThai=task=>({task1:'Task 1 · Even or odd',task2:'Task 2 · Price direction',task3:'Task 3 · Closing price'}[task]||task||'Unknown task');
 const horizonThai=horizon=>horizon==='next_day'?'Next session':horizon==='intraday'?'Same day':horizon||'Unknown horizon';

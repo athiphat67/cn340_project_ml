@@ -265,6 +265,16 @@ class DashboardTests(unittest.TestCase):
           assert.equal(rows[0].price,121.5);
           assert.equal(rows[0].timestamp,'2026-10-16T04:00:00Z');
           for(const field of ['open','high','low','close'])assert.equal(Object.hasOwn(rows[0],field),false);
+          let requested;
+          const bars=await getCandles('BBL','1m','2026-10-19',undefined,undefined,async url=>{{
+            requested=url;return {{ok:true,json:async()=>({{source:'yahoo_chart_1m',data_kind:'provider_1m_bar',
+              candles:[{{timestamp:'2026-10-19T10:00:00+07:00',open:100,high:102,low:99,close:101,volume:10}}]}})}};
+          }});
+          assert.equal(new URL(requested,'http://localhost').searchParams.get('source'),'auto');
+          assert.equal(bars[0].timestamp,'2026-10-19T10:00:00+07:00');
+          assert.equal(bars[0].source,'yahoo_chart_1m');
+          assert.equal(bars[0].close,101);
+          assert.equal(bars[0].data_kind,'provider_1m_bar');
         """
         result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)

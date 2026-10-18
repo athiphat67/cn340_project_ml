@@ -528,3 +528,5 @@ footer strong { color: var(--text); }
 @media (max-width: 420px) {
   .task-sheet-fields { grid-template-columns: minmax(0, 1fr); }
 }
+
+.badge.DELAYED, .badge.FALLBACK { color: var(--warning); border-color: var(--warning); }
