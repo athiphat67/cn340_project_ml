@@ -1,6 +1,6 @@
 # Task 3 v7 — ชนะ B0 อย่างซื่อตรง: XD + shrinkage + spectrogram ไร้ bounce (ข้อมูลทั้งวัน)
 
-- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · `M0` รอบแรก DONE 2026-10-18 ([01_M0_REPORT.md](01_M0_REPORT.md)) · `DATA` **DONE** 2026-10-18 ([02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md), E13) · `M0` รอบ 2 (รวม E13) **DONE** 2026-10-18 · ถัดไป: Opus ตรวจ M0 แล้วเริ่ม M1 · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) และเช็กราคาลดวัน XD แล้ว (E4-c)
+- Status: `M-PRE` **DONE** 2026-10-18 — E1–E12 `LOCKED` ทุกข้อ · `M0` รอบแรก DONE 2026-10-18 ([01_M0_REPORT.md](01_M0_REPORT.md)) · `DATA` **DONE** 2026-10-18 ([02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md), E13) · `M0` รอบ 2 (รวม E13) **DONE** 2026-10-18 · `M0-R` ตรวจ M0 **DONE** 2026-10-18 ([03_M0_REVIEW.md](03_M0_REVIEW.md)) · `E14` (M1-a ถึง M1-h) `LOCKED` 2026-10-18 · ถัดไป: M1 ตาม [04_MILESTONES.md](04_MILESTONES.md) · ledger ปันผลจากเว็บ SET เสร็จแล้ว (E4) และเช็กราคาลดวัน XD แล้ว (E4-c)
 - Symbols: `KBANK`, `ADVANC`
 - ที่มา: [00_DIRECTION_SOURCE.md](00_DIRECTION_SOURCE.md) (ผล research ทิศทาง v7) + การเปลี่ยนของเจ้าของ 2026-10-18 ด้านล่าง
 
@@ -53,6 +53,7 @@ research doc เขียนโดยสมมติว่ายังตัด�
 | E11 | สมมติฐานและการทดสอบ | `LOCKED` 2026-10-18 | **H1 (descriptive ไม่อยู่ใน Holm):** B0+XD เทียบ B0 รายงานเป็นแถว "ปฏิทิน" บน dev + reuse + ชุดใหม่ พร้อมจำนวนเหตุการณ์ XD และ RMSE ที่ลดลง · ไม่ทำ DM เพราะเป็นกลไก (ρ = 1 ไม่ได้ fit) และชุดใหม่มี XD 0–1 ครั้ง (E11-a) · **Holm α = 0.05 บน 2 ข้อ:** **H2** hybrid(variant ที่เลือก, shrunk)+XD < B0+XD · **H3** hybrid(variant ที่เลือก, shrunk)+XD < F0-linear(shrunk)+XD · **หน่วย:** squared log error `(log p − log C_{t+1})²` เฉลี่ยของ 2 หุ้นรายวัน → อนุกรมรายวัน ~54 ค่า ไม่ขึ้นกับระดับราคา · ตาราง baht รายหุ้นยังรายงานใน decomposition (E11-b) · **สถิติ:** DM one-sided บน d = loss(ผู้ท้าชิง) − loss(ตัวเทียบ) · Newey–West lag 3 · Harvey–Leybourne–Newbold small-sample correction · ค่าวิกฤต t_{n−1} · moving-block bootstrap block 5 วัน 10,000 resamples seed 340 สำหรับ 95% CI ของ skill · copy `dm()` / `block_indices()` จาก `versions6/pipeline/m3_analysis.py` · ไม่ใช้ MCS (E11-c) |
 | E12 | เกณฑ์ตัดสิน | `LOCKED` 2026-10-18 | วัดบนชุดใหม่ (E10) ต่อโมเดลหลัก (ขั้น 5) · **"ไม่มีข้อมูล"** = λ ของ hybrid ที่ล็อกเป็น 0 (โมเดลเท่ากับ B0+XD พอดี) รายงานตามนั้น · **"ไม่ทำร้าย"** = λ > 0 และ skill ของขั้น 5 เทียบขั้น 1 ≥ 0 ทั้งสองหุ้น (RMSE บาท) · **"ทำร้าย"** = ขั้น 5 แย่กว่าขั้น 1 ในหุ้นใดหุ้นหนึ่ง · **"ค้นพบ"** = H2 หรือ H3 ผ่าน Holm α = 0.05 · ขั้น 6 รายงานพร้อม CI แต่ไม่ใช่เกณฑ์ (E12-a) · **ประกาศล่วงหน้าว่าคาดผล null** สำหรับ H2/H3 · **เปิดชุดใหม่ตามแผนเสมอ** แม้ dev ให้ λ = 0 ทุกโมเดลที่มีภาพ เพราะการตัดสินใจว่าจะเปิดหรือไม่จากผล dev เป็นทางแยกของการวิเคราะห์ และแถวปฏิทินกับ F0-linear ยังต้องใช้ชุดใหม่ (E12-b) |
 | E13 | ข้อมูลเทรนเพิ่ม 2017–2020 | `LOCKED` 2026-10-18 | **ทำไม:** dev ของ v5 ตัด 1m ที่ 2021-01-04 เพราะ v5 ต้องใช้ flow นักลงทุนของ SETSMART ที่เริ่มปี 2021 · v7 ไม่ใช้ข้อมูลนั้น และไฟล์ 1m ต้นทางมีย้อนถึงเม.ย. 2017 · เจ้าของสั่งเพิ่ม 2026-10-18 · **ใช้อย่างไร:** origin ตั้งแต่วันแรกที่มีแท่ง (KBANK 2017-04-07, ADVANC 2017-04-12) ถึง 2020-12-30 เป็น **แถวเทรนอย่างเดียว** เข้า train ของทุก dev fold และของโมเดลสุดท้าย ไม่เคยอยู่ใน validation · validation days, fold และ digest ของ population dev 1,118 วันไม่เปลี่ยน · inner-val ของโมเดลสุดท้ายยัง 20% ท้ายตามเวลา (E9) (E13-a) · **ข้อมูล:** [`data_extension.py`](pipeline/data_extension.py) copy แถว `trade_date < 2021-01-04` จากไฟล์ต้นทางเดียวกับ v5 snapshot (ตรวจ SHA-256) ไปที่ `data/final_data/task3-v7-pretrain-extension/` · ราคาปิดรายวันใช้ `official_daily` ของ dev ที่มีถึง 2016 อยู่แล้ว (ก่อน 2021 มาจาก Yahoo) (E13-b) · **กฎคัด origin ของช่วงเพิ่ม:** ใช้ origin t ก็ต่อเมื่อ (1) t มีทั้งแท่ง 1m และราคาปิดรายวัน (2) วันถัดไปของปฏิทินรายวันตรงกับวันถัดไปที่มีแท่ง 1m (3) close ของแท่ง ATC เท่ากับราคาปิดรายวันทั้งวัน t และ t+1 · ไม่ผ่าน = ไม่ใช้ ไม่ซ่อมค่า · ผล: KBANK ใช้ 907 ตัด 4 (2017-05-04, 05-05, 09-15, 09-18) · ADVANC ใช้ 906 ตัด 2 (2017-05-04, 05-05) (E13-c) · **ปันผล:** ยอดและวัน XD ปี 2017–2020 จาก Yahoo (ดู E4-d) offset 0 ทุกเหตุการณ์เพราะไม่มีวันประกาศ แต่ label ยังบวกปันผลคืนตาม E3-b (E13-d) · **ที่ยอมรับไว้:** วันที่แท่งน้อยกว่า 200 (KBANK 63, ADVANC 44 วัน ส่วนใหญ่ 2017–2019) ใช้ตามปกติ (เติมนาทีเหมือนวันอื่น) · feature รายวันช่วง 2017-05-08 ถึง ~2017-06-05 มี return หนึ่งตัวที่คร่อม 2 session เพราะ Yahoo ไม่มีวัน 2017-05-05 · ทั้งหมดเป็นแถวเทรน รายงานใน [02_DATA_PHASE_REPORT.md](02_DATA_PHASE_REPORT.md) (E13-e) |
+| E14 | รายละเอียด M1 ที่ README ยังไม่ระบุ | `LOCKED` 2026-10-18 | เจ้าของล็อกตามข้อเสนอใน [04_MILESTONES.md](04_MILESTONES.md) §M1 (M1-a ถึง M1-h) · **seed:** `340`–`349` รายงานทุกตัว (M1-a) · **ขั้น 2 drift:** ŷ = ค่าเฉลี่ย `y_adj` บน train ของ fold (รวม pre2021) ไม่คูณ λ (M1-b) · **ขั้น 4 ภาพอย่างเดียว:** รันทั้ง V-A และ V-C แต่ละตัวมี λ ของตัวเอง แถวขั้น 4 ใช้ variant ที่ hybrid ชนะ อีกตัวเป็น sensitivity (M1-c) · **early stopping ใน fold:** inner-val = 20% ท้ายตามวันที่ของ train ทั้งหมด (รวม pre2021) ตัด 1 session · scaler และ normalization ของภาพ fit บน inner-train (M1-d) · **F0-linear:** OLS + intercept บน 8 ตัวที่ standardize ด้วยสถิติ train ของ fold ไม่ใส่ตัวบอกหุ้น (M1-e) · **ρ = 0.9:** เปลี่ยนเฉพาะ offset ตอนแปลงเป็นราคา ใช้โมเดลที่เทรนด้วย label ρ = 1 (M1-f) · **ไม่ตัดปันผลใน label:** เทรน hybrid ของ variant ที่เลือกใหม่ด้วย `y` 10 seed λ ของตัวเอง (M1-g) · **เลือก variant:** RMSE ของ log error รวมสองหุ้น (หน่วย E11-b) บน 740 × 2 แถว · ถ้าเท่ากัน → V-A (M1-h) |
 
 ### ตาราง decomposition ที่ต้องรายงาน (ต่อหุ้น + pooled)
 
@@ -76,17 +77,17 @@ research doc เขียนโดยสมมติว่ายังตัด�
 - **v6 dev ใช้ซ้ำได้** — dev folds เดิมเป็น validation อยู่แล้ว แต่ λ, ρ และ variant ต้องเลือกจาก dev เท่านั้น
 - **ต้องดาวน์โหลดข้อมูลใหม่** — ไฟล์ 1m ใน repo จบ 2026-09-04 · โหลดครั้งเดียวหลังปิดตลาด 2026-11-20 (E10)
 
-## Milestones (ร่าง)
+## Milestones
 
-| Milestone | งาน | เกณฑ์จบ |
-|---|---|---|
-| M-PRE | ล็อก E3–E12 | `DONE` 2026-10-18 |
-| DATA | เพิ่ม 1m ปี 2017–2020 เป็นแถวเทรน + ledger ปี 2017–2020 + ตรวจคุณภาพ (E13) | `DONE` 2026-10-18 ([รายงาน](02_DATA_PHASE_REPORT.md)) |
-| M0 | fork pipeline v6 → `versions7/pipeline/`, ภาพ/label ทั้งวันบน dev, ledger XD + วันประกาศ, diagnostic lag-1 autocorr + สเปกตรัมของภาพ v6 / V-A / V-C | `DONE` 2026-10-18 รวมแถวเทรน E13 (run `v7-m0-20261018-c`, [รายงาน](01_M0_REPORT.md)) |
-| M1 | เทรนบน dev ทุกขั้นของตาราง decomposition, ประมาณ λ | λ ล็อก, ตัวเลข dev ครบ |
-| M2 | pre-registration: ล็อกโค้ด น้ำหนัก λ ρ variant seed ด้วย commit + เวลา **ภายใน ~25 ต.ค.** | commit ล็อก · ยังห้ามดาวน์โหลด (E10) |
-| M3 | หลังปิดตลาด 2026-11-20: ดาวน์โหลดครั้งเดียว ให้คะแนนครั้งเดียว | ตาราง decomposition บนข้อมูลใหม่ |
-| M4 | รายงาน + power/MDE | รายงานส่ง ~26 พ.ย. |
+รายละเอียดทุก milestone (input, ขั้นตอน, output, เกณฑ์จบ, กฎหยุด) อยู่ที่ [04_MILESTONES.md](04_MILESTONES.md)
+
+| Milestone | สถานะ |
+|---|---|
+| M-PRE · DATA · M0 · M0-R | `DONE` 2026-10-18 |
+| M1 เทรนบน dev, λ, variant | `NEXT` · รายละเอียดล็อกแล้ว (E14) |
+| M2 pre-registration | ภายใน 2026-10-25 |
+| M3 ให้คะแนนครั้งเดียว | หลังตลาดปิด 2026-11-20 |
+| M4 รายงาน | ~2026-11-26 |
 
 ## ความสัมพันธ์กับ version ก่อน
 
