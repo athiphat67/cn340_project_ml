@@ -211,6 +211,28 @@ Regression:
 
 นอกจาก metric ควรรายงานผลแยกตามหุ้นและ task รวมถึงกราฟ prediction เทียบกับ actual สำหรับ regression
 
+#### Live dashboard
+
+Dashboard metrics use canonical recorded outputs, the frozen task targets, and per-task formulas
+defined in [Live Prediction Contract](docs/LIVE_PREDICTION_CONTRACT.md#dashboard-evaluation-contract).
+The default view is all available history; rolling and custom ranges are optional. Missing
+provenance, incomplete reads, or unavailable matched B0 anchors must remain visible as unknown or
+incomplete rather than being presented as verified live performance.
+
+#### Operational readiness snapshot (2026-10-18)
+
+Metrics instrumentation completed a full read-only history check (168 prediction rows, 0 outcome
+rows), but evaluation data readiness is **blocked**: no verified SET closes or matched actuals were
+available, and all 168 historical prediction records had missing or invalid slot identity. Those
+unresolved records are excluded from coverage; they are not zero-scoring predictions. The dashboard
+reports unavailable metrics instead of a zero score. Whole-history delivery coverage also remains
+unknown without a historical activation and schedule ledger; do not estimate it as twelve slots per
+historical day. The current importer and
+workflow source do not prove that an import ran or that the workflow is deployed. The importer
+defaults to a dry run; `--apply` writes outcomes and requires separate operational approval. The
+dashboard has no independent release-event evidence, so persisted timestamps cannot verify user
+delivery, and Task 3 OOSR2 remains unavailable without a matching recorded B0 cutoff anchor.
+
 ## 5. การป้องกัน Data Leakage
 
 เรื่องนี้เป็นเงื่อนไขสำคัญของโปรเจกต์:

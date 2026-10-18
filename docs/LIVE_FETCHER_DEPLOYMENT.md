@@ -29,9 +29,74 @@ revision per model slot. It further requires the existing strict live-model
 eligibility audit. Task 1 uses the existing SET tick-parity target helper; Task
 2 compares the official close with its stored previous close; Task 3 reports
 close-price MAE and RMSE. Missing actuals or eligible matches return an explicit
-unavailable state. The dashboard does not currently collect these daily
-outcomes, so metrics remain unavailable until an approved actual-close writer
-has populated them.
+unavailable state. The append-only outcome importer and scheduled/manual GitHub
+Actions workflow are described in [`../src/live_fetcher/README.md`](../src/live_fetcher/README.md#verified-daily-outcomes).
+They fetch the public page after the target session, skip the current Bangkok
+date, use the reviewed calendar to require the exact previous session, and
+preserve `NULL` previous closes when that prior row is missing. Task 2 then
+remains unscored for that date. Conflicting stored values stop the batch rather
+than changing prior outcomes.
+
+GitHub schedule starts are best effort and only run from the repository's
+default branch. This feature-branch workflow will not schedule itself until an
+authorized user merges or pushes it to the default branch. Manual dispatch must
+target the default branch as well; this workflow's job condition skips
+accidental runs selected from another ref. The condition is not a security
+boundary because a collaborator who can change workflows could remove it.
+Stronger isolation requires environment-scoped credentials and an environment
+deployment policy that allows only the default branch. This change does not
+configure those settings or move the existing repository secrets.
+Configure the repository secrets
+`SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` before enabling the workflow;
+apply migrations 004 and 009 first. Adding the workflow does not run it or write
+to Supabase. Metrics remain unavailable until a successful importer run has
+populated outcomes and the deployed dashboard reads that database.
+
+### Local Vercel package verification
+
+The root [`.vercelignore`](../.vercelignore) uses a deny-by-default
+[allowlist](https://vercel.com/docs/deployments/vercel-ignore#allowlist).
+It permits the API handlers and Python 3.12 pin, dashboard HTML/CSS/JavaScript,
+reviewed SET calendar, live-fetcher Python modules, and the explicitly shipped
+Task 1/2 bundles. Task 1 inference/feature dependencies and Task 3's deployment
+module plus its two named JSON releases are included. Other model files,
+research outputs, datasets, workflows, tests, local credentials, caches, and
+`scratch/` are excluded. This upload policy is separate from `vercel.json`'s
+function-bundle exclusions and from Git's `.gitignore`.
+
+Run the local package regression from the repository root:
+
+```bash
+PYTHONDONTWRITEBYTECODE=1 .venv/bin/python -B -m pytest \
+  tests/test_production_readiness.py -q -p no:cacheprovider
+```
+
+The allowlist test uses Git's compatible ignore parser, checks permitted and
+forbidden paths, and copies only permitted files into a temporary export. It
+prunes excluded directories before walking them, including Task 3 research
+versions. From that isolated export it imports all API handlers, serves every
+dashboard asset, loads the calendar, imports Task 1's dynamic inference and
+snapshot modules, and loads the shipped Task 1/2 bundles and Task 3 deployment
+JSON. It does not fetch market data, score models, or write to Supabase.
+Run it again when a runtime import, asset, or model release changes; add any
+required new file to the allowlist through review.
+
+The local source-package checks run under the repository's Python 3.11
+environment. They do not run Vercel's uploader, builder, dependency installation,
+or Python 3.12 model inference. A private Vercel Preview was separately built
+with Vercel CLI 54.14.5 on 2026-10-17; Vercel reported the deployment `READY`.
+An unauthenticated request to its URL redirected to Vercel SSO. Using the
+authenticated Vercel CLI, read-only `GET` checks returned HTTP 200 for `/`,
+`/api/capabilities`, `/api/health`, and a bounded `/api/candles` query; the
+candles response contained 10 daily rows. No mutation endpoint was called and
+the deployment was not promoted to production.
+
+At verification time `/api/health` reported `database: ok`, `market_open: false`,
+`market_session: closed`, and overall `status: degraded`, with `NO_DATA` for all
+seven symbols. This confirms the health endpoint can read the database, but the
+Preview has no live-fetcher observations yet. It is not M6 cloud/live acceptance;
+do not report that milestone complete until observations and candle health are
+verified during an approved live run.
 
 ### Python runtime separation on Vercel
 

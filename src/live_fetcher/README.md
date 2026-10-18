@@ -134,6 +134,54 @@ Displayed volume is retained in the page's displayed units without conversion. T
 
 Do not configure this worker as a Vercel function or API route. The dashboard server can run separately with `scripts/run_live_fetcher_local.sh`. The repository includes a manual GitHub Actions workflow, `Settrade market-session collector`, that runs one selected session in the cloud. It requires repository secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, plus migrations 001–008 in the target database. It is not scheduled automatically; private-repository free runner minutes are not enough for continuous collection throughout a full month. Applying migrations, writing to a production Supabase project, creating recurring cloud jobs, or deploying the dashboard remains a separate operation.
 
+## Verified daily outcomes
+
+The dashboard metrics read append-only `daily_outcomes` records with source
+`set_web_daily`. Preview the latest completed SET sessions without writing:
+
+```bash
+python3.11 -m src.live_fetcher.operations.import_set_daily_outcomes
+```
+
+The importer reads the visible SET history table for the prior 31 calendar days
+and uses the reviewed trading calendar to match each close only to the exact
+previous SET session. It fetches that predecessor separately when it falls
+before the selected window. It accepts a close only when the fresh page fetch
+occurred on a later Bangkok date than the session; the current date is never
+scored. If the prior-session close is unavailable, the official close is still
+stored with `previous_close = NULL`: Task 1 and Task 3 can use the close, while
+Task 2 remains unscored for that date.
+When the first target session's predecessor is outside the fetched window, a
+failure to fetch that predecessor aborts the import; later missing predecessors
+are retained as `NULL` and reported.
+
+After reviewing the dry-run report, add `--apply` to upsert source-hashed OHLC
+into `daily_market_history` and append eligible outcomes. The importer checks
+all selected symbols for conflicts before writing. Exact existing
+`(symbol, trade_date, source, close, previous_close)` matches are skipped;
+different values fail closed and are never updated. An outcome first stored
+without a prior close cannot later be silently enriched: a later non-null
+previous close is a conflict that requires manual review. A request failure
+after the chart-history upsert but before the outcome append can leave chart
+history refreshed; rerunning is safe when the outcome values match.
+
+The GitHub Actions workflow `Import verified SET daily outcomes` runs on
+weekdays at 07:17 Asia/Bangkok and can also be started manually. GitHub schedule
+starts are best effort and only run from the repository's default branch. This
+feature-branch workflow will not schedule itself until an authorized user merges
+or pushes it to the default branch. Manual dispatch must also target the default
+branch; this workflow's job condition skips accidental runs selected from any
+other ref. This condition is not a security boundary: a collaborator who can
+change workflows could remove it. Stronger isolation requires environment-
+scoped credentials and an environment deployment policy that allows only the
+default branch. This change does not configure those settings or move the
+existing repository secrets.
+It needs the existing `SUPABASE_URL` and
+`SUPABASE_SERVICE_ROLE_KEY` repository secrets and migrations 004 and 009. No
+database or cloud workflow was changed by adding this code. Metrics remain
+unavailable until the workflow has successfully written outcomes and the
+dashboard is configured to read that Supabase project.
+
 ## Prediction input readiness
 
 Task 1 feature preparation reuses the frozen coursework 47-feature snapshot code. It accepts only healthy, complete `True1mBar` rows for all seven symbols at the exact 15:45 Bangkok cutoff, plus explicitly sourced prior feature history and daily closes. The current live storage path provides quote snapshots, not that complete input set, so Task 1 remains blocked and falls back until a verified bar/history source is available. Its next-day release is unavailable. Task 2 remains fail-closed because the frozen live feature formulas are not available. This milestone does not change prediction input sources or the historical prediction/outcome records; Settrade snapshots are not yet eligible inputs for those workflows.
