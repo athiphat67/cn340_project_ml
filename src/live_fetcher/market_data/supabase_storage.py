@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -16,6 +17,10 @@ from .. import SOURCE, SYMBOLS
 
 class StorageError(RuntimeError):
     """A sanitized database access failure."""
+
+
+class IncompleteStorageRead(StorageError):
+    """A read whose full result could not be verified from response metadata."""
 
 
 Opener = Callable[..., Any]
@@ -47,6 +52,7 @@ class SupabaseStorage:
         query: list[tuple[str, str]] | None = None,
         rows: list[dict[str, Any]] | None = None,
         prefer: str | None = None,
+        response_headers: dict[str, str] | None = None,
     ) -> Any:
         suffix = f"?{urlencode(query)}" if query else ""
         body = json.dumps(rows, separators=(",", ":")).encode("utf-8") if rows is not None else None
@@ -62,6 +68,12 @@ class SupabaseStorage:
         request = Request(f"{self.base_url}/{table}{suffix}", data=body, headers=headers, method=method)
         try:
             with self.opener(request, timeout=self.timeout_seconds) as response:
+                if response_headers is not None:
+                    headers_obj = getattr(response, "headers", None)
+                    if headers_obj is not None:
+                        response_headers.update(
+                            (key.lower(), value) for key, value in headers_obj.items()
+                        )
                 response_body = response.read()
         except HTTPError as error:
             raise StorageError(f"Supabase request failed with HTTP {error.code}") from error
@@ -73,6 +85,55 @@ class SupabaseStorage:
             return json.loads(response_body.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as error:
             raise StorageError("Supabase returned invalid JSON") from error
+
+    @staticmethod
+    def _complete_pages(
+        fetch_page: Callable[[int, dict[str, str]], Any],
+        identity: Callable[[dict[str, Any]], Any],
+    ) -> list[dict[str, Any]]:
+        """Collect every page only when Content-Range proves one stable complete set."""
+        offset = 0
+        expected_total: int | None = None
+        collected: list[dict[str, Any]] = []
+        seen: set[Any] = set()
+        while expected_total is None or offset < expected_total:
+            metadata: dict[str, str] = {}
+            page = fetch_page(offset, metadata)
+            content_range = metadata.get("content-range", "")
+            match = re.fullmatch(r"(\d+)-(\d+)/(\d+)", content_range.strip())
+            if content_range.strip() == "*/0" and offset == 0 and page == []:
+                return []
+            if not match or not isinstance(page, list):
+                raise IncompleteStorageRead("Supabase pagination metadata is unavailable")
+            first, last, total = map(int, match.groups())
+            if first != offset or last < first or last - first + 1 != len(page):
+                raise IncompleteStorageRead("Supabase pagination range is inconsistent")
+            if expected_total is None:
+                expected_total = total
+            elif expected_total != total:
+                raise IncompleteStorageRead("Supabase pagination total changed during read")
+            if last >= total or (not page and offset < total):
+                raise IncompleteStorageRead("Supabase pagination made no progress")
+            for row in page:
+                if not isinstance(row, dict):
+                    raise IncompleteStorageRead("Supabase pagination returned an invalid row")
+                key = identity(row)
+                if key is None or key == "" or (
+                    isinstance(key, tuple) and any(part is None or part == "" for part in key)
+                ):
+                    raise IncompleteStorageRead("Supabase pagination returned an unidentified row")
+                try:
+                    duplicate = key in seen
+                    seen.add(key)
+                except TypeError as error:
+                    raise IncompleteStorageRead("Supabase pagination returned an invalid identity") from error
+                if duplicate:
+                    raise IncompleteStorageRead("Supabase pagination contains duplicate rows")
+            collected.extend(page)
+            offset = last + 1
+        if expected_total != len(collected):
+            raise IncompleteStorageRead("Supabase pagination ended before the exact total")
+        return collected
 
     def upsert_observations(self, rows: list[dict[str, Any]]) -> None:
         if rows:
@@ -322,6 +383,30 @@ class SupabaseStorage:
         """Append one observed outcome; callers must not overwrite predictions."""
         self._request("POST", "daily_outcomes", rows=[row], prefer="return=minimal")
 
+    def daily_outcomes_in_range(
+        self, symbol: str, start_date: str, end_date: str, *, source: str,
+    ) -> list[dict[str, Any]]:
+        """Read actuals for conflict preflight before an append-only batch."""
+        if symbol not in {"ADVANC", "KBANK"} or not isinstance(source, str) or not source.strip():
+            raise ValueError("unsupported daily-outcome query")
+        start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        if start > end or (end - start).days > 30:
+            raise ValueError("daily outcome range must contain at most 31 calendar days")
+        return self._request(
+            "GET", "daily_outcomes", query=[
+                ("select", "symbol,trade_date,close,previous_close,source,retrieved_at"),
+                ("symbol", f"eq.{symbol}"), ("source", f"eq.{source}"),
+                ("trade_date", f"gte.{start.isoformat()}"),
+                ("trade_date", f"lte.{end.isoformat()}"),
+                ("order", "trade_date.asc"), ("limit", "31"),
+            ],
+        ) or []
+
+    def insert_daily_outcomes(self, rows: list[dict[str, Any]]) -> None:
+        """Insert a preflighted outcome batch without updating conflicts."""
+        if rows:
+            self._request("POST", "daily_outcomes", rows=rows, prefer="return=minimal")
+
     def latest_observation(
         self, symbol: str, *, cutoff_at: str | None = None, received_before: str | None = None,
         source: str = SOURCE,
@@ -407,24 +492,38 @@ class SupabaseStorage:
     def outcome_rows(
         self, symbol: str, *, limit: int = 120, before_date: str | None = None,
         retrieved_before: str | None = None, source: str = SOURCE,
+        trade_from: str | None = None, trade_to: str | None = None,
+        sort: str = "desc", offset: int = 0,
+        _response_headers: dict[str, str] | None = None,
     ) -> list[dict[str, Any]]:
-        """Return prior closes from one explicitly selected source, newest first."""
+        """Return prior closes from one explicitly selected source."""
         if symbol not in {"ADVANC", "KBANK"}:
             raise ValueError("unsupported prediction symbol")
         if not isinstance(source, str) or not source.strip():
             raise ValueError("outcome source must be non-empty")
         limit = max(1, min(int(limit), 500))
+        order = "asc" if sort == "asc" else "desc"
+        query = [
+            ("select", "symbol,trade_date,close,previous_close,source,retrieved_at"),
+            ("symbol", f"eq.{symbol}"),
+            ("source", f"eq.{source}"),
+            ("order", f"trade_date.{order}"),
+            ("limit", str(limit)),
+        ]
+        if offset or _response_headers is not None:
+            query.append(("offset", str(max(0, int(offset)))))
+        if before_date:
+            query.append(("trade_date", f"lt.{before_date}"))
+        if trade_from:
+            query.append(("trade_date", f"gte.{trade_from}"))
+        if trade_to:
+            query.append(("trade_date", f"lte.{trade_to}"))
+        if retrieved_before:
+            query.append(("retrieved_at", f"lte.{retrieved_before}"))
         return self._request(
-            "GET",
-            "daily_outcomes",
-            query=[
-                ("select", "symbol,trade_date,close,previous_close,source,retrieved_at"),
-                ("symbol", f"eq.{symbol}"),
-                ("source", f"eq.{source}"),
-                ("order", "trade_date.desc"),
-                ("limit", str(limit)),
-            ] + ([("trade_date", f"lt.{before_date}")] if before_date else [])
-              + ([("retrieved_at", f"lte.{retrieved_before}")] if retrieved_before else []),
+            "GET", "daily_outcomes", query=query,
+            prefer="count=exact" if _response_headers is not None else None,
+            response_headers=_response_headers,
         ) or []
 
     def prediction_rows(
@@ -440,6 +539,7 @@ class SupabaseStorage:
         offset: int = 0,
         filters: dict[str, str] | None = None,
         sort: str = "desc",
+        _response_headers: dict[str, str] | None = None,
     ) -> list[dict[str, Any]]:
         """Read recent predictions for a dashboard or evaluator."""
         limit = max(1, min(int(limit), 500))
@@ -485,4 +585,32 @@ class SupabaseStorage:
             ("order", f"issued_at.{order},prediction_id.{order}"),
             ("limit", str(limit)), ("offset", str(max(0, int(offset)))),
         ])
-        return self._request("GET", "predictions", query=query) or []
+        return self._request(
+            "GET", "predictions", query=query,
+            prefer="count=exact" if _response_headers is not None else None,
+            response_headers=_response_headers,
+        ) or []
+
+    def complete_outcome_rows(
+        self, symbol: str, *, source: str, trade_from: str | None, trade_to: str,
+    ) -> list[dict[str, Any]]:
+        """Return all matching actuals or fail if the API cannot prove completeness."""
+        return self._complete_pages(
+            lambda offset, metadata: self.outcome_rows(
+                symbol, source=source, trade_from=trade_from, trade_to=trade_to,
+                limit=500, offset=offset, sort="asc", _response_headers=metadata,
+            ),
+            lambda row: (row.get("symbol"), row.get("trade_date"), row.get("source")),
+        )
+
+    def complete_prediction_rows(
+        self, *, target_from: str | None, target_to: str | None = None,
+    ) -> list[dict[str, Any]]:
+        """Return all matching prediction revisions or fail if pagination is unverified."""
+        return self._complete_pages(
+            lambda offset, metadata: self.prediction_rows(
+                target_from=target_from, target_to=target_to, limit=500, offset=offset,
+                include_audit=True, sort="asc", _response_headers=metadata,
+            ),
+            lambda row: row.get("prediction_id"),
+        )

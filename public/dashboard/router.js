@@ -1,12 +1,12 @@
 const pageInfo={
-  overview:{title:'Overview',subtitle:'Latest prices for monitored symbols'},
-  stock:{title:'Symbol details',subtitle:'Price chart and symbol details'},
-  predictions:{title:'Prediction records',subtitle:'Predictions by symbol, task and horizon'},
-  analysis:{title:'Evaluation metrics',subtitle:'Scores from verified outcomes'},
-  health:{title:'System health',subtitle:'Connections and market data status'},
-  data:{title:'Data quality',subtitle:'Price timestamps and data readiness'},
-  readiness:{title:'Model readiness',subtitle:'Release metadata and input gates'},
-  'us-market':{title:'US market',subtitle:'Live provider data · IEX feed'},
+  overview:{title:'Overview'},
+  stock:{title:'Symbol details'},
+  predictions:{title:'Prediction records'},
+  analysis:{title:'Evaluation metrics'},
+  health:{title:'System health'},
+  data:{title:'Data quality'},
+  readiness:{title:'Model readiness'},
+  'us-market':{title:'US market'},
 };
 
 function readRoute(hash,symbols){

@@ -1,5 +1,6 @@
 import { text, statusThai, sourceThai, taskThai, horizonThai, captureDisclosureState, restoreDisclosureState, candleIntervalLabel, qualityFlagsLabel } from './format.js';
 import { healthStatusRows } from './api.js';
+import { symbolIdentity } from './symbol_identity.js';
 
 function candleReadyLabel(ready){return ready==null?'Unknown status':ready?'Ready to aggregate':'No bars are available.';}
 
@@ -31,14 +32,14 @@ function renderHealthRows(data,symbols){
   if(!symbols.length){const healthEmpty=document.createElement('p');healthEmpty.className='empty-state';healthEmpty.textContent='Feed status is unavailable until the symbol catalog loads.';healthRows.append(healthEmpty);const dataEmpty=document.createElement('p');dataEmpty.className='empty-state';dataEmpty.textContent='Data coverage is unavailable until the symbol catalog loads.';dataRows.append(dataEmpty);return;}
   for(const info of healthStatusRows(data,symbols)){
     const healthCard=document.createElement('article');healthCard.className='card diagnostic-card';
-    const header=document.createElement('div');header.className='diagnostic-card-head';const identity=document.createElement('div');const title=document.createElement('h3');title.textContent=info.symbol;const source=document.createElement('p');source.className='muted';source.textContent=sourceThai(info.source);identity.append(title,source);
+    const header=document.createElement('div');header.className='diagnostic-card-head';const identity=document.createElement('div');const title=symbolIdentity(info.symbol);const source=document.createElement('p');source.className='muted';source.textContent=sourceThai(info.source);identity.append(title,source);
     const state=document.createElement('span');state.className=`status-pill ${info.status==='HEALTHY'?'status-good':info.status==='ERROR'?'status-error':['STALE','NO_DATA'].includes(info.status)?'status-warn':'status-neutral'}`;state.textContent=statusThai(info.status);header.append(identity,state);
     const summary=detailList([['Source price time',text(info.last_source_data_time,true)],['Stale data',info.data_delay_seconds==null?'—':`${info.data_delay_seconds} seconds`]]);summary.classList.add('diagnostic-summary');
     const disclosure=document.createElement('details');disclosure.className='diagnostic-details';disclosure.dataset.disclosureKey=`health:${info.symbol}`;const summaryLabel=document.createElement('summary');summaryLabel.textContent='Connection and bar details';summaryLabel.dataset.focusKey=`health:${info.symbol}`;disclosure.append(summaryLabel,detailList([['Received at',text(info.last_observation_time,true)],['Last updated',text(info.last_successful_received_time,true)],['Response time',info.latency_ms==null?'—':`${info.latency_ms} ms`],['Latest bar',text(info.last_complete_bar_end,true)],['10-minute bar readiness',candleReadyLabel(info.candle_ready)],['Latest error',info.latestRecordedError||'—']]));
     healthCard.append(header,summary,disclosure);healthRows.append(healthCard);
 
     const dataCard=document.createElement('article');dataCard.className='card diagnostic-card';
-    const dataHead=document.createElement('div');dataHead.className='diagnostic-card-head';const dataTitle=document.createElement('h3');dataTitle.textContent=info.symbol;const updated=document.createElement('span');updated.className='muted';updated.textContent=`Updated ${text(info.last_successful_received_time,true)}`;dataHead.append(dataTitle,updated);
+    const dataHead=document.createElement('div');dataHead.className='diagnostic-card-head';const dataTitle=symbolIdentity(info.symbol);const updated=document.createElement('span');updated.className='muted';updated.textContent=`Updated ${text(info.last_successful_received_time,true)}`;dataHead.append(dataTitle,updated);
     const freshness=detailList([['Source price time',text(info.last_source_data_time,true)],['Data delay',info.data_delay_seconds==null?'—':`${info.data_delay_seconds} seconds`]]);freshness.classList.add('diagnostic-summary');
     const quality=intervalCards(info,true),dataDisclosure=document.createElement('details');dataDisclosure.className='diagnostic-details';dataDisclosure.dataset.disclosureKey=`data:${info.symbol}`;const dataSummary=document.createElement('summary');dataSummary.textContent='Data received and bar readiness';dataSummary.dataset.focusKey=`data:${info.symbol}`;dataDisclosure.append(dataSummary,detailList([['Received at',text(info.last_observation_time,true)],['Response time',info.latency_ms==null?'—':`${info.latency_ms} ms`],['10-minute bar readiness',candleReadyLabel(info.candle_ready)],['Latest error',info.latestRecordedError||'—']]));
     dataCard.append(dataHead,freshness,quality,dataDisclosure);dataRows.append(dataCard);

@@ -9,7 +9,6 @@ from http.server import BaseHTTPRequestHandler
 import json
 import math
 import os
-import re
 import threading
 import time
 from urllib.error import HTTPError, URLError
@@ -17,18 +16,11 @@ from urllib.parse import parse_qs, urlencode, urlsplit
 from urllib.request import Request, urlopen
 
 from api._http import send_json
+from src.live_fetcher.dashboard.us_symbols import configured_symbols
 
 DATA_URL = "https://data.alpaca.markets/v2/stocks/{symbol}/bars"
-TICKER_PATTERN = re.compile(r"^[A-Z][A-Z0-9.-]{0,9}$")
 _CACHE: dict[tuple[str, str], tuple[float, int, dict]] = {}
 _CACHE_LOCK = threading.Lock()
-
-
-def configured_symbols(environ: dict[str, str] | None = None) -> list[str]:
-    env = os.environ if environ is None else environ
-    raw = env.get("DASHBOARD_US_SYMBOLS", "AAPL")
-    symbols = list(dict.fromkeys(value.strip().upper() for value in raw.split(",") if value.strip()))
-    return [symbol for symbol in symbols if TICKER_PATTERN.fullmatch(symbol)]
 
 
 def _error(status: int, reason: str) -> tuple[int, dict]:

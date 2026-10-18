@@ -21,7 +21,23 @@ async function getCandles(symbol,interval,tradeDate,rangeStart=tradeDate,rangeEn
 async function loadCapabilities(){return fetchJson('/api/capabilities');}
 const usMarketRequests=new Map();
 async function loadUSMarket(symbol,fetcher=fetch,clock=Date.now){const cached=usMarketRequests.get(symbol);if(cached&&cached.expires>clock())return cached.promise;const query=new URLSearchParams({symbol});const entry={expires:Infinity,promise:null};entry.promise=fetchJson(`/api/us_market?${query}`,fetcher).then(data=>{entry.expires=clock()+55000;return data;}).catch(error=>{usMarketRequests.delete(symbol);throw error;});usMarketRequests.set(symbol,entry);return entry.promise;}
-async function loadMetrics(days='30'){return fetchJson(`/api/metrics?${new URLSearchParams({days})}`);}
+function metricsQuery(filters={}){
+  const query=new URLSearchParams(),period=filters.period||'all_time';
+  if(['7','30','90'].includes(period))query.set('days',period);
+  else if(period==='custom'){
+    if(!validTradeDate(filters.from)||!validTradeDate(filters.to)||filters.from>filters.to)throw Error('Invalid metrics date range');
+    query.set('from',filters.from);query.set('to',filters.to);
+  }else if(period!=='all_time')throw Error('Invalid metrics period');
+  for(const key of ['task','symbol','horizon','scope','model','source'])if(filters[key])query.set(key,filters[key]);
+  query.set('include_fallback',String(filters.include_fallback===true));
+  query.set('include_degraded',String(filters.include_degraded===true));
+  query.set('page',String(filters.page||1));query.set('page_size',String(filters.page_size||100));
+  return query;
+}
+async function loadMetrics(filters={},fetcher=fetch){
+  const options=typeof filters==='string'?{period:filters}:filters;
+  return fetchJson(`/api/metrics?${metricsQuery(options)}`,fetcher);
+}
 async function loadPredictions(tradeDate){
   const query=new URLSearchParams({origin_date:tradeDate});const source=document.querySelector('#prediction-source').value;if(source)query.set('source',source);
   const data=await fetchJson(`/api/predictions?${query}`);data.predictions=(data.predictions||[]).sort((a,b)=>a.symbol.localeCompare(b.symbol)||a.prediction_type.localeCompare(b.prediction_type)||a.task.localeCompare(b.task)||String(a.source).localeCompare(String(b.source)));return data;
@@ -32,4 +48,4 @@ async function loadPredictionHistory(filters={},fetcher=fetch){
   return fetchJson(`/api/predictions?${query}`,fetcher);
 }
 
-export { fetchJson, getCandles, loadPredictions, loadPredictionHistory, loadCapabilities, loadUSMarket, loadMetrics, settleApis, validTradeDate, validHistoryRange, isCurrentRefresh, filterPredictionSlots, predictionStateOptions, healthStatusRows };
+export { fetchJson, getCandles, loadPredictions, loadPredictionHistory, loadCapabilities, loadUSMarket, loadMetrics, metricsQuery, settleApis, validTradeDate, validHistoryRange, isCurrentRefresh, filterPredictionSlots, predictionStateOptions, healthStatusRows };

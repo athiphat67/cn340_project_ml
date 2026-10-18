@@ -78,6 +78,24 @@ class PredictionStorageTests(unittest.TestCase):
         self.assertTrue(self.requests[0].full_url.endswith("/rest/v1/prediction_audit"))
         self.assertTrue(self.requests[1].full_url.endswith("/rest/v1/daily_outcomes"))
 
+    def test_daily_outcome_conflict_preflight_is_bounded_and_insert_is_append_only(self) -> None:
+        self.storage.daily_outcomes_in_range(
+            "ADVANC", "2026-10-01", "2026-10-31", source="set_web_daily",
+        )
+        query = parse_qs(urlparse(self.requests[0].full_url).query)
+        self.assertEqual(query["source"], ["eq.set_web_daily"])
+        self.assertEqual(query["trade_date"], ["gte.2026-10-01", "lte.2026-10-31"])
+        rows = [{"symbol": "ADVANC", "trade_date": "2026-10-15", "close": "101",
+                 "previous_close": None, "source": "set_web_daily",
+                 "retrieved_at": "2026-10-17T00:20:00+00:00"}]
+        self.storage.insert_daily_outcomes(rows)
+        request = self.requests[1]
+        self.assertEqual(request.method, "POST")
+        self.assertEqual(urlparse(request.full_url).path, "/rest/v1/daily_outcomes")
+        self.assertEqual(parse_qs(urlparse(request.full_url).query), {})
+        self.assertEqual(json.loads(request.data), rows)
+        self.assertEqual(request.get_header("Prefer"), "return=minimal")
+
     def test_prediction_reads_accept_bounded_target_date_range(self) -> None:
         self.storage.prediction_rows(target_from="2026-09-01", target_to="2026-09-30", limit=500, include_audit=True)
         query = parse_qs(urlparse(self.requests[0].full_url).query)

@@ -50,20 +50,35 @@ class DashboardTests(unittest.TestCase):
     def test_metrics_show_f1_support_and_confusion_matrix_disclosure(self) -> None:
         frontend = dashboard_source()
         self.assertIn("Macro F1", frontend)
-        self.assertIn("Class scores and confusion matrix", frontend)
-        self.assertIn("Rows: actual class; columns: predicted class", frontend)
-        self.assertIn("support ${row.support_by_class", frontend)
+        self.assertIn("Class support, distributions, and confusion counts", frontend)
+        self.assertIn("Rows are actual labels; columns are predicted labels", frontend)
+        self.assertIn("support_by_class", frontend)
 
-    def test_mobile_prediction_history_uses_compact_labeled_records(self) -> None:
-        frontend = dashboard_source()
+    def test_prediction_history_shared_attempt_renderer_keeps_status_and_audit_details(self) -> None:
+        view = (ROOT / "public/dashboard/predictions_view.js").read_text()
         styles = (ROOT / "public/dashboard/styles.css").read_text()
-        self.assertIn("prediction-ledger", frontend)
-        self.assertIn("for(const [label,value] of [['Symbol',row.symbol],['Task',taskThai(row.task)]", frontend)
-        self.assertIn("dataset.label='Issued at'", frontend)
-        self.assertIn("dataset.label='Result'", frontend)
-        self.assertIn("dataset.label='Status'", frontend)
-        self.assertIn(".prediction-history-table table.prediction-ledger tr:not(.history-group-row) td::before", styles)
-        self.assertIn("grid-template-columns: repeat(2, minmax(0, 1fr))", styles)
+        self.assertIn("attempt.className = 'matrix-attempt'", view)
+        self.assertIn("attempt.append(...pieces)", view)
+        self.assertIn("item.append(summary, renderMatrixAttempt(row, openDetails))", view)
+        self.assertIn("detail.className = 'history-detail matrix-attempt-details'", view)
+        self.assertIn("['Deadline', text(row.deadline_at, true)]", view)
+        self.assertIn("['Error', row.error_message]", view)
+        self.assertIn("text(row.issued_at, true)", view)
+        self.assertIn("row.model_version || 'Model version unknown'", view)
+        self.assertIn(".matrix-unclassified-list { display: grid; gap: 8px; }", styles)
+        self.assertIn("@media (max-width: 650px)", styles)
+        self.assertNotIn(".prediction-matrix", styles)
+
+    def test_scheduled_prediction_cards_keep_symbol_names_readable_at_responsive_widths(self) -> None:
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+
+        self.assertIn(".prediction-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));", styles)
+        self.assertIn(".prediction-item-head { display: grid; grid-template-columns: minmax(0, 1fr) auto;", styles)
+        self.assertIn(".prediction-item-head .symbol-identity-label { flex: 0 0 auto; white-space: nowrap; overflow-wrap: normal; }", styles)
+        self.assertIn(".prediction-item-head > h3 { grid-column: 1 / -1; grid-row: 2;", styles)
+        self.assertIn(".prediction-item-head > .status-pill { grid-column: 2; grid-row: 1;", styles)
+        self.assertIn("@media (max-width: 1250px) { .grid, .prediction-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }", styles)
+        self.assertIn(".grid, .prediction-grid, .metric-grid, .health-summary-grid, .readiness-grid { grid-template-columns: 1fr; }", styles)
 
     def test_us_chart_has_same_pan_zoom_and_reset_interaction_module(self) -> None:
         page = (ROOT / "public/index.html").read_text()
@@ -82,15 +97,23 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("observer?.disconnect()", interactions)
         self.assertIn("chart.dashboardDestroy=", interactions)
 
-    def test_mobile_history_rules_follow_desktop_table_minimum_width(self) -> None:
+    def test_prediction_history_table_pairs_horizons_and_keeps_details_accessible(self) -> None:
         styles = (ROOT / "public/dashboard/styles.css").read_text()
-        self.assertLess(styles.index("min-width: 930px"), styles.rindex(".prediction-history-table table.prediction-ledger { display: block; min-width: 0; }"))
+        view = (ROOT / "public/dashboard/predictions_view.js").read_text()
+        self.assertIn("function groupPredictionHistoryBySymbolDate(records, sort='desc')", view)
+        self.assertIn("function renderDateSheet(group, openDetails)", view)
+        self.assertIn("for (const label of ['Intraday', 'Next session'])", view)
+        self.assertIn("['timestamp', 'Timestamp']", view)
+        self.assertIn("['result', 'Result']", view)
+        self.assertIn(".prediction-sheet-wrap { min-width: 0; overflow-x: auto;", styles)
+        self.assertIn("openDetails.has(recordKey)", view)
+        self.assertIn("summary.dataset.focusKey = recordKey", view)
         self.assertIn("--chart-axis:", styles)
-        self.assertIn(".metrics-table { min-width: 920px; }", styles)
+        self.assertNotIn(".metrics-table { min-width: 920px; }", styles)
         page=(ROOT / "public/index.html").read_text()
         self.assertIn('class="card metrics-results" id="metrics-results"', page)
         self.assertNotIn('class="card prediction-history-table" id="metrics-results"', page)
-        self.assertNotIn(".prediction-history-table tr:not(.history-group-row)", styles)
+        self.assertNotIn(".prediction-horizon-cards", styles)
         self.assertIn(":root[data-theme=\"light\"]", styles)
 
     def test_us_market_updates_semantic_status_color_for_each_result(self) -> None:
@@ -99,6 +122,30 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("#overall').dataset.status='error'", app)
         self.assertIn("data.status==='no_data'?'empty':'unavailable'", app)
 
+    def test_symbol_marks_and_status_severity_are_visible_across_dashboard_views(self) -> None:
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        predictions = (ROOT / "public/dashboard/predictions_view.js").read_text()
+        system = (ROOT / "public/dashboard/system_view.js").read_text()
+        metrics = (ROOT / "public/dashboard/metrics_view.js").read_text()
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+
+        helper = (ROOT / "public/dashboard/symbol_identity.js").read_text()
+        for source in (app, predictions, system, metrics):
+            self.assertIn("import { symbolIdentity } from './symbol_identity.js'", source)
+        for symbol in ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB"):
+            self.assertIn(f"{symbol}:'./dashboard/logos/{symbol}.svg'", helper)
+        self.assertIn("className='symbol-logo'", helper)
+        self.assertIn("image.addEventListener('error'", helper)
+        self.assertNotIn("SET symbol", app)
+        self.assertIn(".symbol-logo", styles)
+        self.assertIn("className = 'status-detail'", predictions)
+        self.assertIn("row.status === 'PREDICTED_DEGRADED'", predictions)
+        self.assertIn("!complete ? 'status-warn' : status === 'available'", metrics)
+        self.assertIn(".status-pill::before", styles)
+        self.assertIn(".status-error { border-color:", styles)
+        self.assertIn(".status-warn { border-color:", styles)
+        self.assertIn(".status-good { border-color:", styles)
+
     def test_readiness_view_explains_unknown_execution_and_release_metadata(self) -> None:
         page = (ROOT / "public/index.html").read_text()
         frontend = dashboard_source()
@@ -106,6 +153,49 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('id="readiness-cards"', page)
         self.assertIn("Unknown until observed", frontend)
         self.assertIn("Collector and scheduler process status are not observable", page)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_company_logos_render_with_ticker_fallback_when_asset_fails(self) -> None:
+        import base64
+
+        helper = ROOT / "public/dashboard/symbol_identity.js"
+        logos = ROOT / "public/dashboard/logos"
+        for symbol in ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB"):
+            self.assertTrue((logos / f"{symbol}.svg").is_file())
+        self.assertIn("Wikimedia Commons", (logos / "README.md").read_text())
+        module = "data:text/javascript;base64," + base64.b64encode(helper.read_bytes()).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ symbolIdentity }} from {module!r};
+          class Element {{
+            constructor(tag) {{ this.tag=tag; this.children=[]; this.events={{}}; this.classes=new Set(); this.classList={{add:(name)=>this.classes.add(name),remove:(name)=>this.classes.delete(name)}}; }}
+            set className(value) {{ this.classes=new Set(value.split(/\s+/).filter(Boolean)); }}
+            get className() {{ return [...this.classes].join(' '); }}
+            setAttribute() {{}}
+            append(...children) {{ for(const child of children) {{ child.parent=this; this.children.push(child); }} }}
+            addEventListener(name,callback) {{ this.events[name]=callback; }}
+            remove() {{ this.parent.children=this.parent.children.filter(child=>child!==this); }}
+          }}
+          globalThis.document={{createElement:(tag)=>new Element(tag)}};
+          const advanc=symbolIdentity('ADVANC');
+          const mark=advanc.children[0];
+          const image=mark.children.find(child=>child.className==='symbol-logo');
+          assert.equal(image.src,'./dashboard/logos/ADVANC.svg');
+          assert.equal(mark.classes.has('has-logo'),true);
+          assert.equal(advanc.children[1].textContent,'ADVANC');
+          image.events.error();
+          assert.equal(mark.classes.has('has-logo'),false);
+          assert.equal(mark.children.some(child=>child.className==='symbol-logo'),false);
+          assert.equal(mark.children[0].textContent,'AD');
+          const unknown=symbolIdentity('AAPL');
+          assert.equal(unknown.children[0].children.length,1);
+          assert.equal(unknown.children[0].children[0].textContent,'AA');
+        """
+        result = subprocess.run(
+            [shutil.which("node"), "--input-type=module", "-e", script],
+            capture_output=True, text=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
     def test_dashboard_router_resolves_public_routes_and_valid_symbols(self) -> None:
@@ -429,6 +519,8 @@ class DashboardTests(unittest.TestCase):
         for name, content_type in (
             ("styles.css", "text/css; charset=utf-8"),
             ("app.js", "text/javascript; charset=utf-8"),
+            ("logos/ADVANC.svg", "image/svg+xml"),
+            ("logos/KBANK.svg", "image/svg+xml"),
             ("router.js", "text/javascript; charset=utf-8"),
             ("chart_interactions.js", "text/javascript; charset=utf-8"),
             ("predictions_view.js", "text/javascript; charset=utf-8"),
@@ -527,7 +619,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("saved.length?'PRESENT':'NO_RECORD'", page)
         self.assertIn("showing ${visibleSlots.length} of 12 slots", page)
         self.assertIn("['Saved at',text(row.persisted_at||row.created_at,true)]", page)
-        self.assertIn("Actual: awaiting a verified closing price", page)
+        self.assertIn("View evaluation metrics", page)
         self.assertIn("predictionSourceThai(row.prediction_source)", page)
         self.assertIn("task==='task1'?'Probability of odd':'Probability of price increase'", page)
 
@@ -543,6 +635,24 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("rows.every(row=>row.price!=null&&row.close==null)", charts)
         self.assertIn("content.dataset.apiStatus=latest?'ok':'empty'", app)
         self.assertIn("'no price data'", app)
+
+    def test_unavailable_chart_error_survives_interaction_redraw_until_refresh(self) -> None:
+        app = (ROOT / "public" / "dashboard" / "app.js").read_text()
+        self.assertIn("if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,interval,tradeDate,view)", app)
+        self.assertIn("const chart=document.querySelector('#us-chart');if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,'1m'", app)
+        self.assertIn("chartController.clear('Chart data could not be loaded.','unavailable')", app)
+        self.assertIn("else chartController.setRows(rows||[])", app)
+        self.assertIn("data.status==='no_data'?'empty':'unavailable'", app)
+
+    def test_active_top_navigation_reveals_route_and_keyboard_focus_without_page_scrolling(self) -> None:
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        self.assertIn("revealPrimaryNavLink(primaryNav,link)", app)
+        self.assertIn("revealPrimaryNavLink(systemNav,link)", app)
+        self.assertIn(".primary-nav,#system-subnav", app)
+        self.assertIn("addEventListener('focusin'", app)
+        self.assertIn("nav.scrollTo({left:target", app)
+        self.assertNotIn("scrollIntoView", app)
+        self.assertIn("prefers-reduced-motion: reduce", app)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
     def test_stock_view_updater_preserves_chart_and_keeps_history_badge(self) -> None:
@@ -570,17 +680,130 @@ class DashboardTests(unittest.TestCase):
 
     def test_prediction_history_controls_and_record_categories_are_present(self) -> None:
         page = dashboard_source()
-        for control in ("history-issued-from", "history-issued-to", "history-model", "history-kind", "history-status", "history-group", "history-sort", "history-previous", "history-next"):
+        for control in ("history-issued-from", "history-issued-to", "history-model", "history-kind", "history-status", "history-sort", "history-previous", "history-next"):
             self.assertIn(f'id="{control}"', page)
-        self.assertIn("Saved prediction attempts, including revisions, failures, baselines and blocked outputs.", page)
-        self.assertIn("function showPredictionHistory(data,{page=1,onData=()=>{}}={})", page)
+        self.assertNotIn("Saved attempts, grouped by task.", page)
+        self.assertIn("<summary>More filters</summary>", page)
+        self.assertIn('<summary><span><strong>Filter saved attempts</strong></span></summary>', page)
+        self.assertNotIn("Task groups apply within each horizon table.", page)
+        self.assertIn('id="prediction-history-table"', page)
+        self.assertIn("function groupPredictionHistoryBySymbolDate(records, sort='desc')", page)
+        self.assertIn("Other or unknown horizon", page)
+        self.assertNotIn('id="history-group"', page)
+        self.assertNotIn("#history-group", (ROOT / "public/dashboard/app.js").read_text())
+        self.assertIn("new Option('All symbols','')", page)
+        self.assertIn("function showPredictionHistory(data,{page=1,onData=()=>{},view='table'}={})", page)
         self.assertIn("loadPredictionHistory(historyFiltersFromControls())", page)
-        self.assertIn("No saved prediction records match these filters.", page)
+        self.assertIn("No attempt in current results", page)
         self.assertIn("Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())])", page)
         self.assertIn("openDetails.has(recordKey)", page)
         self.assertIn("node.querySelector(`[data-focus-key=\"${CSS.escape(focusedKey)}\"]`)?.focus()", page)
-        self.assertIn("['Error',row.error_message]", page)
+        self.assertIn("['Error', row.error_message]", page)
         self.assertIn("Exact model version<input id=\"history-model\"", (ROOT / "public/index.html").read_text())
+
+    def test_filter_controls_use_consistent_cards_across_dashboard_pages(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+
+        for marker in (
+            '<section class="filter-card toolbar" aria-label="Page filters">',
+            'id="prediction-symbol-control" class="control-group" hidden',
+            'id="prediction-advanced-filters" class="prediction-filter-panel" hidden',
+            'class="filter-card prediction-filter-panel history-filter-panel"',
+            'class="filter-card metrics-filter-card" aria-label="Metrics filters"',
+            'class="filter-card compact-filter-card" aria-label="US market filters"',
+        ):
+            self.assertIn(marker, page)
+        for selector in (
+            ".filter-card {",
+            ".filter-card-controls { display: grid;",
+            ".filter-card input, .filter-card select {",
+            ".filter-card input:focus-visible, .filter-card select:focus-visible {",
+            ".filter-card-heading { align-items: flex-start; flex-direction: column;",
+        ):
+            self.assertIn(selector, styles)
+        self.assertIn(".history-filter-panel", styles)
+        self.assertIn(".prediction-sheet-wrap { min-width: 0; overflow-x: auto;", styles)
+        self.assertIn(".prediction-sheet { min-width: 940px; }", styles)
+        self.assertIn(".prediction-sheet-field { position: sticky; left: 150px;", styles)
+        self.assertIn(".prediction-sheet-subvalue + .prediction-sheet-subvalue", styles)
+        self.assertNotIn(".prediction-matrix", styles)
+        self.assertNotIn('data-history-view="cards"', page)
+        self.assertIn('data-history-view="table"', page)
+        self.assertIn('data-history-view="tasks"', page)
+        self.assertNotIn("renderSymbolDateGroup", (ROOT / "public/dashboard/predictions_view.js").read_text())
+        self.assertIn("predictionHistoryView='table'", (ROOT / "public/dashboard/app.js").read_text())
+        self.assertIn('aria-label="Task detail view"', page)
+        self.assertIn('aria-pressed="true"', page)
+        self.assertIn('aria-pressed="false"', page)
+        self.assertIn("predictionHistoryView=button.dataset.historyView", (ROOT / "public/dashboard/app.js").read_text())
+        self.assertIn("function renderTaskSheetGroup(group, openDetails)", (ROOT / "public/dashboard/predictions_view.js").read_text())
+        predictions = (ROOT / "public/dashboard/predictions_view.js").read_text()
+        self.assertIn("['timestamp', 'Timestamp']", predictions)
+        self.assertIn("['result', 'Result']", predictions)
+        self.assertIn("['input', 'Input quality']", predictions)
+        self.assertIn("['model', 'Model type / version']", predictions)
+        self.assertIn("['status', 'Run status / details']", predictions)
+        self.assertIn("renderSheetFieldCell(task?.intraday || [], field, openDetails)", predictions)
+        self.assertIn("renderSheetFieldCell(task?.next_day || [], field, openDetails)", predictions)
+        self.assertIn(".prediction-task-sheet-table { width: 100%; min-width: 940px;", styles)
+        self.assertIn(".prediction-task-sheet-wrap { min-width: 0; overflow-x: auto;", styles)
+        self.assertIn("className = 'prediction-task-sheet-table'", (ROOT / "public/dashboard/predictions_view.js").read_text())
+        self.assertIn(".task-sheet-result.outcome-positive", styles)
+        self.assertIn(".task-sheet-result.outcome-negative", styles)
+        self.assertIn(".toolbar .control-group { grid-template-columns: minmax(0, 1fr); }", styles)
+        self.assertNotIn('class="filter-card prediction-primary-filter"', page)
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        self.assertIn("document.querySelector('#prediction-symbol-control').hidden=!predictionPage", app)
+        self.assertIn("document.querySelector('#prediction-advanced-filters').hidden=!predictionPage", app)
+        self.assertIn("document.querySelector('#prediction-filter-title').hidden=!predictionPage", app)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_prediction_history_groups_three_tasks_and_two_horizons_by_symbol_and_issue_date(self) -> None:
+        import base64
+
+        format_source = (ROOT / "public/dashboard/format.js").read_bytes()
+        identity_source = (ROOT / "public/dashboard/symbol_identity.js").read_bytes()
+        format_module = "data:text/javascript;base64," + base64.b64encode(format_source).decode()
+        identity_module = "data:text/javascript;base64," + base64.b64encode(identity_source).decode()
+        source = (ROOT / "public/dashboard/predictions_view.js").read_text().replace("'./format.js'", repr(format_module)).replace("'./symbol_identity.js'", repr(identity_module))
+        module = "data:text/javascript;base64," + base64.b64encode(source.encode()).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ groupPredictionHistoryBySymbolDate, groupPredictionHistoryByDate, predictionOutcomeClass }} from {module!r};
+          const records=[
+            {{ symbol: 'ADVANC', task: 'task2', prediction_type: 'intraday', issued_at: '2026-10-16T03:00:00Z', prediction_id: '2i' }},
+            {{ symbol: 'ADVANC', task: 'task1', prediction_type: 'next_day', issued_at: '2026-10-16T09:00:00Z', prediction_id: '1n' }},
+            {{ symbol: 'ADVANC', task: 'task1', prediction_type: 'intraday', issued_at: '2026-10-16T03:00:00Z', prediction_id: '1i' }},
+            {{ symbol: 'ADVANC', task: 'task1', prediction_type: 'intraday', issued_at: '2026-10-16T02:00:00Z', prediction_id: '1i-revision' }},
+            {{ symbol: 'ADVANC', task: 'task3', prediction_type: 'unexpected', issued_at: '2026-10-16T09:00:00Z', prediction_id: '3u' }},
+            {{ symbol: 'KBANK', task: 'task1', prediction_type: 'intraday', issued_at: '2026-10-16T03:00:00Z', prediction_id: 'k1i' }},
+          ];
+          const result = groupPredictionHistoryBySymbolDate(records);
+          assert.equal(result.length, 2);
+          assert.equal(result[0].symbol, 'ADVANC');
+          assert.equal(result[0].date, '2026-10-16');
+          assert.deepEqual(result[0].tasks.map(task => task.task), ['task1', 'task2', 'task3']);
+          assert.deepEqual(result[0].tasks[0].intraday.map(row => row.prediction_id), ['1i', '1i-revision']);
+          assert.deepEqual(result[0].tasks[0].next_day.map(row => row.prediction_id), ['1n']);
+          assert.deepEqual(result[0].otherHorizon.map(row => row.prediction_id), ['3u']);
+          assert.equal(result[1].symbol, 'KBANK');
+          const sheets=groupPredictionHistoryByDate(records);
+          assert.equal(sheets.length,1);
+          assert.equal(sheets[0].date,'2026-10-16');
+          assert.equal(sheets[0].attempts,6);
+          assert.deepEqual(sheets[0].symbols.map(symbol=>symbol.symbol),['ADVANC','KBANK']);
+          assert.deepEqual(sheets[0].symbols[0].tasks[0].intraday.map(row=>row.prediction_id),['1i','1i-revision']);
+          assert.equal(predictionOutcomeClass('task1','Even'),'outcome-positive');
+          assert.equal(predictionOutcomeClass('task1','Odd'),'outcome-negative');
+          assert.equal(predictionOutcomeClass('task2','Up'),'outcome-positive');
+          assert.equal(predictionOutcomeClass('task2','Not Up'),'outcome-negative');
+          assert.equal(predictionOutcomeClass('task2','not_up'),'outcome-negative');
+          assert.equal(predictionOutcomeClass('task3','344.00'),'outcome-neutral');
+          assert.equal(predictionOutcomeClass('task1','Unknown'),'outcome-neutral');
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
     def test_stock_health_payload_transitions_from_healthy_to_unknown(self) -> None:
@@ -636,10 +859,213 @@ class DashboardTests(unittest.TestCase):
         app = (ROOT / "public/dashboard/app.js").read_text()
         self.assertIn('id="metrics-window"', page)
         self.assertIn('id="metrics-results"', page)
-        self.assertIn("loadMetrics(document.querySelector('#metrics-window').value)", app)
-        self.assertIn("eligible live predictions matched to verified SET closing prices", page)
+        self.assertIn("loadMetrics(metricsFiltersFromControls())", app)
+        self.assertNotIn("Scores stay separate by task, symbol, and horizon.", page)
+        self.assertNotIn('id="page-subtitle"', page)
+        self.assertNotIn('class="note metrics-contract-note"', page)
+        self.assertNotIn('id="metrics-fallback-help"', page)
+        self.assertNotIn('id="metrics-degraded-help"', page)
+        self.assertIn('id="metrics-status" role="status"', page)
+        self.assertIn('id="research-coverage"', page)
+        self.assertIn("Persisted on-time evidence only; user delivery is unverified.", (ROOT / "public/dashboard/metrics_view.js").read_text())
         self.assertIn("No evaluated prediction records for the selected period.", (ROOT / "public/dashboard/metrics_view.js").read_text())
         self.assertIn("real_model_accuracy_eligible", (ROOT / "api/metrics.py").read_text())
+
+    def test_metrics_controls_and_charts_are_responsive_and_accessible(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        view = (ROOT / "public/dashboard/metrics_view.js").read_text()
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+        for control in ("metrics-window", "metrics-from", "metrics-to", "metrics-symbol", "metrics-horizon",
+                        "metrics-include-fallback", "metrics-include-degraded", "metrics-scope", "metrics-model", "metrics-source"):
+            self.assertIn(f'id="{control}"', page)
+        self.assertIn('role="tablist" aria-label="Task metrics"', page)
+        self.assertNotIn('id="metrics-fallback-help"', page)
+        self.assertNotIn('id="metrics-degraded-help"', page)
+        self.assertIn(".metrics-filter-card .metrics-switch { display: flex;", styles)
+        self.assertIn("event.key==='ArrowRight'", app)
+        self.assertIn("event.key==='Home'", app)
+        self.assertIn("aria-selected", app)
+        self.assertIn("scored_samples", view)
+        self.assertIn("chartWidth(container.clientWidth", view)
+        self.assertIn("xLabelIndexes(series.length", view)
+        self.assertIn("createElementNS(NS, 'title')", view)
+        self.assertIn("customMetricsRangeReady", app)
+        self.assertIn("metricsRefreshBlockedByCustomRange", app)
+        self.assertIn("addEventListener('resize'", app)
+        self.assertIn("redrawMetrics()", app)
+        self.assertIn("selected>Same day (intraday)", page)
+        self.assertIn('aria-selected="true" aria-controls="metrics-results" tabindex="0" data-metrics-task="task1"', page)
+        self.assertIn("@media (max-width: 650px)", styles)
+        self.assertIn(".metrics-groups { display: grid;", styles)
+        self.assertNotIn("min-width: 920px", styles)
+        self.assertNotIn("innerHTML", view)
+        controls = page[page.index('<div class="metrics-controls">'):page.index('</div>\n          <div id="metrics-custom-range"')]
+        self.assertNotIn('id="metrics-custom-range"', controls)
+        self.assertIn(".metrics-custom-range:not([hidden]) { grid-template-columns: repeat(2, minmax(0, 1fr)); }", styles)
+
+    def test_metrics_pending_and_incomplete_states_hide_nondefinitive_counts(self) -> None:
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        view = (ROOT / "public/dashboard/metrics_view.js").read_text()
+        self.assertIn("renderMetricsPending();", app)
+        self.assertIn("refreshRequest++;", app)
+        self.assertIn("if(!isCurrentRefresh(request,refreshRequest))return;", app)
+        self.assertIn("if (!complete || status === 'error')", view)
+        self.assertIn("KPI values and counts are not definitive", view)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for metrics filter behavior checks")
+    def test_metrics_query_serializes_period_scope_and_independent_switches(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/api.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ metricsQuery, loadMetrics }} from {module!r};
+          const query=metricsQuery({{period:'custom',from:'2026-10-01',to:'2026-10-17',task:'task3',symbol:'ADVANC',horizon:'next_day',scope:'system',model:'baseline-v1',source:'settrade_web',include_fallback:true,include_degraded:false,page:2,page_size:50}});
+          assert.equal(query.get('from'),'2026-10-01');
+          assert.equal(query.get('to'),'2026-10-17');
+          assert.equal(query.get('task'),'task3');
+          assert.equal(query.get('include_fallback'),'true');
+          assert.equal(query.get('include_degraded'),'false');
+          assert.equal(query.get('page'),'2');
+          assert.equal(query.has('days'),false);
+          const rolling=metricsQuery({{period:'30'}});
+          assert.equal(rolling.get('days'),'30');
+          assert.equal(metricsQuery({{period:'all_time'}}).has('days'),false);
+          assert.throws(()=>metricsQuery({{period:'custom'}}),/Invalid metrics date range/);
+          assert.throws(()=>metricsQuery({{period:'custom',from:'2026-10-01'}}),/Invalid metrics date range/);
+          assert.throws(()=>metricsQuery({{period:'31'}}),/Invalid metrics period/);
+          let requested='';
+          await loadMetrics({{period:'7',include_fallback:false,include_degraded:true}},async url=>{{requested=url;return {{ok:true,json:async()=>({{complete:true}})}};}});
+          assert.match(requested,/days=7/);
+          assert.match(requested,/include_fallback=false/);
+          assert.match(requested,/include_degraded=true/);
+          await loadMetrics({{period:'custom',from:'2026-10-01',to:'2026-10-17'}},async url=>{{requested=url;return {{ok:true,json:async()=>({{complete:true}})}};}});
+          assert.match(requested,/from=2026-10-01/);assert.match(requested,/to=2026-10-17/);
+          for(const fallback of [false,true])for(const degraded of [false,true]){{
+            const toggles=metricsQuery({{period:'all_time',include_fallback:fallback,include_degraded:degraded}});
+            assert.equal(toggles.get('include_fallback'),String(fallback));
+            assert.equal(toggles.get('include_degraded'),String(degraded));
+          }}
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for metrics interaction behavior checks")
+    def test_metrics_custom_guard_stale_response_and_keyboard_tabs(self) -> None:
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        custom_guard = app[app.index("function metricsCustomRangePending"):app.index("\nfunction invalidateMetricsFilters")]
+        apply_range = app[app.index("function applyMetricsDateRange"):app.index("\nfunction selectMetricsTask")]
+        task_helpers = app[app.index("function selectMetricsTask"):app.index("\nfunction applyRoute")]
+        current_result = app[app.index("function renderCurrentMetricsResult"):app.index("\nasync function performRefresh")]
+        script = """
+          import assert from 'node:assert/strict';
+          const tabs=['task1','task2','task3'].map((task,index)=>({id:task,dataset:{metricsTask:task},tabIndex:index===0?0:-1,attrs:{},setAttribute(key,value){this.attrs[key]=value;},focus(){document.activeElement=this;}}));
+          const results={setAttribute(key,value){this[key]=value;}};
+          const windowControl={value:'custom'};let currentPage={name:'analysis'},customMetricsRangeReady=false,refreshRequest=1,invalidations=0;
+          const rendered=[];let rangePrompts=0,metricRequest='';const error={textContent:''};const document={activeElement:null,querySelector(key){return key==='#metrics-window'?windowControl:results;},querySelectorAll(){return tabs;}};
+          function invalidateMetricsFilters(){invalidations++;}
+          function renderMetricsRangeNeeded(){rangePrompts++;}
+          function isCurrentRefresh(request,current){return request===current;}
+          function renderMetrics(payload){rendered.push(payload.version);}
+          let validTradeDate=value=>/^2026-10-\\d{2}$/.test(value),todayThai=()=> '2026-10-18';
+          __HELPERS__
+          let fetches=0;async function refreshAction(){if(metricsRefreshBlockedByCustomRange())return;fetches++;}
+          await refreshAction();await refreshAction();assert.equal(fetches,0,'blank custom draft blocks manual and minute refresh before fetch');assert.equal(rangePrompts,2,'blocked refreshes show a non-loading choose-dates state');
+          assert.equal(applyMetricsDateRange('','2026-10-16',error),false);assert.match(error.textContent,/valid range/);assert.equal(metricRequest,'','partial Apply does not request metrics');
+          assert.equal(applyMetricsDateRange('2026-10-14','2026-10-16',error),true);assert.equal(error.textContent,'');assert.equal(invalidations,1,'valid Apply invalidates and requests the selected population');
+          customMetricsRangeReady=true;await refreshAction();assert.equal(fetches,1,'applied valid range reaches the metrics request path');
+          customMetricsRangeReady=false;assert.equal(metricsCustomRangePending(),true,'partial custom draft remains pending');
+          const pendingResponse=Promise.resolve({status:'fulfilled',value:{version:'old-filter'}}).then(result=>renderCurrentMetricsResult(1,result));
+          refreshRequest=2;await pendingResponse;
+          assert.deepEqual(rendered,[],'response for previous filters cannot render after invalidation');
+          assert.equal(renderCurrentMetricsResult(2,{status:'fulfilled',value:{version:'latest-filter'}}),true);
+          assert.deepEqual(rendered,['latest-filter'],'latest queued result renders');
+          const right={key:'ArrowRight',preventDefault(){this.prevented=true;}};handleMetricsTaskKeydown(right,tabs[0]);
+          assert.equal(tabs[1].attrs['aria-selected'],'true');assert.equal(tabs[1].tabIndex,0);assert.equal(document.activeElement,tabs[1]);assert.equal(right.prevented,true);
+          const home={key:'Home',preventDefault(){}};handleMetricsTaskKeydown(home,tabs[1]);assert.equal(document.activeElement,tabs[0]);
+          const end={key:'End',preventDefault(){}};handleMetricsTaskKeydown(end,tabs[0]);assert.equal(document.activeElement,tabs[2]);
+          assert.ok(invalidations>=3,'keyboard task changes invalidate the previous population');
+        """.replace("__HELPERS__", "\n" + custom_guard + "\n" + apply_range + "\n" + task_helpers + "\n" + current_result)
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard renderer checks")
+    def test_metrics_dom_renders_task_charts_samples_details_and_incomplete_state(self) -> None:
+        import base64
+
+        source = (ROOT / "public/dashboard/metrics_view.js").read_text()
+        source = source.replace(
+            "import { num, sourceThai, predictionSourceThai, taskThai, horizonThai } from './format.js';",
+            "const num=value=>value==null?'—':Number(value).toFixed(2); const sourceThai=value=>value; const predictionSourceThai=value=>value; const taskThai=value=>value; const horizonThai=value=>value; const captureDisclosureState=root=>({openKeys:new Set(root.querySelectorAll('details[data-disclosure-key]').filter(node=>node.open).map(node=>node.dataset.disclosureKey)),focusedKey:document.activeElement?.dataset?.focusKey}); const restoreDisclosureState=(root,state)=>{for(const node of root.querySelectorAll('details[data-disclosure-key]'))node.open=state.openKeys.has(node.dataset.disclosureKey);if(state.focusedKey)root.querySelectorAll('[data-focus-key]').find(node=>node.dataset.focusKey===state.focusedKey)?.focus();};",
+        ).replace(
+            "import { captureDisclosureState, restoreDisclosureState } from './format.js';",
+            "",
+        ).replace(
+            "import { symbolIdentity } from './symbol_identity.js';",
+            "const symbolIdentity=value=>{const node=document.createElement('span');node.textContent=value;return node;};",
+        ).replace(
+            "import { chartWidth, xLabelIndexes } from './charts.js';",
+            "const chartWidths=globalThis.__chartWidths||(globalThis.__chartWidths=[]); const chartWidth=value=>{chartWidths.push(value);return value||420;}; const xLabelIndexes=(count)=>Array.from({length:count},(_,index)=>index);",
+        )
+        module = "data:text/javascript;base64," + base64.b64encode(source.encode()).decode()
+        script = """
+          import assert from 'node:assert/strict';
+          import {{ renderMetrics, renderMetricsRangeNeeded, redrawMetrics }} from "__MODULE__";
+          class Node {{
+            constructor(tag){{this.tag=tag;this.children=[];this.attrs={{}};this.dataset={{}};this.style={{}};this._text='';this.open=false;}}
+            append(...nodes){{for(const node of nodes){{node.parent=this;this.children.push(node);}}}}
+            replaceChildren(...nodes){{this.children=[...nodes];this._text='';}}
+            set textContent(value){{this._text=String(value);this.children=[];}}
+            get textContent(){{return this._text+this.children.map(child=>child.textContent||'').join('');}}
+            setAttribute(key,value){{this.attrs[key]=String(value);if(key.startsWith('data-'))this.dataset[key.slice(5).replace(/-([a-z])/g,(_,letter)=>letter.toUpperCase())]=String(value);}}
+            getAttribute(key){{return this.attrs[key]||null;}}
+            get options(){{return this.children;}}
+            get clientWidth(){{return this.className==='metrics-chart'&&this.parent?(globalThis.__chartContainerWidth||((this.parent.parent?.children.length||0)>1?360:1266)):0;}}
+            querySelectorAll(selector){{const found=[];const visit=node=>{{for(const child of node.children){{if(selector==='details[data-disclosure-key]'&&child.tag==='details'&&child.dataset.disclosureKey)found.push(child);if(selector==='[data-focus-key]'&&child.dataset.focusKey)found.push(child);visit(child);}}}};visit(this);return found;}}
+            focus(){{document.activeElement=this;}}
+          }}
+          const nodes=new Map(['#metrics-status-badge','#metrics-status','#metrics-results','#metrics-model','#metrics-source'].map(key=>[key,new Node('div')]));
+          globalThis.document={{activeElement:null,createElement:tag=>new Node(tag),createElementNS:(_ns,tag)=>new Node(tag),createTextNode:text=>new Node('#text'),querySelector:key=>nodes.get(key)||null}};
+          globalThis.window={{innerWidth:768}};
+          globalThis.Option=class extends Node{{constructor(text,value){{super('option');this.textContent=text;this.value=value;}}}};
+          const fixture={{status:'available',complete:true,window:{{from:null,to:'2026-10-17'}},population_label:'Genuine ML',scope:'model',closed_recorded_slots:2,actual_closed_slots:2,actual_coverage:1,evaluation_coverage:1,matched_slots:2,scored_slots:2,scored_counts:{{peer_healthy:2}},diagnostic_cells:{{peer_healthy:2}},diagnostic_marginals:{{fallback:0,degraded:0,fallback_and_degraded_overlap:0}},excluded:{{}},unresolved_record_count:168,unresolved_record_scope:'all_complete_raw_prediction_history',groups:[{{group_id:'g1',task:'task3',symbol:'ADVANC',horizon:'intraday',model_version:'v1',prediction_method:'peer_model',input_source:'settrade_web',n:2,mae:1,rmse:1.4,oosr2:null,oosr2_reason:'matching_b0_anchor_unavailable',regression_sample_count:2,series:[{{target_trade_date:'2026-10-16',n:1,mae:1,rmse:1}},{target_trade_date:'2026-10-17',n:2,mae:1,rmse:1.4}],scored_samples:[{{target_trade_date:'2026-10-16',prediction_id:'p1',prediction:11,actual:10,error:1}},{{target_trade_date:'2026-10-17',prediction_id:'p2',prediction:12,actual:10,error:2}}],error_histogram:{{bins:[{{from:'1',to:'1',count:1}},{{from:'2',to:'2',count:1}}]}}}}],comparisons:[],detail_scored_total:2,detail_ledger_total:2,detail_pagination:{{page:1,pages:1,has_more:false,rows:[{{eligible:true,symbol:'ADVANC',task:'task3',horizon:'intraday',target_trade_date:'2026-10-16',prediction_id:'p1',prediction_value:11,actual_value:10,prediction_evidence:{{created_at:'2026-10-16T15:50:00+07:00',execution_mode:'LIVE'}}}}]}},filter_options:{{models:['v1'],sources:['settrade_web']}}}};
+          fixture.groups.push({{group_id:'task1-zero-support',task:'task1',symbol:'KBANK',horizon:'intraday',model_version:'v1',prediction_method:'peer_model',input_source:'settrade_web',n:1,accuracy:0,balanced_accuracy:null,f1_positive:0,f1_macro:null,support_by_class:{{Even:0,Odd:1}},predicted_distribution:{{Even:1,Odd:0}},recall_by_class:{{Even:null,Odd:0}},f1_by_class:{{Even:0,Odd:0}},confusion_matrix:{{labels:['Even','Odd'],values:[[0,0],[1,0]]}},series:[],scored_samples:[{{target_trade_date:'2026-10-16',prediction_id:'c1',prediction:'Even',actual:'Odd',error:1}}]}});
+          renderMetrics(fixture);
+          const output=nodes.get('#metrics-results');
+          assert.match(nodes.get('#metrics-status').textContent,/Across all recorded prediction history, 168 records have unresolved slot identity/);
+          assert.match(output.textContent,/Actual versus predicted/);
+          assert.match(output.textContent,/Error distribution/);
+          assert.match(output.textContent,/Recorded timing and quality evidence/);
+          assert.match(output.textContent,/Support 0 · Predicted 1 · Recall — · F1 0.0%/);
+          assert.match(output.textContent,/Rows are actual labels; columns are predicted labels/);
+          const allNodes=[];const collect=node=>{{for(const child of node.children||[]){{allNodes.push(child);collect(child);}}}};collect(output);
+          assert.equal(allNodes.filter(node=>node.className==='metrics-group').length,2);
+          assert.deepEqual(globalThis.__chartWidths,[360,360,360],'charts measure after every grid card is mounted and the two-column width is settled');
+          globalThis.__chartContainerWidth=320;redrawMetrics();
+          assert.deepEqual(globalThis.__chartWidths,[360,360,360,320,320,320],'resize redraw measures the new connected container width');
+          const currentNodes=[];const collectCurrent=node=>{{for(const child of node.children||[]){{currentNodes.push(child);collectCurrent(child);}}}};collectCurrent(output);
+          assert.equal(currentNodes.filter(node=>node.tag==='svg').every(node=>node.getAttribute('viewBox').startsWith('0 0 320 ')),true,'redrawn chart viewBoxes fit the resized width');
+          const evidence=output.querySelectorAll('details[data-disclosure-key]').find(node=>node.dataset.disclosureKey==='evidence:p1');
+          evidence.open=true;const summary=evidence.children[0];summary.dataset.focusKey=evidence.dataset.disclosureKey;summary.focus();
+          renderMetrics(fixture);
+          const refreshedEvidence=nodes.get('#metrics-results').querySelectorAll('details[data-disclosure-key]').find(node=>node.dataset.disclosureKey==='evidence:p1');
+          assert.equal(refreshedEvidence.open,true,'same-population refresh preserves open evidence details');
+          assert.equal(document.activeElement.dataset.focusKey,'evidence:p1','same-population refresh restores detail focus');
+          const charts=[];const walk=node=>{{if(node.dataset?.sampleCount)charts.push(node.dataset.sampleCount);for(const child of node.children||[])walk(child);}};walk(output);
+          assert.deepEqual(charts,['2','2']);
+          renderMetricsRangeNeeded();
+          assert.equal(nodes.get('#metrics-status-badge').textContent,'Range required');
+          assert.match(nodes.get('#metrics-status').textContent,/Choose both dates, then apply/);
+          assert.doesNotMatch(output.textContent,/Closed recorded slots/);
+          renderMetrics({{status:'incomplete',complete:false,reason:'history_read_incomplete',matched_slots:0,closed_recorded_slots:0,groups:[]}});
+          assert.match(output.textContent,/not definitive/);
+          assert.doesNotMatch(output.textContent,/Closed recorded slots/);
+        """
+        script = script.replace("{{", "{").replace("}}", "}").replace("__MODULE__", module)
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_health_and_data_use_responsive_per_symbol_status_and_quality_cards(self) -> None:
         app = dashboard_source()
@@ -753,6 +1179,8 @@ class DashboardTests(unittest.TestCase):
         import base64
 
         app = (ROOT / "public/dashboard/app.js").read_text()
+        identity_source = (ROOT / "public/dashboard/symbol_identity.js").read_bytes()
+        identity_module = "data:text/javascript;base64," + base64.b64encode(identity_source).decode()
         render = app[app.index("function showPredictions(data,tradeDate){"):app.index("\nfunction showPredictionLoading", app.index("function showPredictions(data,tradeDate){"))]
         format_source = (ROOT / "public/dashboard/format.js").read_bytes()
         api_source = (ROOT / "public/dashboard/api.js").read_bytes()
@@ -761,16 +1189,17 @@ class DashboardTests(unittest.TestCase):
         script = f"""
           import assert from 'node:assert/strict';
           import {{ text, num, sourceThai, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai, predictionDetailKey, showPredictionLoading }} from {format_module!r};
+          import {{ symbolIdentity }} from {identity_module!r};
           import {{ filterPredictionSlots, predictionStateOptions }} from {api_module!r};
           const predictionSymbols=['ADVANC','KBANK'],tasks=['task1','task2','task3'],horizons=['intraday','next_day'];
-          class FakeNode{{constructor(tag='div'){{this.tagName=tag;this.children=[];this.dataset={{}};this.value='';this.open=false;this._text='';this.className='';}}append(...nodes){{for(const node of nodes)if(node)this.children.push(node);}}appendChild(node){{this.children.push(node);return node;}}replaceChildren(...nodes){{this.children=[...nodes];}}set textContent(value){{this._text=String(value);this.children=[];}}get textContent(){{return this._text;}}querySelectorAll(selector){{const nodes=[];const visit=node=>{{for(const child of node.children){{if(selector==='details[open]'&&child.tagName==='details'&&child.open)nodes.push(child);if(selector==='[data-focus-key]'&&child.dataset.focusKey)nodes.push(child);visit(child);}}}};visit(this);return nodes;}}focus(){{document.activeElement=this;}}}}
+          class FakeNode{{constructor(tag='div'){{this.tagName=tag;this.children=[];this.dataset={{}};this.value='';this.open=false;this._text='';this._className='';this.classList={{add:name=>this._className=[...new Set([...this._className.split(' '),name])].filter(Boolean).join(' '),remove:name=>this._className=this._className.split(' ').filter(item=>item!==name).join(' ')}};}}set className(value){{this._className=value;}}get className(){{return this._className;}}setAttribute(){{}}addEventListener(){{}}append(...nodes){{for(const node of nodes)if(node){{node.parent=this;this.children.push(node);}}}}appendChild(node){{this.append(node);return node;}}remove(){{this.parent.children=this.parent.children.filter(node=>node!==this);}}replaceChildren(...nodes){{this.children=[...nodes];}}set textContent(value){{this._text=String(value);this.children=[];}}get textContent(){{return this._text;}}querySelectorAll(selector){{const nodes=[];const visit=node=>{{for(const child of node.children){{if(selector==='details[open]'&&child.tagName==='details'&&child.open)nodes.push(child);if(selector==='[data-focus-key]'&&child.dataset.focusKey)nodes.push(child);visit(child);}}}};visit(this);return nodes;}}focus(){{document.activeElement=this;}}}}
           const ids=['#prediction-source','#predictions','#prediction-state','#slot-state','#prediction-state-filter','#prediction-symbol-filter','#prediction-task-filter','#prediction-horizon-filter','#outcome-state'];
           const nodes=new Map(ids.map(id=>[id,new FakeNode(id==='#predictions'?'section':'div')]));
           nodes.get('#prediction-source').value='';nodes.get('#prediction-symbol-filter').value='';nodes.get('#prediction-task-filter').value='';nodes.get('#prediction-horizon-filter').value='';nodes.get('#prediction-state-filter').value='';
           globalThis.document={{activeElement:null,querySelector:id=>nodes.get(id),createElement:tag=>new FakeNode(tag)}};
           let predictionData=null,predictionDate=null;
           globalThis.Option=class FakeOption extends FakeNode{{constructor(label,value){{super('option');this.textContent=label;this.value=value;}}}};
-          globalThis.text=text;globalThis.num=num;globalThis.sourceThai=sourceThai;globalThis.predictionSourceThai=predictionSourceThai;globalThis.taskThai=taskThai;globalThis.horizonThai=horizonThai;globalThis.predictionStatusThai=predictionStatusThai;globalThis.predictionStatusClass=predictionStatusClass;globalThis.predictionStateThai=predictionStatusThai;globalThis.qualityThai=qualityThai;globalThis.predictionDetailKey=predictionDetailKey;globalThis.showPredictionLoading=showPredictionLoading;globalThis.filterPredictionSlots=filterPredictionSlots;globalThis.predictionStateOptions=predictionStateOptions;
+          globalThis.symbolIdentity=symbolIdentity;globalThis.text=text;globalThis.num=num;globalThis.sourceThai=sourceThai;globalThis.predictionSourceThai=predictionSourceThai;globalThis.taskThai=taskThai;globalThis.horizonThai=horizonThai;globalThis.predictionStatusThai=predictionStatusThai;globalThis.predictionStatusClass=predictionStatusClass;globalThis.predictionStateThai=predictionStatusThai;globalThis.qualityThai=qualityThai;globalThis.predictionDetailKey=predictionDetailKey;globalThis.showPredictionLoading=showPredictionLoading;globalThis.filterPredictionSlots=filterPredictionSlots;globalThis.predictionStateOptions=predictionStateOptions;
           {render}
           const row=(source,id)=>({{source,symbol:'ADVANC',task:'task1',prediction_horizon:'intraday',origin_trade_date:'2026-10-16',target_trade_date:'2026-10-16',prediction_id:id,revision_no:0,prediction_label:'Odd',prediction_source:source==='oanor_set'?'peer_model':'fallback',input_quality:'healthy',status:'PREDICTED',issued_at:'2026-10-16T08:00:00Z',generated_at:'2026-10-16T08:00:01Z',deadline_at:'2026-10-16T09:00:00Z',created_at:'2026-10-16T08:00:02Z',persisted_before_deadline:true,real_model_accuracy_eligible:source==='oanor_set',input_quality_details:{{run_id:'run-1'}},prediction_audit:{{quality_status:'PASS',fallback_used:source!=='oanor_set',fallback_reason:source==='mt5_manual'?'manual replay':'',}}}});
           const data={{predictions:[row('oanor_set','prediction-a'),row('mt5_manual','prediction-b')],slot_manifest:[],slot_manifest_observed_at:new Date().toISOString()}};
@@ -865,7 +1294,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('data-view="data"', page)
         self.assertIn('data-system-nav="readiness"', page)
         self.assertIn('data-view="readiness"', page)
-        self.assertIn('href="#/stock/${symbol}"', app)
+        self.assertIn('link.href=`#/stock/${symbol}`', app)
         self.assertIn("window.addEventListener('hashchange'", app)
         self.assertIn("history.replaceState(null,'','#/overview')", app)
         self.assertIn("60000-Date.now()%60000+1500", app)
@@ -879,7 +1308,7 @@ class DashboardTests(unittest.TestCase):
         page = (ROOT / "public/index.html").read_text()
         self.assertIn('data-nav="us-market"', page)
         self.assertIn('data-view="us-market"', page)
-        self.assertIn("Alpaca IEX · USD · America/New_York · exchange session status unknown", page)
+        self.assertNotIn("Alpaca IEX · USD · America/New_York · exchange session status unknown", page)
         self.assertIn('id="us-symbol"', page)
         self.assertNotIn('data-nav="demo"', page)
 
@@ -928,6 +1357,20 @@ class DashboardTests(unittest.TestCase):
         styles = (ROOT / "public" / "dashboard" / "styles.css").read_text()
 
         self.assertIn('id="theme-toggle"', page)
+        self.assertIn('aria-label="Dark theme"', page)
+        self.assertIn('class="theme-icon theme-icon-sun"', page)
+        self.assertIn('class="theme-icon theme-icon-moon"', page)
+        self.assertIn('class="theme-toggle-thumb" aria-hidden="true"', page)
+        self.assertNotIn('id="theme-label"', page)
+        self.assertIn('aria-label="Refresh dashboard"', page)
+        self.assertIn('id="refresh-button" type="button" aria-label="Refresh dashboard"', page)
+        self.assertIn('<path d="M20 7v5h-5"/>', page)
+        self.assertIn('<path d="M4 17v-5h5"/>', page)
+        self.assertIn("button.setAttribute('aria-busy',String(busy))", app)
+        self.assertIn("toggle.setAttribute('aria-pressed',String(isDark))", app)
+        self.assertIn(".button-secondary.refresh-button", styles)
+        self.assertIn("border-radius: 50%", styles)
+        self.assertIn(".refresh-button.is-refreshing svg", styles)
         self.assertIn("localStorage.setItem('dashboard-theme',selected)", app)
         self.assertIn("localStorage.getItem('dashboard-theme')", app)
         self.assertIn(':root[data-theme="light"]', styles)

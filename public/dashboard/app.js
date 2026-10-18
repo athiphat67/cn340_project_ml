@@ -5,20 +5,21 @@ import { pageInfo, readRoute } from './router.js';
 import { stockBadge } from './stock.js';
 import { attachChartInteractions } from './chart_interactions.js';
 import { showPredictionHistory } from './predictions_view.js';
-import { renderMetrics } from './metrics_view.js';
+import { renderMetrics, renderMetricsPending, renderMetricsRangeNeeded, redrawMetrics } from './metrics_view.js';
 import { renderHealthRows, renderReadiness, clearHealthStatus } from './system_view.js';
+import { symbolIdentity } from './symbol_identity.js';
 let symbols=[],predictionSymbols=[],researchPeerSymbols=[],usSymbols=[],tasks=[],horizons=[],predictionReleases=[];
 const fields=[['Source price time','last_source_data_time',true],['Received at','last_observation_time',true],['Last updated','last_successful_received_time',true],['Response time','latency_ms',false,' ms'],['Stale data','data_delay_seconds',false,' seconds']];
 const chartViews=new Map();
 function disposeChartInteractions(root){root?.querySelectorAll('.chart').forEach(chart=>chart.dashboardDestroy?.());}
-let predictionData=null,predictionDate=null,predictionHistoryData=null,displayedPredictionScope=null,catalogLoading=false,historyPage=1;
+let predictionData=null,predictionDate=null,predictionHistoryData=null,displayedPredictionScope=null,catalogLoading=false,historyPage=1,predictionHistoryView='table';
 const usChartRows=[],usChartView={start:0,count:0,zoom:1,zoomed:false,followLatest:true};
-const usChartController=attachChartInteractions({chart:document.querySelector('#us-chart'),tools:document.querySelector('#us-chart-tools'),hover:document.querySelector('#us-chart-hover'),rows:usChartRows,view:usChartView,redraw:rows=>drawChart(document.querySelector('#us-chart'),rows,'1m',rows.at(-1)?.timestamp?.slice(0,10)||todayThai(),usChartView,'America/New_York'),formatPoint:row=>`${formatUSDate(row.timestamp)} · Close ${num(row.close)} USD`});
+const usChartController=attachChartInteractions({chart:document.querySelector('#us-chart'),tools:document.querySelector('#us-chart-tools'),hover:document.querySelector('#us-chart-hover'),rows:usChartRows,view:usChartView,redraw:rows=>{const chart=document.querySelector('#us-chart');if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,'1m',rows.at(-1)?.timestamp?.slice(0,10)||todayThai(),usChartView,'America/New_York');},formatPoint:row=>`${formatUSDate(row.timestamp)} · Close ${num(row.close)} USD`});
 function metric(label,value){const box=document.createElement('div');box.className='metric';box.innerHTML=`<span>${label}</span><strong>${value}</strong>`;return box;}
 const predictionStateThai=predictionStatusThai;
 function candleReadyThai(ready){return ready==null?'Unknown status':ready?'Ready to aggregate':'No bars are available.';}
 function healthStatusThai(status){return status==='healthy'?'Healthy':status==='degraded'?'Degraded':status==='error'?'Error':'Unable to check';}
-function renderPredictionHistory(data){showPredictionHistory(data,{page:historyPage,onData:value=>{predictionHistoryData=value;}});}
+function renderPredictionHistory(data){showPredictionHistory(data,{page:historyPage,view:predictionHistoryView,onData:value=>{predictionHistoryData=value;}});}
 function showPredictions(data,tradeDate){
   const selectedSource=document.querySelector('#prediction-source').value,rows=(data.predictions||[]).filter(row=>!selectedSource||row.source===selectedSource);
   const node=document.querySelector('#predictions'),openDetails=new Set([...node.querySelectorAll('details[open]')].map(item=>item.dataset.detailKey)),focusedKey=document.activeElement?.dataset?.focusKey;node.replaceChildren();
@@ -42,10 +43,10 @@ function showPredictions(data,tradeDate){
   stateSelect.value=selectedState;
   const visibleSlots=filterPredictionSlots(allSlots,{symbol:document.querySelector('#prediction-symbol-filter').value,task:document.querySelector('#prediction-task-filter').value,horizon:document.querySelector('#prediction-horizon-filter').value,state:stateSelect.value,source:selectedSource});
   const outcomeState=document.querySelector('#outcome-state');
-  outcomeState.textContent='Awaiting a verified closing price to evaluate predictions';
+  outcomeState.textContent='Evaluation results appear in Metrics when verified closing prices are available.';
   for(const logicalSlot of visibleSlots){
     const {symbol,task,horizon,saved,manifestSlot}=logicalSlot,key=`${symbol}:${task}:${horizon}`,card=document.createElement('article');card.className='prediction-item';
-    const head=document.createElement('div');head.className='prediction-item-head';const title=document.createElement('h3');title.textContent=`${symbol} · ${taskThai(task)} · ${horizonThai(horizon)}`;head.append(title);
+    const head=document.createElement('div');head.className='prediction-item-head';const title=document.createElement('h3');title.textContent=`${taskThai(task)} · ${horizonThai(horizon)}`;head.append(symbolIdentity(symbol),title);
     const slotStatus=stale&&manifestSlot?'STALE':manifestSlot?.state||'UNKNOWN',slotState=document.createElement('span');slotState.className=`status-pill ${predictionStatusClass(slotStatus)}`;slotState.textContent=`Schedule · ${predictionStateThai(slotStatus)}`;head.append(slotState);card.append(head);
     const target=document.createElement('p');target.className='prediction-target';target.textContent=`Target date · ${saved[0]?.target_trade_date||manifestSlot?.target_trade_date||'Not specified'}`;card.append(target);
     if(!saved.length){const missing=document.createElement('p');missing.className='prediction-missing';missing.textContent='No saved prediction record.';card.append(missing);}
@@ -62,18 +63,18 @@ function showPredictions(data,tradeDate){
       for(const [label,value] of detailRows){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=value;detailList.append(dt,dd);}
       disclosure.append(detailList);const reason=audit.fallback_reason||details.reason||details.feature_snapshot_error;if(reason){const reasonNode=document.createElement('p');reasonNode.className='prediction-reason';reasonNode.textContent=`Reason / limitation: ${reason}`;disclosure.append(reasonNode);}result.append(disclosure);card.append(result);
     }
-    const outcome=document.createElement('small');outcome.className='prediction-outcome';outcome.textContent='Actual: awaiting a verified closing price';card.append(outcome);node.append(card);
+    const outcome=document.createElement('a');outcome.className='prediction-outcome';outcome.href='#/analysis';outcome.textContent='View evaluation metrics';card.append(outcome);node.append(card);
   }
   document.querySelector('#prediction-state').textContent=visibleSlots.length?`${rows.length} prediction records · showing ${visibleSlots.length} of 12 slots`:'No records match these filters.';
   if(focusedKey){[...node.querySelectorAll('[data-focus-key]')].find(item=>item.dataset.focusKey===focusedKey)?.focus();}
 }
-function showPredictionLoading(tradeDate){predictionData=null;predictionDate=tradeDate;document.querySelector('#predictions').replaceChildren();document.querySelector('#prediction-state').textContent=`Loading records for ${tradeDate}…`;document.querySelector('#slot-state').textContent='Checking prediction schedule…';document.querySelector('#outcome-state').textContent='Awaiting a verified closing price to evaluate predictions';}
+function showPredictionLoading(tradeDate){predictionData=null;predictionDate=tradeDate;document.querySelector('#predictions').replaceChildren();document.querySelector('#prediction-state').textContent=`Loading records for ${tradeDate}…`;document.querySelector('#slot-state').textContent='Checking prediction schedule…';document.querySelector('#outcome-state').textContent='Evaluation results appear in Metrics when verified closing prices are available.';}
 function clearPredictionCoverage(reason){
   predictionData=null;
   document.querySelector('#predictions').replaceChildren();
   document.querySelector('#prediction-state').textContent=`Could not load records · ${reason}`;
   document.querySelector('#slot-state').textContent='Schedule status could not be checked.';
-  document.querySelector('#outcome-state').textContent='Awaiting a verified closing price to evaluate predictions';
+  document.querySelector('#outcome-state').textContent='Evaluation results appear in Metrics when verified closing prices are available.';
 }
 function clearPredictionHistory(reason){
   predictionHistoryData=null;document.querySelector('#prediction-history-table').replaceChildren();
@@ -95,11 +96,11 @@ function historyFiltersFromControls(){
 async function buildCard(symbol,health,interval,tradeDate,loadedRows,historyStart,historyEnd){
   const card=document.createElement('section');card.className='card';
   const daily=interval==='1d',historyLabel=priceHistoryLabel(interval,tradeDate,todayThai()),rangeKey=daily?`${historyStart}:${historyEnd}`:tradeDate,rangeLabel=daily?`${historyStart} → ${historyEnd}`:thaiDate(tradeDate);
-  const head=document.createElement('div');head.className='card-head';head.innerHTML=`<div><div class="symbol-label">SET symbol</div><h2>${symbol}</h2><a class="card-link" href="#/stock/${symbol}">Open symbol chart ↗</a></div><span class="badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}">${historyLabel||statusThai(health.status)}</span>`;card.append(head);
+  const head=document.createElement('div');head.className='card-head';const identity=document.createElement('div');const title=symbolIdentity(symbol,'h2');const link=document.createElement('a');link.className='card-link';link.href=`#/stock/${symbol}`;link.textContent='Open symbol chart ↗';identity.append(title,link);const badge=document.createElement('span');badge.className=`badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}`;badge.textContent=historyLabel||statusThai(health.status);head.append(identity,badge);card.append(head);
   const intervalThai=interval==='5m'?'5 minutes':interval==='10m'?'10 minutes':'30 minutes';
   const chartLabel=daily?'Daily close · SET':interval==='1m'?'Sampled prices · 1 minute':`Aggregated price · ${intervalThai}`;
-  const wrap=document.createElement('div');wrap.className='chart-wrap';const title=document.createElement('div');title.className='chart-title';title.innerHTML=`<strong>${chartLabel}</strong><span class="muted">${rangeLabel}</span>`;wrap.append(title);const tools=document.createElement('div');tools.className='chart-tools';const chart=document.createElement('div');chart.className='chart';const hover=document.createElement('div');hover.className='chart-hover';hover.hidden=true;const viewKey=`${symbol}:${interval}:${rangeKey}`,view=chartViews.get(viewKey)||{start:0,count:0,zoom:1,zoomed:false,followLatest:true};chartViews.set(viewKey,view);const candles=[];wrap.append(tools,chart,hover);card.append(wrap);
-  const chartController=attachChartInteractions({chart,tools,hover,rows:candles,view,redraw:rows=>drawChart(chart,rows,interval,tradeDate,view),formatPoint:candle=>interval==='1m'?`${text(candle.timestamp||candle.observation_time,true)} · Sampled price ${num(candle.price)}`:`${candle.trade_date||text(candle.timestamp||candle.observation_time,true)} · O ${num(candle.open)} · H ${num(candle.high)} · L ${num(candle.low)} · C ${num(candle.close)}`});
+  const wrap=document.createElement('div');wrap.className='chart-wrap';const chartTitle=document.createElement('div');chartTitle.className='chart-title';chartTitle.innerHTML=`<strong>${chartLabel}</strong><span class="muted">${rangeLabel}</span>`;wrap.append(chartTitle);const tools=document.createElement('div');tools.className='chart-tools';const chart=document.createElement('div');chart.className='chart';const hover=document.createElement('div');hover.className='chart-hover';hover.hidden=true;const viewKey=`${symbol}:${interval}:${rangeKey}`,view=chartViews.get(viewKey)||{start:0,count:0,zoom:1,zoomed:false,followLatest:true};chartViews.set(viewKey,view);const candles=[];wrap.append(tools,chart,hover);card.append(wrap);
+  const chartController=attachChartInteractions({chart,tools,hover,rows:candles,view,redraw:rows=>{if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,interval,tradeDate,view);},formatPoint:candle=>interval==='1m'?`${text(candle.timestamp||candle.observation_time,true)} · Sampled price ${num(candle.price)}`:`${candle.trade_date||text(candle.timestamp||candle.observation_time,true)} · O ${num(candle.open)} · H ${num(candle.high)} · L ${num(candle.low)} · C ${num(candle.close)}`});
   try{const loaded=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd):loadedRows;if(loaded===null)throw Error();chartController.setRows(loaded);}catch(_){chartController.clear('Chart data could not be loaded.','unavailable');}
   if(daily&&!['ADVANC','KBANK'].includes(symbol))chartController.clear('No daily history is available for this symbol.');
   const latest=candles[candles.length-1],latestPrice=interval==='1m'?latest?.price:latest?.close;const quote=document.createElement('div');quote.className='quote';quote.innerHTML=`<div class="price">${num(latestPrice)}</div><div class="quote-time">${daily?'Latest close in selected range':historyLabel?'Historical price for selected date':interval==='1m'?'Latest sampled price':'Latest price for selected date'}<br>${daily?(latest?.trade_date||'—'):text(latest?.timestamp,true)}</div>`;card.insertBefore(quote,wrap);
@@ -107,7 +108,7 @@ async function buildCard(symbol,health,interval,tradeDate,loadedRows,historyStar
   chart.dataset.chartKey=viewKey;let healthBox=null;
   chart.dashboardUpdate=(rows,nextHealth={})=>{if(rows===null)chartController.clear('Chart data could not be loaded.','unavailable');else chartController.setRows(rows||[]);const current=rows?.at(-1),price=interval==='1m'?current?.price:current?.close;quote.querySelector('.price').textContent=num(price);quote.querySelector('.quote-time').innerHTML=`${daily?'Latest close in selected range':historyLabel?'Historical price for selected date':interval==='1m'?'Latest sampled price':'Latest price for selected date'}<br>${daily?(current?.trade_date||'—'):text(current?.timestamp,true)}`;if(interval==='1m')ohlc.replaceChildren(metric('Sampled price',num(price)),metric('Observed at',text(current?.timestamp,true)));else [['Open',current?.open],['High',current?.high],['Low',current?.low],['Close',current?.close]].forEach(([label,value],index)=>{const box=ohlc.children[index];if(box)box.querySelector('strong').textContent=num(value);});const badge=card.querySelector('.card-head .badge'),presentation=stockBadge(nextHealth.status,historyLabel);if(badge){badge.textContent=historyLabel||statusThai(nextHealth.status);badge.className=presentation.className;}if(healthBox)renderStockHealth(healthBox,nextHealth);};
   if(daily){const provenance=document.createElement('p');provenance.className='note';provenance.textContent=`SET daily history · ${candles.length} sessions · updated ${text(latest?.retrieved_at,true)}`;card.append(provenance);return card;}
-  if(historyLabel){const note=document.createElement('p');note.className='note';note.textContent='Historical data · current feed health is shown under System';card.append(note);return card;}
+  if(historyLabel)return card;
   healthBox=document.createElement('div');healthBox.className='health';renderStockHealth(healthBox,health);card.append(healthBox);return card;
 }
 
@@ -128,8 +129,8 @@ async function buildOverviewCard(symbol,health,interval,tradeDate,loadedRows,his
   const card=document.createElement('article');card.className='summary-card';
   const historyLabel=priceHistoryLabel(interval,tradeDate,todayThai());
   const head=document.createElement('div');head.className='summary-head';
-  const identity=document.createElement('div');const label=document.createElement('span');label.className='symbol-label';label.textContent='SET symbol';
-  const title=document.createElement('h3');title.textContent=symbol;identity.append(label,title);
+  const identity=document.createElement('div');
+  const title=symbolIdentity(symbol,'h3');identity.append(title);
   const badge=document.createElement('span');badge.className=`badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}`;badge.textContent=historyLabel||statusThai(health.status);head.append(identity,badge);
   const content=document.createElement('div');content.className='summary-content';
   try{
@@ -147,24 +148,104 @@ async function buildOverviewCard(symbol,health,interval,tradeDate,loadedRows,his
 }
 
 let refreshRequest=0;
-const refreshCoordinator=createRefreshCoordinator(busy=>{const button=document.querySelector('#refresh-button');button.disabled=busy;button.textContent=busy?'Refreshing…':'Refresh';},()=>{refreshRequest++;});
+const refreshCoordinator=createRefreshCoordinator(busy=>{const button=document.querySelector('#refresh-button');button.disabled=busy;button.setAttribute('aria-busy',String(busy));button.setAttribute('aria-label',busy?'Refreshing dashboard':'Refresh dashboard');button.title=busy?'Refreshing dashboard':'Refresh dashboard';button.classList.toggle('is-refreshing',busy);},()=>{refreshRequest++;});
 let currentPage={name:'overview',symbol:'ADVANC'};
+let metricsPage=1;
+let customMetricsRangeReady=true;
+
+function metricsFiltersFromControls(){
+  const period=document.querySelector('#metrics-window').value,activeTask=document.querySelector('[role="tab"][aria-selected="true"][data-metrics-task]')?.dataset.metricsTask||'';
+  return {period,from:document.querySelector('#metrics-from').value,to:document.querySelector('#metrics-to').value,
+    task:activeTask,symbol:document.querySelector('#metrics-symbol').value,horizon:document.querySelector('#metrics-horizon').value,
+    include_fallback:document.querySelector('#metrics-include-fallback').checked,
+    include_degraded:document.querySelector('#metrics-include-degraded').checked,
+    scope:document.querySelector('#metrics-scope').value,model:document.querySelector('#metrics-model').value,
+    source:document.querySelector('#metrics-source').value,page:metricsPage,page_size:100};
+}
+
+function metricsPeriodDescription(){
+  const period=document.querySelector('#metrics-window').value;
+  const from=document.querySelector('#metrics-from').value,to=document.querySelector('#metrics-to').value;
+  return period==='all_time'?'All history':period==='custom'?from&&to?`${from} to ${to}`:'Custom range · choose both dates':`Rolling ${period} days`;
+}
+
+function metricsPopulationDescription(){
+  const fallback=document.querySelector('#metrics-include-fallback').checked,degraded=document.querySelector('#metrics-include-degraded').checked;
+  const scope=document.querySelector('#metrics-scope').value==='system'
+    ?`System outputs${fallback?' + operational fallback':''} · intentional baselines`
+    :fallback?'ML + operational fallback':'Genuine ML';
+  return `${scope}${degraded?' including degraded inputs':''}`;
+}
+
+function metricsCustomRangePending(){
+  return currentPage.name==='analysis'&&document.querySelector('#metrics-window').value==='custom'&&!customMetricsRangeReady;
+}
+
+function metricsRefreshBlockedByCustomRange(){
+  if(!metricsCustomRangePending())return false;
+  renderMetricsRangeNeeded();
+  return true;
+}
+
+function invalidateMetricsFilters({load=true,resetPage=true}={}){
+  refreshRequest++;
+  if(resetPage)metricsPage=1;
+  document.querySelector('#metrics-filter-summary').textContent=`${metricsPeriodDescription()} · ${metricsPopulationDescription()}`;
+  if(currentPage.name==='analysis'){
+    if(!metricsRefreshBlockedByCustomRange())renderMetricsPending();
+    if(load)refresh();
+  }
+}
+
+function applyMetricsDateRange(from,to,error){
+  if(!validTradeDate(from)||!validTradeDate(to)||from>to||to>todayThai()){
+    error.textContent='Choose a valid range ending today or earlier.';
+    return false;
+  }
+  error.textContent='';
+  customMetricsRangeReady=true;
+  invalidateMetricsFilters();
+  return true;
+}
+
+function selectMetricsTask(button){
+  document.querySelectorAll('[data-metrics-task]').forEach(tab=>{
+    const selected=tab===button;tab.setAttribute('aria-selected',String(selected));tab.tabIndex=selected?0:-1;
+  });
+  document.querySelector('#metrics-results').setAttribute('aria-labelledby',button.id);
+  invalidateMetricsFilters();
+}
+
+function handleMetricsTaskKeydown(event,tab){
+  const tabs=[...document.querySelectorAll('[data-metrics-task]')],index=tabs.indexOf(tab);let next=null;
+  if(event.key==='ArrowRight')next=tabs[(index+1)%tabs.length];
+  else if(event.key==='ArrowLeft')next=tabs[(index-1+tabs.length)%tabs.length];
+  else if(event.key==='Home')next=tabs[0];else if(event.key==='End')next=tabs.at(-1);
+  if(next){event.preventDefault();next.focus();selectMetricsTask(next);}
+}
 
 function applyRoute(){
   currentPage=readRoute(location.hash,symbols);
   document.querySelectorAll('[data-view]').forEach(view=>{view.hidden=view.dataset.view!==currentPage.name;});
+  const primaryNav=document.querySelector('.primary-nav');
   document.querySelectorAll('[data-nav]').forEach(link=>{
     const active=link.dataset.nav===currentPage.name||(['health','data','readiness'].includes(currentPage.name)&&link.dataset.nav==='health')||(currentPage.name==='stock'&&link.dataset.nav==='stock');
     link.classList.toggle('is-active',active);
-    if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
+    if(active){link.setAttribute('aria-current','page');revealPrimaryNavLink(primaryNav,link);}else link.removeAttribute('aria-current');
   });
   const systemPage=['health','data','readiness'].includes(currentPage.name),systemNav=document.querySelector('#system-subnav');systemNav.hidden=!systemPage;
-  systemNav.querySelectorAll('[data-system-nav]').forEach(link=>{const active=link.dataset.systemNav===currentPage.name;link.classList.toggle('is-active',active);if(active)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');});
+  systemNav.querySelectorAll('[data-system-nav]').forEach(link=>{const active=link.dataset.systemNav===currentPage.name;link.classList.toggle('is-active',active);if(active){link.setAttribute('aria-current','page');revealPrimaryNavLink(systemNav,link);}else link.removeAttribute('aria-current');});
   document.querySelector('#page-title').textContent=pageInfo[currentPage.name].title;
-  document.querySelector('#page-subtitle').textContent=pageInfo[currentPage.name].subtitle;
   document.querySelector('#market-eyebrow').textContent=currentPage.name==='us-market'?'US market · IEX feed':'SET market';
   document.querySelector('#interval-control').hidden=!['overview','stock'].includes(currentPage.name);
   const chartPage=['overview','stock'].includes(currentPage.name),dailyRange=chartPage&&document.querySelector('#interval').value==='1d';
+  const predictionPage=currentPage.name==='predictions';
+  document.querySelector('#view-controls-title').hidden=predictionPage;
+  document.querySelector('#prediction-filter-title').hidden=!predictionPage;
+  document.querySelector('#prediction-filter-summary').hidden=!predictionPage;
+  document.querySelector('.toolbar').setAttribute('aria-label',predictionPage?'Prediction filters':'Page filters');
+  document.querySelector('#prediction-symbol-control').hidden=!predictionPage;
+  document.querySelector('#prediction-advanced-filters').hidden=!predictionPage;
   document.querySelector('#trade-date-control').hidden=!(currentPage.name==='predictions'||(chartPage&&!dailyRange));
   document.querySelector('#history-range-control').hidden=!dailyRange;
   document.querySelector('#stock-control').hidden=currentPage.name!=='stock';
@@ -172,15 +253,25 @@ function applyRoute(){
   if(stockSelect.value!==currentPage.symbol)stockSelect.value=currentPage.symbol;
 }
 
+function revealPrimaryNavLink(nav,link){
+  if(!nav||!link)return;
+  const left=link.getBoundingClientRect().left-nav.getBoundingClientRect().left+nav.scrollLeft;
+  const target=Math.max(0,left-(nav.clientWidth-link.offsetWidth)/2);
+  nav.scrollTo({left:target,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'});
+}
+
+document.querySelectorAll('.primary-nav,#system-subnav').forEach(nav=>nav.addEventListener('focusin',event=>{
+  const link=event.target.closest('[data-nav],[data-system-nav]');
+  if(link)revealPrimaryNavLink(event.currentTarget,link);
+}));
+
 function applyTheme(theme,persist=true){
   const selected=theme==='light'?'light':'dark';
   document.documentElement.dataset.theme=selected;
   const toggle=document.querySelector('#theme-toggle');
   const isDark=selected==='dark';
-  toggle.setAttribute('aria-pressed',String(!isDark));
-  toggle.setAttribute('aria-label',isDark?'Switch to light theme':'Switch to dark theme');
-  document.querySelector('#theme-icon').textContent=isDark?'☼':'☾';
-  document.querySelector('#theme-label').textContent=isDark?'Light theme':'Dark theme';
+  toggle.setAttribute('aria-pressed',String(isDark));
+  toggle.title='Dark theme';
   if(persist){try{localStorage.setItem('dashboard-theme',selected);}catch(_){}}
 }
 
@@ -231,10 +322,18 @@ async function refreshUSMarket(request){
   }catch(error){if(!isCurrentRefresh(request,refreshRequest))return;const message=usReasonText[error?.payload?.reason]||'Alpaca IEX data could not be loaded.';document.querySelector('#us-price').textContent='—';document.querySelector('#us-time').textContent='No current bar';document.querySelector('#us-status').textContent=`${message} Exchange session unknown.`;usChartController.clear(message,'unavailable');document.querySelector('#us-ohlc').replaceChildren();document.querySelector('#overall').textContent='US market data: unavailable';document.querySelector('#overall').dataset.status='error';document.querySelector('#page-api-status').textContent='Data: unavailable';document.querySelector('#sidebar-status').textContent=`${symbol} · Unavailable`;document.querySelector('#sidebar-dot').classList.add('is-error');}
 }
 
+function renderCurrentMetricsResult(request,result){
+  if(!isCurrentRefresh(request,refreshRequest))return false;
+  if(result.status==='fulfilled')renderMetrics(result.value);
+  else renderMetrics({status:'unavailable',complete:false,reason:'database_unavailable'});
+  return true;
+}
+
 async function performRefresh(){
   if(!symbols.length)return;
   const request=++refreshRequest;
   if(currentPage.name==='us-market'){await refreshUSMarket(request);return;}
+  if(metricsRefreshBlockedByCustomRange())return;
   const tradeDate=document.querySelector('#trade-date').value,dateError=document.querySelector('#date-error');
   const interval=document.querySelector('#interval').value,chartPage=['overview','stock'].includes(currentPage.name),dailyRange=chartPage&&interval==='1d';
   const historyStart=document.querySelector('#history-from').value,historyEnd=document.querySelector('#history-to').value;
@@ -261,7 +360,7 @@ async function performRefresh(){
     }else document.querySelector('#prediction-state').textContent='Refreshing · showing latest results';
   }
   const healthRequest=fetchJson('/api/health');
-  const pageRequest=currentPage.name==='overview'?Promise.all(symbols.map(async symbol=>[symbol,await getCandles(symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null)])):currentPage.name==='stock'?getCandles(currentPage.symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null):currentPage.name==='predictions'?Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())]):currentPage.name==='analysis'?loadMetrics(document.querySelector('#metrics-window').value):Promise.resolve(null);
+  const pageRequest=currentPage.name==='overview'?Promise.all(symbols.map(async symbol=>[symbol,await getCandles(symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null)])):currentPage.name==='stock'?getCandles(currentPage.symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null):currentPage.name==='predictions'?Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())]):currentPage.name==='analysis'?loadMetrics(metricsFiltersFromControls()):Promise.resolve(null);
   const [healthResult,pageResult]=await settleApis(healthRequest,pageRequest);
   if(!isCurrentRefresh(request,refreshRequest))return;
   if(healthResult.status==='fulfilled')updateSystemStatus(healthResult.value);else clearHealthStatus();
@@ -281,8 +380,7 @@ async function performRefresh(){
     else{const [coverageResult,historyResult]=pageResult.value;if(coverageResult.status==='fulfilled'){showPredictions(coverageResult.value,tradeDate);displayedPredictionScope=predictionScope;}else{clearPredictionCoverage('Schedule and records unavailable');displayedPredictionScope=null;}if(historyResult.status==='fulfilled')renderPredictionHistory(historyResult.value);else clearPredictionHistory('Data connection unavailable');}
   }
   if(currentPage.name==='analysis'){
-    if(pageResult.status==='fulfilled')renderMetrics(pageResult.value);
-    else renderMetrics({status:'unavailable',reason:'database_unavailable'});
+    renderCurrentMetricsResult(request,pageResult);
   }
   let pageStatus=pageResult.status==='fulfilled'?'OK':'unavailable';
   if(currentPage.name==='analysis'&&pageResult.status==='fulfilled')pageStatus=pageResult.value.status||'unavailable';
@@ -300,6 +398,15 @@ async function performRefresh(){
   }
 }
 function refresh(){return refreshCoordinator.run(performRefresh);}
+let metricsResizeFrame=null;
+window.addEventListener('resize',()=>{
+  if(currentPage.name!=='analysis')return;
+  if(metricsResizeFrame!==null)cancelAnimationFrame(metricsResizeFrame);
+  metricsResizeFrame=requestAnimationFrame(()=>{
+    metricsResizeFrame=null;
+    if(currentPage.name==='analysis')redrawMetrics();
+  });
+});
 
 const stockSelect=document.querySelector('#stock-symbol');
 const dateInput=document.querySelector('#trade-date');
@@ -315,6 +422,8 @@ document.querySelector('#refresh-button').addEventListener('click',()=>symbols.l
 document.querySelector('#prediction-clear').addEventListener('click',()=>{
   for(const id of ['prediction-source','prediction-symbol-filter','prediction-task-filter','prediction-horizon-filter','prediction-state-filter'])document.querySelector(`#${id}`).value='';
   for(const id of ['history-issued-from','history-issued-to','history-model','history-kind','history-status'])document.querySelector(`#${id}`).value='';
+  document.querySelector('#history-sort').value='desc';
+  document.querySelectorAll('.prediction-filter-panel').forEach(panel=>panel.open=false);
   historyPage=1;
   if(predictionData)showPredictions(predictionData,predictionDate);
   refresh();
@@ -324,7 +433,11 @@ document.querySelector('#history-apply').addEventListener('click',()=>{historyPa
 document.querySelector('#history-previous').addEventListener('click',()=>{historyPage=Math.max(1,historyPage-1);refresh();});
 document.querySelector('#history-next').addEventListener('click',()=>{historyPage++;refresh();});
 document.querySelector('#history-sort').addEventListener('change',()=>{historyPage=1;refresh();});
-document.querySelector('#history-group').addEventListener('change',()=>{if(predictionHistoryData)renderPredictionHistory(predictionHistoryData);});
+document.querySelectorAll('[data-history-view]').forEach(button=>button.addEventListener('click',()=>{
+  predictionHistoryView=button.dataset.historyView;
+  document.querySelectorAll('[data-history-view]').forEach(option=>option.setAttribute('aria-pressed',String(option===button)));
+  if(predictionHistoryData)renderPredictionHistory(predictionHistoryData);
+}));
 dateInput.addEventListener('change',refresh);
 historyFrom.addEventListener('change',refresh);historyTo.addEventListener('change',refresh);
 stockSelect.addEventListener('change',()=>{location.hash=`#/stock/${stockSelect.value}`;});
@@ -333,7 +446,28 @@ document.querySelector('#theme-toggle').addEventListener('click',()=>{
   applyTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
 });
 document.querySelector('#us-symbol').addEventListener('change',()=>refresh());
-document.querySelector('#metrics-window').addEventListener('change',()=>refresh());
+const metricsWindow=document.querySelector('#metrics-window'),metricsCustomRange=document.querySelector('#metrics-custom-range');
+document.querySelector('#metrics-from').max=todayThai();document.querySelector('#metrics-to').max=todayThai();
+metricsWindow.addEventListener('change',()=>{
+  metricsCustomRange.hidden=metricsWindow.value!=='custom';
+  customMetricsRangeReady=metricsWindow.value!=='custom';
+  document.querySelector('#metrics-range-error').textContent='';
+  invalidateMetricsFilters({load:metricsWindow.value!=='custom'});
+});
+for(const id of ['metrics-from','metrics-to'])document.querySelector(`#${id}`).addEventListener('change',()=>{customMetricsRangeReady=false;invalidateMetricsFilters({load:false});});
+document.querySelector('#metrics-apply-range').addEventListener('click',()=>{
+  const from=document.querySelector('#metrics-from').value,to=document.querySelector('#metrics-to').value,error=document.querySelector('#metrics-range-error');
+  applyMetricsDateRange(from,to,error);
+});
+for(const id of ['metrics-symbol','metrics-horizon','metrics-include-fallback','metrics-include-degraded','metrics-scope','metrics-model','metrics-source'])document.querySelector(`#${id}`).addEventListener('change',()=>invalidateMetricsFilters());
+document.querySelectorAll('[data-metrics-task]').forEach(tab=>{
+  tab.addEventListener('click',()=>selectMetricsTask(tab));
+  tab.addEventListener('keydown',event=>handleMetricsTaskKeydown(event,tab));
+});
+document.querySelector('#metrics-results').addEventListener('click',event=>{
+  const button=event.target.closest('[data-metrics-page]');if(!button||button.disabled)return;
+  metricsPage=Number(button.dataset.metricsPage);refreshRequest++;refresh();
+});
 let savedTheme='dark';
 try{savedTheme=localStorage.getItem('dashboard-theme')||'dark';}catch(_){}
 applyTheme(savedTheme,false);
@@ -350,7 +484,7 @@ async function initializeCatalog(){
     document.querySelector('#us-symbol').replaceChildren(...usSymbols.map(symbol=>new Option(symbol,symbol)));
     document.querySelector('#us-status').textContent=catalog.us_market?.configured?'Checking Alpaca IEX…':'Alpaca API credentials are not configured.';
     stockSelect.replaceChildren(...symbols.map(symbol=>new Option(symbol,symbol)));
-    document.querySelector('#prediction-symbol-filter').replaceChildren(new Option('All prediction targets',''),...predictionSymbols.map(symbol=>new Option(symbol,symbol)));
+    document.querySelector('#prediction-symbol-filter').replaceChildren(new Option('All symbols',''),...predictionSymbols.map(symbol=>new Option(symbol,symbol)));
     document.querySelector('#symbol-count').textContent=`${symbols.length} live symbols`;
     const overlaps=researchPeerSymbols.filter(symbol=>symbols.includes(symbol));
     document.querySelector('#research-coverage').textContent=`Research universe: ${researchPeerSymbols.length} Task 3 peers · ${researchPeerSymbols.length-overlaps.length} research-only · ${overlaps.length} also monitored live (${overlaps.join(', ')||'none'}). Peer symbols are not prediction targets.`;

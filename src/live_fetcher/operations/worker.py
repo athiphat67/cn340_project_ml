@@ -25,7 +25,6 @@ def tick(now: datetime, completed: set[str], *, predict=run_predict,
     if not load_calendar().is_trading_day(local.date()):
         report["status"] = "market_closed"
         return report
-    moment = local.time().replace(tzinfo=None)
     # Score first at 15:59 so a slow provider request cannot consume the deadline.
     manifests: dict[str, dict] = {}
     manifest_cache = manifest_cache if manifest_cache is not None else {}

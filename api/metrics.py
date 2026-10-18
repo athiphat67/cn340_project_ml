@@ -3,151 +3,161 @@
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
-from http.server import BaseHTTPRequestHandler
 import math
+from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 from zoneinfo import ZoneInfo
 
 from api._http import send_json
 from src.live_fetcher.operations.runtime import make_storage
-from src.live_fetcher.market_data.supabase_storage import StorageError
-from src.live_fetcher.prediction.prediction_runner import real_model_accuracy_eligible
+from src.live_fetcher.market_data.supabase_storage import IncompleteStorageRead, StorageError
 from src.live_fetcher.prediction.prediction_schedule import PRIMARY_SYMBOLS
-from src.task1.target import close_tick_parity
+from src.live_fetcher.dashboard.evaluation import ACTUAL_SOURCE, evaluate
 
-ACTUAL_SOURCE = "set_web_daily"
 SUPPORTED_WINDOWS = {"7", "30", "90"}
-TASK1_LABELS = {0: "Even", 1: "Odd"}
+DETAIL_PAGE_SIZE_DEFAULT = 100
+DETAIL_PAGE_SIZE_MAX = 500
 
 
-def _number(value) -> float | None:
-    if isinstance(value, bool) or value is None:
+def _window(query: dict[str, list[str]], today: date) -> tuple[date | None, date, dict] | None:
+    days_values = query.get("days", [])
+    start_values = query.get("from", [])
+    end_values = query.get("to", [])
+    if any(values and len(values) != 1 for values in (days_values, start_values, end_values)):
         return None
-    try:
-        number = float(value)
-    except (TypeError, ValueError, OverflowError):
+    if days_values and (start_values or end_values):
         return None
-    return number if math.isfinite(number) else None
-
-
-def _audit(row: dict):
-    audit = row.get("prediction_audit")
-    if isinstance(audit, list):
-        return audit[0] if len(audit) == 1 else None
-    return audit
+    if start_values or end_values:
+        if not start_values or not end_values:
+            return None
+        try:
+            start_text, end_text = start_values[0], end_values[0]
+            start, end = date.fromisoformat(start_text), date.fromisoformat(end_text)
+        except ValueError:
+            return None
+        if start.isoformat() != start_text or end.isoformat() != end_text:
+            return None
+        if start > end or end > today:
+            return None
+        return start, end, {"from": start.isoformat(), "to": end.isoformat(), "mode": "custom", "days": None}
+    if days_values:
+        days = days_values[0]
+        if days not in SUPPORTED_WINDOWS:
+            return None
+        count = int(days)
+        start = today - timedelta(days=count - 1)
+        return start, today, {"from": start.isoformat(), "to": today.isoformat(), "mode": "rolling", "days": count}
+    return None, today, {"from": None, "to": today.isoformat(), "mode": "all_time", "days": None}
 
 
 def read_metrics(storage, query: dict[str, list[str]], *, today: date | None = None) -> tuple[int, dict]:
-    """Return bounded verified-outcome metrics; never turn missing data into zero scores."""
-    days = query.get("days", ["30"])[0]
-    if days not in SUPPORTED_WINDOWS:
+    """Return metrics only after all prediction and actual pages have been verified complete."""
+    as_of = today or datetime.now(ZoneInfo("Asia/Bangkok")).date()
+    selected_window = _window(query, as_of)
+    if selected_window is None:
         return 400, {"status": "error", "error": "Invalid metrics window"}
-    end = today or datetime.now(ZoneInfo("Asia/Bangkok")).date()
-    start = end - timedelta(days=int(days) - 1)
+    try:
+        page = _single_int(query, "page", 1, minimum=1)
+        page_size = _single_int(query, "page_size", DETAIL_PAGE_SIZE_DEFAULT, minimum=1)
+    except ValueError:
+        return 400, {"status": "error", "error": "Invalid detail pagination"}
+    if page_size > DETAIL_PAGE_SIZE_MAX:
+        return 400, {"status": "error", "error": "Invalid detail pagination"}
+    start, end, window = selected_window
+    start_text = start.isoformat() if start else None
+    end_text = end.isoformat()
     try:
         storage = storage or make_storage()
         outcomes = []
         for symbol in PRIMARY_SYMBOLS:
-            rows = storage.outcome_rows(symbol, limit=500, source=ACTUAL_SOURCE)
-            outcomes.extend(row for row in rows if start.isoformat() <= row.get("trade_date", "") <= end.isoformat())
-        predictions = storage.prediction_rows(
-            target_from=start.isoformat(), target_to=end.isoformat(), limit=500,
-            include_audit=True, sort="desc",
-        )
+            outcomes.extend(storage.complete_outcome_rows(
+                symbol, source=ACTUAL_SOURCE, trade_from=start_text, trade_to=end_text,
+            ))
+        # Read raw revisions before date filtering so a bad stored target cannot hide the canonical original.
+        predictions = storage.complete_prediction_rows(target_from=None, target_to=None)
+    except IncompleteStorageRead:
+        return 200, {
+            "status": "incomplete", "reason": "history_read_incomplete", "complete": False,
+            "window": window, "groups": [], "matched_slots": 0,
+        }
     except StorageError:
-        return 503, {"status": "unavailable", "reason": "database_unavailable", "groups": []}
+        return 503, {
+            "status": "unavailable", "reason": "database_unavailable", "complete": False,
+            "window": window, "groups": [], "matched_slots": 0,
+        }
 
-    actual_by_key = {
-        (row.get("symbol"), row.get("trade_date"), row.get("source")): row
-        for row in outcomes if row.get("source") == ACTUAL_SOURCE
+    try:
+        evaluation = evaluate(predictions, outcomes, start=start, end=end, query=query, as_of=as_of)
+    except ValueError:
+        return 400, {"status": "error", "error": "Invalid metrics filter"}
+    groups = evaluation["groups"]
+    ledger = sorted(evaluation["canonical_slots"], key=lambda row: (
+        row.get("target_trade_date") or "", *(str(part) for part in row.get("slot", ()))
+    ))
+    detail_total = len(ledger)
+    page_count = math.ceil(detail_total / page_size) if detail_total else 0
+    start_index = (page - 1) * page_size
+    detail_rows = [{key: value for key, value in row.items() if key != "slot"} | {
+        "source": row["slot"][0], "task": row["slot"][1], "horizon": row["slot"][2],
+        "symbol": row["slot"][3], "origin_trade_date": row["slot"][4].isoformat(),
+    } for row in ledger[start_index:start_index + page_size]]
+    detail_page = {"page": page, "page_size": page_size, "total": detail_total,
+                   "pages": page_count, "has_more": start_index + page_size < detail_total,
+                   "rows": detail_rows}
+    filter_options = {
+        "tasks": ["task1", "task2", "task3"], "symbols": list(PRIMARY_SYMBOLS),
+        "horizons": ["intraday", "next_day"], "scopes": ["model", "system"],
+        **evaluation["available_filters"],
     }
-    latest_predictions = {}
-    for row in predictions:
-        slot_key = (row.get("source"), row.get("symbol"), row.get("task"), row.get("prediction_horizon"), row.get("origin_trade_date"), row.get("target_trade_date"), row.get("model_version"))
-        revision_key = (int(row.get("revision_no") or 0), row.get("issued_at") or "", row.get("prediction_id") or "")
-        if slot_key not in latest_predictions or revision_key > latest_predictions[slot_key][0]:
-            latest_predictions[slot_key] = (revision_key, row)
 
-    candidates = []
-    for _, row in latest_predictions.values():
-        audit = _audit(row)
-        if not real_model_accuracy_eligible(row, audit):
-            continue
-        key = (row.get("symbol"), row.get("target_trade_date"), ACTUAL_SOURCE)
-        actual = actual_by_key.get(key)
-        if actual is None:
-            continue
-        task = row.get("task")
-        prediction = row.get("prediction_label") if task in {"task1", "task2"} else row.get("prediction_value")
-        if task == "task1":
-            if prediction not in {"Even", "Odd"}:
-                continue
-            close = actual.get("close")
-            try:
-                actual_value = TASK1_LABELS[close_tick_parity(Decimal(str(close)), trade_date=actual.get("trade_date"))]
-            except (InvalidOperation, TypeError, ValueError):
-                continue
-        elif task == "task2":
-            if prediction not in {"Up", "Not Up"}:
-                continue
-            close, previous_close = _number(actual.get("close")), _number(actual.get("previous_close"))
-            if close is None or previous_close is None or close <= 0 or previous_close <= 0:
-                continue
-            actual_value = "Up" if close > previous_close else "Not Up"
-        elif task == "task3":
-            actual_value = _number(actual.get("close"))
-            prediction = _number(prediction)
-            if actual_value is None or actual_value <= 0 or prediction is None or prediction <= 0:
-                continue
-        else:
-            continue
-        candidates.append((row, actual, prediction, actual_value))
-
-    grouped: dict[tuple, list] = {}
-    for (row, actual, prediction, actual_value) in candidates:
-        key = (row["task"], row["symbol"], row["prediction_horizon"], row.get("model_version") or "Unknown", row.get("prediction_source") or "Unknown", row["source"], actual.get("source"))
-        grouped.setdefault(key, []).append((prediction, actual_value))
-    groups = []
-    for (task, symbol, horizon, model, prediction_method, input_source, actual_source), samples in sorted(grouped.items()):
-        group = {"task": task, "symbol": symbol, "horizon": horizon, "model_version": model,
-                 "prediction_method": prediction_method, "input_source": input_source,
-                 "actual_source": actual_source, "n": len(samples), "status": "available"}
-        if task in {"task1", "task2"}:
-            labels = ["Even", "Odd"] if task == "task1" else ["Not Up", "Up"]
-            matrix = [[sum(actual == actual_label and prediction == predicted_label for prediction, actual in samples)
-                       for predicted_label in labels] for actual_label in labels]
-            class_f1 = {}
-            for index, label in enumerate(labels):
-                true_positive = matrix[index][index]
-                false_positive = sum(matrix[row_index][index] for row_index in range(len(labels)) if row_index != index)
-                false_negative = sum(matrix[index][column_index] for column_index in range(len(labels)) if column_index != index)
-                denominator = 2 * true_positive + false_positive + false_negative
-                class_f1[label] = 2 * true_positive / denominator if denominator else None
-            defined_f1 = [value for value in class_f1.values() if value is not None]
-            group["accuracy"] = sum(matrix[index][index] for index in range(len(labels))) / len(samples)
-            group["f1_by_class"] = class_f1
-            group["f1_macro"] = sum(defined_f1) / len(labels) if len(defined_f1) == len(labels) else None
-            group["support_by_class"] = {label: sum(matrix[index]) for index, label in enumerate(labels)}
-            group["confusion_matrix"] = {"labels": labels, "rows_are": "actual", "columns_are": "predicted", "values": matrix}
-        else:
-            errors = [prediction - actual for prediction, actual in samples]
-            group["mae"] = sum(abs(error) for error in errors) / len(errors)
-            group["rmse"] = math.sqrt(sum(error * error for error in errors) / len(errors))
-        groups.append(group)
-
-    limited = len(predictions) >= 500
     if not outcomes:
         status, reason = "unavailable", "verified_set_closes_unavailable"
     elif not groups:
         status, reason = "unavailable", "no_matched_eligible_predictions"
-    elif limited:
-        status, reason = "partial", "prediction_history_limit_reached"
     else:
         status, reason = "available", None
-    return 200, {"status": status, "reason": reason, "window": {"from": start.isoformat(), "to": end.isoformat(), "days": int(days)},
-                 "actual_source": ACTUAL_SOURCE, "eligible_prediction_rule": "LIVE peer model, healthy input, PASS audit, no fallback, on-time deadline",
-                 "matched_slots": sum(item["n"] for item in groups), "groups": groups}
+    return 200, {"status": status, "reason": reason, "complete": True, "window": window,
+                 "actual_source": ACTUAL_SOURCE, "eligible_prediction_rule": "healthy peer uses real_model_accuracy_eligible; degraded/fallback populations add independent audited gates",
+                 "population_label": evaluation["population_label"], "scope": query.get("scope", ["model"])[0],
+                 "scored_counts": evaluation["scored_counts"], "excluded": evaluation["excluded"],
+                 "diagnostic_cells": evaluation["diagnostic_cells"],
+                 "diagnostic_marginals": evaluation["diagnostic_marginals"],
+                 "outside_scope": evaluation["outside_scope"],
+                 "closed_recorded_slots": evaluation["closed_recorded_slots"],
+                 "actual_closed_slots": evaluation["actual_closed_slots"],
+                 "actual_coverage": evaluation["actual_coverage"],
+                 "evaluation_coverage": evaluation["evaluation_coverage"],
+                 "scored_slots": evaluation["scored_slots"],
+                 "matched_slots": evaluation["matched_slots"], "groups": groups,
+                 "comparisons": evaluation["comparisons"],
+                 "detail_scored_total": evaluation["matched_slots"],
+                 "detail_ledger_total": detail_total, "detail_pagination": detail_page,
+                 "read_counts": {"prediction_rows": len(predictions), "outcome_rows": len(outcomes)},
+                 "unresolved_record_count": evaluation["unresolved_record_count"],
+                 "unresolved_reasons": evaluation["unresolved_reasons"],
+                 "unresolved_record_scope": "all_complete_raw_prediction_history",
+                 "coverage_identity_complete": evaluation["coverage_identity_complete"],
+                 "coverage_identity_scope": "all_complete_raw_prediction_history",
+                 "coverage_identity_limitation": None if evaluation["coverage_identity_complete"] else
+                    "Some raw prediction records lack a trustworthy supported slot identity and are not in the closed-slot denominator.",
+                 "persistence_evidence": "on_time_persisted_record_only",
+                 "delivery_verified": False,
+                 "filter_options": filter_options}
+
+
+def _single_int(query: dict[str, list[str]], key: str, default: int, *, minimum: int) -> int:
+    values = query.get(key, [])
+    if len(values) > 1:
+        raise ValueError("duplicate pagination parameter")
+    if not values:
+        return default
+    value = values[0]
+    if not isinstance(value, str) or not value.isdigit():
+        raise ValueError("invalid pagination parameter")
+    parsed = int(value)
+    if parsed < minimum:
+        raise ValueError("invalid pagination parameter")
+    return parsed
 
 
 class handler(BaseHTTPRequestHandler):

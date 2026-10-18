@@ -180,6 +180,122 @@ class ProductionReadinessTests(unittest.TestCase):
                     if line.strip() and not line.lstrip().startswith("#")]
         self.assertEqual(requirements("api/requirements.txt"), requirements("requirements.txt"))
 
+    @unittest.skipUnless(shutil.which("git"), "Git is required to check ignore rules")
+    def test_vercel_allowlist_exports_only_an_importable_runtime(self):
+        required = {
+            "vercel.json", "requirements.txt", "api/.python-version", "api/requirements.txt",
+            "api/metrics.py", "api/us_market.py", "public/index.html",
+            "public/dashboard/app.js", "public/dashboard/styles.css",
+            "public/dashboard/symbol_identity.js",
+            *(f"public/dashboard/logos/{symbol}.svg" for symbol in
+              ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB")),
+            "configs/set_trading_calendar.json",
+            "src/live_fetcher/dashboard/us_symbols.py",
+            "src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib",
+            "src/live_fetcher/model_bundles/task1/coursework-v1/manifest.json",
+            "src/live_fetcher/model_bundles/task1/coursework-v1/feature_schema.json",
+            "src/live_fetcher/model_bundles/task2/next_session/ADVANC_logreg_all_history.joblib",
+            "src/live_fetcher/model_bundles/task2/next_session/KBANK_logreg_all_history.joblib",
+            "src/task1/submission/predict.py", "src/task1/submission/snapshot.py",
+            "src/task3/deployment/predict.py", "src/task3/deployment/v5_same_day_model.json",
+            "src/task3/deployment/v53_next_day_baseline.json",
+        }
+        forbidden = {
+            ".env", ".env.production", ".live_fetcher_secret", ".git/config",
+            ".vercel/project.json", ".github/workflows/set-daily-outcomes.yml",
+            "scratch/probe.py", "data/raw/private.csv", "artifacts/model.joblib",
+            "outputs/predictions.json", "tests/test_dashboard.py", "unexpected.py",
+            "api/.env", "api/private.pem", "api/__pycache__/health.cpython-312.pyc",
+            "public/private.html", "public/dashboard/.env", "public/dashboard/private.json",
+            "src/live_fetcher/test_contracts.py", "src/live_fetcher/market_data/.env",
+            "src/live_fetcher/market_data/private.json",
+            "src/live_fetcher/model_bundles/task1/coursework-v1/extra.joblib",
+            "src/task1/submission/train.py", "src/task1/submission/selection.json",
+            "src/task2/models.py", "src/task3/versions3/records/private.jsonl",
+            "src/task3/deployment/private.json", "configs/default.yaml",
+        }
+        with tempfile.TemporaryDirectory(prefix="cn340-vercel-") as directory:
+            root = Path(directory)
+            rules_root = root / "rules"
+            rules_root.mkdir()
+            shutil.copyfile(ROOT / ".vercelignore", rules_root / ".gitignore")
+            subprocess.run(["git", "init", "-q", str(rules_root)], check=True, capture_output=True)
+
+            def allowed(paths, *, directories=False):
+                # Use Git's ignore parser rather than approximating negation with fnmatch.
+                for path in paths:
+                    (rules_root / path).parent.mkdir(parents=True, exist_ok=True)
+                    if directories:
+                        (rules_root / path).mkdir(exist_ok=True)
+                checked = subprocess.run([
+                    "git", "-C", str(rules_root), "-c", "core.excludesFile=/dev/null",
+                    "check-ignore", "--no-index", "-z", "--stdin",
+                ], input="\0".join(paths) + "\0", capture_output=True, text=True)
+                self.assertIn(checked.returncode, (0, 1), checked.stderr)
+                ignored = set(checked.stdout.rstrip("\0").split("\0"))
+                return set(paths) - ignored
+
+            self.assertEqual(allowed(sorted(required | forbidden)), required)
+            exported = root / "export"
+            exported.mkdir()
+            files = set()
+            for current, directories, filenames in os.walk(ROOT, followlinks=False):
+                relative = Path(current).relative_to(ROOT)
+                directory_paths = {(relative / name).as_posix(): name for name in directories}
+                directories[:] = [
+                    directory_paths[path] for path in sorted(allowed(list(directory_paths), directories=True))
+                ] if directory_paths else []
+                candidates = [(relative / name).as_posix() for name in filenames]
+                for name in allowed(candidates) if candidates else ():
+                    source = ROOT / name
+                    self.assertFalse(source.is_symlink(), f"Runtime export contains a symlink: {name}")
+                    target = exported / name
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copyfile(source, target)
+                    files.add(name)
+            self.assertTrue(required <= files, f"Missing runtime files: {sorted(required - files)}")
+            self.assertFalse(forbidden & files)
+            environment = {
+                key: value for key, value in os.environ.items()
+                if key != "PYTHONPATH" and not key.startswith(("TASK1_", "TASK2_", "TASK3_", "SUPABASE_", "ALPACA_"))
+            }
+            environment["PYTHONDONTWRITEBYTECODE"] = "1"
+            completed = subprocess.run([sys.executable, "-B", "-c", """
+import importlib
+import json
+from datetime import date
+from pathlib import Path
+import sys
+
+root = Path.cwd()
+for path in sorted((root / 'api').glob('*.py')):
+    module = importlib.import_module('api.' + path.stem)
+    assert Path(module.__file__).is_relative_to(root)
+from src.live_fetcher.operations.server import Application
+from src.live_fetcher.prediction.model_adapters import build_default_providers
+from src.live_fetcher.prediction.trading_calendar import load_calendar
+assert load_calendar().is_trading_day(date(2026, 10, 15))
+assert set(build_default_providers(root)) == {('task1','intraday'), ('task2','next_day'), ('task3','intraday'), ('task3','next_day')}
+app = Application(object(), lambda: {}, 'fixture-only')
+for path in (root / 'public').rglob('*'):
+    if path.is_file():
+        route = '/' if path.name == 'index.html' else '/' + path.relative_to(root / 'public').as_posix()
+        status, _, body = app.handle('GET', route, {})
+        assert status == 200 and body == path.read_bytes(), route
+sys.path.insert(0, str(root / 'src'))
+predict = importlib.import_module('task1.submission.predict')
+importlib.import_module('task1.submission.snapshot')
+bundle = predict.load_bundle(root / 'src/live_fetcher/model_bundles/task1/coursework-v1')
+assert set(bundle['models']) == {'ADVANC', 'KBANK'}
+import joblib
+for path in (root / 'src/live_fetcher/model_bundles/task2/next_session').glob('*.joblib'):
+    assert joblib.load(path)['metadata']['symbol'] in {'ADVANC', 'KBANK'}
+deployment = importlib.import_module('src.task3.deployment.predict')
+for path in (deployment.BUNDLE, deployment.BASELINE):
+    assert isinstance(json.loads(path.read_text()), dict)
+"""], cwd=exported, env=environment, capture_output=True, text=True)
+            self.assertEqual(completed.returncode, 0, completed.stderr)
+
     def test_task2_checks_bundle_symbol_and_horizon_before_scoring(self):
         context = SimpleNamespace(symbol="ADVANC", horizon="intraday", features={"r1": 0.1})
         for metadata in ({"symbol": "KBANK"}, {"symbol": "ADVANC", "target": "next_session_close_gt_current_session_close"}):

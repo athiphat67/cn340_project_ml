@@ -212,7 +212,11 @@ class Application:
                 asset_path.relative_to(DASHBOARD_ASSET_ROOT.resolve())
             except (OSError, ValueError):
                 return self._json(404, {"status": "error", "error": "Not found"})
-            asset_types = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8"}
+            asset_types = {
+                ".css": "text/css; charset=utf-8",
+                ".js": "text/javascript; charset=utf-8",
+                ".svg": "image/svg+xml",
+            }
             content_type = asset_types.get(asset_path.suffix)
             if not content_type or not asset_path.is_file():
                 return self._json(404, {"status": "error", "error": "Not found"})
@@ -243,34 +247,10 @@ class Application:
             status, payload = read_predictions(self.storage, query)
             return self._json(status, payload)
         if method == "GET" and route == "/api/candles":
-            symbol = query.get("symbol", [""])[0].upper()
-            interval = query.get("interval", [""])[0]
-            trade_date = query.get("date", [None])[0]
-            source = query.get("source", ["set_web_daily" if interval == "1d" else MARKET_DATA_SOURCE])[0]
-            try:
-                limit = int(query.get("limit", ["120"])[0])
-                if interval == "1d":
-                    if source != "set_web_daily":
-                        raise ValueError("unsupported daily source")
-                    rows = self.storage.daily_market_rows(
-                        symbol, query.get("from", [""])[0], query.get("to", [""])[0],
-                        limit=limit, source=source,
-                    )
-                else:
-                    if source != MARKET_DATA_SOURCE:
-                        raise ValueError("unsupported intraday source")
-                    rows = (
-                        self.storage.candle_rows(symbol, interval, limit, trade_date, source=source)
-                        if trade_date else
-                        self.storage.candle_rows(symbol, interval, limit, source=source)
-                    )
-            except (KeyError, ValueError, TypeError):
-                return self._json(400, {"status": "error", "error": "Invalid candle query"})
-            except StorageError:
-                return self._json(503, {"status": "error", "error": "Database unavailable"})
-            return self._json(200, {"status": "ok", "symbol": symbol, "interval": interval,
-                                   "source": source,
-                                   "candles": rows if interval == "1d" else list(reversed(rows))})
+            from api.candles import read_candles
+
+            status, payload = read_candles(self.storage, query)
+            return self._json(status, payload)
         if method == "POST" and route == "/fetch":
             if self.fetch_action is None:
                 return self._json(410, {

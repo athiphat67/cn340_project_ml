@@ -19,7 +19,9 @@ The read-only `/api/predictions` endpoint keeps `?date=` as a target-date filter
 `?origin_date=` and `?source=` for the feature-session date and input source. The dashboard uses
 `origin_date` because its date picker also selects the candle/input date. Latest-revision grouping
 uses source, task, horizon, symbol, origin date, and target date; one input source cannot replace
-another source's row. Without a source filter, it includes both Oanor and manual MT5 ledger rows.
+another source's row. That latest-revision presentation is for browsing; performance metrics use
+the canonical on-time recorded output rule below. Without a source filter, it includes both Oanor
+and manual MT5 ledger rows.
 Without a source filter, its slot manifest covers only scheduled Oanor slots, so unscheduled MT5
 rows do not inflate the expected count. Filtering with `source=mt5_manual` returns an observation
 manifest labeled as unscheduled; absent manual rows remain `UNKNOWN`. The manifest covers the
@@ -233,6 +235,163 @@ will automatically recover a previously persisted blocked row.
 `issued_at` records result-ready time, not database commit time. The current
 Data API write path cannot prove commit before a delivery deadline; do not
 claim on-time database delivery from `issued_at` alone.
+
+## Dashboard evaluation contract
+
+The live metrics dashboard evaluates canonical recorded outputs against their joined actuals. It
+uses all-time cumulative history by default; rolling windows and explicit custom date ranges are
+optional views. It never combines scores across tasks, symbols, or prediction horizons.
+
+### Canonical output and deadline evidence
+
+The evaluation slot is `source + task + prediction_horizon + symbol + origin_trade_date`.
+`target_trade_date` must agree with the SET calendar and horizon, and `deadline_at` must match the
+deadline from the authoritative schedule for that slot. `model_version` and `revision_no` are not
+slot identity. Resolve the slot's original recorded deliverable before applying model, method,
+quality, or dashboard-scope filters, so a later revision cannot revive or replace an excluded
+result.
+
+An output is a deadline candidate only when it contains a structurally valid task prediction and
+both `issued_at` and `created_at` must be earlier than the authoritative schedule deadline, and the
+stored timezone-aware `feature_cutoff_at` must be no later than both `issued_at` and the allowed
+schedule cutoff. An earlier recorded cutoff remains valid; equality with the allowed cutoff is not required.
+Missing or contradictory cutoff evidence makes the slot unknown. The deadline is exclusive. First,
+discard a row with a trustworthy `created_at` at or after the authoritative schedule deadline as a
+retrospective correction; it cannot alter the original slot even if its issuance time is backdated
+or its other fields conflict. This late-row check uses the schedule deadline, not the row's stored
+`deadline_at`.
+`FAILED` and `BLOCKED` rows with no output are attempts, not delivered predictions, and do not
+occupy the slot; a later genuine output may qualify if it meets the deadline evidence. Among
+qualifying output rows, choose deterministically by earliest `created_at`, then `issued_at`,
+`revision_no`, and `prediction_id`. Apply model, method, quality, audit, and dashboard-scope
+eligibility only after this choice. A later correction never replaces the first qualifying
+recorded output, even if the correction has a healthier quality state or a preferred model
+version. If a potentially original output has missing creation evidence, a stored deadline that
+conflicts with the authoritative schedule, or timestamps that cannot be consistently ordered,
+mark the slot unknown and exclude it instead of silently dropping the ambiguous row and selecting a
+later one.
+Likewise, do not skip a canonical output with unknown provenance or an unrecoverable/missing audit
+to select a later, healthier revision; select first, then exclude the slot.
+
+These timestamps provide operational persistence evidence only. `issued_at` is sampled before the
+REST insert, and `created_at` is a server-side row timestamp, not independently verified transaction
+commit or user-delivery evidence. No release-event ledger is available. Therefore a row passing
+both timestamp checks against the authoritative schedule deadline is an **on-time recorded
+output**, not verified user delivery; the dashboard must disclose that limitation and must not
+label delivery as verified `LIVE`. Missing or contradictory identity, scheduled deadline, audit,
+or provenance evidence is unknown and excluded from scored live performance. Legacy rows with
+unknown provenance are never verified `LIVE`.
+
+### Population and inclusion switches
+
+The default peer-model population requires an unambiguous `prediction_source=peer_model`,
+`execution_mode=LIVE`, a valid output, an allowed status, and a consistent audit. Unknown or
+contradictory provenance, unknown execution mode, `REPLAY`, `MANUAL_RECOVERY`, invalid or unknown
+input quality, `FAILED`, `BLOCKED`, `LATE`, or missing/invalid outputs are excluded regardless of
+the inclusion switches. `model_version` identifies a method for grouping and comparison, not a
+replacement for the slot key.
+
+The healthy peer population retains the existing strict runner requirements:
+`status=PREDICTED`, `input_quality=healthy`, audit `quality_status=PASS`,
+`fallback_used=false`, and `deadline_met=true`, as well as live execution, peer source, valid
+output, consistent provenance, and the on-time record evidence above. Dashboard inclusion switches
+do not relax the runner's strict `real_model_accuracy_eligible` predicate.
+
+Expected audit/status combinations are: healthy peer = `PREDICTED` / `PASS` / no fallback;
+degraded peer = `PREDICTED_DEGRADED` / `DEGRADED` / no fallback; healthy or degraded fallback =
+`PREDICTED_DEGRADED` / `DEGRADED` / fallback used. Input quality still distinguishes healthy from
+degraded fallback. A recovered audit marked `fallback_reason=audit_recovered_after_partial_write`
+does not establish original provenance or delivery and is excluded even when both switches are on.
+
+`include_degraded` and `include_fallback` are independent and default to off. Their peer/fallback
+truth table is:
+
+| Output class | include_degraded=off, include_fallback=off | include_degraded=on, include_fallback=off | include_degraded=off, include_fallback=on | include_degraded=on, include_fallback=on |
+|---|---:|---:|---:|---:|
+| Healthy peer model | Include | Include | Include | Include |
+| Degraded peer model | Exclude | Include | Exclude | Include |
+| Healthy fallback | Exclude | Exclude | Include | Include |
+| Degraded fallback | Exclude | Exclude | Exclude | Include |
+
+Fallback classification uses explicit, consistent `fallback_used`/source evidence; an audit status
+of `DEGRADED` alone does not make a peer model a fallback or make its input quality degraded. A
+healthy fallback can have a `DEGRADED` audit because fallback was used; derive input quality from
+the recorded quality field and validate that the audit is consistent with the row. The switches do
+not override invalid or unknown quality/provenance. Fallback scores use the actual target just like
+other outputs.
+Baselines are reported in their own population and are not genuine ML models; an explicitly chosen
+system scope may include named baselines, with that scope labeled. Baselines and fallbacks must
+remain distinguishable.
+
+### Targets and metrics
+
+Targets retain the approved task definitions and are derived from official raw SET closes:
+
+- **Task 1:** use decimal arithmetic on the raw close and trade-date-specific official SET tick
+  size; `Even`/`Odd` is the parity of the integral tick index. The positive class and stored
+  probability are `Odd` and `P(Odd)`.
+- **Task 2:** `Up` iff today's raw close is greater than the previous SET trading day's raw close;
+  otherwise `Not Up`. A missing previous close is unscoreable. The positive class and stored
+  probability are `Up` and `P(Up)`.
+- **Task 3:** predict the official raw close in THB for the target trade date, for either horizon.
+  Score every eligible method, including fallback, against that actual target.
+
+Classification uses the stored frozen prediction label; it does not change probability thresholds.
+Report accuracy (`correct / N`), per-class support and confusion counts, recall
+(`TP / (TP + FN)`) and F1 (`2TP / (2TP + FP + FN)`) for each class, `F1-Odd` for Task 1,
+`F1-Up` for Task 2, and Macro-F1 (the mean of required class F1 scores). Balanced Accuracy is the
+mean recall of both required classes. With no scored rows, metrics are null. A zero-denominator
+class F1 is null; Macro-F1 is null if any required class F1 is undefined. Balanced Accuracy is null
+when a required true class has no support. Always show class supports and confusion counts so
+undefined metrics remain visible.
+
+Regression reports `MAE = mean(abs(prediction - actual))` and
+`RMSE = sqrt(mean((prediction - actual)^2))` in THB, with their scored sample counts. Out-of-sample
+R-squared versus B0 is `1 - SSE_model / SSE_B0`; negative values are valid. It is null when the
+matched B0 SSE denominator is zero or the matching recorded B0 cutoff anchor is unavailable. The
+existing snapshot hash cannot reconstruct that anchor; do not fabricate a previous-close B0.
+Regression baseline comparisons require a matching symbol, horizon, target date, and cutoff anchor.
+Candidate comparisons use the intersection of target dates after canonicalization, and disclose the
+matched sample count. Do not pool numeric metrics across tasks, symbols, or horizons. Counts and
+time series use the same eligible population as their displayed metrics.
+
+### Coverage, completeness, and trend counts
+
+Coverage describes observed records, not every slot the scheduler might have attempted. A target is
+closed only after its SET trade date is earlier than the Bangkok as-of date; a current-day close
+remains pending. Actual
+coverage is closed recorded slots with a valid task actual divided by all closed recorded slots.
+Evaluation coverage is scored outputs divided by closed recorded slots with a valid task actual.
+Display these counts and denominators. The historical expected-delivery denominator is unknown
+without an activation/schedule history; never estimate it as twelve slots per historical day.
+Incomplete pagination, reads, or actual joins mark the result incomplete and non-definitive rather
+than presenting a partial total as final.
+
+Show the four disjoint peer/fallback by healthy/degraded cells separately:
+`peer healthy`, `peer degraded`, `fallback healthy`, and `fallback degraded`. Fallback and degraded
+marginals overlap and must be labeled as overlapping, not added as disjoint totals. Preserve
+existing `days` and `groups` response fields for compatibility while adding any new dashboard
+views.
+
+The metrics response reports prefix-cumulative daily series, not averages of daily metrics.
+Model/method comparisons use pairwise intersections of canonical target dates within the same task,
+symbol, and horizon; a pair with no shared dates is explicitly unavailable. `page` and `page_size`
+bound the stable `detail_pagination.rows` ledger view (page size 1–500); the aggregate groups and
+series always use the complete canonical population, independent of the selected detail page.
+Each group also carries all `scored_samples` for actual-versus-prediction charts; its sample count
+and final cumulative-series count equal the group `n`. Regression sample error is signed
+prediction minus actual; classification error is 0 for a correct label and 1 otherwise. Detail
+rows expose only selected timing, quality, execution-mode, and audit-status evidence, not the raw
+prediction or audit record. `detail_scored_total` must equal the sum of group sample counts. Diagnostic cell counts describe
+valid canonical outputs with valid actuals before the two inclusion switches; `scored_counts`
+describes the selected scored population. Fallback/degraded diagnostic marginals overlap. Raw
+unresolved identity counts cover the complete fetched prediction history and are outside the
+closed-slot denominator; they signal a coverage-identity limitation, not additional expected
+slots. `delivery_verified` is always false because the system has no independent release-event
+ledger. Task 3 OOSR2 remains null with reason `matching_b0_anchor_unavailable` unless matching
+persisted B0 evidence is available; do not infer that anchor from a close snapshot hash.
+Filter options for models, sources, and methods come from canonical on-time outputs in the fetched
+history before the current dashboard filters are applied.
 
 ## Scope boundary
 

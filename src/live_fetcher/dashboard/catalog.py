@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import os
-import re
 
 from .. import CURRENCY, MARKET, SYMBOLS, TIMEZONE
+from .us_symbols import configured_symbols
 from ..prediction.prediction_schedule import HORIZONS, PRIMARY_SYMBOLS, RELEASES, TASKS
 
 # Task 3 v5 information-source peers from configs/task3_v5_peer_symbols.yaml.
@@ -65,10 +65,7 @@ def dashboard_capabilities() -> dict[str, object]:
                 "symbols": list(PRIMARY_SYMBOLS),
             })
     us_configured = bool(os.environ.get("ALPACA_API_KEY") and os.environ.get("ALPACA_API_SECRET"))
-    us_symbols = list(dict.fromkeys(
-        symbol for symbol in (item.strip().upper() for item in os.environ.get("DASHBOARD_US_SYMBOLS", "AAPL").split(","))
-        if re.fullmatch(r"[A-Z][A-Z0-9.-]{0,9}", symbol)
-    ))
+    us_symbols = configured_symbols()
     return {
         "status": "ok",
         "market": MARKET,
