@@ -6,7 +6,7 @@ function validHistoryRange(start,end){if(!validTradeDate(start)||!validTradeDate
 function filterPredictionSlots(slots,filters){return slots.filter(slot=>(!filters.symbol||slot.symbol===filters.symbol)&&(!filters.task||slot.task===filters.task)&&(!filters.horizon||slot.horizon===filters.horizon)&&(!filters.state||slot.states.includes(filters.state))&&(!filters.source||slot.sources.includes(filters.source)));}
 function predictionStateOptions(states,selected){const options=[...new Set(states)].sort();if(selected&&!options.includes(selected))options.push(selected);return options;}
 function healthStatusRows(data,symbols){return symbols.map(symbol=>{const info=data.symbols?.[symbol]||{};return {symbol,source:info.source||data.source||null,status:info.status??null,last_source_data_time:info.last_source_data_time??null,last_observation_time:info.last_observation_time??null,last_successful_received_time:info.last_successful_received_time??null,last_complete_bar_end:info.last_complete_bar_end??null,latency_ms:info.latency_ms??null,data_delay_seconds:info.data_delay_seconds??null,candle_ready:info.candle_ready??null,latestRecordedError:info.error??null,candles:Object.fromEntries(['5m','10m','30m'].map(interval=>{const candle=info.candles?.[interval];return [interval,candle?{known:true,available:candle.available??null,health:candle.health??null,expected_observations:candle.expected_observations??null,actual_observations:candle.actual_observations??null,missing_observations:candle.missing_observations??null,coverage_ratio:candle.coverage_ratio??null,quality_flags:candle.quality_flags??null,last_candle_bar_end:candle.last_candle_bar_end??null,last_complete_bar_end:candle.last_complete_bar_end??null}:{known:false}]}))}});}
-async function getCandles(symbol,interval,tradeDate,rangeStart=tradeDate,rangeEnd=tradeDate,fetcher=fetch){
+async function getCandles(symbol,interval,tradeDate,rangeStart=tradeDate,rangeEnd=tradeDate,fetcher=fetch,source='auto'){
   if(interval==='1d'){
     if(!['ADVANC','KBANK'].includes(symbol))return [];
     if(!validHistoryRange(rangeStart,rangeEnd))throw Error('Invalid daily history range');
@@ -14,7 +14,8 @@ async function getCandles(symbol,interval,tradeDate,rangeStart=tradeDate,rangeEn
     const data=await fetchJson(`/api/candles?${query}`,fetcher);
     return (data.candles||[]).map(row=>({...row,timestamp:`${row.trade_date}T00:00:00+07:00`}));
   }
-  const query=new URLSearchParams({symbol,interval,source:'auto',date:tradeDate,limit:'500'});
+  const selectedSource=['auto','yahoo_chart_1m','settrade_web'].includes(source)?source:'auto';
+  const query=new URLSearchParams({symbol,interval,source:selectedSource,date:tradeDate,limit:'500'});
   const data=await fetchJson(`/api/candles?${query}`,fetcher),rows=data.candles||[];
   return rows.map(c=>({...c,source:c.source||data.source,data_kind:c.data_kind||data.data_kind,timestamp:c.timestamp||c.observation_time}));
 }

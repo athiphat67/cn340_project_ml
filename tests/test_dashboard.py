@@ -269,12 +269,19 @@ class DashboardTests(unittest.TestCase):
           const bars=await getCandles('BBL','1m','2026-10-19',undefined,undefined,async url=>{{
             requested=url;return {{ok:true,json:async()=>({{source:'yahoo_chart_1m',data_kind:'provider_1m_bar',
               candles:[{{timestamp:'2026-10-19T10:00:00+07:00',open:100,high:102,low:99,close:101,volume:10}}]}})}};
-          }});
-          assert.equal(new URL(requested,'http://localhost').searchParams.get('source'),'auto');
+          }},'yahoo_chart_1m');
+          assert.equal(new URL(requested,'http://localhost').searchParams.get('source'),'yahoo_chart_1m');
           assert.equal(bars[0].timestamp,'2026-10-19T10:00:00+07:00');
           assert.equal(bars[0].source,'yahoo_chart_1m');
           assert.equal(bars[0].close,101);
           assert.equal(bars[0].data_kind,'provider_1m_bar');
+          let selectedRequest='';
+          const snapshots=await getCandles('BBL','1m','2026-10-19',undefined,undefined,async url=>{{
+            selectedRequest=url;return {{ok:true,json:async()=>({{source:'settrade_web',data_kind:'quote_snapshot',candles:[{{price:121.5,observation_time:'2026-10-19T10:00:00+07:00'}}]}})}};
+          }},'settrade_web');
+          assert.equal(new URL(selectedRequest,'http://localhost').searchParams.get('source'),'settrade_web');
+          assert.equal(snapshots[0].price,121.5);
+          assert.equal(snapshots[0].data_kind,'quote_snapshot');
         """
         result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -861,6 +868,13 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('id="page-api-status" aria-live="polite">Feed data status: waiting', shell)
         self.assertNotIn("Data status: Available", app)
         self.assertIn("settrade_web:'Settrade snapshot'", dashboard_source())
+        self.assertIn('id="market-data-source"', shell)
+        self.assertIn('value="yahoo_chart_1m"', shell)
+        self.assertIn('value="settrade_web"', shell)
+        self.assertIn("source-pill ${sourceClass", app)
+        styles = (ROOT / "public/dashboard/styles.css").read_text()
+        self.assertIn(".source-yahoo", styles)
+        self.assertIn(".source-settrade", styles)
         self.assertIn("'No bars are available.'", app)
         self.assertIn("PENDING:'Pending'", (ROOT / "public/dashboard/format.js").read_text())
 
@@ -1097,8 +1111,12 @@ class DashboardTests(unittest.TestCase):
         module = "data:text/javascript;base64," + base64.b64encode(source).decode()
         script = f"""
           import assert from 'node:assert/strict';
-          import {{ sourceThai, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai }} from {module!r};
+          import {{ sourceThai, sourceClass, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai }} from {module!r};
           assert.equal(sourceThai('settrade_web'),'Settrade snapshot');
+          assert.match(sourceThai('yahoo_chart_1m'),/Yahoo Finance.*OHLCV/);
+          assert.equal(sourceClass('yahoo_chart_1m'),'source-yahoo');
+          assert.equal(sourceClass('settrade_web'),'source-settrade');
+          assert.equal(sourceClass('hybrid'),'source-mixed');
           assert.equal(sourceThai('set_web_daily'),'SET published daily history');
           assert.equal(predictionSourceThai('baseline'),'Baseline');
           assert.equal(predictionSourceThai('legacy_unknown'),'Legacy result · source unknown');

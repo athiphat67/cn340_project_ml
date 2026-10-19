@@ -1,4 +1,4 @@
-import { text, statusThai, sourceThai, taskThai, horizonThai, captureDisclosureState, restoreDisclosureState, candleIntervalLabel, qualityFlagsLabel } from './format.js';
+import { text, statusThai, sourceThai, sourceClass, taskThai, horizonThai, captureDisclosureState, restoreDisclosureState, candleIntervalLabel, qualityFlagsLabel } from './format.js';
 import { healthStatusRows } from './api.js';
 import { symbolIdentity } from './symbol_identity.js';
 
@@ -32,7 +32,7 @@ function renderHealthRows(data,symbols){
   if(!symbols.length){const healthEmpty=document.createElement('p');healthEmpty.className='empty-state';healthEmpty.textContent='Feed status is unavailable until the symbol catalog loads.';healthRows.append(healthEmpty);const dataEmpty=document.createElement('p');dataEmpty.className='empty-state';dataEmpty.textContent='Data coverage is unavailable until the symbol catalog loads.';dataRows.append(dataEmpty);return;}
   for(const info of healthStatusRows(data,symbols)){
     const healthCard=document.createElement('article');healthCard.className='card diagnostic-card';
-    const header=document.createElement('div');header.className='diagnostic-card-head';const identity=document.createElement('div');const title=symbolIdentity(info.symbol);const source=document.createElement('p');source.className='muted';source.textContent=sourceThai(info.source);identity.append(title,source);
+    const header=document.createElement('div');header.className='diagnostic-card-head';const identity=document.createElement('div');const title=symbolIdentity(info.symbol);const source=document.createElement('span');source.className=`source-pill ${sourceClass(info.source)}`;source.textContent=sourceThai(info.source);identity.append(title,source);
     const state=document.createElement('span');state.className=`status-pill ${info.status==='HEALTHY'?'status-good':info.status==='ERROR'?'status-error':['STALE','NO_DATA','DELAYED','FALLBACK'].includes(info.status)?'status-warn':'status-neutral'}`;state.textContent=statusThai(info.status);header.append(identity,state);
     const summary=detailList([['Source price time',text(info.last_source_data_time,true)],['Stale data',info.data_delay_seconds==null?'—':`${info.data_delay_seconds} seconds`]]);summary.classList.add('diagnostic-summary');
     const disclosure=document.createElement('details');disclosure.className='diagnostic-details';disclosure.dataset.disclosureKey=`health:${info.symbol}`;const summaryLabel=document.createElement('summary');summaryLabel.textContent='Connection and bar details';summaryLabel.dataset.focusKey=`health:${info.symbol}`;disclosure.append(summaryLabel,detailList([['Received at',text(info.last_observation_time,true)],['Last updated',text(info.last_successful_received_time,true)],['Response time',info.latency_ms==null?'—':`${info.latency_ms} ms`],['Latest bar',text(info.last_complete_bar_end,true)],['10-minute bar readiness',candleReadyLabel(info.candle_ready)],['Latest error',info.latestRecordedError||'—']]));
@@ -71,8 +71,8 @@ function clearHealthStatus(reason='Unable to refresh status'){
   document.querySelector('#health-service').textContent='Unknown status';
   document.querySelector('#health-database').textContent='Unknown status';
   document.querySelector('#health-session').textContent='Unknown status';
-  document.querySelector('#health-source').textContent='Unknown';
-  document.querySelector('#data-source').textContent='Unknown';
+  document.querySelector('#health-source').textContent='Unknown';document.querySelector('#health-source').className='source-pill source-neutral';
+  document.querySelector('#data-source').textContent='Unknown';document.querySelector('#data-source').className='source-pill source-neutral';
   document.querySelector('#health-checked-at').textContent=`Unable to check · ${reason}`;
   document.querySelector('#health-cards').replaceChildren();
   document.querySelector('#data-cards').replaceChildren();

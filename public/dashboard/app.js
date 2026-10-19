@@ -1,4 +1,4 @@
-import { text, num, thaiDate, todayThai, statusThai, sourceThai, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai, predictionScopeKey, predictionDetailKey, showPredictionLoading as needsPredictionLoading, priceHistoryLabel, usBarFreshness, createRefreshCoordinator } from './format.js';
+import { text, num, thaiDate, todayThai, statusThai, sourceThai, sourceClass, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai, predictionScopeKey, predictionDetailKey, showPredictionLoading as needsPredictionLoading, priceHistoryLabel, usBarFreshness, createRefreshCoordinator } from './format.js';
 import { drawChart } from './charts.js';
 import { fetchJson, getCandles, loadPredictions, loadPredictionHistory, loadCapabilities, loadUSMarket, loadMetrics, settleApis, validTradeDate, validHistoryRange, isCurrentRefresh, filterPredictionSlots, predictionStateOptions } from './api.js';
 import { pageInfo, readRoute } from './router.js';
@@ -16,6 +16,7 @@ let predictionData=null,predictionDate=null,predictionHistoryData=null,displayed
 const usChartRows=[],usChartView={start:0,count:0,zoom:1,zoomed:false,followLatest:true};
 const usChartController=attachChartInteractions({chart:document.querySelector('#us-chart'),tools:document.querySelector('#us-chart-tools'),hover:document.querySelector('#us-chart-hover'),rows:usChartRows,view:usChartView,redraw:rows=>{const chart=document.querySelector('#us-chart');if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,'1m',rows.at(-1)?.timestamp?.slice(0,10)||todayThai(),usChartView,'America/New_York');},formatPoint:row=>`${formatUSDate(row.timestamp)} · Close ${num(row.close)} USD`});
 function metric(label,value){const box=document.createElement('div');box.className='metric';box.innerHTML=`<span>${label}</span><strong>${value}</strong>`;return box;}
+function sourcePill(source){const badge=document.createElement('span');badge.className=`source-pill ${sourceClass(source)}`;badge.textContent=sourceThai(source);return badge;}
 const predictionStateThai=predictionStatusThai;
 function candleReadyThai(ready){return ready==null?'Unknown status':ready?'Ready to aggregate':'No bars are available.';}
 function healthStatusThai(status){return status==='healthy'?'Healthy':status==='degraded'?'Degraded':status==='error'?'Error':'Unable to check';}
@@ -93,20 +94,20 @@ function historyFiltersFromControls(){
     issued_from:from?`${from}T00:00:00+07:00`:'',issued_to:to?`${to}T23:59:59.999+07:00`:'',
   };
 }
-async function buildCard(symbol,health,interval,tradeDate,loadedRows,historyStart,historyEnd){
+async function buildCard(symbol,health,interval,tradeDate,loadedRows,historyStart,historyEnd,sourceMode='auto'){
   const card=document.createElement('section');card.className='card';
-  const daily=interval==='1d',historyLabel=priceHistoryLabel(interval,tradeDate,todayThai()),rangeKey=daily?`${historyStart}:${historyEnd}`:tradeDate,rangeLabel=daily?`${historyStart} → ${historyEnd}`:thaiDate(tradeDate);
-  const head=document.createElement('div');head.className='card-head';const identity=document.createElement('div');const title=symbolIdentity(symbol,'h2');const link=document.createElement('a');link.className='card-link';link.href=`#/stock/${symbol}`;link.textContent='Open symbol chart ↗';identity.append(title,link);const badge=document.createElement('span');badge.className=`badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}`;badge.textContent=historyLabel||statusThai(health.status);head.append(identity,badge);card.append(head);
+  const daily=interval==='1d',sourceChoice=daily?'set_web_daily':sourceMode,historyLabel=priceHistoryLabel(interval,tradeDate,todayThai()),rangeKey=daily?`${historyStart}:${historyEnd}`:tradeDate,rangeLabel=daily?`${historyStart} → ${historyEnd}`:thaiDate(tradeDate);
+  const head=document.createElement('div');head.className='card-head';const identity=document.createElement('div');const title=symbolIdentity(symbol,'h2');const link=document.createElement('a');link.className='card-link';link.href=`#/stock/${symbol}`;link.textContent='Open symbol chart ↗';identity.append(title,link);const headBadges=document.createElement('div');headBadges.className='card-head-badges';const sourceBadge=sourcePill(sourceChoice==='auto'?health.source:sourceChoice);const badge=document.createElement('span');badge.className=`badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}`;badge.textContent=historyLabel||`Auto feed · ${statusThai(health.status)}`;headBadges.append(sourceBadge,badge);head.append(identity,headBadges);card.append(head);
   const intervalThai=interval==='5m'?'5 minutes':interval==='10m'?'10 minutes':'30 minutes';
   const chartLabel=daily?'Daily close · SET':interval==='1m'?'1-minute prices':`Aggregated price · ${intervalThai}`;
-  const wrap=document.createElement('div');wrap.className='chart-wrap';const chartTitle=document.createElement('div');chartTitle.className='chart-title';chartTitle.innerHTML=`<strong>${chartLabel}</strong><span class="muted">${rangeLabel}</span>`;wrap.append(chartTitle);const tools=document.createElement('div');tools.className='chart-tools';const chart=document.createElement('div');chart.className='chart';const hover=document.createElement('div');hover.className='chart-hover';hover.hidden=true;const viewKey=`${symbol}:${interval}:${rangeKey}`,view=chartViews.get(viewKey)||{start:0,count:0,zoom:1,zoomed:false,followLatest:true};chartViews.set(viewKey,view);const candles=[];wrap.append(tools,chart,hover);card.append(wrap);
+  const wrap=document.createElement('div');wrap.className='chart-wrap';const chartTitle=document.createElement('div');chartTitle.className='chart-title';chartTitle.innerHTML=`<strong>${chartLabel}</strong><span class="muted">${rangeLabel}</span>`;wrap.append(chartTitle);const tools=document.createElement('div');tools.className='chart-tools';const chart=document.createElement('div');chart.className='chart';const hover=document.createElement('div');hover.className='chart-hover';hover.hidden=true;const viewKey=`${symbol}:${interval}:${rangeKey}:${sourceMode}`,view=chartViews.get(viewKey)||{start:0,count:0,zoom:1,zoomed:false,followLatest:true};chartViews.set(viewKey,view);const candles=[];wrap.append(tools,chart,hover);card.append(wrap);
   const chartController=attachChartInteractions({chart,tools,hover,rows:candles,view,redraw:rows=>{if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,interval,tradeDate,view);},formatPoint:candle=>interval==='1m'&&candle.close==null?`${text(candle.timestamp||candle.observation_time,true)} · Sampled price ${num(candle.price)}`:`${interval==='1d'?candle.trade_date:text(candle.timestamp||candle.observation_time,true)} · O ${num(candle.open)} · H ${num(candle.high)} · L ${num(candle.low)} · C ${num(candle.close)}`});
-  try{const loaded=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd):loadedRows;if(loaded===null)throw Error();chartController.setRows(loaded);}catch(_){chartController.clear('Chart data could not be loaded.','unavailable');}
+  try{const loaded=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd,undefined,sourceMode):loadedRows;if(loaded===null)throw Error();chartController.setRows(loaded);const actualSource=loaded.at(-1)?.source||(sourceChoice==='auto'?health.source:sourceChoice);sourceBadge.replaceWith(sourcePill(actualSource));if(interval==='1m')chartTitle.querySelector('strong').textContent=loaded.length?(loaded.every(row=>row.close==null)?'1-minute sampled prices':'1-minute OHLC candles'):actualSource==='settrade_web'?'1-minute sampled prices':'1-minute OHLC candles';else if(actualSource==='settrade_web')chartTitle.querySelector('strong').textContent=`Snapshot-derived OHLC · ${intervalThai}`;}catch(_){chartController.clear('Chart data could not be loaded.','unavailable');}
   if(daily&&!['ADVANC','KBANK'].includes(symbol))chartController.clear('No daily history is available for this symbol.');
   const latest=candles[candles.length-1],latestPrice=latest?.price??latest?.close;const quote=document.createElement('div');quote.className='quote';quote.innerHTML=`<div class="price">${num(latestPrice)}</div><div class="quote-time">${daily?'Latest close in selected range':historyLabel?'Historical price for selected date':interval==='1m'?'Latest minute price':'Latest price for selected date'}<br>${daily?(latest?.trade_date||'—'):text(latest?.timestamp,true)}</div>`;card.insertBefore(quote,wrap);
   const ohlc=document.createElement('div');ohlc.className='ohlc';renderQuoteMetrics(ohlc,latest,interval);card.append(ohlc);
   chart.dataset.chartKey=viewKey;let healthBox=null;
-  chart.dashboardUpdate=(rows,nextHealth={})=>{if(rows===null)chartController.clear('Chart data could not be loaded.','unavailable');else chartController.setRows(rows||[]);const current=rows?.at(-1),price=current?.price??current?.close;quote.querySelector('.price').textContent=num(price);quote.querySelector('.quote-time').innerHTML=`${daily?'Latest close in selected range':historyLabel?'Historical price for selected date':interval==='1m'?'Latest minute price':'Latest price for selected date'}<br>${daily?(current?.trade_date||'—'):text(current?.timestamp,true)}`;renderQuoteMetrics(ohlc,current,interval);const badge=card.querySelector('.card-head .badge'),presentation=stockBadge(nextHealth.status,historyLabel);if(badge){badge.textContent=historyLabel||statusThai(nextHealth.status);badge.className=presentation.className;}if(healthBox)renderStockHealth(healthBox,nextHealth);};
+  chart.dashboardUpdate=(rows,nextHealth={})=>{if(rows===null)chartController.clear('Chart data could not be loaded.','unavailable');else chartController.setRows(rows||[]);const current=rows?.at(-1),price=current?.price??current?.close;quote.querySelector('.price').textContent=num(price);quote.querySelector('.quote-time').innerHTML=`${daily?'Latest close in selected range':historyLabel?'Historical price for selected date':interval==='1m'?'Latest minute price':'Latest price for selected date'}<br>${daily?(current?.trade_date||'—'):text(current?.timestamp,true)}`;renderQuoteMetrics(ohlc,current,interval);const badge=card.querySelector('.card-head .badge'),presentation=stockBadge(nextHealth.status,historyLabel);if(badge){badge.textContent=historyLabel||`Auto feed · ${statusThai(nextHealth.status)}`;badge.className=presentation.className;}const actualSource=current?.source||(sourceChoice==='auto'?nextHealth.source:sourceChoice);card.querySelector('.card-head .source-pill')?.replaceWith(sourcePill(actualSource));chartTitle.querySelector('strong').textContent=interval==='1m'?(rows?.length?(rows.every(row=>row.close==null)?'1-minute sampled prices':'1-minute OHLC candles'):actualSource==='settrade_web'?'1-minute sampled prices':'1-minute OHLC candles'):actualSource==='settrade_web'?`Snapshot-derived OHLC · ${intervalThai}`:chartLabel;if(healthBox)renderStockHealth(healthBox,nextHealth);};
   if(daily){const provenance=document.createElement('p');provenance.className='note';provenance.textContent=`SET daily history · ${candles.length} sessions · updated ${text(latest?.retrieved_at,true)}`;card.append(provenance);return card;}
   if(historyLabel)return card;
   healthBox=document.createElement('div');healthBox.className='health';renderStockHealth(healthBox,health);card.append(healthBox);return card;
@@ -118,7 +119,7 @@ function renderQuoteMetrics(node,row,interval){
 }
 
 function renderStockHealth(healthBox,health={}){
-  const list=document.createElement('dl');const sourceTitle=document.createElement('dt'),sourceValue=document.createElement('dd');sourceTitle.textContent='Data source';sourceValue.textContent=sourceThai(health.source);list.append(sourceTitle,sourceValue);for(const [label,key,date,suffix] of fields){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text(health[key],date,suffix);list.append(dt,dd);}const candlesBox=document.createElement('div');candlesBox.className='candles';const candlesTitle=document.createElement('div');candlesTitle.className='candles-title';candlesTitle.textContent='Candle coverage';candlesBox.append(candlesTitle);for(const item of ['5m','10m','30m']){const row=document.createElement('div');row.className='row';const info=health.candles?.[item]||{};const label=document.createElement('span');label.textContent=`${item.slice(0,-1)} minutes`;const quality=document.createElement('span');quality.className=info.available&&info.health==='healthy'?'ready':'missing';const count=`${info.actual_observations??'—'}/${info.expected_observations??'—'} points`;quality.textContent=info.available?`${info.health==='healthy'?'Complete':info.health==='degraded'?(health.source==='yahoo_chart_1m'?'Unverified provider':'Partial data'):'Invalid data'} ${count} · ${text(info.last_candle_bar_end,true)}`:info.known===false||!Object.keys(info).length?'Status unknown':'No bars are available.';row.append(label,quality);candlesBox.append(row);}const children=[list,candlesBox];if(health.error){const err=document.createElement('div');err.className='note';err.textContent=`Latest error: ${health.error}`;children.push(err);}healthBox.replaceChildren(...children);
+  const list=document.createElement('dl');const sourceTitle=document.createElement('dt'),sourceValue=document.createElement('dd');sourceTitle.textContent='Data source';sourceValue.append(sourcePill(health.source));list.append(sourceTitle,sourceValue);for(const [label,key,date,suffix] of fields){const dt=document.createElement('dt');dt.textContent=label;const dd=document.createElement('dd');dd.textContent=text(health[key],date,suffix);list.append(dt,dd);}const candlesBox=document.createElement('div');candlesBox.className='candles';const candlesTitle=document.createElement('div');candlesTitle.className='candles-title';candlesTitle.textContent='Candle coverage';candlesBox.append(candlesTitle);for(const item of ['5m','10m','30m']){const row=document.createElement('div');row.className='row';const info=health.candles?.[item]||{};const label=document.createElement('span');label.textContent=`${item.slice(0,-1)} minutes`;const quality=document.createElement('span');quality.className=info.available&&info.health==='healthy'?'ready':'missing';const count=`${info.actual_observations??'—'}/${info.expected_observations??'—'} points`;quality.textContent=info.available?`${info.health==='healthy'?'Complete':info.health==='degraded'?(health.source==='yahoo_chart_1m'?'Unverified provider':'Snapshot-derived · partial'):'Invalid data'} ${count} · ${text(info.last_candle_bar_end,true)}`:info.known===false||!Object.keys(info).length?'Status unknown':'No bars are available.';row.append(label,quality);candlesBox.append(row);}const children=[list,candlesBox];if(health.error){const err=document.createElement('div');err.className='note';err.textContent=`Latest error: ${health.error}`;children.push(err);}healthBox.replaceChildren(...children);
 }
 function buildSparkline(rows){
   const points=rows.slice(-36).map(row=>Number(row.price??row.close)).filter(Number.isFinite);
@@ -130,21 +131,21 @@ function buildSparkline(rows){
   path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');path.setAttribute('stroke-width','2.5');path.setAttribute('stroke-linecap','round');path.setAttribute('stroke-linejoin','round');svg.append(path);return svg;
 }
 
-async function buildOverviewCard(symbol,health,interval,tradeDate,loadedRows,historyStart,historyEnd){
+async function buildOverviewCard(symbol,health,interval,tradeDate,loadedRows,historyStart,historyEnd,sourceMode='auto'){
   const card=document.createElement('article');card.className='summary-card';
-  const historyLabel=priceHistoryLabel(interval,tradeDate,todayThai());
+  const historyLabel=priceHistoryLabel(interval,tradeDate,todayThai()),sourceChoice=interval==='1d'?'set_web_daily':sourceMode;
   const head=document.createElement('div');head.className='summary-head';
   const identity=document.createElement('div');
   const title=symbolIdentity(symbol,'h3');identity.append(title);
-  const badge=document.createElement('span');badge.className=`badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}`;badge.textContent=historyLabel||statusThai(health.status);head.append(identity,badge);
+  const badge=document.createElement('span');badge.className=`badge ${historyLabel?'HISTORICAL':health.status||'ERROR'}`;badge.textContent=historyLabel||`Auto feed · ${statusThai(health.status)}`;head.append(identity,badge);
   const content=document.createElement('div');content.className='summary-content';
   try{
-    const rows=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd):loadedRows;if(rows===null)throw Error();const latest=rows.at(-1);content.dataset.apiStatus=latest?'ok':'empty';
+    const rows=loadedRows===undefined?await getCandles(symbol,interval,tradeDate,historyStart,historyEnd,undefined,sourceMode):loadedRows;if(rows===null)throw Error();const latest=rows.at(-1);content.dataset.apiStatus=latest?'ok':'empty';
     const price=document.createElement('strong');price.className='summary-price';price.textContent=num(latest?.price??latest?.close);
     const time=document.createElement('span');time.className='summary-time';time.textContent=latest?`${historyLabel||(interval==='1m'&&latest.close==null?'Sampled':'Updated')} ${interval==='1d'?latest.trade_date:text(latest.timestamp||latest.observation_time,true)}`:interval==='1d'&&!['ADVANC','KBANK'].includes(symbol)?'No daily data for this symbol.':'No price data is available for the selected date.';
     const spark=buildSparkline(rows);spark.classList.add('summary-sparkline');
     const intervalLabel=document.createElement('small');intervalLabel.className='muted';intervalLabel.textContent=`${interval==='1d'?'Daily':interval==='1m'?(latest?.close==null?'Sampled prices':'OHLC bars'):'Aggregated '+interval.replace('m',' minutes')} · ${rows.length} points`;
-    const sourceLabel=document.createElement('small');sourceLabel.className='muted';sourceLabel.textContent=sourceThai(latest?.source||health.source);content.append(price,time,spark,intervalLabel,sourceLabel);
+    content.append(price,time,spark,intervalLabel,sourcePill(latest?.source||(sourceChoice==='auto'?health.source:sourceChoice)));
   }catch(_){
     content.dataset.apiStatus='unavailable';
     const unavailable=document.createElement('p');unavailable.className='summary-unavailable';unavailable.textContent='Price data could not be loaded.';content.append(unavailable);
@@ -244,6 +245,7 @@ function applyRoute(){
   document.querySelector('#market-eyebrow').textContent=currentPage.name==='us-market'?'US market · IEX feed':'SET market';
   document.querySelector('#interval-control').hidden=!['overview','stock'].includes(currentPage.name);
   const chartPage=['overview','stock'].includes(currentPage.name),dailyRange=chartPage&&document.querySelector('#interval').value==='1d';
+  document.querySelector('#market-source-control').hidden=!(chartPage&&!dailyRange);
   const predictionPage=currentPage.name==='predictions';
   document.querySelector('#view-controls-title').hidden=predictionPage;
   document.querySelector('#prediction-filter-title').hidden=!predictionPage;
@@ -296,9 +298,9 @@ function updateSystemStatus(data){
   document.querySelector('#health-service').textContent=overall;
   document.querySelector('#health-database').textContent=['ok','connected'].includes(data.database)?'Available':data.database||'Unknown status';
   document.querySelector('#health-session').textContent=knownMarket&&isOpen?'Collection window active':'Outside collection window · exchange state unknown';
-  const sourceName=sourceThai(data.source);
-  document.querySelector('#health-source').textContent=sourceName;
-  document.querySelector('#data-source').textContent=sourceName;
+  const sourceName=sourceThai(data.source),sourceStyle=`source-pill ${sourceClass(data.source)}`;
+  document.querySelector('#health-source').textContent=sourceName;document.querySelector('#health-source').className=sourceStyle;
+  document.querySelector('#data-source').textContent=sourceName;document.querySelector('#data-source').className=sourceStyle;
   document.querySelector('#health-checked-at').textContent=text(data.checked_at,true);
   renderHealthRows(data,symbols);
 }
@@ -365,20 +367,21 @@ async function performRefresh(){
     }else document.querySelector('#prediction-state').textContent='Refreshing · showing latest results';
   }
   const healthRequest=fetchJson('/api/health');
-  const pageRequest=currentPage.name==='overview'?Promise.all(symbols.map(async symbol=>[symbol,await getCandles(symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null)])):currentPage.name==='stock'?getCandles(currentPage.symbol,interval,tradeDate,historyStart,historyEnd).catch(()=>null):currentPage.name==='predictions'?Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())]):currentPage.name==='analysis'?loadMetrics(metricsFiltersFromControls()):Promise.resolve(null);
+  const sourceMode=document.querySelector('#market-data-source').value;
+  const pageRequest=currentPage.name==='overview'?Promise.all(symbols.map(async symbol=>[symbol,await getCandles(symbol,interval,tradeDate,historyStart,historyEnd,undefined,sourceMode).catch(()=>null)])):currentPage.name==='stock'?getCandles(currentPage.symbol,interval,tradeDate,historyStart,historyEnd,undefined,sourceMode).catch(()=>null):currentPage.name==='predictions'?Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())]):currentPage.name==='analysis'?loadMetrics(metricsFiltersFromControls()):Promise.resolve(null);
   const [healthResult,pageResult]=await settleApis(healthRequest,pageRequest);
   if(!isCurrentRefresh(request,refreshRequest))return;
   if(healthResult.status==='fulfilled')updateSystemStatus(healthResult.value);else clearHealthStatus();
   const healthData=healthResult.status==='fulfilled'?healthResult.value:{};
   if(currentPage.name==='overview'&&pageResult.status==='fulfilled'){
-    const cards=await Promise.all(pageResult.value.map(([symbol,rows])=>buildOverviewCard(symbol,healthData.symbols?.[symbol]||{},interval,tradeDate,rows,historyStart,historyEnd)));
+    const cards=await Promise.all(pageResult.value.map(([symbol,rows])=>buildOverviewCard(symbol,healthData.symbols?.[symbol]||{},interval,tradeDate,rows,historyStart,historyEnd,sourceMode)));
     if(!isCurrentRefresh(request,refreshRequest))return;
     document.querySelector('#cards').replaceChildren(...cards);
   }
   if(currentPage.name==='stock'){
-    const mount=document.querySelector('#stock-card'),rangeKey=interval==='1d'?`${historyStart}:${historyEnd}`:tradeDate,chartKey=`${currentPage.symbol}:${interval}:${rangeKey}`,existing=mount.querySelector('.chart');
+    const mount=document.querySelector('#stock-card'),rangeKey=interval==='1d'?`${historyStart}:${historyEnd}`:tradeDate,chartKey=`${currentPage.symbol}:${interval}:${rangeKey}:${sourceMode}`,existing=mount.querySelector('.chart');
     if(existing?.dataset.chartKey===chartKey&&typeof existing.dashboardUpdate==='function')existing.dashboardUpdate(pageResult.status==='fulfilled'?pageResult.value:null,healthData.symbols?.[currentPage.symbol]||{});
-    else{const card=await buildCard(currentPage.symbol,healthData.symbols?.[currentPage.symbol]||{},interval,tradeDate,pageResult.status==='fulfilled'?pageResult.value:null,historyStart,historyEnd);if(!isCurrentRefresh(request,refreshRequest)){disposeChartInteractions(card);return;}disposeChartInteractions(mount);mount.replaceChildren(card);}
+    else{const card=await buildCard(currentPage.symbol,healthData.symbols?.[currentPage.symbol]||{},interval,tradeDate,pageResult.status==='fulfilled'?pageResult.value:null,historyStart,historyEnd,sourceMode);if(!isCurrentRefresh(request,refreshRequest)){disposeChartInteractions(card);return;}disposeChartInteractions(mount);mount.replaceChildren(card);}
   }
   if(currentPage.name==='predictions'){
     if(pageResult.status==='rejected'){clearPredictionView('Data connection unavailable');displayedPredictionScope=null;}
@@ -422,6 +425,7 @@ historyTo.value=todayThai();historyTo.max=todayThai();
 const historyStartDate=new Date(`${todayThai()}T00:00:00Z`);historyStartDate.setUTCDate(historyStartDate.getUTCDate()-30);
 historyFrom.value=historyStartDate.toISOString().slice(0,10);historyFrom.max=todayThai();
 document.querySelector('#interval').addEventListener('change',()=>{applyRoute();refresh();});
+document.querySelector('#market-data-source').addEventListener('change',refresh);
 document.querySelector('#prediction-source').addEventListener('change',refresh);
 document.querySelector('#refresh-button').addEventListener('click',()=>symbols.length?refresh():initializeCatalog());
 document.querySelector('#prediction-clear').addEventListener('click',()=>{

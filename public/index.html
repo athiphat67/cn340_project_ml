@@ -87,6 +87,10 @@
             <label for="interval">Interval</label>
             <select id="interval"><option value="1m" selected>1 minute</option><option value="5m">5 minutes</option><option value="10m">10 minutes</option><option value="30m">30 minutes</option><option value="1d">Daily</option></select>
           </div>
+          <div id="market-source-control" class="control-group" hidden>
+            <label for="market-data-source">Price source</label>
+            <select id="market-data-source"><option value="auto" selected>Auto · freshest source</option><option value="yahoo_chart_1m">Yahoo Finance · OHLCV bars</option><option value="settrade_web">Settrade · snapshots</option></select>
+          </div>
           <div id="stock-control" class="control-group" hidden>
             <label for="stock-symbol">Symbol</label>
             <select id="stock-symbol"></select>
