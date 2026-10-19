@@ -89,6 +89,22 @@ class YahooBarTests(unittest.TestCase):
             self.assertFalse(call.kwargs["auto_adjust"])
             self.assertFalse(call.kwargs["repair"])
             self.assertEqual(call.kwargs["interval"], "1m")
+            self.assertEqual(call.kwargs["period"], "5d")
+
+    def test_five_day_fetch_keeps_only_current_day_elapsed_bars(self):
+        history = Mock(return_value=frame(["2026-10-16 10:00", "2026-10-19 10:00",
+                                          "2026-10-19 10:29", "2026-10-19 10:30", "2026-10-20 10:00"]))
+        result = YahooSource(history=history, clock=lambda: NOW).fetch(("ADVANC",))
+        rows = result["bars"]["ADVANC"]
+        self.assertEqual([row["timestamp"][11:16] for row in rows], ["10:00", "10:29"])
+        self.assertTrue(all(row["trade_date"] == "2026-10-19" for row in rows))
+        self.assertFalse(result["errors"])
+
+    def test_previous_days_cannot_hide_missing_current_day(self):
+        result = YahooSource(history=Mock(return_value=frame(["2026-10-16 16:00"])),
+                             clock=lambda: NOW).fetch(("ADVANC",))
+        self.assertEqual(result["bars"]["ADVANC"], [])
+        self.assertEqual(result["errors"], {"ADVANC": "unavailable"})
 
     def test_provider_errors_are_sanitized_per_symbol(self):
         result = YahooSource(history=Mock(side_effect=ValueError("private-fixture")), clock=lambda: NOW).fetch(("ADVANC",))

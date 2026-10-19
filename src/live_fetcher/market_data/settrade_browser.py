@@ -87,7 +87,7 @@ def _blocked_status(status: int | None, data: dict[str, Any] | None = None) -> s
 
 
 class SettradeBrowserAdapter:
-    """Persistent Chromium pages with bounded retry and a latched block circuit."""
+    """Persistent Chromium with one short-lived page and a latched block circuit."""
 
     source_id = SOURCE_ID
 
@@ -100,8 +100,6 @@ class SettradeBrowserAdapter:
         self._clock = clock
         self._playwright = None
         self._browser = None
-        self._pages: dict[str, Any] = {}
-        self._loaded_symbols: set[str] = set()
         self._failure_streak = 0
         self._circuit_reason: str | None = None
         self.last_symbol_errors: dict[str, dict[str, str]] = {}
@@ -131,13 +129,14 @@ class SettradeBrowserAdapter:
             self.close()
             raise SourceError(f"Settrade Chromium startup failed ({type(exc).__name__})", category="transient") from exc
 
-    def _page(self, symbol: str):
-        page = self._pages.get(symbol)
-        if page is None:
-            page = self._browser.new_page()
+    def _read_symbol(self, symbol: str) -> SourceObservation:
+        page = self._browser.new_page()
+        try:
             page.set_default_timeout(self.timeout_ms)
-            self._pages[symbol] = page
-        return page
+            return self._read_page(symbol, page)
+        finally:
+            # Each quote page runs live charts. Release it before opening the next.
+            page.close()
 
     @staticmethod
     def _page_block(page, status: int | None) -> bool:
@@ -152,15 +151,9 @@ class SettradeBrowserAdapter:
             r"access denied|forbidden|too many requests|rate limit|http.?403|http.?429", body, re.I,
         ))
 
-    def _read_symbol(self, symbol: str) -> SourceObservation:
-        page = self._page(symbol)
+    def _read_page(self, symbol: str, page) -> SourceObservation:
         try:
-            response = (
-                page.goto(BASE_URL.format(symbol), wait_until="domcontentloaded", timeout=self.timeout_ms)
-                if symbol not in self._loaded_symbols else
-                page.reload(wait_until="domcontentloaded", timeout=self.timeout_ms)
-            )
-            self._loaded_symbols.add(symbol)
+            response = page.goto(BASE_URL.format(symbol), wait_until="domcontentloaded", timeout=self.timeout_ms)
         except Exception as exc:
             if self._page_block(page, None):
                 raise SourceError(f"Settrade challenge detected for {symbol}", category="blocked") from exc
@@ -270,8 +263,6 @@ class SettradeBrowserAdapter:
     def close(self) -> None:
         browser, playwright = self._browser, self._playwright
         self._browser = self._playwright = None
-        self._pages.clear()
-        self._loaded_symbols.clear()
         try:
             if browser is not None:
                 browser.close()

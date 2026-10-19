@@ -55,6 +55,80 @@ the SET opening returned zero current-day bars for all seven symbols; no live
 market acceptance is claimed. Production migration, writes and deployment have
 not been performed by these local checks.
 
+### Approved rollout and resource follow-up (2026-10-19)
+
+After separate approval, migration 010 was applied to the existing Supabase
+project. Read-back confirmed the table and latest-revision view are accessible,
+anonymous/authenticated SELECT is denied, and the service role has table SELECT
+and INSERT without UPDATE or DELETE. The private hybrid dashboard Preview is
+`https://cn340-project-mbazpbe8w-richgithub.vercel.app`; authenticated capabilities
+and health reads succeeded, and unauthenticated access redirected to Vercel SSO.
+The collector and dashboard are separate processes: publishing the Preview does
+not start a cloud collector.
+
+The local collector started at 09:55 Bangkok. Its first successful browser
+fallback batch at 10:17 persisted all seven symbols, verified by reading their
+source timestamps back from Supabase. The original seven persistent quote pages
+later consumed approximately 7 GiB, and some batches took several minutes.
+
+The follow-up changes keep Chromium running but create and close one page per
+quote attempt, including error paths. Bounded retries and the latched source
+circuit remain unchanged. Yahoo now requests `period=5d` because a live `1d`
+request returned no rows while `5d` contained current-day bars. Normalization
+still excludes other dates, forming bars and invalid OHLCV. A real read-only
+preview found current-day bars for all seven symbols with zero rejected rows.
+Some returned bars were older than the existing 20-minute freshness threshold;
+they remain degraded/stale and do not disable the browser fallback or become
+verified ML inputs.
+
+The replacement local image is `cn340-collector:bounded-pages`, run with a 2 CPU /
+2 GiB limit. Before replacing the old worker, its source circuit was confirmed
+not latched; the old container and its logs were retained. Only one local writer
+runs. This replacement does not repair observations missed by the earlier slow
+worker or invent missing minutes.
+
+The follow-up regression passed 279 tests and 31 subtests, including page cleanup
+on success, navigation errors, transient retries, malformed/blocked responses,
+and rejection of old-day-only Yahoo results. Python 3.11 imports/syntax and
+`git diff --check` passed. The existing dashboard test escape-sequence warning
+remains. The full multi-task training/research suite was not run for this
+collector-only change.
+
+Browser-only resource probes used live public pages without database writes:
+
+| Local Docker limit | Observed result | One-minute cadence |
+| --- | --- | --- |
+| 0.1 CPU / 512 MiB | Stopped after 96 seconds without a completed seven-symbol batch; no OOM kill | FAIL |
+| 0.5 CPU / 512 MiB | Seven symbols in 134.29 seconds; cgroup memory peak approximately 512 MiB | FAIL |
+| 1 CPU / 2 GiB | All seven symbols in five consecutive batches: 31.14, 28.73, 26.91, 29.19 and 29.49 seconds; cgroup peak 618.55 MiB | PASS for this local probe |
+
+The first two constrained probes overlapped with the old resource-heavy worker;
+the 1 CPU probe ran after it stopped. These browser-only probes do not include
+the full Yahoo/pandas worker memory. To check that the old worker did not explain
+the Free result, a confirmatory 0.1 CPU / 512 MiB probe ran after it stopped and
+included Yahoo ingestion. Yahoo read all seven symbols in 9.89 seconds, but the
+browser did not complete a seven-symbol batch before the probe was stopped at
+117 seconds. There were two attempts on the first symbol, a measured peak of
+approximately 420 MiB and no OOM kill. Free therefore remains unapproved for the
+one-minute cadence; this is a latency/timeout failure, not a demonstrated OOM.
+These are local capacity measurements, not acceptance tests on Render hardware.
+The replacement full local worker (2 CPU / 2 GiB) also persisted seven-symbol
+fallback batches at 10:42, 10:43 and 10:44 Bangkok, approximately 25–26 seconds
+per cycle, with an observed initial cgroup peak of approximately 655 MiB.
+Both Yahoo minute bars and newer browser observations were read back from
+Supabase. These short observations do not establish full-day reliability.
+Render Free provides [0.1 CPU / 512 MB](https://render.com/docs/compute-plans) and
+[sleeps after 15 minutes without inbound requests](https://render.com/docs/free).
+The existing gold service shares the workspace's Free-hours allowance. A stock
+cloud service has not been created: Free has not passed this workload, and paid
+compute or another host requires a separate hosting decision. The gold service
+was not modified.
+
+Changed implementation: [`yfinance_source.py`](../src/live_fetcher/market_data/yfinance_source.py)
+and [`settrade_browser.py`](../src/live_fetcher/market_data/settrade_browser.py).
+Regression coverage: [`test_hybrid_collector.py`](../src/live_fetcher/test_hybrid_collector.py)
+and [`test_settrade_browser.py`](../src/live_fetcher/test_settrade_browser.py).
+
 The Settrade browser worker reads quote snapshots for the seven-symbol context
 (`ADVANC,KBANK,BBL,KTB,SCB,TRUE,TTB`), persists minute observations in Supabase,
 and derives polling-based 5-minute, 10-minute, and 30-minute candles. The dashboard

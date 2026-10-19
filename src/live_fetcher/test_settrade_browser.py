@@ -4,7 +4,7 @@ from datetime import UTC, datetime
 import unittest
 
 from src.live_fetcher.market_data.contracts import DataKind
-from src.live_fetcher.market_data.settrade_browser import SettradeBrowserAdapter
+from src.live_fetcher.market_data.settrade_browser import BASE_URL, SettradeBrowserAdapter
 from src.live_fetcher.market_data.source_adapters import SourceError
 
 
@@ -30,13 +30,24 @@ class Page:
         self.data = data
         self.statuses = list(statuses)
         self.reload_count = 0
+        self.close_count = 0
+        self.on_close = lambda: None
+        self.urls = []
+
+    def set_default_timeout(self, timeout_ms):
+        self.timeout_ms = timeout_ms
+
+    def close(self):
+        self.close_count += 1
+        self.on_close()
 
     def reload(self, **_kwargs):
         self.reload_count += 1
         status = self.statuses.pop(0) if len(self.statuses) > 1 else self.statuses[0]
         return Response(status)
 
-    def goto(self, *_args, **_kwargs):
+    def goto(self, url, **_kwargs):
+        self.urls.append(url)
         return self.reload()
 
     def locator(self, selector):
@@ -44,6 +55,25 @@ class Page:
 
     def evaluate(self, _script):
         return self.data
+
+
+class Browser:
+    def __init__(self, pages):
+        self.pages = list(pages)
+        self.created = []
+        self.live_pages = 0
+
+    def new_page(self):
+        if self.live_pages:
+            raise AssertionError("Previous quote page was not released")
+        page = self.pages[min(len(self.created), len(self.pages) - 1)]
+        self.created.append(page)
+        self.live_pages += 1
+        page.on_close = lambda: setattr(self, "live_pages", self.live_pages - 1)
+        return page
+
+    def close(self):
+        pass
 
 
 def quote_data(
@@ -56,21 +86,67 @@ def quote_data(
 
 def adapter_with_page(page: Page, symbol: str = "ADVANC", *, now: datetime | None = None) -> SettradeBrowserAdapter:
     adapter = SettradeBrowserAdapter(clock=lambda: now or datetime(2026, 9, 29, 2, 31, tzinfo=UTC))
-    adapter._browser = object()
-    adapter._pages[symbol] = page
-    adapter._loaded_symbols.add(symbol)
+    adapter._browser = Browser([page])
     return adapter
 
 
 def adapter_with_pages(pages: dict[str, Page], *, now: datetime | None = None) -> SettradeBrowserAdapter:
     adapter = SettradeBrowserAdapter(clock=lambda: now or datetime(2026, 9, 29, 2, 31, tzinfo=UTC))
-    adapter._browser = object()
-    adapter._pages.update(pages)
-    adapter._loaded_symbols.update(pages)
+    adapter._browser = Browser(pages.values())
     return adapter
 
 
 class SettradeBrowserTests(unittest.TestCase):
+    def test_each_page_is_released_between_symbols_and_cycles(self):
+        symbols = ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB")
+        pages = [Page(quote_data(symbol)) for symbol in symbols * 2]
+        adapter = adapter_with_page(pages[0])
+        adapter._browser = browser = Browser(pages)
+        for _ in range(2):
+            self.assertEqual(set(adapter.fetch_batch(symbols).observations), set(symbols))
+            self.assertEqual(browser.live_pages, 0)
+        self.assertEqual(len(browser.created), 14)
+        self.assertTrue(all(page.close_count == 1 for page in pages))
+        self.assertTrue(all(page.timeout_ms == adapter.timeout_ms for page in pages))
+        self.assertEqual([page.urls for page in pages], [[BASE_URL.format(symbol)] for symbol in symbols * 2])
+
+    def test_error_paths_release_pages_and_preserve_latched_circuit(self):
+        for status, category, attempts in ((429, "blocked", 1), (404, "malformed", 1), (503, "transient", 2)):
+            with self.subTest(status=status):
+                page = Page(quote_data("ADVANC"), statuses=(status,))
+                adapter = adapter_with_page(page)
+                browser = adapter._browser
+                adapter.fetch_batch(("ADVANC",))
+                self.assertEqual(adapter.last_symbol_errors["ADVANC"]["category"], category)
+                self.assertEqual(page.close_count, attempts)
+                self.assertEqual(browser.live_pages, 0)
+                if category != "transient":
+                    adapter.close()
+                    with self.assertRaises(SourceError):
+                        adapter.fetch_batch(("ADVANC",))
+                    self.assertEqual(len(browser.created), attempts)
+
+    def test_navigation_failure_releases_both_bounded_attempts(self):
+        page = Page(quote_data("ADVANC"))
+        def fail(*_args, **_kwargs):
+            raise RuntimeError("fixture navigation failure")
+        page.goto = fail
+        adapter = adapter_with_page(page)
+        adapter.fetch_batch(("ADVANC",))
+        self.assertEqual(page.close_count, 2)
+        self.assertEqual(adapter._browser.live_pages, 0)
+        self.assertEqual(adapter.last_symbol_errors["ADVANC"]["category"], "transient")
+
+    def test_cleanup_failure_stops_before_another_page_can_open(self):
+        page = Page(quote_data("ADVANC"))
+        def fail():
+            raise RuntimeError("fixture page cleanup failure")
+        page.close = fail
+        adapter = adapter_with_page(page)
+        with self.assertRaises(RuntimeError):
+            adapter.fetch_batch(("ADVANC", "KBANK"))
+        self.assertEqual(len(adapter._browser.created), 1)
+
     def test_emits_provider_neutral_snapshot_with_page_time(self):
         adapter = adapter_with_page(Page(quote_data("ADVANC")))
         batch = adapter.fetch_batch(("ADVANC",))

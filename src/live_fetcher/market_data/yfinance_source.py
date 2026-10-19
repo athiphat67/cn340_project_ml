@@ -87,7 +87,9 @@ class YahooSource:
 
         def one(symbol):
             try:
-                frame = self.history(symbol + ".BK", period="1d", interval="1m", auto_adjust=False,
+                # Yahoo can return an empty 1d range during an active SET session.
+                # normalize_bars still admits only today's elapsed intervals.
+                frame = self.history(symbol + ".BK", period="5d", interval="1m", auto_adjust=False,
                                      back_adjust=False, repair=False, prepost=False,
                                      keepna=True, timeout=self.timeout)
                 rows, invalid = normalize_bars(frame, symbol, received_at=self.clock())
