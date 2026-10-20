@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
-from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, time, timedelta
 import hashlib
 import json
+import logging
 import math
+import os
+from threading import get_ident
 from typing import Callable
 from zoneinfo import ZoneInfo
 
@@ -14,6 +16,7 @@ from .. import SYMBOLS
 
 SOURCE = "yahoo_chart_1m"
 THAI = ZoneInfo("Asia/Bangkok")
+INCREMENTAL_OVERLAP = timedelta(minutes=5)
 
 
 def in_bar_window(stamp: datetime) -> bool:
@@ -68,10 +71,56 @@ def normalize_bars(frame, symbol: str, *, received_at: datetime) -> tuple[list[d
     return sorted(rows, key=lambda row: row["timestamp"]), invalid
 
 
-def _history(ticker: str, **kwargs):
+def _history(ticker: str, *, session=None, **kwargs):
     import yfinance as yf
 
-    return yf.Ticker(ticker).history(**kwargs)
+    session = session or _new_rate_limit_session()
+    return yf.Ticker(ticker, session=session).history(**kwargs)
+
+
+def _guarded_session_type(session_type):
+    """Create a session-local guard so yfinance cannot retry a 429 via another cookie strategy."""
+    class StopOnRateLimitSession(session_type):
+        def request(self, *args, **kwargs):
+            response = super().request(*args, **kwargs)
+            if getattr(response, "status_code", None) == 429:
+                from yfinance.exceptions import YFRateLimitError
+
+                raise YFRateLimitError()
+            return response
+
+    return StopOnRateLimitSession
+
+
+def _new_rate_limit_session():
+    """Build a yfinance-compatible session that aborts at the first HTTP 429."""
+    if os.environ.get("YF_DISABLE_CURL_CFFI", "").lower() not in {"1", "true", "yes"}:
+        try:
+            from curl_cffi.requests import Session
+
+            return _guarded_session_type(Session)(impersonate="chrome")
+        except ImportError:
+            pass
+    import requests
+
+    session = _guarded_session_type(requests.Session)()
+    session.headers.update({
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                      "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+        "Accept": "*/*", "Accept-Language": "en-US,en;q=0.5",
+    })
+    return session
+
+
+def _is_rate_limit_error(error: Exception) -> bool:
+    """Recognize yfinance's 429 exception and HTTP errors without exposing details."""
+    name = type(error).__name__.lower().replace("_", "")
+    if "ratelimit" in name:
+        return True
+    for response in (getattr(error, "response", None), getattr(error, "resp", None)):
+        if getattr(response, "status_code", None) == 429 or getattr(response, "status", None) == 429:
+            return True
+    return False
 
 
 class YahooSource:
@@ -80,27 +129,83 @@ class YahooSource:
     def __init__(self, *, history: Callable = _history, timeout: float = 10,
                  clock: Callable = lambda: datetime.now(UTC)):
         self.history, self.timeout, self.clock = history, timeout, clock
+        self._last_bar_at: dict[str, datetime] = {}
+        self._session = None
+
+    def _history_since(self, symbol: str) -> dict:
+        now = self.clock().astimezone(THAI)
+        previous = self._last_bar_at.get(symbol)
+        day_start = datetime.combine(now.date(), time(9, 55), THAI)
+        if previous:
+            start = max(day_start, previous - INCREMENTAL_OVERLAP)
+        else:
+            start = day_start
+        return {"start": start, "interval": "1m", "auto_adjust": False,
+                "back_adjust": False, "repair": False, "prepost": False,
+                "keepna": True, "timeout": self.timeout}
 
     def fetch(self, symbols: tuple[str, ...]) -> dict:
         if not symbols or len(set(symbols)) != len(symbols) or any(s not in SYMBOLS for s in symbols):
             raise ValueError("unsupported Yahoo symbol selection")
+        bars, errors, invalid_rows = {}, {}, {}
+        cursor_updates = {}
+        batch_error = None
+        for symbol in symbols:
+            crumb_rate_limited = False
+            category = None
 
-        def one(symbol):
+            class CrumbRateLimitHandler(logging.Handler):
+                def emit(self, record):
+                    nonlocal crumb_rate_limited
+                    message = record.getMessage().lower()
+                    if (get_ident() == request_thread and "crumb" in message
+                            and ("429" in message or "rate-limit" in message or "rate limited" in message)):
+                        crumb_rate_limited = True
+                        from yfinance.exceptions import YFRateLimitError
+
+                        raise YFRateLimitError()
+
+            logger = logging.getLogger("yfinance")
+            request_thread = get_ident()
+            handler = CrumbRateLimitHandler()
+            logger.addHandler(handler)
             try:
-                # Yahoo can return an empty 1d range during an active SET session.
-                # normalize_bars still admits only today's elapsed intervals.
-                frame = self.history(symbol + ".BK", period="5d", interval="1m", auto_adjust=False,
-                                     back_adjust=False, repair=False, prepost=False,
-                                     keepna=True, timeout=self.timeout)
+                history_options = self._history_since(symbol)
+                if self.history is _history:
+                    if self._session is None:
+                        self._session = _new_rate_limit_session()
+                    frame = self.history(symbol + ".BK", session=self._session, **history_options)
+                else:
+                    frame = self.history(symbol + ".BK", **history_options)
                 rows, invalid = normalize_bars(frame, symbol, received_at=self.clock())
-                return symbol, rows, None if rows else "unavailable", invalid
             except Exception as error:
-                category = "rate_limit" if "ratelimit" in type(error).__name__.lower() else "provider_error"
-                # Provider exception text may contain request details. Expose category only.
-                return symbol, [], category, 0
+                rows, invalid = [], 0
+                category = "rate_limit" if _is_rate_limit_error(error) else "provider_error"
+            finally:
+                logger.removeHandler(handler)
 
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            results = list(pool.map(one, symbols))
-        return {"bars": {s: rows for s, rows, _, _ in results},
-                "errors": {s: error for s, _, error, _ in results if error},
-                "invalid_rows": {s: invalid for s, _, _, invalid in results}}
+            if crumb_rate_limited or category == "rate_limit":
+                # yfinance may continue with a crumb-less request after its crumb
+                # endpoint returned 429; discard that request's potentially stale data.
+                errors[symbol] = "rate_limit"
+                batch_error = "rate_limit"
+                break
+
+            bars[symbol] = rows
+            invalid_rows[symbol] = invalid
+            if rows:
+                latest = max(datetime.fromisoformat(row["timestamp"]) for row in rows)
+                cursor_updates[symbol] = max(latest, self._last_bar_at.get(symbol, latest))
+            if category:
+                errors[symbol] = category
+            elif not rows:
+                errors[symbol] = "unavailable"
+
+        return {"bars": bars, "errors": errors, "invalid_rows": invalid_rows,
+                "_cursor_updates": cursor_updates,
+                **({"batch_error": batch_error} if batch_error else {})}
+
+    def confirm_persisted(self, result: dict) -> None:
+        """Advance in-memory incremental cursors only after storage confirms the append."""
+        for symbol, timestamp in result.get("_cursor_updates", {}).items():
+            self._last_bar_at[symbol] = max(timestamp, self._last_bar_at.get(symbol, timestamp))

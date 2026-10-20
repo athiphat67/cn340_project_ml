@@ -4,7 +4,10 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
+import logging
+from threading import Thread
 import unittest
+from urllib.request import urlopen
 from unittest.mock import Mock, patch
 
 import pandas as pd
@@ -17,9 +20,9 @@ from src.live_fetcher.market_data.fetch_once import fetch_once
 from src.live_fetcher.market_data.source_adapters import SourceError
 from src.live_fetcher.market_data.provider_router import ProviderRouter
 from src.live_fetcher.market_data.supabase_storage import StorageError, SupabaseStorage
-from src.live_fetcher.market_data.yfinance_source import SOURCE, YahooSource, normalize_bars
+from src.live_fetcher.market_data.yfinance_source import SOURCE, YahooSource, _guarded_session_type, normalize_bars
 from src.live_fetcher.operations.collect_market import main, next_window, run_continuous
-from src.live_fetcher.operations.collector_host import main as host_main, check_storage
+from src.live_fetcher.operations.collector_host import CollectorStatus, main as host_main, check_storage, make_server
 from src.live_fetcher.operations.server import build_health
 from src.live_fetcher.prediction.trading_calendar import load_calendar
 
@@ -79,7 +82,7 @@ class YahooBarTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             normalize_bars(broken, "ADVANC", received_at=NOW)
 
-    def test_all_seven_tickers_and_unadjusted_parameters(self):
+    def test_all_seven_tickers_use_incremental_unadjusted_parameters(self):
         history = Mock(side_effect=lambda ticker, **kwargs: frame(["2026-10-19 10:00"]))
         result = YahooSource(history=history, clock=lambda: NOW).fetch(SYMBOLS)
         self.assertEqual(set(result["bars"]), set(SYMBOLS))
@@ -89,9 +92,10 @@ class YahooBarTests(unittest.TestCase):
             self.assertFalse(call.kwargs["auto_adjust"])
             self.assertFalse(call.kwargs["repair"])
             self.assertEqual(call.kwargs["interval"], "1m")
-            self.assertEqual(call.kwargs["period"], "5d")
+            self.assertEqual(call.kwargs["start"], datetime(2026, 10, 19, 9, 55, tzinfo=THAI))
+            self.assertNotIn("period", call.kwargs)
 
-    def test_five_day_fetch_keeps_only_current_day_elapsed_bars(self):
+    def test_incremental_fetch_keeps_only_current_day_elapsed_bars(self):
         history = Mock(return_value=frame(["2026-10-16 10:00", "2026-10-19 10:00",
                                           "2026-10-19 10:29", "2026-10-19 10:30", "2026-10-20 10:00"]))
         result = YahooSource(history=history, clock=lambda: NOW).fetch(("ADVANC",))
@@ -99,6 +103,46 @@ class YahooBarTests(unittest.TestCase):
         self.assertEqual([row["timestamp"][11:16] for row in rows], ["10:00", "10:29"])
         self.assertTrue(all(row["trade_date"] == "2026-10-19" for row in rows))
         self.assertFalse(result["errors"])
+
+    def test_incremental_fetch_resumes_with_five_minute_overlap(self):
+        history = Mock(side_effect=[frame(["2026-10-19 10:00", "2026-10-19 10:05"]),
+                                   frame(["2026-10-19 10:07"])])
+        source = YahooSource(history=history, clock=lambda: NOW)
+        first = source.fetch(("ADVANC",))
+        source.confirm_persisted(first)
+        source.fetch(("ADVANC",))
+        self.assertEqual(history.call_args_list[0].kwargs["start"], datetime(2026, 10, 19, 9, 55, tzinfo=THAI))
+        self.assertEqual(history.call_args_list[1].kwargs["start"], datetime(2026, 10, 19, 10, 0, tzinfo=THAI))
+
+    def test_incremental_cursor_waits_for_storage_confirmation(self):
+        history = Mock(side_effect=[frame(["2026-10-19 10:05"]), frame(["2026-10-19 10:07"])])
+        source = YahooSource(history=history, clock=lambda: NOW)
+        source.fetch(("ADVANC",))
+        source.fetch(("ADVANC",))
+        self.assertEqual(history.call_args_list[1].kwargs["start"], datetime(2026, 10, 19, 9, 55, tzinfo=THAI))
+
+    def test_afternoon_incremental_start_retains_morning_gap_recovery_window(self):
+        clock = [datetime(2026, 10, 19, 12, 30, tzinfo=THAI)]
+        history = Mock(side_effect=[frame(["2026-10-19 12:29"]), frame(["2026-10-19 14:00"])])
+        source = YahooSource(history=history, clock=lambda: clock[0])
+        first = source.fetch(("ADVANC",))
+        source.confirm_persisted(first)
+        clock[0] = datetime(2026, 10, 19, 14, 1, tzinfo=THAI)
+        source.fetch(("ADVANC",))
+        self.assertEqual(history.call_args_list[1].kwargs["start"], datetime(2026, 10, 19, 12, 24, tzinfo=THAI))
+
+    def test_afternoon_first_fetch_after_restart_recovers_morning_bars(self):
+        afternoon = datetime(2026, 10, 19, 15, 0, tzinfo=THAI)
+        history = Mock(return_value=frame(["2026-10-19 10:00", "2026-10-19 14:00"]))
+        restarted_source = YahooSource(history=history, clock=lambda: afternoon)
+
+        result = restarted_source.fetch(("ADVANC",))
+
+        self.assertEqual(history.call_args.kwargs["start"], datetime(2026, 10, 19, 9, 55, tzinfo=THAI))
+        self.assertEqual(
+            [row["timestamp"][11:16] for row in result["bars"]["ADVANC"]],
+            ["10:00", "14:00"],
+        )
 
     def test_previous_days_cannot_hide_missing_current_day(self):
         result = YahooSource(history=Mock(return_value=frame(["2026-10-16 16:00"])),
@@ -117,6 +161,65 @@ class YahooBarTests(unittest.TestCase):
 
         result = YahooSource(history=Mock(side_effect=YFRateLimitError()), clock=lambda: NOW).fetch(("ADVANC",))
         self.assertEqual(result["errors"], {"ADVANC": "rate_limit"})
+        self.assertEqual(result["batch_error"], "rate_limit")
+
+    def test_crumb_429_stops_remaining_symbols_in_batch(self):
+        chart_requests = []
+
+        def crumb_limited_history(*_args, **_kwargs):
+            logging.getLogger("yfinance").warning(
+                "Crumb fetch rate-limited (HTTP 429), continuing without crumb")
+            chart_requests.append("chart")
+            return frame(["2026-10-19 10:00"])
+
+        history = Mock(side_effect=crumb_limited_history)
+        result = YahooSource(history=history, clock=lambda: NOW).fetch(("ADVANC", "KBANK", "BBL"))
+        self.assertEqual(history.call_count, 1)
+        self.assertEqual(chart_requests, [])
+        self.assertEqual(result["batch_error"], "rate_limit")
+        self.assertEqual(result["errors"], {"ADVANC": "rate_limit"})
+        self.assertEqual(result["bars"], {})
+        self.assertEqual(result["invalid_rows"], {})
+
+    def test_chart_429_stops_remaining_symbols_in_batch(self):
+        class YFRateLimitError(Exception):
+            pass
+
+        history = Mock(side_effect=YFRateLimitError("sanitized"))
+        result = YahooSource(history=history, clock=lambda: NOW).fetch(("ADVANC", "KBANK", "BBL"))
+        self.assertEqual(history.call_count, 1)
+        self.assertEqual(result["batch_error"], "rate_limit")
+        self.assertEqual(result["errors"], {"ADVANC": "rate_limit"})
+
+    def test_chart_http_429_is_detected_without_relying_on_exception_name(self):
+        class Response:
+            status_code = 429
+
+        class HTTPError(Exception):
+            response = Response()
+
+        result = YahooSource(history=Mock(side_effect=HTTPError("upstream response")),
+                             clock=lambda: NOW).fetch(("ADVANC", "KBANK"))
+        self.assertEqual(result["batch_error"], "rate_limit")
+        self.assertEqual(result["errors"], {"ADVANC": "rate_limit"})
+
+    def test_transport_guard_aborts_at_first_chart_429_response(self):
+        class Response:
+            status_code = 429
+
+        class Transport:
+            def __init__(self):
+                self.calls = 0
+
+            def request(self, *_args, **_kwargs):
+                self.calls += 1
+                return Response()
+
+        guarded = _guarded_session_type(Transport)()
+        with self.assertRaises(Exception) as raised:
+            guarded.request("GET", "https://fixture.invalid/chart")
+        self.assertEqual(type(raised.exception).__name__, "YFRateLimitError")
+        self.assertEqual(guarded.calls, 1)
 
     def test_aggregate_uses_ohlc_and_per_bar_volume_without_imputation(self):
         rows = bars(now=NOW, count=5)
@@ -219,10 +322,93 @@ class RouterTests(unittest.TestCase):
         self.router.cycle(self.storage)
         self.assertNotIn("BBL", self.primary.fetch.call_args.args[0])
 
-    def test_rate_limit_uses_five_minute_cooldown(self):
-        self.primary.fetch.side_effect = lambda symbols: {"bars": {}, "errors": {s: "rate_limit" for s in symbols}, "invalid_rows": {}}
+    @patch("src.live_fetcher.market_data.provider_router.fetch_once")
+    def test_rate_limit_uses_five_minute_cooldown(self, fallback_fetch):
+        self.primary.fetch.side_effect = lambda symbols: {"bars": {}, "errors": {"ADVANC": "rate_limit"},
+                                                          "invalid_rows": {}, "batch_error": "rate_limit"}
+        fallback_fetch.return_value = {"symbols": {}}
         self.router.cycle(self.storage)
-        self.assertEqual(self.router.state["BBL"]["retry_at"], self.now + timedelta(minutes=5))
+        self.assertEqual(self.router.state["ADVANC"]["retry_at"], self.now + timedelta(minutes=5))
+        self.assertEqual(self.router.provider_retry_at, self.now + timedelta(minutes=5))
+        self.now += timedelta(seconds=179)
+        self.router.cycle(self.storage)
+        self.assertEqual(self.primary.fetch.call_count, 1)
+        self.now += timedelta(seconds=121)
+        self.router.cycle(self.storage)
+        self.assertEqual(self.primary.fetch.call_count, 2)
+
+    @patch("src.live_fetcher.market_data.provider_router.fetch_once")
+    def test_repeated_429_backs_off_then_success_clears_provider_cooldown(self, fallback_fetch):
+        limited = {"bars": {}, "errors": {s: "rate_limit" for s in SYMBOLS},
+                   "invalid_rows": {}, "batch_error": "rate_limit"}
+        recovered = {"bars": {s: bars(s, self.now) for s in SYMBOLS}, "errors": {}, "invalid_rows": {}}
+        self.primary.fetch.side_effect = [limited, limited, recovered]
+        fallback_fetch.return_value = {"symbols": {}}
+
+        self.router.cycle(self.storage)
+        self.assertEqual(self.router.provider_retry_at, self.now + timedelta(seconds=300))
+        self.now += timedelta(seconds=300)
+        self.router.cycle(self.storage)
+        self.assertEqual(self.router.provider_retry_at, self.now + timedelta(seconds=600))
+        self.now += timedelta(seconds=600)
+        result = self.router.cycle(self.storage)
+
+        self.assertIsNone(self.router.provider_retry_at)
+        self.assertEqual(self.router.provider_failures, 0)
+        self.assertEqual(result["symbols_ok"], len(SYMBOLS))
+
+    @patch("src.live_fetcher.market_data.provider_router.fetch_once")
+    def test_batch_429_applies_to_every_symbol_and_fallback_threshold(self, fallback_fetch):
+        self.config["failure_threshold"] = 1
+        self.primary.fetch.side_effect = None
+        self.primary.fetch.return_value = {"bars": {}, "errors": {"ADVANC": "rate_limit"},
+                                           "invalid_rows": {}, "batch_error": "rate_limit"}
+        fallback_fetch.return_value = {"symbols": {}}
+        self.router.cycle(self.storage)
+        self.assertTrue(self.router.state["ADVANC"]["fallback"])
+        self.assertFalse(any(self.router.state[s]["fallback"] for s in SYMBOLS if s != "ADVANC"))
+        fallback_fetch.assert_called_once()
+        self.assertEqual(fallback_fetch.call_args.kwargs["symbols"], ("ADVANC",))
+
+    @patch("src.live_fetcher.market_data.provider_router.fetch_once")
+    def test_partial_batch_429_preserves_prior_success_and_skips_unattempted_symbols(self, fallback_fetch):
+        self.config["failure_threshold"] = 1
+        self.primary.fetch.side_effect = None
+        self.primary.fetch.return_value = {
+            "bars": {"ADVANC": bars("ADVANC", self.now)},
+            "errors": {"KBANK": "rate_limit"}, "invalid_rows": {"ADVANC": 0},
+            "batch_error": "rate_limit",
+        }
+        fallback_fetch.return_value = {"symbols": {}}
+
+        result = self.router.cycle(self.storage)
+
+        self.assertEqual(self.router.state["ADVANC"]["failures"], 0)
+        self.assertEqual(self.router.state["ADVANC"]["successes"], 1)
+        self.assertEqual(self.router.state["KBANK"]["error"], "rate_limit")
+        self.assertEqual(self.router.state["BBL"]["failures"], 0)
+        self.assertIsNotNone(self.router.provider_retry_at)
+        fallback_fetch.assert_called_once()
+        self.assertEqual(fallback_fetch.call_args.kwargs["symbols"], ("KBANK",))
+        self.assertEqual(result["symbols"]["BBL"]["primary_error"], None)
+
+    def test_storage_failure_does_not_confirm_cursor_and_recovery_refetches(self):
+        history = Mock(side_effect=lambda *_args, **_kwargs: frame(["2026-10-19 10:29"]))
+        primary = YahooSource(history=history, clock=lambda: self.now)
+        storage = Mock()
+        storage.append_provider_bars.side_effect = [StorageError("fixture"), 1]
+        router = ProviderRouter(primary, self.fallback, settings=self.config, clock=lambda: self.now)
+
+        with self.assertRaises(StorageError):
+            router.cycle(storage)
+        self.assertEqual(primary._last_bar_at, {})
+        self.now += timedelta(minutes=6)
+        router.cycle(storage)
+
+        self.assertEqual(history.call_count, len(SYMBOLS) * 2)
+        self.assertEqual(history.call_args_list[len(SYMBOLS)].kwargs["start"],
+                         datetime(2026, 10, 19, 9, 55, tzinfo=THAI))
+        self.assertEqual(set(primary._last_bar_at), set(SYMBOLS))
 
     def test_failed_subset_does_not_write_failure_records_for_other_symbols(self):
         source = Mock(source_id="settrade_web", api_key="")
@@ -234,6 +420,13 @@ class RouterTests(unittest.TestCase):
 
 
 class ScheduleAndApiTests(unittest.TestCase):
+    def test_live_poll_interval_is_180_seconds(self):
+        self.assertEqual(load_settings()["poll_seconds"], 180)
+
+    def test_collector_status_preserves_settrade_minute_schedule(self):
+        self.assertEqual(CollectorStatus(mode="settrade").snapshot()["poll_interval_seconds"], 60)
+        self.assertEqual(CollectorStatus(mode="hybrid").snapshot()["poll_interval_seconds"], 180)
+
     def test_weekend_calendar_and_session_drain(self):
         calendar, config = load_calendar(), load_settings()
         weekend = NOW.replace(day=17)
@@ -268,6 +461,30 @@ class ScheduleAndApiTests(unittest.TestCase):
         self.assertEqual(len(calls), 6)
         self.assertTrue(all(call.args[0] == "GET" for call in calls))
         self.assertEqual(calls[-1].args[1], "market_bars_1m_latest")
+
+    def test_livez_exposes_sanitized_source_429_and_emits_structured_access_log(self):
+        status = CollectorStatus(mode="hybrid")
+        cooldown = (NOW + timedelta(minutes=5)).isoformat()
+        status.observe({"record_type": "collection_cycle", "status": "partial", "symbols_ok": 0,
+                        "symbols_error": 7, "provider_cooldown_until": cooldown,
+                        "symbols": {"ADVANC": {"primary_error": "rate_limit", "status": "NO_DATA"}}})
+        server = make_server(status, host="127.0.0.1", port=0)
+        worker = Thread(target=server.serve_forever, daemon=True)
+        worker.start()
+        try:
+            with self.assertLogs("src.live_fetcher.operations.collector_host", level="INFO") as captured:
+                body = urlopen(f"http://127.0.0.1:{server.server_address[1]}/livez?secret=must-not-log").read().decode()
+            payload = json.loads(body)
+            self.assertEqual(payload["last_source_errors"], ["rate_limit"])
+            self.assertEqual(payload["provider_cooldown_until"], cooldown)
+            log = json.loads(captured.output[0].split(":", 2)[2])
+            self.assertEqual((log["event"], log["route"], log["status"]), ("http_access", "/livez", 200))
+            self.assertNotIn("must-not-log", captured.output[0])
+            self.assertNotIn("SUPABASE_SERVICE_ROLE_KEY", captured.output[0])
+        finally:
+            server.shutdown()
+            server.server_close()
+            worker.join(timeout=2)
 
     def test_storage_outage_is_reported_and_retried_without_abandoning_worker(self):
         clock = [NOW]

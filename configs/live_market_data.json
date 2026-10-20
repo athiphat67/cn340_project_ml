@@ -1,5 +1,5 @@
 {
-  "poll_seconds": 60,
+  "poll_seconds": 180,
   "request_timeout_seconds": 10,
   "max_yahoo_lag_seconds": 1200,
   "failure_threshold": 2,

@@ -9,18 +9,22 @@ import json
 import logging
 import os
 import threading
+from time import perf_counter
 from typing import Any, Callable
 
 from .collect_settrade import STOP_EXIT_CODE, run_continuous
 from ..market_data.supabase_storage import StorageError, SupabaseStorage
+from ..market_data.feed_policy import load_settings
 from ..prediction.trading_calendar import CalendarError, load_calendar
 
 
 class CollectorStatus:
-    def __init__(self, *, mode: str = "settrade") -> None:
+    def __init__(self, *, mode: str = "settrade", poll_interval_seconds: int | None = None) -> None:
         self._lock = threading.Lock()
         self._values: dict[str, Any] = {
-            "source": "hybrid" if mode == "hybrid" else "settrade_web", "state": "starting", "poll_interval_seconds": 60,
+            "source": "hybrid" if mode == "hybrid" else "settrade_web", "state": "starting",
+            "poll_interval_seconds": poll_interval_seconds if poll_interval_seconds is not None
+            else load_settings()["poll_seconds"] if mode == "hybrid" else 60,
             "started_at": datetime.now(UTC).isoformat(), "last_cycle_at": None,
             "last_success_at": None, "next_start": None,
         }
@@ -38,8 +42,9 @@ class CollectorStatus:
                 if event.get("symbols_ok", 0) > 0:
                     self._values["last_success_at"] = now
                 self._values["browser_circuit_open"] = event.get("browser_circuit_open", False)
+                self._values["provider_cooldown_until"] = event.get("provider_cooldown_until")
                 self._values["symbols"] = {
-                    symbol: {key: item.get(key) for key in ("status", "source", "mode", "fallback_active", "invalid_rows")}
+                    symbol: {key: item.get(key) for key in ("status", "source", "mode", "fallback_active", "invalid_rows", "primary_error")}
                     for symbol, item in event.get("symbols", {}).items()
                     if symbol in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB"} and isinstance(item, dict)
                 }
@@ -73,20 +78,46 @@ def run_worker(status: CollectorStatus, storage: SupabaseStorage, *, calendar, r
 def make_server(status: CollectorStatus, *, host: str = "0.0.0.0", port: int = 7860) -> ThreadingHTTPServer:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self) -> None:
-            if self.path not in {"/", "/livez", "/health"}:
+            started = perf_counter()
+            route = self.path.split("?", 1)[0]
+            if route not in {"/", "/livez", "/health"}:
                 self.send_error(404)
+                self._access_log(404, started)
                 return
             state = status.snapshot()
             active = state["state"] in {"starting", "waiting", "collecting"} and state.get("status") != "storage_error"
             # Liveness stays up after a source stop, so host health checks cannot reset its circuit.
-            payload = {"status": "running", "collector_state": state["state"]} if self.path != "/health" else state
+            if route == "/health":
+                payload = state
+            elif route == "/livez":
+                errors = sorted({item.get("primary_error") for item in state.get("symbols", {}).values()
+                                 if item.get("primary_error")})
+                payload = {"status": "running", "collector_state": state["state"],
+                           "last_cycle_at": state.get("last_cycle_at"),
+                           "last_source_errors": errors,
+                           "provider_cooldown_until": state.get("provider_cooldown_until")}
+            else:
+                payload = {"status": "running", "collector_state": state["state"]}
             body = json.dumps(payload, separators=(",", ":")).encode()
-            self.send_response(200 if self.path != "/health" or active else 503)
+            code = 200 if route != "/health" or active else 503
+            self.send_response(code)
             self.send_header("Content-Type", "application/json; charset=utf-8")
             self.send_header("Cache-Control", "no-store")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
             self.wfile.write(body)
+            self._access_log(code, started)
+
+        def _access_log(self, status_code: int, started: float) -> None:
+            # Log only a fixed route label and response metadata; never headers,
+            # query parameters, client address, request body, or credentials.
+            safe_route = self.path.split("?", 1)[0]
+            if safe_route not in {"/", "/livez", "/health"}:
+                safe_route = "/<unknown>"
+            logging.getLogger(__name__).info(json.dumps({
+                "event": "http_access", "method": "GET", "route": safe_route,
+                "status": status_code, "duration_ms": round((perf_counter() - started) * 1000, 2),
+            }, separators=(",", ":")))
 
         def log_message(self, *_args: Any) -> None:
             pass
@@ -134,7 +165,8 @@ def main() -> None:
         report = check_storage(storage, mode=args.collector)
         print(json.dumps(report, separators=(",", ":")))
         raise SystemExit(0 if report["ready"] else STOP_EXIT_CODE)
-    status = CollectorStatus(mode=args.collector)
+    status = CollectorStatus(mode=args.collector, poll_interval_seconds=(
+        load_settings()["poll_seconds"] if args.collector == "hybrid" else 60))
     server = make_server(status, port=args.port)
     threading.Thread(target=run_worker, args=(status, storage), kwargs={"calendar": calendar, "mode": args.collector}, daemon=True).start()
     try:

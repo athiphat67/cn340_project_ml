@@ -73,9 +73,14 @@ later consumed approximately 7 GiB, and some batches took several minutes.
 
 The follow-up changes keep Chromium running but create and close one page per
 quote attempt, including error paths. Bounded retries and the latched source
-circuit remain unchanged. Yahoo now requests `period=5d` because a live `1d`
-request returned no rows while `5d` contained current-day bars. Normalization
-still excludes other dates, forming bars and invalid OHLCV. A real read-only
+circuit remain unchanged. Yahoo now polls every 180 seconds, requests from the
+current trading-day start on a cold start, then resumes from the latest
+successfully stored minute with a five-minute overlap. The cursor advances only
+after storage confirms the append. This keeps recent revisions visible while
+avoiding repeated five-day history requests. Symbols are requested sequentially;
+a crumb or chart HTTP 429 ends the batch immediately and the router applies a
+provider-wide cooldown, extended exponentially on repeated 429 responses.
+Normalization still excludes other dates, forming bars and invalid OHLCV. A real read-only
 preview found current-day bars for all seven symbols with zero rejected rows.
 Some returned bars were older than the existing 20-minute freshness threshold;
 they remain degraded/stale and do not disable the browser fallback or become
@@ -526,7 +531,11 @@ on the approved host. The host's `PORT` is respected.
 | `/livez` or `/` | HTTP process is responding; no database request is made |
 | `/health` | Collector state, last cycle/success times, counts, next start; HTTP 503 when the worker has stopped |
 
-Use `/livez` for the platform's health check. A source circuit stop must not
+Use `/livez` for the platform's health check. Its response includes sanitized
+source error categories and provider cooldown expiry, so a cron service that
+stores response bodies can show whether Yahoo returned a 429. HTTP access logs
+are structured and contain only route, method, status, and elapsed time; they
+omit query strings, headers, client addresses, and bodies. A source circuit stop must not
 trigger platform restarts that immediately retry the blocked source. Use
 `/health` for monitoring; a live web process is not proof of fresh stored data.
 Unexpected worker failures also require inspection and manual restart in this
