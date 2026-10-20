@@ -22,7 +22,7 @@
 - **โค้ด:** `pipeline/final.py` (history `s_cnn` + fit CNN ครั้งสุดท้าย → `registries/`) · `pipeline/score_test.py` (ประตูเวลา 2026-11-20 16:40, เช็ก sha256, ใช้ `v82a.stage2` เดิม + โมเดลสำรองไม่มี book + ราคากลาง) · `load.py` อ่าน config จาก `TASK3_V8_CONFIG` ได้ (ค่าเริ่มต้น m1.yaml เหมือนเดิม) · `configs/m5.yaml` · test `tests/test_task3_v8_final.py` 3 ข้อ · test v8 ทั้งหมดผ่าน 51 ข้อ
 - **`final.py` (~20 นาที):** history 4,105 แถว 155 fit ตรงกับ run `v8-v82a-20261020-b` ทุกแถว (3,567 แถวที่มีค่า, ต่างมากสุด 0.0) · fit สุดท้าย origin 2026-09-04, label ถึง 2026-08-28, fit 3,254 แถว (origin 2017-11-23 → 2024-11-26), validation 829 แถว (2024-12-04 → 2026-08-27) · epoch ที่เลือก 12, 15, 14, 15, 18 (ไม่ใช่ 0) · sha256 `final_cnn.pt` e7ac2e6b… · `final_s1_history.parquet` 0e3fd589…
 - **smoke run `v8-m4-smoke-20261021-a`** (ช่วงเคยเห็น, dev config, CNN เคยเห็นแถวเหล่านี้แล้ว → ตัวเลขไม่มีความหมาย): เดินครบ 499 แถว · 8 แถวไม่มี SETSMART → โค้ดเลือกโมเดลสำรองตามกฎ · CW ของ GBM เป็น NaN เพราะ λ = 0 ทุกวัน (ค่าทาย = B0+XD) ตามที่รู้จาก v8.2a
-- **pre-registration:** [08_PREREGISTRATION](08_PREREGISTRATION.md) · รอเจ้าของอนุมัติก่อนติด tag `v8-prereg` และ push
+- **pre-registration:** [08_PREREGISTRATION](08_PREREGISTRATION.md) · เจ้าของอนุมัติ 2026-10-21 → tag `v8-prereg` + push
 
 ## 2026-10-20 · M3 รอบ v8.2b ภาพแบบอื่น (H7 สำรวจ) · เลือกบนช่วงเลือกและล็อก
 
