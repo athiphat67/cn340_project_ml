@@ -1,6 +1,6 @@
 # Task 3 v8 — ทายราคาปิดพรุ่งนี้ด้วยข้อมูลถึงตอนราคาปิดวันนี้ + CNN ที่ทายความผันผวน
 
-- **Status:** M0 (ออกแบบ) **DONE** 2026-10-20 · decision K01–K23 `LOCKED` ทั้งหมด ([DECISIONS](docs/DECISIONS.md)) · M1 (ข้อมูลและ feature store + test กันรั่ว) **DONE** 2026-10-20 (Opus review ไม่พบการรั่ว) ([รายงาน M1](docs/reports/02_M1_DATA_REPORT.md)) · ถัดไป M2
+- **Status:** M0 (ออกแบบ) **DONE** 2026-10-20 · decision K01–K23 `LOCKED` ทั้งหมด ([DECISIONS](docs/DECISIONS.md)) · M1 (ข้อมูลและ feature store + test กันรั่ว) **DONE** 2026-10-20 (Opus review ไม่พบการรั่ว) ([รายงาน M1](docs/reports/02_M1_DATA_REPORT.md)) · M2 (walk-forward engine + R0) **DONE** 2026-10-20 ([รายงาน M2](docs/reports/03_M2_BASELINES.md)) · ถัดไป: อัปเดตอาจารย์ 2026-10-26 แล้ว M3 (v8.3)
 - **Symbols:** KBANK, ADVANC
 - **วันสำคัญ:** อัปเดตอาจารย์ 2026-10-26 · ล็อกโมเดล ≤ 2026-11-16 · ชุดทดสอบเปิดหลังตลาดปิด 2026-11-20
 - **กฎสำหรับ agent:** [AGENTS.md](AGENTS.md)

@@ -39,7 +39,7 @@
 | Process | สร้าง origin + label → walk-forward ทุก step → ค่าทายต่อ origin → แปลงเป็นราคา → metric |
 | Model | B0 · B0+XD · N0-OLS (11 พารามิเตอร์ + intercept หุ้น) · log-HAR (ชั้น 1) · GARCH(1,1) ต่อหุ้น (ชั้น 1) · log-HAR fit ทุกไตรมาส (ดูผลของความถี่ fit) |
 | Training | OLS ปิดรูป · GARCH ด้วย MLE ผ่าน `scipy.optimize` (venv ไม่มี `arch` ไม่เพิ่ม dependency) |
-| Tuning | interval ของ RV ใน N0 และ log-HAR: {1, 5, 10, 15, 30} นาที · เลือกตัวเดียวด้วย QLIKE ของ log-HAR บนช่วงเลือก (เป้าหมายความผันผวน noise น้อยกว่า RMSE ราคา) · λ ของ N0-OLS ตาม K20 |
+| Tuning | interval ของ RV ใน N0 และ log-HAR: {1, 5, 10, 15, 30} นาที · เลือกตัวเดียวบนช่วงเลือก (origin 2019–2022) โดยให้ log-HAR ของทุก Δ ทายเป้าเดียวกันคือ y² ของวันถัดไป ใช้ loss `y²/v̂ + log v̂` บนแถวที่ทุก Δ มีร่วมกัน · (แก้ 2026-10-20 จากเดิม QLIKE บนเป้า v ของแต่ละ Δ ซึ่งเลือก 1 นาทีเพราะเป้า 1 นาทีทายง่ายจาก bounce — ดู DECISIONS) · λ ของ N0-OLS ตาม K20 |
 | Output | ตาราง metric ครบ (PROTOCOL §5) ทุกช่วง · `predictions.parquet` (origin, หุ้น, ŷ, Ĉ, ช่วง) |
 | ตัวเทียบ | — |
 | เกณฑ์ | N0-OLS กลายเป็น "โมเดลปัจจุบัน" ตัวแรกเสมอ แม้แพ้ B0+XD (รายงานตามจริง) |

@@ -18,20 +18,11 @@ import numpy as np
 import pandas as pd
 
 from src.task3.versions8.pipeline.data_phase import CUTOFF, ONE_MIN
+from src.task3.versions8.pipeline.evaluate import tick_size  # noqa: F401  (also imported by tests)
 
 SETSMART = Path("data/processed/setsmart_historical_trading/20260829T160000000000Z")
 SYMBOLS = ("KBANK", "ADVANC")
 DEV_END = date(2025, 8, 25)  # last row of the v5 development snapshot
-# SET tick bands (price upper bound, tick); a price on a band's upper edge takes the next band's tick.
-TICKS = ((2, 0.01), (5, 0.02), (10, 0.05), (25, 0.10), (100, 0.25), (200, 0.50), (400, 1.00), (np.inf, 2.00))
-
-
-def tick_size(price: np.ndarray) -> np.ndarray:
-    """SET tick of each price (same bands as versions3 `TICK_BANDS`)."""
-    uppers = np.array([u for u, _ in TICKS])
-    price = np.asarray(price, dtype=float)
-    ticks = np.array([t for _, t in TICKS])[np.minimum(np.searchsorted(uppers, price, side="right"), len(TICKS) - 1)]
-    return np.where(np.isnan(price), np.nan, ticks)
 
 
 def load(symbol: str) -> pd.DataFrame:
