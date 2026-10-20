@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -32,6 +33,7 @@ GRID = ((600, 750), (870, 990))        # minutes of day [start, end) of the two 
 EPS = 1e-10
 MAX_EPOCHS, PATIENCE, BATCH, CLIP = 200, 20, 64, 1.0
 VAL_SHARE, VAL_GAP = 0.2, 5
+MIN_NORM_ROWS = 50                     # v8.2c: fewer fit rows of a stock than this -> pooled normalising constants
 MAX_LEN = 5                            # longest input (days); rows need this many days so every config scores the same rows
 
 
@@ -60,9 +62,9 @@ def slots(delta: int) -> np.ndarray:
     return np.concatenate([np.arange(a, b, delta) for a, b in GRID])
 
 
-def day_series(symbol: str, delta: int) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]:
+def day_series(symbol: str, delta: int, store_dir: Path | None = None) -> tuple[pd.DatetimeIndex, np.ndarray, np.ndarray]:
     """Per trading day with any bar: returns and volume shares on the fixed grid, shape (days, slots)."""
-    b = pd.read_parquet(load.ROOT / load.cfg()["store"] / f"bars_{symbol}_{delta}m.parquet")
+    b = pd.read_parquet((store_dir or load.ROOT / load.cfg()["store"]) / f"bars_{symbol}_{delta}m.parquet")
     s = slots(delta)
     b = b[b["bucket"].isin(s)]
     ret = b.pivot_table(index="trade_date", columns="bucket", values="ret", aggfunc="first").reindex(columns=s).fillna(0.0)
@@ -87,11 +89,11 @@ def stack_days(x: np.ndarray, days: int) -> np.ndarray:
     return out
 
 
-def build_inputs(cfg: Config, symbols: list[str]) -> dict[tuple[str, pd.Timestamp], np.ndarray]:
+def build_inputs(cfg: Config, symbols: list[str], store_dir: Path | None = None) -> dict[tuple[str, pd.Timestamp], np.ndarray]:
     """Unnormalised input of every (stock, day) that has MAX_LEN days of history."""
     out = {}
     for s in symbols:
-        dates, ret, share = day_series(s, cfg.delta)
+        dates, ret, share = day_series(s, cfg.delta, store_dir)
         if cfg.kind == "raw":
             x = np.stack([ret, np.abs(ret), share], axis=1).astype(np.float32)                 # (days, 3, slots)
             ok = np.arange(len(dates)) >= MAX_LEN - 1
@@ -163,7 +165,7 @@ def normaliser(x: np.ndarray, kind: str) -> tuple[np.ndarray, np.ndarray]:
     return mu, np.where(sd > 0, sd, 1.0)
 
 
-def train_one(x_fit, h_fit, v_fit, x_val, h_val, v_val, cfg: Config, seed: int) -> tuple[Net, dict]:
+def train_one(x_fit, h_fit, v_fit, x_val, h_val, v_val, cfg: Config, seed: int, batch: int = BATCH) -> tuple[Net, dict]:
     torch.manual_seed(seed)
     net = Net(x_fit.shape[1], cfg)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr, weight_decay=cfg.wd)
@@ -177,7 +179,7 @@ def train_one(x_fit, h_fit, v_fit, x_val, h_val, v_val, cfg: Config, seed: int) 
         best_state = {k: t.clone() for k, t in net.state_dict().items()}
     for epoch in range(1, MAX_EPOCHS + 1):
         net.train()
-        for idx in torch.randperm(len(xf), generator=gen).split(BATCH):
+        for idx in torch.randperm(len(xf), generator=gen).split(batch):
             opt.zero_grad()
             loss = qlike_loss(hf[idx] + net(xf[idx]), vf[idx])
             loss.backward()
@@ -215,9 +217,12 @@ def fit_dates(rows: pd.DataFrame, lo: str, hi: str, every: str) -> list[pd.Times
 
 
 def walk_forward(rows: pd.DataFrame, calendar: np.ndarray, inputs: dict, cfg: Config, starts: list[pd.Timestamp],
-                 end: pd.Timestamp, seeds: list[int], predict_rows: pd.DataFrame | None = None) -> tuple[pd.DataFrame, list[dict]]:
+                 end: pd.Timestamp, seeds: list[int], predict_rows: pd.DataFrame | None = None, batch: int = BATCH,
+                 norm_by_stock: bool = False) -> tuple[pd.DataFrame, list[dict]]:
     """Fit at each start date on rows whose label is known at the purge cut; predict origins until the next start
-    (the last block runs to `end`) on `predict_rows` (default: `rows`). Returns per (stock, date, seed) g and a log per fit."""
+    (the last block runs to `end`) on `predict_rows` (default: `rows`). Returns per (stock, date, seed) g and a log per fit.
+    `norm_by_stock` (v8.2c panel): each stock's input is normalised with its own fit rows (pooled fit rows when a stock
+    has fewer than MIN_NORM_ROWS of them)."""
     has = lambda r: r[[(s, d) in inputs for s, d in zip(r["stock"], r["date"])]]
     rows = has(rows)
     targets = rows if predict_rows is None else has(predict_rows)
@@ -231,13 +236,26 @@ def walk_forward(rows: pd.DataFrame, calendar: np.ndarray, inputs: dict, cfg: Co
         fit, val = split_fit_val(train, calendar)
         X = lambda r: np.stack([inputs[(s, d)] for s, d in zip(r["stock"], r["date"])])
         x_fit, x_val, x_sc = X(fit), X(val), X(score)
-        mu, sd = normaliser(x_fit, cfg.kind)
-        nz = lambda a: ((a - mu) / sd).astype(np.float32)
+        pooled = normaliser(x_fit, cfg.kind)
+        by_stock = {s: normaliser(x_fit[(fit["stock"] == s).to_numpy()], cfg.kind) for s in fit["stock"].unique()
+                    if norm_by_stock and (fit["stock"] == s).sum() >= MIN_NORM_ROWS}
+
+        def nz(a: np.ndarray, r: pd.DataFrame) -> np.ndarray:
+            if not by_stock:
+                return ((a - pooled[0]) / pooled[1]).astype(np.float32)
+            out = np.empty(a.shape, dtype=np.float32)
+            for s in r["stock"].unique():
+                sel = (r["stock"] == s).to_numpy()
+                mu, sd = by_stock.get(s, pooled)
+                out[sel] = (a[sel] - mu) / sd
+            return out
+
+        xf_n, xv_n, xs_n = nz(x_fit, fit), nz(x_val, val), nz(x_sc, score)
         for seed in seeds:
-            net, info = train_one(nz(x_fit), fit["h_har"].to_numpy(), fit["v"].to_numpy(),
-                                  nz(x_val), val["h_har"].to_numpy(), val["v"].to_numpy(), cfg, seed)
+            net, info = train_one(xf_n, fit["h_har"].to_numpy(), fit["v"].to_numpy(),
+                                  xv_n, val["h_har"].to_numpy(), val["v"].to_numpy(), cfg, seed, batch)
             with torch.no_grad():
-                g = net(torch.from_numpy(nz(x_sc))).numpy()
+                g = net(torch.from_numpy(xs_n)).numpy()
             preds.append(pd.DataFrame({"stock": score["stock"].to_numpy(), "date": score["date"].to_numpy(), "seed": seed, "g": g}))
             log.append({"fit_date": str(f0.date()), "seed": seed, "fit_rows": len(fit), "val_rows": len(val), **info})
     return pd.concat(preds, ignore_index=True), log

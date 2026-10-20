@@ -70,3 +70,30 @@ def test_validation_block_is_the_last_fifth_after_a_five_session_gap():
     v0 = val["date"].min()
     assert val["date"].nunique() == pytest.approx(0.2 * train["date"].nunique(), abs=1)
     assert fit["label_date"].max() <= pd.Timestamp(cnn.linear.cut_date(cal, v0, 5))
+
+
+def test_per_stock_normalisation_uses_each_stocks_own_fit_rows(monkeypatch):
+    monkeypatch.setattr(cnn, "MAX_EPOCHS", 3)
+    cnn.torch_single_thread()
+    rows, cal, inputs = synthetic()
+    start, end = pd.Timestamp(cal[300]), pd.Timestamp(cal[309])
+    shifted = {(s, d): x + (100.0 if s == "ADVANC" else 0.0) for (s, d), x in inputs.items()}   # a level shift per stock
+    a, _ = cnn.walk_forward(rows, cal, inputs, cnn.Config(), [start], end, [0], norm_by_stock=True)
+    b, _ = cnn.walk_forward(rows, cal, shifted, cnn.Config(), [start], end, [0], norm_by_stock=True)
+    assert np.allclose(a["g"], b["g"], atol=1e-5)          # per-stock constants remove a per-stock level entirely
+
+
+PEER_STORE = cnn.load.ROOT / "data/final_data/task3-v8-peer-store"
+
+
+@pytest.mark.skipif(not (PEER_STORE / "manifest.json").exists(), reason="peer store not built")
+def test_T5_peer_store_and_peer_dividend_dates_stop_before_the_test_window():
+    from src.task3.versions8.pipeline import peers
+    blocked = pd.Timestamp(cnn.load.blocked_from())
+    for s in peers.PEERS:
+        r = pd.read_parquet(PEER_STORE / f"rows_{s}.parquet")
+        b = pd.read_parquet(PEER_STORE / f"bars_{s}_1m.parquet", columns=["trade_date"])
+        assert r["date"].max() < blocked and r["label_date"].max() < blocked
+        assert r.loc[r["ok_v"], "date"].max() <= pd.Timestamp(cnn.load.cfg()["last_origin"])
+        assert pd.to_datetime(b["trade_date"]).max() < blocked
+        assert max(peers.xd_dates(s)) < blocked.date()

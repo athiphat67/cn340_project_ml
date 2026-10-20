@@ -200,50 +200,10 @@ def gbm_walk_forward(panel, feats: list[str], ok: str) -> pd.DataFrame:
     return oos
 
 
-def confirm(run_id: str, out_root: Path, tune_run: str, last: pd.Timestamp = LAST_ORIGIN) -> dict:
-    """Stage 1 refit each quarter 2019 -> `last` with the tuned spectrogram and raw configs, then stage 2. `last` earlier
-    than LAST_ORIGIN is the dry run before the lock (no confirm row is read)."""
-    t0 = time.time()
-    out = out_root / run_id
-    out.mkdir(parents=True, exist_ok=True)
-    table = pd.read_csv(out_root / tune_run / "configs.csv")
-    spec_cfg = cfg_from_row(table[table["kind"] == "spec"].loc[lambda d: d["qlike"].idxmin()])
-    raw_cfg = cfg_from_row(table[table["kind"] == "raw"].loc[lambda d: d["qlike"].idxmin()])
-    rows, calendar, pred_rows = cnn.stage1_rows(with_predict_rows=True)
-    rows, pred_rows = rows[rows["date"] <= last], pred_rows[pred_rows["date"] <= last]
-    starts = cnn.fit_dates(pred_rows, SELECT[0], str(last.date()), "Q")
-    with get_context("spawn").Pool(2, initializer=_init, initargs=(rows, calendar)) as pool:
-        res = pool.map(_run_wf, [(spec_cfg, starts, pred_rows, last), (raw_cfg, starts, pred_rows, last)])
-    s1 = pred_rows[["stock", "date", "segment", "h_har"]].copy()
-    logs = {}
-    for kind, preds, log in res:
-        preds.assign(kind=kind).to_parquet(out / f"stage1_predictions_{kind}.parquet", index=False)
-        g = preds.groupby(["stock", "date"])["g"].agg(["mean", "std"]).reset_index()
-        s1 = s1.merge(g.rename(columns={"mean": f"g_{kind}", "std": f"g_sd_{kind}"}), on=["stock", "date"], how="left")
-        logs[kind] = log
-    s1["s_har"] = s1["h_har"]
-    s1["s_cnn"] = s1["h_har"] + s1["g_spec"]
-    s1["s_raw"] = s1["h_har"] + s1["g_raw"]
-
-    # stage 1 scoring: variance rows (ok_v), GARCH from R0 for reference
-    var = rows[["stock", "date", "segment", "v"]].merge(s1[["stock", "date", "s_har", "s_cnn", "s_raw"]], on=["stock", "date"]).dropna()
-    r0v = pd.read_parquet(out_root / "v8-r0-20261020-b" / "predictions_variance.parquet")[["stock", "date", "GARCH(1,1)"]]
-    var = var.merge(r0v, on=["stock", "date"], how="left")
-    for c in ("s_har", "s_cnn", "s_raw"):
-        var["v_" + c] = np.exp(var[c])
-    metrics = {"configs": {"spec": spec_cfg.name(), "raw": raw_cfg.name()}, "fit_starts": [str(d.date()) for d in starts],
-               "stage1": {}, "stage1_garch": {}, "stage2": {}, "stage2_vs_a": {}, "stage2_vs_B0+XD": {}, "slopes": {}, "seed_sd_g": {}}
-    segs = [s for s in ("select", "confirm", "reuse") if (var["segment"] == s).any()]
-    for seg in segs:
-        r = var[var["segment"] == seg].reset_index(drop=True)
-        metrics["stage1"][seg] = stage1_table(r, {"log-HAR": "v_s_har", "CNN spectrogram": "v_s_cnn", "CNN raw 5m": "v_s_raw"}, "log-HAR")
-        metrics["stage1"][seg]["H4 spectrogram vs raw"] = one_sided_dm(ev.qlike(r["v"], r["v_s_cnn"]), ev.qlike(r["v"], r["v_s_raw"]), r["date"].to_numpy())
-        rg = r.dropna(subset=["GARCH(1,1)"])
-        metrics["stage1_garch"][seg] = {"rows": len(rg), "qlike_garch": float(ev.qlike(rg["v"], rg["GARCH(1,1)"]).mean()),
-                                        "qlike_cnn": float(ev.qlike(rg["v"], rg["v_s_cnn"]).mean())}
-        metrics["seed_sd_g"][seg] = {k: float(s1.loc[s1["segment"] == seg, f"g_sd_{k}"].mean()) for k in ("spec", "raw")}
-
-    # stage 2: price layer on the current model of cutoff A (N0 + close_side, filled 0 before 2021 + has_book)
+def stage2(s1: pd.DataFrame, last: pd.Timestamp, segs: list[str]) -> tuple[dict, pd.DataFrame]:
+    """Price layer on the current model of cutoff A (N0 + close_side, filled 0 before 2021 + has_book): (a) current,
+    (b) + s_har terms, (c) + s_cnn terms, GBM on (c). `s1`: stock, date, s_har, s_cnn."""
+    metrics = {"stage2": {}, "stage2_vs_a": {}, "stage2_vs_B0+XD": {}, "slopes": {}}
     panel = v80.add_close_side(linear.load_panel(cnn.TARGET_DELTA))
     p = panel.rows[panel.rows["date"] <= last].reset_index(drop=True)
     p["has_book"] = p["close_side"].notna().astype(float)
@@ -279,9 +239,57 @@ def confirm(run_id: str, out_root: Path, tune_run: str, last: pd.Timestamp = LAS
         metrics["stage2_vs_B0+XD"][seg] = r0.price_metrics(sp, cols, "B0+XD")
         hi = sp["date"].max()
         models = fits["(c) + s_cnn"][1]
-        last = max(d for d in models if d <= hi)
-        train = p[p["ok_s"] & (p["label_date"] <= linear.cut_date(panel.calendar, last))]
-        metrics["slopes"][seg] = {"origin": str(last.date()), **v83.hac_coef(models[last], train, prefix="s_cnn")}
+        fit_day = max(d for d in models if d <= hi)
+        train = p[p["ok_s"] & (p["label_date"] <= linear.cut_date(panel.calendar, fit_day))]
+        metrics["slopes"][seg] = {"origin": str(fit_day.date()), **v83.hac_coef(models[fit_day], train, prefix="s_cnn")}
+    return metrics, df
+
+
+def confirm(run_id: str, out_root: Path, tune_run: str, last: pd.Timestamp = LAST_ORIGIN) -> dict:
+    """Stage 1 refit each quarter 2019 -> `last` with the tuned spectrogram and raw configs, then stage 2. `last` earlier
+    than LAST_ORIGIN is the dry run before the lock (no confirm row is read)."""
+    t0 = time.time()
+    out = out_root / run_id
+    out.mkdir(parents=True, exist_ok=True)
+    table = pd.read_csv(out_root / tune_run / "configs.csv")
+    spec_cfg = cfg_from_row(table[table["kind"] == "spec"].loc[lambda d: d["qlike"].idxmin()])
+    raw_cfg = cfg_from_row(table[table["kind"] == "raw"].loc[lambda d: d["qlike"].idxmin()])
+    rows, calendar, pred_rows = cnn.stage1_rows(with_predict_rows=True)
+    rows, pred_rows = rows[rows["date"] <= last], pred_rows[pred_rows["date"] <= last]
+    starts = cnn.fit_dates(pred_rows, SELECT[0], str(last.date()), "Q")
+    with get_context("spawn").Pool(2, initializer=_init, initargs=(rows, calendar)) as pool:
+        res = pool.map(_run_wf, [(spec_cfg, starts, pred_rows, last), (raw_cfg, starts, pred_rows, last)])
+    s1 = pred_rows[["stock", "date", "segment", "h_har"]].copy()
+    logs = {}
+    for kind, preds, log in res:
+        preds.assign(kind=kind).to_parquet(out / f"stage1_predictions_{kind}.parquet", index=False)
+        g = preds.groupby(["stock", "date"])["g"].agg(["mean", "std"]).reset_index()
+        s1 = s1.merge(g.rename(columns={"mean": f"g_{kind}", "std": f"g_sd_{kind}"}), on=["stock", "date"], how="left")
+        logs[kind] = log
+    s1["s_har"] = s1["h_har"]
+    s1["s_cnn"] = s1["h_har"] + s1["g_spec"]
+    s1["s_raw"] = s1["h_har"] + s1["g_raw"]
+
+    # stage 1 scoring: variance rows (ok_v), GARCH from R0 for reference
+    var = rows[["stock", "date", "segment", "v"]].merge(s1[["stock", "date", "s_har", "s_cnn", "s_raw"]], on=["stock", "date"]).dropna()
+    r0v = pd.read_parquet(out_root / "v8-r0-20261020-b" / "predictions_variance.parquet")[["stock", "date", "GARCH(1,1)"]]
+    var = var.merge(r0v, on=["stock", "date"], how="left")
+    for c in ("s_har", "s_cnn", "s_raw"):
+        var["v_" + c] = np.exp(var[c])
+    metrics = {"configs": {"spec": spec_cfg.name(), "raw": raw_cfg.name()}, "fit_starts": [str(d.date()) for d in starts],
+               "stage1": {}, "stage1_garch": {}, "seed_sd_g": {}}
+    segs = [s for s in ("select", "confirm", "reuse") if (var["segment"] == s).any()]
+    for seg in segs:
+        r = var[var["segment"] == seg].reset_index(drop=True)
+        metrics["stage1"][seg] = stage1_table(r, {"log-HAR": "v_s_har", "CNN spectrogram": "v_s_cnn", "CNN raw 5m": "v_s_raw"}, "log-HAR")
+        metrics["stage1"][seg]["H4 spectrogram vs raw"] = one_sided_dm(ev.qlike(r["v"], r["v_s_cnn"]), ev.qlike(r["v"], r["v_s_raw"]), r["date"].to_numpy())
+        rg = r.dropna(subset=["GARCH(1,1)"])
+        metrics["stage1_garch"][seg] = {"rows": len(rg), "qlike_garch": float(ev.qlike(rg["v"], rg["GARCH(1,1)"]).mean()),
+                                        "qlike_cnn": float(ev.qlike(rg["v"], rg["v_s_cnn"]).mean())}
+        metrics["seed_sd_g"][seg] = {k: float(s1.loc[s1["segment"] == seg, f"g_sd_{k}"].mean()) for k in ("spec", "raw")}
+
+    st2, df = stage2(s1, last, segs)
+    metrics.update(st2)
 
     s1.to_parquet(out / "stage1_by_row.parquet", index=False)
     df.to_parquet(out / "predictions_price.parquet", index=False)
