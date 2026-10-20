@@ -1,6 +1,6 @@
 # Task 3 v8 — ทายราคาปิดพรุ่งนี้ด้วยข้อมูลถึงตอนราคาปิดวันนี้ + CNN ที่ทายความผันผวน
 
-- **Status:** M0 (ออกแบบ) **DONE** 2026-10-20 · decision K01–K23 `LOCKED` ทั้งหมด ([DECISIONS](docs/DECISIONS.md)) · ถัดไป M1 (ข้อมูลและ feature store)
+- **Status:** M0 (ออกแบบ) **DONE** 2026-10-20 · decision K01–K23 `LOCKED` ทั้งหมด ([DECISIONS](docs/DECISIONS.md)) · M1 (ข้อมูลและ feature store + test กันรั่ว) **DONE** 2026-10-20 (Opus review ไม่พบการรั่ว) ([รายงาน M1](docs/reports/02_M1_DATA_REPORT.md)) · ถัดไป M2
 - **Symbols:** KBANK, ADVANC
 - **วันสำคัญ:** อัปเดตอาจารย์ 2026-10-26 · ล็อกโมเดล ≤ 2026-11-16 · ชุดทดสอบเปิดหลังตลาดปิด 2026-11-20
 - **กฎสำหรับ agent:** [AGENTS.md](AGENTS.md)
@@ -32,10 +32,13 @@
 
 | ที่อยู่ | สถานะ |
 |---|---|
-| `pipeline/` | ยังไม่มี · สร้างใน M1 |
-| `checks/` | ยังไม่มี · ย้ายสคริปต์เช็กเดิมมาใน M1 |
-| `configs/` | ยังไม่มี |
-| `data_phase.py`, `nn_numbers_check.py`, `v80_bid_offer_check.py` | โค้ดก่อน M0 · ย้ายใน M1 (K23) |
+| `pipeline/load.py` | ตัวโหลดทุกแหล่ง + ตัวกันวันที่ (K07) + sha256 |
+| `pipeline/bars.py` · `labels.py` · `features.py` · `splits.py` | แท่ง Δ นาที · origin/label/ปันผล · N0 + feature ต่อ cutoff · segment + purge |
+| `pipeline/store.py` | สร้าง feature store → `data/final_data/task3-v8-feature-store/` |
+| `pipeline/data_phase.py` | data phase ของชุด TradingView (ก่อน M0) |
+| `checks/` | `m1_data_gates.py`, `v80_bid_offer_check.py`, `nn_numbers_check.py` (สคริปต์ครั้งเดียว) |
+| `configs/m1.yaml` | แหล่งข้อมูล, วันที่ตัด, Δ, หุ้น |
+| `tests/test_task3_v8_*.py` | leakage T1 T3 T5 T6, หน่วยย่อยของ pipeline, data phase, tick |
 
 ## ความสัมพันธ์กับ version ก่อน
 

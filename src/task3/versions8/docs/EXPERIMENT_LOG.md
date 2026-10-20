@@ -10,6 +10,15 @@
 | R0 | 0 | 0 | — |
 | v8.3 · v8.0 · v8.2a · v8.2c · v8.2b · v8.1 | 0 | 0 | ยังไม่รัน |
 
+## 2026-10-20 · M1 ข้อมูลและ feature store (ไม่มีสเปกของโมเดล)
+
+- ย้าย 3 ไฟล์โค้ดเดิมเข้า `pipeline/` และ `checks/` (K23) · รัน `v80_bid_offer_check` ซ้ำ ผลตรงเดิมทุกค่า (`summary.json` เท่ากันทุกไบต์) · `nn_numbers_check` นำเข้าได้ ไม่ได้รันซ้ำ (ใช้เวลานาน ไม่มีการแก้ตรรกะ)
+- สร้าง feature store ด้วย `pipeline/store.py` · ด่านตรวจ run `v8-m1gates-20261020-a` (`artifacts/task3/v8/`) · ไม่มีการทาย ไม่มีโมเดล ไม่แตะช่วงยืนยัน
+- **ข้อมูลที่อ่าน:** แท่ง 1m ของ 18 หุ้นผ่าน loader ที่ตัด `trade_date ≥ 2026-09-05` · SETSMART, ปฏิทิน, ledger, futures รายวัน · ไม่ได้เปิดหน้า quote/NVDR ของ set.or.th (อ่านเฉพาะหน้า Trading Hours / Opening and closing price ซึ่งเป็นเอกสารกติกา สำหรับ L08)
+- **พบ:** แท่ง 09:55–09:59 และ 14:25–14:29 / 13:55–13:59 เป็นการซื้อขายต่อเนื่องหลังเวลาเปิดสุ่ม ไม่ใช่ pre-open (แก้ DATA_SPEC §3) · SETSMART ติดธง XD สองวันติดกัน · `spread_ticks` = 1 ทุกวัน · ADVANC volume ปี 2020 ของ Yahoo เป็น 100 เท่า
+- ผล test: 21 ข้อผ่าน · ใส่การรั่วตั้งใจ 7 แบบ แดงทุกแบบ
+- **Opus review (2026-10-20):** ไม่พบการรั่ว · แก้ 4 ข้อ: purge โยน error เมื่อ t0 อยู่ใน 5 session แรกของปฏิทิน (เดิมวันตัดวนไปท้ายปฏิทิน) · RV รวม open→close ของแท่งแรกแต่ละครึ่งวัน · แถว `v_Δ = 0` ไม่เข้าเป้า `v` · ตัด `spread_ticks` · สร้าง store ใหม่ + ด่านตรวจ run `v8-m1gates-20261020-b` · test 21 ข้อผ่าน · origin ที่ Δ = 30 หายน้อยลงจาก 11–19 เหลือ 3–5 แถว
+
 ## 2026-10-20 · M0 ออกแบบ v8 ใหม่ (ไม่มีการรัน)
 
 - เจ้าของสั่งออกแบบใหม่โดยไม่ยึดแบบของ v6/v7 · ตกลง cutoff, walk-forward + purge, RMSE หลัก, interval หลายค่า, CNN 2 ชั้นที่เริ่มจาก HAR (K01–K23 ใน [DECISIONS](DECISIONS.md))
@@ -21,7 +30,7 @@
 
 - **คำถาม:** ใน v7 M1 hybrid V-C แพ้ F0-linear 0.15% แต่ F0-linear เป็น OLS ส่วน hybrid เป็นเครือข่าย ความต่างนี้อาจมาจาก "เครือข่ายเรียนตัวเลขได้แย่กว่า OLS" ไม่ใช่จากภาพ
 - **ลอง 2 สเปก** (นับเป็น 2 hypothesis): `nn_numbers` = hybrid ที่ตัด CNN ออก · `nn_linear` = Linear(9, 1) ชั้นเดียว · เทรนแบบ v7 E9 ทุกค่า · 4 dev fold × 10 seed · λ ตาม E5-a (เพดาน 0.2) และ λ = 1 เป็น sensitivity
-- **โค้ด:** [`nn_numbers_check.py`](../nn_numbers_check.py) · run `v8-nncheck-20261020-b` (`artifacts/task3/v8/`) · อ่าน artifact ของ v7 M1 อย่างเดียว · ตรวจแล้วว่าแถว F0-linear และ hybrid V-C ตรงกับตาราง v7 M1 · รันซ้ำได้ผลเดิมทุกค่า
+- **โค้ด:** [`nn_numbers_check.py`](../checks/nn_numbers_check.py) · run `v8-nncheck-20261020-b` (`artifacts/task3/v8/`) · อ่าน artifact ของ v7 M1 อย่างเดียว · ตรวจแล้วว่าแถว F0-linear และ hybrid V-C ตรงกับตาราง v7 M1 · รันซ้ำได้ผลเดิมทุกค่า
 
 | โมเดล | SD ŷ | corr | slope [95% CI] | λ 0.2: skill เทียบ B0+XD | λ 1: skill เทียบ B0+XD |
 |---|---|---|---|---|---|
@@ -48,7 +57,7 @@
 ## 2026-10-20 · v8.0 เช็กแรก: bid/offer ของ SETSMART (คำถาม README 2–3)
 
 - **เป็นการเช็กข้อมูลเท่านั้น** ไม่มีโมเดล ไม่มี target ไม่นับเป็น hypothesis
-- **โค้ด:** [`v80_bid_offer_check.py`](../v80_bid_offer_check.py) · run `v8-bidoffer-20261020-a` (`artifacts/task3/v8/`) · ข้อมูลไม่เกิน 2026-09-03
+- **โค้ด:** [`v80_bid_offer_check.py`](../checks/v80_bid_offer_check.py) · run `v8-bidoffer-20261020-a` (`artifacts/task3/v8/`) · ข้อมูลไม่เกิน 2026-09-03
 
 | | KBANK | ADVANC |
 |---|---|---|

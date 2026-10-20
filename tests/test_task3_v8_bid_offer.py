@@ -1,6 +1,6 @@
 import numpy as np
 
-from src.task3.versions8.v80_bid_offer_check import tick_size
+from src.task3.versions8.checks.v80_bid_offer_check import tick_size
 
 
 def test_tick_size_band_edges():

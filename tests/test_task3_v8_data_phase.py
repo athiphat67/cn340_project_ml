@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from src.task3.versions8.data_phase import parse_name, read_bars
+from src.task3.versions8.pipeline.data_phase import parse_name, read_bars
 
 HEADER = "time,open,high,low,close,Volume\n"
 

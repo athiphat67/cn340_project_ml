@@ -36,6 +36,7 @@ v8 ออกแบบใหม่ทั้งหมด ไม่สืบกต�
 - ใช้ `.venv/bin/python` ไม่ใช่ system `python3` (ไม่มี pywt และ package ของโปรเจกต์)
 - ตั้ง `OMP_NUM_THREADS=1` ทุกครั้งที่รัน torch หรือ booster ไม่งั้น segfault หรือค้างเงียบ
 - รัน test ด้วย `.venv/bin/python -m pytest tests/test_task3_v8_*.py` (bare `pytest` import `src` ไม่ได้)
+- อ่านข้อมูลดิบผ่าน `pipeline/load.py` เท่านั้น · สร้าง feature store ใหม่ด้วย `OMP_NUM_THREADS=1 .venv/bin/python -m src.task3.versions8.pipeline.store`
 - venv ไม่มี `arch` และ `statsmodels` · ห้ามเพิ่ม dependency ถ้า scipy / numpy ทำได้ในไม่กี่บรรทัด
 
 ## 6. ภาษาในเอกสาร

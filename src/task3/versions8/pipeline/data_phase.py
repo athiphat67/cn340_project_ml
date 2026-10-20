@@ -4,7 +4,7 @@ Reads the zip as delivered (nothing is extracted or executed), keeps complete da
 cutoff, writes one parquet per instrument and timeframe plus `futures_post_close.parquet`, and
 reports quality, bar-label and cross-source checks. No label, target or model is touched.
 
-    .venv/bin/python -m src.task3.versions8.data_phase --source ~/Downloads/SET_DATA_EXPORT.zip
+    .venv/bin/python -m src.task3.versions8.pipeline.data_phase --source ~/Downloads/SET_DATA_EXPORT.zip
 
 TradingView labels a bar by its start: the first TFEX 30m bar is 09:45 (TFEX opens 09:45), the
 first stock 10m bar is 09:50 (the opening auction). `check_labels` confirms it against our 1m bars.

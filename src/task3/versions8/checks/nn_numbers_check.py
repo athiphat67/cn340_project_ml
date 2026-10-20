@@ -10,7 +10,7 @@ training as v7 E9 (AdamW, early stopping on inner-val, 4 dev folds x 10 seeds):
 Dev only, reads v7 M0/M1 artifacts, writes nothing under v7. Lambda follows v7 E5-a (grid capped at
 0.2) so rows compare with the v7 M1 table; `lambda_1` is the unshrunk sensitivity.
 
-    OMP_NUM_THREADS=1 .venv/bin/python -m src.task3.versions8.nn_numbers_check --run-id v8-nncheck-YYYYMMDD-a
+    OMP_NUM_THREADS=1 .venv/bin/python -m src.task3.versions8.checks.nn_numbers_check --run-id v8-nncheck-YYYYMMDD-a
 """
 
 from __future__ import annotations

@@ -1,11 +1,11 @@
 # Task 3 v8 — Data Phase Report (ข้อมูล SET/TFEX จาก TradingView)
 
 - Status: `DONE` 2026-10-20 · เตรียมข้อมูลเท่านั้น ยังไม่ได้ใช้กับโมเดลหรือ label ใด ๆ
-- โค้ด: [`data_phase.py`](../../data_phase.py) · test: `tests/test_task3_v8_data_phase.py` (3 ข้อ: อ่านชื่อไฟล์, ตัดวันที่ export ไม่ครบ, ปฏิเสธไฟล์ที่เกิน cutoff)
+- โค้ด: [`data_phase.py`](../../pipeline/data_phase.py) · test: `tests/test_task3_v8_data_phase.py` (3 ข้อ: อ่านชื่อไฟล์, ตัดวันที่ export ไม่ครบ, ปฏิเสธไฟล์ที่เกิน cutoff)
 - ผลลัพธ์ (Git ignore): `data/final_data/task3-v8-set-export/` (parquet ต่อ instrument × timeframe, `futures_post_close.parquet`, `manifest.json`)
 
 ```bash
-.venv/bin/python -m src.task3.versions8.data_phase --source ~/Downloads/SET_DATA_EXPORT.zip
+.venv/bin/python -m src.task3.versions8.pipeline.data_phase --source ~/Downloads/SET_DATA_EXPORT.zip
 ```
 
 ## สรุปสั้น
