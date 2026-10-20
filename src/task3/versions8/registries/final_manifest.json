@@ -1,0 +1,58 @@
+{
+ "git_commit": "ba9ab97869e6eae15ccc24103a657697229bbb1f",
+ "config": "spec_D1W64L1_d3w8p1_lr0.0003_wd0_do0.2",
+ "fit_origin": "2026-09-04",
+ "label_cut": "2026-08-28",
+ "fit_info": [
+  {
+   "seed": 0,
+   "fit_rows": 3254,
+   "val_rows": 829,
+   "best_epoch": 12,
+   "val_loss": -7.499777317047119,
+   "epochs_run": 32
+  },
+  {
+   "seed": 1,
+   "fit_rows": 3254,
+   "val_rows": 829,
+   "best_epoch": 15,
+   "val_loss": -7.4974260330200195,
+   "epochs_run": 35
+  },
+  {
+   "seed": 2,
+   "fit_rows": 3254,
+   "val_rows": 829,
+   "best_epoch": 14,
+   "val_loss": -7.497601509094238,
+   "epochs_run": 34
+  },
+  {
+   "seed": 3,
+   "fit_rows": 3254,
+   "val_rows": 829,
+   "best_epoch": 15,
+   "val_loss": -7.497720718383789,
+   "epochs_run": 35
+  },
+  {
+   "seed": 4,
+   "fit_rows": 3254,
+   "val_rows": 829,
+   "best_epoch": 18,
+   "val_loss": -7.501910209655762,
+   "epochs_run": 38
+  }
+ ],
+ "history_rows": 4105,
+ "history_fits": 155,
+ "check_vs_v8-v82a-20261020-b": {
+  "rows": 3567,
+  "max_abs_diff_s_cnn": 0.0
+ },
+ "sha256": {
+  "final_s1_history.parquet": "0e3fd58994b3cbea20dbc8cae67f44b94fd298514b10721c77890e8cb4b66f50",
+  "final_cnn.pt": "e7ac2e6bb49ffb5c2cba8189a90a0f0f2b2fea23afa8bd0f2f5751a091192b26"
+ }
+}

@@ -11,7 +11,7 @@
 | M2 | walk-forward engine + ตัวเทียบ R0 | 2026-10-25 | **เสร็จ 2026-10-20** ([รายงาน](reports/03_M2_BASELINES.md)) |
 | — | **อัปเดตอาจารย์** | 2026-10-26 | — |
 | M3 | รอบ v8.3 → v8.0 → v8.2a → v8.2c → v8.2b → v8.1 | 2026-11-13 | กำลังทำ · v8.3 ไม่เก็บ ([รายงาน](reports/04_V83_FUTURES.md)) · v8.0 เก็บ ([รายงาน](reports/05_V80_BID_OFFER.md)) · v8.2a ไม่เก็บ ([รายงาน](reports/06_V82A_CNN.md)) · v8.2c ผลไม่ชัด ([รายงาน](reports/07_V82C_PANEL.md)) · v8.2b ไม่มีแบบไหนดีกว่าเดิม ([รายงาน](reports/08_V82B_IMAGES.md)) · Holm ครบ: ผ่านเฉพาะ H2 · โมเดลปัจจุบัน cutoff A = N0 + `close_side` + `has_book` |
-| M4 | ประกอบโมเดลสุดท้าย + pre-registration + tag `v8-prereg` | 2026-11-16 | — |
+| M4 | ประกอบโมเดลสุดท้าย + pre-registration + tag `v8-prereg` | 2026-11-16 | กำลังทำ · โมเดลแช่แข็งแล้ว, smoke ผ่าน · [pre-registration](08_PREREGISTRATION.md) รอเจ้าของอนุมัติก่อน tag + push |
 | M5 | ให้คะแนนชุดทดสอบครั้งเดียว | หลัง 2026-11-20 16:40 | — |
 | M6 | ทดสอบไปข้างหน้ารายเดือน · version ถัดไปเริ่มที่ M3 | ต่อเนื่อง | — |
 

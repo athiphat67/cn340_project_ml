@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 from datetime import date, timedelta
 from functools import lru_cache
 from pathlib import Path
@@ -19,8 +20,9 @@ import pyarrow.compute as pc
 import pyarrow.parquet as pq
 import yaml
 
-CONFIG = Path(__file__).resolve().parents[1] / "configs" / "m1.yaml"
 ROOT = Path(__file__).resolve().parents[4]
+# M5 points this at configs/m5.yaml (test window unblocked); every other run uses the dev config
+CONFIG = ROOT / os.environ.get("TASK3_V8_CONFIG", "src/task3/versions8/configs/m1.yaml")
 PRICE_COLS = ["open", "high", "low", "close", "volume"]
 
 # path -> sha256, and source -> window actually returned. Filled as loaders run.
