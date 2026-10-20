@@ -35,11 +35,14 @@ MAX_EPOCHS, PATIENCE, BATCH, CLIP = 200, 20, 64, 1.0
 VAL_SHARE, VAL_GAP = 0.2, 5
 MIN_NORM_ROWS = 50                     # v8.2c: fewer fit rows of a stock than this -> pooled normalising constants
 MAX_LEN = 5                            # longest input (days); rows need this many days so every config scores the same rows
+# v8.2b image variants (card, declared before the run)
+OHLC_DAYS, OHLC_PRICE_ROWS, OHLC_VOL_ROWS = 20, 51, 12   # JKX 20-day chart 64 x 60: price, 1 blank row, volume; no moving average
+SCALO_SCALES = np.geomspace(2, 128, 32)                   # Morlet scales; power averaged over windows of `window` bars, hop window/4
 
 
 @dataclass(frozen=True)
 class Config:
-    kind: str = "spec"                 # "spec" or "raw"
+    kind: str = "spec"                 # "spec", "raw"; v8.2b: "phase", "ohlc", "scalo"
     delta: int = 5
     window: int = 8
     days: int = 1
@@ -53,6 +56,10 @@ class Config:
     def name(self) -> str:
         if self.kind == "raw":
             return f"raw_d{self.depth}w{self.width}_lr{self.lr:g}_wd{self.wd:g}_do{self.dropout:g}"
+        if self.kind == "ohlc":
+            return f"ohlc_{OHLC_DAYS}d_lr{self.lr:g}_wd{self.wd:g}_do{self.dropout:g}"
+        if self.kind in ("phase", "scalo"):
+            return f"{self.kind}_D{self.delta}W{self.window}L{self.days}_d{self.depth}w{self.width}p{self.pool}_lr{self.lr:g}_wd{self.wd:g}_do{self.dropout:g}"
         return f"spec_D{self.delta}W{self.window}L{self.days}_d{self.depth}w{self.width}p{self.pool}_lr{self.lr:g}_wd{self.wd:g}_do{self.dropout:g}"
 
 
@@ -81,6 +88,60 @@ def spectrogram(series: np.ndarray, window: int) -> np.ndarray:
     return np.log(power + EPS).transpose(0, 2, 1).astype(np.float32)
 
 
+def phase_spectrogram(series: np.ndarray, window: int) -> np.ndarray:
+    """v8.2b ①: log power plus cos and sin of the STFT phase, frequency rows as channels: (n, 3F, frames)."""
+    hop = max(1, window // 4)
+    frames = np.lib.stride_tricks.sliding_window_view(series, window, axis=1)[:, ::hop]
+    z = np.fft.rfft(frames * np.hanning(window), axis=2)
+    ang = np.angle(z)
+    out = np.concatenate([np.log(np.abs(z) ** 2 + EPS), np.cos(ang), np.sin(ang)], axis=2)
+    return out.transpose(0, 2, 1).astype(np.float32)
+
+
+def scalogram(series: np.ndarray, window: int) -> np.ndarray:
+    """v8.2b ③: Morlet CWT log power, averaged over the same time windows as the STFT: (n, scales, frames)."""
+    import pywt
+    hop = max(1, window // 4)
+    out = []
+    for x in series:
+        coef, _ = pywt.cwt(x, SCALO_SCALES, "morl")
+        power = np.lib.stride_tricks.sliding_window_view(np.abs(coef) ** 2, window, axis=1)[:, ::hop].mean(axis=2)
+        out.append(np.log(power + EPS))
+    return np.stack(out).astype(np.float32)
+
+
+def ohlc_images(symbol: str) -> tuple[pd.DatetimeIndex, np.ndarray]:
+    """v8.2b ②: 20-day black-and-white chart of day t-19..t, 3 pixels per day (open tick, high-low bar, close tick),
+    price scaled to the window's low..high, volume bars scaled to the window's largest volume. Days without a bar
+    stay blank. Close = official close, else the last continuous price."""
+    lab = pd.read_parquet(load.ROOT / load.cfg()["store"] / f"labels_{symbol}.parquet")
+    lab.index = pd.to_datetime(lab.index)
+    o, h, l = lab["O"].to_numpy(), lab["H"].to_numpy(), lab["L"].to_numpy()
+    c = lab["C"].fillna(lab["P_last"]).to_numpy()
+    vol = lab["volume"].to_numpy()
+    n, rows = len(lab), OHLC_PRICE_ROWS + 1 + OHLC_VOL_ROWS
+    img = np.zeros((n, 1, rows, 3 * OHLC_DAYS), dtype=np.float32)
+    for i in range(OHLC_DAYS - 1, n):
+        sl = slice(i - OHLC_DAYS + 1, i + 1)
+        lo, hi, vmax = np.nanmin(l[sl]), np.nanmax(h[sl]), np.nanmax(vol[sl])
+        if not np.isfinite(lo) or hi <= lo:
+            continue
+        y = lambda p: (OHLC_PRICE_ROWS - 1 - np.round((p - lo) / (hi - lo) * (OHLC_PRICE_ROWS - 1))).astype(int)
+        for k, j in enumerate(range(sl.start, sl.stop)):
+            if np.isnan(h[j]) or np.isnan(l[j]):
+                continue
+            img[i, 0, y(np.array(h[j])):y(np.array(l[j])) + 1, 3 * k + 1] = 1
+            if np.isfinite(o[j]):
+                img[i, 0, y(np.array(o[j])), 3 * k] = 1
+            if np.isfinite(c[j]):
+                img[i, 0, y(np.array(c[j])), 3 * k + 2] = 1
+            if np.isfinite(vol[j]) and vmax > 0:
+                hgt = int(np.round(vol[j] / vmax * OHLC_VOL_ROWS))
+                if hgt:
+                    img[i, 0, rows - hgt:, 3 * k + 1] = 1
+    return lab.index, img
+
+
 def stack_days(x: np.ndarray, days: int) -> np.ndarray:
     """Row i -> concatenation of days i-days+1 .. i along time; rows without enough history are NaN."""
     out = np.full((len(x), x.shape[1] * days), np.nan, dtype=float)
@@ -93,6 +154,11 @@ def build_inputs(cfg: Config, symbols: list[str], store_dir: Path | None = None)
     """Unnormalised input of every (stock, day) that has MAX_LEN days of history."""
     out = {}
     for s in symbols:
+        if cfg.kind == "ohlc":
+            dates, img = ohlc_images(s)
+            for i in range(OHLC_DAYS - 1, len(dates)):
+                out[(s, dates[i])] = img[i]
+            continue
         dates, ret, share = day_series(s, cfg.delta, store_dir)
         if cfg.kind == "raw":
             x = np.stack([ret, np.abs(ret), share], axis=1).astype(np.float32)                 # (days, 3, slots)
@@ -100,7 +166,8 @@ def build_inputs(cfg: Config, symbols: list[str], store_dir: Path | None = None)
         else:
             series = stack_days(ret, cfg.days)
             ok = np.arange(len(dates)) >= MAX_LEN - 1
-            spec = spectrogram(np.nan_to_num(series[ok]), cfg.window)
+            make = {"spec": spectrogram, "phase": phase_spectrogram, "scalo": scalogram}[cfg.kind]
+            spec = make(np.nan_to_num(series[ok]), cfg.window)
             x = np.empty((len(dates),) + spec.shape[1:], dtype=np.float32)
             x[ok] = spec
         for i in np.flatnonzero(ok):
@@ -134,6 +201,14 @@ def stage1_rows(with_predict_rows: bool = False):
 class Net(nn.Module):
     def __init__(self, c_in: int, cfg: Config):
         super().__init__()
+        if cfg.kind == "ohlc":   # JKX-style, two blocks of 5 x 3 convolutions, 32 -> 64 channels
+            self.body = nn.Sequential(nn.Conv2d(c_in, 32, (5, 3), padding=(2, 1)), nn.ReLU(), nn.MaxPool2d((2, 1)),
+                                      nn.Conv2d(32, 64, (5, 3), padding=(2, 1)), nn.ReLU(), nn.MaxPool2d((2, 1)))
+            self.drop = nn.Dropout(cfg.dropout)
+            self.head = nn.Linear(128, 1)
+            nn.init.zeros_(self.head.weight)
+            nn.init.zeros_(self.head.bias)
+            return
         layers, c = [], c_in
         for i in range(cfg.depth):
             dil = 2 ** i if cfg.kind == "raw" else 1
@@ -150,7 +225,10 @@ class Net(nn.Module):
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         z = self.body(x)
-        z = torch.cat([z.mean(dim=2), z[:, :, -1]], dim=1)
+        if z.dim() == 4:          # 2-D image: [mean over the image, mean of the last column (= day t)]
+            z = torch.cat([z.mean(dim=(2, 3)), z[:, :, :, -1].mean(dim=2)], dim=1)
+        else:
+            z = torch.cat([z.mean(dim=2), z[:, :, -1]], dim=1)
         return self.head(self.drop(z)).squeeze(1)
 
 
@@ -159,7 +237,9 @@ def qlike_loss(logv_hat: torch.Tensor, v: torch.Tensor) -> torch.Tensor:
 
 
 def normaliser(x: np.ndarray, kind: str) -> tuple[np.ndarray, np.ndarray]:
-    """Per channel mean/SD over samples and time (spectrogram: per frequency row)."""
+    """Per channel mean/SD over samples and time (spectrogram: per frequency row). Binary 2-D charts are left as they are."""
+    if x.ndim == 4:
+        return np.zeros((1,) + (1,) * (x.ndim - 2), dtype=np.float32), np.ones((1,) + (1,) * (x.ndim - 2), dtype=np.float32)
     mu = x.mean(axis=(0, 2), keepdims=True)[0]
     sd = x.std(axis=(0, 2), keepdims=True)[0]
     return mu, np.where(sd > 0, sd, 1.0)

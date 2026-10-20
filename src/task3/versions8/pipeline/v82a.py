@@ -92,6 +92,11 @@ def score(rows: pd.DataFrame, preds: pd.DataFrame) -> tuple[dict, pd.DataFrame]:
 def run_stage(name: str, cfgs: list[cnn.Config], rows: pd.DataFrame, calendar: np.ndarray, out: Path) -> pd.DataFrame:
     with get_context("spawn").Pool(WORKERS, initializer=_init, initargs=(rows, calendar)) as pool:
         results = pool.map(_run_config, cfgs)
+    return stage_table(name, results, rows, out)
+
+
+def stage_table(name: str, results: list, rows: pd.DataFrame, out: Path) -> pd.DataFrame:
+    """One row per (config, 5-seed predictions, fit log, seconds); writes each config's g to `out`."""
     table = []
     for cfg, preds, log, secs in results:
         m, _ = score(rows, preds)
