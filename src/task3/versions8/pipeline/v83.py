@@ -46,8 +46,8 @@ def add_fut_post(panel: linear.Panel) -> linear.Panel:
     return linear.Panel(rows, panel.calendar, panel.returns)
 
 
-def hac_coef(m: linear.OlsModel, train: pd.DataFrame, lag: int = ev.HAC_LAG) -> dict:
-    """Raw-unit slope of every fut_post column with a Newey-West SE on day-summed scores (both stocks share a day)."""
+def hac_coef(m: linear.OlsModel, train: pd.DataFrame, lag: int = ev.HAC_LAG, prefix: str = "fut_post") -> dict:
+    """Raw-unit slope of every `prefix` column with a Newey-West SE on day-summed scores (both stocks share a day)."""
     x = linear._design(train, m.mu, m.sd, m.stocks)
     e = train["y"].to_numpy() - x @ m.beta
     g = pd.DataFrame(x * e[:, None]).groupby(train["date"].to_numpy()).sum().to_numpy()
@@ -59,16 +59,16 @@ def hac_coef(m: linear.OlsModel, train: pd.DataFrame, lag: int = ev.HAC_LAG) -> 
     se = np.sqrt(np.diag(xtx_inv @ s @ xtx_inv))
     out = {}
     for i, f in enumerate(m.feats):
-        if f.startswith("fut_post"):
+        if f.startswith(prefix):
             b, sb = m.beta[i] / m.sd[f], se[i] / m.sd[f]
             out[f] = {"slope": float(b), "se": float(sb), "ci95": [float(b - 1.96 * sb), float(b + 1.96 * sb)], "train_rows": len(train)}
     return out
 
 
-def slope_path(models: dict, feats: list[str], lo: str, hi: str) -> dict:
-    """Raw-unit fut_post slopes of the daily refits whose origin is in [lo, hi]."""
+def slope_path(models: dict, feats: list[str], lo: str, hi: str, prefix: str = "fut_post") -> dict:
+    """Raw-unit `prefix` slopes of the daily refits whose origin is in [lo, hi]."""
     out = {}
-    for f in [c for c in feats if c.startswith("fut_post")]:
+    for f in [c for c in feats if c.startswith(prefix)]:
         v = np.array([m.beta[m.feats.index(f)] / m.sd[f] for d, m in models.items() if pd.Timestamp(lo) <= d <= pd.Timestamp(hi)])
         if len(v):
             out[f] = {"refits": len(v), "min": float(v.min()), "median": float(np.median(v)), "max": float(v.max()), "share_positive": float((v > 0).mean())}
