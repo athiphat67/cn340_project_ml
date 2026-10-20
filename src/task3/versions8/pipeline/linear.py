@@ -103,19 +103,21 @@ class OlsModel:
     sd: pd.Series
     beta: np.ndarray
     stocks: list[str]
+    feats: list[str]
 
 
 def _design(df: pd.DataFrame, mu: pd.Series, sd: pd.Series, stocks: list[str]) -> np.ndarray:
-    z = ((df[FEATS] - mu) / sd).to_numpy()
+    z = ((df[list(mu.index)] - mu) / sd).to_numpy()
     dummies = np.column_stack([(df["stock"] == s).to_numpy(float) for s in stocks])
     return np.hstack([z, dummies])
 
 
-def fit_ols(train: pd.DataFrame) -> OlsModel:
+def fit_ols(train: pd.DataFrame, feats: list[str] = FEATS) -> OlsModel:
+    """`feats` defaults to N0; a round adds its columns (v8.3: FEATS + ['fut_post'])."""
     stocks = list(load.cfg()["symbols"])
-    mu, sd = train[FEATS].mean(), train[FEATS].std(ddof=0).replace(0, 1.0)
+    mu, sd = train[feats].mean(), train[feats].std(ddof=0).replace(0, 1.0)
     beta = np.linalg.lstsq(_design(train, mu, sd, stocks), train["y"].to_numpy(), rcond=None)[0]
-    return OlsModel(mu, sd, beta, stocks)
+    return OlsModel(mu, sd, beta, stocks, list(feats))
 
 
 def predict_ols(m: OlsModel, g: pd.DataFrame) -> np.ndarray:
@@ -132,12 +134,14 @@ def choose_lambda(oos: pd.DataFrame, cut: np.datetime64) -> float:
     return LAMBDAS[int(np.argmin(mse))]
 
 
-def n0_ols(panel: Panel, eval_from: pd.Timestamp, every: str = "D") -> tuple[pd.DataFrame, dict, dict]:
+def n0_ols(panel: Panel, eval_from: pd.Timestamp, every: str = "D", feats: list[str] = FEATS,
+           ok: str = "ok_y") -> tuple[pd.DataFrame, dict, dict]:
     """Walk-forward N0-OLS from the first date with enough training rows; the out-of-sample forecasts before
-    `eval_from` exist only to choose lambda. Returns scored rows (with `pred`, `lam`, `y_hat`), models, lambda by date."""
+    `eval_from` exist only to choose lambda. Returns scored rows (with `pred`, `lam`, `y_hat`), models, lambda by date.
+    A round passes its own `feats` and the row flag `ok` that says those columns exist."""
     rows = panel.rows
-    dates = sorted(rows.loc[rows["ok_y"], "date"].unique())
-    oos, models = walk_forward(rows, panel.calendar, dates, fit_ols, predict_ols, "ok_y", every)
+    dates = sorted(rows.loc[rows[ok], "date"].unique())
+    oos, models = walk_forward(rows, panel.calendar, dates, lambda t: fit_ols(t, feats), predict_ols, ok, every)
     oos = oos.merge(rows[["stock", "date", "y", "label_date", "C", "D_next", "C_next", "segment"]], on=["stock", "date"])
     lam_by_date = {d: choose_lambda(oos, cut_date(panel.calendar, d)) for d in sorted(oos["date"].unique()) if d >= eval_from}
     scored = oos[oos["date"] >= eval_from].copy()
