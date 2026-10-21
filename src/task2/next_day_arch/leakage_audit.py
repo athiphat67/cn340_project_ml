@@ -11,7 +11,7 @@ from v3_arch import features as v3_features, session
 from v3_arch.build_splits_30m import _assign_canonical_bar, resample_30m
 
 from . import features as next_features
-from .target import build_outcomes
+from .target import NEXT_SESSION_TARGET, SAME_DAY_TARGET, NEXT_SESSION_OPEN_CLOSE_TARGET, build_outcomes, configured_target
 
 
 def _minute(series: pd.Series) -> pd.Series:
@@ -36,12 +36,12 @@ def _canonical_universe(raw_by_symbol: Mapping[str, pd.DataFrame]) -> pd.DataFra
     )
 
 
-def _assemble(raw_by_symbol: Mapping[str, pd.DataFrame]):
+def _assemble(raw_by_symbol: Mapping[str, pd.DataFrame], target_name: str = NEXT_SESSION_TARGET):
     bars = _canonical_universe(raw_by_symbol)
     daily = v3_features.build_cutoff_daily(bars)
     labels = v3_features.build_cutoff_label(bars)
     matrix = next_features.build_features(daily, labels)
-    outcomes = build_outcomes(daily, labels)
+    outcomes = build_outcomes(daily, labels, target_name=target_name)
     return daily, matrix, outcomes
 
 
@@ -58,6 +58,8 @@ def _row_index(daily: pd.DataFrame, symbol: str, trade_date: pd.Timestamp) -> in
 def audit_raw_symbols(
     raw_by_symbol: Mapping[str, pd.DataFrame],
     target_symbol: str,
+    *,
+    target_name: str = NEXT_SESSION_TARGET,
 ) -> dict:
     """Audit current-cutoff invariance and one-session lagging for every source."""
     if target_symbol not in raw_by_symbol:
@@ -87,7 +89,8 @@ def audit_raw_symbols(
                 "violations": [f"{symbol} missing columns: {sorted(missing)}"],
             }
 
-    base_daily, base_X, base_outcomes = _assemble(raw_by_symbol)
+    configured_target({"target": {"name": target_name}})
+    base_daily, base_X, base_outcomes = _assemble(raw_by_symbol, target_name)
     date_sets = [
         set(pd.to_datetime(frame["trade_date"]).dt.normalize())
         for frame in raw_by_symbol.values()
@@ -122,7 +125,7 @@ def audit_raw_symbols(
         frame.loc[changed_rows, "volume"] = (
             frame.loc[changed_rows, "volume"].astype("float64") * 2.0
         )
-        changed_daily, changed_X, changed_outcomes = _assemble(mutated)
+        changed_daily, changed_X, changed_outcomes = _assemble(mutated, target_name)
         changed_current = _row_index(changed_daily, target_symbol, probe_date)
         changed_next = _row_index(changed_daily, target_symbol, next_date)
         current_invariant_by_source[source_symbol] = bool(
@@ -147,9 +150,37 @@ def audit_raw_symbols(
             atol=1e-12,
         )
         if source_symbol == target_symbol:
-            before = float(base_outcomes.loc[current_index, "next_session_return"])
-            after = float(changed_outcomes.loc[changed_current, "next_session_return"])
+            return_column = "next_session_return" if target_name == NEXT_SESSION_TARGET else "target_return"
+            before = float(base_outcomes.loc[current_index, return_column])
+            after = float(changed_outcomes.loc[changed_current, return_column])
             target_return_sensitive = bool(not np.isclose(before, after))
+
+    next_open_close = target_name == NEXT_SESSION_OPEN_CLOSE_TARGET
+    current_close_invariant = None
+    future_open_sensitive = None
+    future_close_sensitive = None
+    future_price_features_invariant = None
+    if next_open_close:
+        current_close_invariant = not target_return_sensitive
+        sensitivities, invariants = {}, []
+        for price in ("open", "close"):
+            mutated = {name: frame.copy() for name, frame in raw_by_symbol.items()}
+            frame = mutated[target_symbol]
+            day_rows = pd.to_datetime(frame.trade_date).dt.normalize().eq(next_date.normalize())
+            index = frame.loc[day_rows, "timestamp"].idxmin() if price == "open" else frame.loc[day_rows, "timestamp"].idxmax()
+            frame.loc[index, price] = float(frame.loc[index, price]) * 1.37
+            daily_changed, X_changed, outcomes_changed = _assemble(mutated, target_name)
+            index_changed = _row_index(daily_changed, target_symbol, probe_date)
+            sensitivities[price] = not np.isclose(
+                base_outcomes.loc[current_index, "target_return"],
+                outcomes_changed.loc[index_changed, "target_return"],
+            )
+            invariants.append(np.allclose(base_X.loc[current_index], X_changed.loc[index_changed],
+                                          equal_nan=True, rtol=0, atol=1e-12))
+        future_open_sensitive = bool(sensitivities["open"])
+        future_close_sensitive = bool(sensitivities["close"])
+        future_price_features_invariant = bool(all(invariants))
+        target_return_sensitive = future_close_sensitive
 
     target_raw = raw_by_symbol[target_symbol].copy().sort_values(
         "timestamp", kind="stable"
@@ -172,15 +203,18 @@ def audit_raw_symbols(
     target_outcomes = base_outcomes.loc[target_rows]
     target_daily = base_daily.loc[target_rows]
     valid = target_outcomes["outcome_date"].notna()
-    next_session_aligned = bool(
+    same_day = target_name == SAME_DAY_TARGET
+    outcome_dates = pd.to_datetime(target_outcomes.loc[valid, "outcome_date"]).to_numpy()
+    prediction_dates = pd.to_datetime(target_daily.loc[valid, "trade_date"]).to_numpy()
+    target_aligned = bool(
         valid.any()
-        and (
-            pd.to_datetime(target_outcomes.loc[valid, "outcome_date"]).to_numpy()
-            > pd.to_datetime(target_daily.loc[valid, "trade_date"]).to_numpy()
-        ).all()
+        and ((outcome_dates == prediction_dates) if same_day else (outcome_dates > prediction_dates)).all()
     )
 
     violations = []
+    if next_open_close and not all((current_close_invariant, future_open_sensitive,
+                                    future_close_sensitive, future_price_features_invariant)):
+        violations.append("next-session open/close sensitivity or prediction-day invariance failed")
     for source_symbol, passed in current_invariant_by_source.items():
         if not passed:
             violations.append(
@@ -193,12 +227,13 @@ def audit_raw_symbols(
             )
     if not target_return_sensitive:
         violations.append("target close mutation did not change the target return")
-    if not next_session_aligned:
-        violations.append("an outcome date does not follow its prediction date")
+    if not target_aligned:
+        violations.append("outcome dates do not align to the configured target")
     if not timestamp_ordered:
         violations.append("raw feature and close-label timestamps are not strictly ordered")
     return {
         "pass": not violations,
+        "target": target_name,
         "symbol": target_symbol,
         "universe": sorted(raw_by_symbol),
         "probe_date": str(probe_date.date()),
@@ -210,8 +245,14 @@ def audit_raw_symbols(
         "post_cutoff_feature_invariant": all(
             current_invariant_by_source.values()
         ),
-        "post_cutoff_target_sensitive": target_return_sensitive,
-        "next_session_alignment": next_session_aligned,
+        "post_cutoff_target_sensitive": None if next_open_close else target_return_sensitive,
+        "target_close_sensitive": target_return_sensitive,
+        "current_close_target_invariant": current_close_invariant,
+        "future_open_target_sensitive": future_open_sensitive,
+        "future_close_target_sensitive": future_close_sensitive,
+        "future_price_features_invariant": future_price_features_invariant,
+        "next_session_alignment": target_aligned if not same_day else None,
+        "target_alignment": target_aligned,
         "target_close_after_feature_cutoff": timestamp_ordered,
         "max_feature_source_minute": (
             int(feature_source.max()) if len(feature_source) else None

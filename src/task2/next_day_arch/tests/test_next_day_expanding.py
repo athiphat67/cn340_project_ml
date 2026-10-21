@@ -10,6 +10,7 @@ from next_day_arch.comparison import (
     choose_winners,
     deployment_gates,
     test_baselines as build_test_baselines,
+    production_indices,
 )
 
 
@@ -156,3 +157,11 @@ def test_deployment_gate_can_block_without_changing_development_winner():
     assert gate["signal_status"] == "no_trade"
     assert gate["paper_trade_eligible"] is False
     assert gate["eligible_for_live_orders"] is False
+
+
+def test_refit_excludes_prediction_day_outcome_even_when_historically_labeled():
+    from types import SimpleNamespace
+    dates = pd.Series(pd.bdate_range("2026-08-24", periods=5))
+    data = {"all": np.arange(5), "dates": dates,
+            "assembled": SimpleNamespace(latest_prediction_date=dates.iloc[-1])}
+    np.testing.assert_array_equal(production_indices(data), [0, 1, 2, 3])

@@ -1,4 +1,4 @@
-pipeline_version: "next-session-expanding-v3"
+pipeline_version: "next-session-open-close-expanding-v1"
 
 data:
   interval: "30min"
@@ -16,7 +16,7 @@ data:
     test: "test.parquet"
 
 target:
-  name: "next_session_close_gt_current_session_close"
+  name: "next_session_close_gt_next_session_open"
   positive_class: "Up"
   negative_class: "Not Up"
   tie_policy: "not_up"
@@ -77,6 +77,7 @@ evaluation:
   threshold_metric: balanced_accuracy
 
 training:
+  device: cuda
   lr: 0.001
   weight_decay: 0.0001
   batch_size: 64
@@ -133,8 +134,8 @@ comparison:
     C: [0.001, 0.01, 0.1, 1.0, 10.0, 100.0]
 
 outputs:
-  artifacts_dir: "artifacts"
-  reports_dir: "reports"
-  comparison_report_path: "reports/comparison_expanding.md"
-  winner_manifest_path: "reports/winners.json"
-  predictions_path: "outputs/latest_next_session_predictions.csv"
+  artifacts_dir: "artifacts/next_session_open_close"
+  reports_dir: "reports/next_session_open_close"
+  comparison_report_path: "reports/next_session_open_close/comparison_expanding.md"
+  winner_manifest_path: "reports/next_session_open_close/winners.json"
+  predictions_path: "outputs/next_session_open_close/latest_predictions.csv"

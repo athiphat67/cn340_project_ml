@@ -1,4 +1,4 @@
-"""Dataset assembly for next-trading-session prediction."""
+"""Target-configured dataset assembly with legacy next-session API defaults."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from v3_arch import features as v3_features, load_data
 from v3_arch.sample_weight import sample_weight_from_dates
 
 from . import features
-from .target import build_outcomes
+from .target import NEXT_SESSION_TARGET, SAME_DAY_TARGET, build_outcomes, configured_target
 
 
 @dataclass
@@ -29,14 +29,22 @@ class NextSessionDataset:
     next_session_return: pd.Series
     latest_X: pd.DataFrame
     latest_prediction_date: pd.Timestamp
+    target_name: str = NEXT_SESSION_TARGET
+
+    @property
+    def target_return(self) -> pd.Series:
+        """Target-aligned return; the stored field retains its legacy API name."""
+        return self.next_session_return.rename("target_return")
 
 
 def assemble_next_session_dataset(
     combined: pd.DataFrame,
     symbol: str,
     sample_weight_lambda: float,
+    *,
+    target_name: str = NEXT_SESSION_TARGET,
 ) -> NextSessionDataset:
-    """Build labeled next-session rows and retain the newest row for inference."""
+    """Build configured outcome rows; legacy callers keep next-session behavior."""
     ordered = combined.sort_values(
         ["trade_date", "timestamp"], kind="stable"
     ).reset_index(drop=True)
@@ -53,7 +61,8 @@ def assemble_next_session_dataset(
     daily_all = daily_universe.loc[target_rows].reset_index(drop=True)
     X_all = X_universe.loc[target_rows].reset_index(drop=True)
     label = label_universe[label_universe["symbol"].eq(symbol)].reset_index(drop=True)
-    outcomes = build_outcomes(daily_all, label)
+    outcomes = build_outcomes(daily_all, label, target_name=target_name)
+    return_column = "next_session_return" if target_name == NEXT_SESSION_TARGET else "target_return"
     finite_features = X_all.notna().all(axis=1)
     if not finite_features.any():
         raise ValueError(f"no complete feature rows found for symbol {symbol}")
@@ -65,7 +74,7 @@ def assemble_next_session_dataset(
     labeled = (
         finite_features
         & outcomes["target"].notna()
-        & outcomes["next_session_return"].notna()
+        & outcomes[return_column].notna()
         & outcomes["outcome_date"].notna()
     )
     daily = daily_all.loc[labeled].reset_index(drop=True)
@@ -74,7 +83,7 @@ def assemble_next_session_dataset(
     outcome_date = pd.to_datetime(selected["outcome_date"]).rename("outcome_date")
     prediction_date = pd.to_datetime(daily["trade_date"]).rename("prediction_date")
     target = selected["target"].astype(int).rename("target")
-    next_return = selected["next_session_return"].astype("float64").rename(
+    next_return = selected[return_column].astype("float64").rename(
         "next_session_return"
     )
     weight = sample_weight_from_dates(
@@ -96,8 +105,9 @@ def assemble_next_session_dataset(
 
     if not outcome_date.is_monotonic_increasing:
         raise ValueError("outcome dates must be chronological")
-    if not (prediction_date < outcome_date).all():
-        raise ValueError("every next-session outcome must follow its prediction date")
+    aligned = prediction_date.eq(outcome_date) if target_name == SAME_DAY_TARGET else prediction_date.lt(outcome_date)
+    if not aligned.all():
+        raise ValueError(f"outcome dates do not match target {target_name}")
 
     return NextSessionDataset(
         symbol=symbol,
@@ -111,6 +121,7 @@ def assemble_next_session_dataset(
         next_session_return=next_return.reset_index(drop=True),
         latest_X=latest_X,
         latest_prediction_date=latest_prediction_date,
+        target_name=target_name,
     )
 
 
@@ -128,4 +139,5 @@ def load_symbol_dataset(cfg: dict, symbol: str) -> NextSessionDataset:
         load_all_history(cfg),
         symbol,
         float(cfg["preprocessing"].get("sample_weight_lambda", 0.01)),
+        target_name=configured_target(cfg),
     )

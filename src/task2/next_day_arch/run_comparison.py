@@ -1,4 +1,4 @@
-"""Run the complete next-session comparison and publish latest predictions."""
+"""Run the configured-target comparison and write its latest predictions."""
 
 from __future__ import annotations
 
@@ -19,6 +19,7 @@ from .comparison import (
 )
 from .leakage_audit import audit_raw_symbols
 from .predict import predict_winners
+from .target import configured_target
 
 
 DEFAULT_CONFIG = Path(__file__).with_name("config_task2_next_day.yaml")
@@ -32,12 +33,12 @@ def _audit(cfg: dict, symbol: str) -> dict:
         )
         for source_symbol in data_cfg["symbols"]
     }
-    report = audit_raw_symbols(raw_by_symbol, symbol)
+    report = audit_raw_symbols(raw_by_symbol, symbol, target_name=configured_target(cfg))
     path = Path(cfg["outputs"]["reports_dir"]) / f"leakage_audit_{symbol}.json"
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(report, indent=2), encoding="utf-8")
     markdown = [
-        f"# Next-Session Structural Leakage Audit: {symbol}",
+        f"# Structural Leakage Audit: {symbol} ({configured_target(cfg)})",
         "",
         f"**Result:** {'PASS' if report['pass'] else 'FAIL'}",
         "",
@@ -46,8 +47,11 @@ def _audit(cfg: dict, symbol: str) -> dict:
         f"| Post-cutoff feature invariance | {report['post_cutoff_feature_invariant']} |",
         f"| Per-source cutoff invariance | {report['post_cutoff_feature_invariant_by_source']} |",
         f"| Official close visible one session later | {report['official_close_visible_next_session_by_source']} |",
-        f"| Post-cutoff target sensitivity | {report['post_cutoff_target_sensitive']} |",
-        f"| Outcome follows prediction date | {report['next_session_alignment']} |",
+        f"| Target final-close sensitivity | {report['target_close_sensitive']} |",
+        f"| Next-session opening-price sensitivity | {report['future_open_target_sensitive']} |",
+        f"| Current close excluded from next-session target | {report['current_close_target_invariant']} |",
+        f"| Future prices excluded from current inputs | {report['future_price_features_invariant']} |",
+        f"| Configured outcome date alignment | {report['target_alignment']} |",
         f"| Closing label follows feature cutoff | {report['target_close_after_feature_cutoff']} |",
         "",
         "## Violations",
@@ -68,7 +72,7 @@ def run_all(
 ) -> list[dict]:
     cfg = load_config(config_path)
     for symbol in cfg["data"]["symbols"]:
-        print(f"[{symbol}] structural next-session leakage audit")
+        print(f"[{symbol}] structural leakage audit: {configured_target(cfg)}")
         _audit(cfg, symbol)
 
     records = []
@@ -104,12 +108,14 @@ def render_existing(config_path: str | Path) -> list[dict]:
         for model in MODELS
         for symbol in cfg["data"]["symbols"]
     ]
+    if any(record.get("target") != configured_target(cfg) for record in records):
+        raise ValueError("saved report target differs from the requested target; retrain first")
     write_combined_report(records, cfg["outputs"]["comparison_report_path"])
     return records
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Task 2 next-session expanding comparison")
+    parser = argparse.ArgumentParser(description="Task 2 target-configured expanding comparison")
     parser.add_argument("--config", default=str(DEFAULT_CONFIG))
     parser.add_argument("--device", default=None)
     parser.add_argument("--trials", type=int, default=None)

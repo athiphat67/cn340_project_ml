@@ -113,37 +113,51 @@ Do not run the evaluator again or use the descriptive test ranking to replace a
 development winner. Any model, preprocessing, feature, target, threshold, or
 evaluation change retires this holdout from final-test status.
 
-## Next-trading-session variant
+## Next-session open-to-close target (`next_day_arch` and all CNN workflows)
 
-The separate [`next_day_arch/`](next_day_arch/) package predicts whether the
-following trading session's final close will be strictly greater than the
-current session's final close. It reuses the v3 15-feature construction, adds
-lagged 3- to 60-session official-close and peer-stock candidates, and compares
+The separate [`next_day_arch/`](next_day_arch/) package now defaults to
+`Up(d) = final_close(d+1) > open(d+1)`, with ties mapping to Not Up. Predictions keep
+the 16:00 cutoff and completed bars through 15:30. It reuses the v3 15-feature
+construction, adds lagged 3- to 60-session official-close and peer-stock candidates, and compares
 the same three model families without changing the consumed v3 same-day
 workflow.
 
-The next-session comparison preserves the same 70% train, 15% validation, and
+The comparison preserves the same 70% train, 15% validation, and
 15% historical-test protocol as v3. All model decisions use the first 85%
 through eight purged expanding development windows; the final 15% is scored
-only after specifications are frozen. Rows are partitioned by outcome date, not
-prediction date. Logistic Regression tunes scaling and regularization, performs
-development-only backward elimination, and calibrates its threshold to the
+only after specifications are frozen. Outcome dates are the next observed trading session after prediction dates;
+existing split boundaries remain fixed. Logistic Regression tunes scaling and
+regularization, performs development-only backward elimination, and calibrates its threshold to the
 median training score from the same fitted model.
 
-Logistic Regression wins for both symbols. KBANK uses four 20- to 60-session
-regime features, has 0.5479 mean and 0.5058 worst development balanced
-accuracy, and scores 0.5392 on the descriptive historical test. ADVANC uses two
-own-stock and two lagged KBANK peer features, has 0.5482 mean and 0.5324 worst
-development balanced accuracy, but scores 0.4929 on test. KBANK is therefore a
-paper-trading candidate; ADVANC is `no_trade`. Neither is eligible for live
+The archived next-session results used a different target and do not apply to
+the corrected next-session open-to-close experiment. Under that old target, Logistic Regression won for both
+symbols. KBANK used four 20- to 60-session regime features, with 0.5479 mean
+and 0.5058 worst development balanced accuracy, and scored 0.5392 on the
+descriptive historical test. ADVANC used two own-stock and two lagged KBANK
+peer features, with 0.5482 mean and 0.5324 worst development balanced accuracy,
+but scored 0.4929 on test. KBANK was therefore a paper-trading candidate under
+the old target; ADVANC was `no_trade`. These gates
+are not transferred to the corrected target. Neither is eligible for live
 orders until unseen forward and cost/slippage validation succeeds.
 
-Run the smoke or complete workflow from `src/task2`:
+Run implementation verification from `src/task2`:
 
 ```powershell
-python -m next_day_arch.run_comparison --trials 1 --skip-controls
-python -m next_day_arch.run_comparison
+python -B -m pytest next_day_arch/tests -q -p no:cacheprovider
 ```
 
-See [`next_day_arch/README.md`](next_day_arch/README.md) for the target contract,
-artifact locations, and interpretation limits.
+See [`next_day_arch/README.md`](next_day_arch/README.md) for full campaign
+commands, the target contract, separate artifact locations and interpretation
+limits. Latest-day inference refits exclude that day's closing outcome. Legacy
+helper defaults remain available for archived reproduction; all active CNN
+configurations explicitly select the corrected target. New
+next-session open-to-close model scores require a separate fresh training/evaluation campaign.
+
+The corrected target is also used by `cnn_arch`, `spectral_v2_arch`, and
+`paper_cnn_arch`. Neural training uses CUDA by default. Model architectures,
+feature representations, cutoff, split boundaries, and trial budgets stay fixed.
+The prior same-day results are archived and cannot be reused for the new target.
+The spectral workflow requires a newly trained, target-matched residual CNN
+reference; old reference labels and bundles are rejected. CNN evaluation remains
+development-only, without historical-test scoring.

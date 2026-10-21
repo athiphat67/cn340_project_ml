@@ -1,0 +1,5 @@
+--extra-index-url https://download.pytorch.org/whl/cu126
+-r requirements_spectral_v2.txt
+
+# Same PyTorch release as the CPU reference, with the CUDA 12.6 build.
+torch==2.13.0+cu126

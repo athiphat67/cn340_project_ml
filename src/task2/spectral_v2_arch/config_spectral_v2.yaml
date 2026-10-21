@@ -1,0 +1,62 @@
+pipeline_version: spectral-next-open-close-v3
+run_mode: full
+target:
+  name: next_session_close_gt_next_session_open
+  tie_policy: not_up
+
+reference_config_path: ../next_day_arch/config_task2_next_day.yaml
+baseline_dir: ../cnn_arch/reports/next_session_open_close
+data:
+  symbols: [KBANK, ADVANC]
+representation:
+  candidates: [complex_return, complex_price, signed_cwt]
+  lookbacks: [20, 60]
+  window: 32
+  hop: 8
+  cwt_wavelet: cmor1.5-1.0
+  cwt_min_scale: 4.0
+  cwt_max_scale: 32.0
+  cwt_scales: 16
+  cwt_precision: 12
+  cwt_method: fft
+preprocessing:
+  sample_weight_lambda: 0.01
+  std_floor: 1.0e-12
+training:
+  device: cuda
+  inference_batch_size: 128
+  max_epochs: 40
+  patience: 6
+  focal_gamma: 2.0
+  torch_threads: 1
+  scheduler: {enabled: true, t_0: 10, t_mult: 2, eta_min: 0.0}
+search:
+  width: [8, 16]
+  dense: [16, 32]
+  dropout: [0.1, 0.2, 0.3]
+  batch_size: [32, 64, 128]
+  lr: [0.0001, 0.01]
+  weight_decay: [0.000001, 0.001]
+comparison:
+  architectures: [inception, xception]
+  n_trials: 50
+  n_folds: 8
+  initial_fraction: 0.55
+  outer_purge: 1
+  inner_valid_fraction: 0.15
+  inner_purge: 1
+  fold_limit: null
+  parameter_limit: 150000
+evaluation:
+  threshold: 0.5
+ensemble:
+  seeds: [42, 43, 44]
+seed: 42
+bootstrap:
+  block_length: 5
+  iterations: 10000
+  confidence_level: 0.95
+outputs:
+  reports_dir: reports/next_session_open_close
+  artifacts_dir: artifacts/next_session_open_close
+  summary_path: reports/next_session_open_close/EXPERIMENT_REPORT.md

@@ -28,6 +28,7 @@ from v3_arch.evaluate import evaluate, select_threshold
 from . import features as next_features
 from .dataset import load_symbol_dataset
 from .logreg_model import NextSessionLogisticRegressionAdapter
+from .target import NEXT_SESSION_TARGET, SAME_DAY_TARGET, NEXT_SESSION_OPEN_CLOSE_TARGET, configured_target
 
 
 MODELS = ("mlp", "logreg", "histgb")
@@ -38,7 +39,7 @@ def adapter_for(model: str, cfg: dict, device: str | None = None):
     """Use the local calibrated Logistic Regression without changing v3."""
     if model == "logreg":
         return NextSessionLogisticRegressionAdapter()
-    return v3_adapter_for(model, cfg, device)
+    return v3_adapter_for(model, cfg, device or cfg["training"].get("device"))
 
 
 def build_expanding_folds(
@@ -199,6 +200,18 @@ def _weights(data: dict, indices: np.ndarray, lam: float) -> np.ndarray:
         data["dates"].iloc[indices].max(),
         lam,
     )
+
+
+def production_indices(data: dict) -> np.ndarray:
+    """Only outcomes realized before the inference day's cutoff may train it."""
+    indices = np.asarray(data["all"], dtype=int)
+    before_prediction_day = data["dates"].iloc[indices].lt(
+        data["assembled"].latest_prediction_date
+    ).to_numpy()
+    eligible = indices[before_prediction_day]
+    if not len(eligible):
+        raise ValueError("no resolved history precedes the inference date")
+    return eligible
 
 
 def evaluate_expanding(
@@ -745,7 +758,7 @@ def run_candidate(
     metadata = {
         "symbol": symbol,
         "model": model,
-        "target": "next_session_close_gt_current_session_close",
+        "target": configured_target(cfg),
         "feature_cutoff": "16:00 Asia/Bangkok; bars through 15:30",
         "features": features,
         "params": params,
@@ -756,7 +769,7 @@ def run_candidate(
             else "inner_chronological_validation_sweep"
         ),
         "seeds": seeds,
-        "sample_weight": f"abs(next_session_return) * exp(-{lam} * age_days)",
+        "sample_weight": f"abs(target_return) * exp(-{lam} * age_days)",
         "loss": (
             "weighted_focal_gamma_2"
             if model == "mlp"
@@ -788,11 +801,12 @@ def run_candidate(
         metadata,
         artifact_dir / f"{symbol}_{model}_development.joblib",
     )
-    all_indices = data["all"]
+    all_indices = production_indices(data)
+    all_matrix = X.iloc[all_indices].to_numpy(dtype="float64", copy=True)
     production_states = [
         adapter.fit_full(
-            X.to_numpy(dtype="float64", copy=True),
-            data["y"],
+            all_matrix,
+            data["y"][all_indices],
             _weights(data, all_indices, lam),
             params,
             member_seed,
@@ -801,7 +815,6 @@ def run_candidate(
         for member_seed in seeds
     ]
     if getattr(adapter, "training_score_quantile", False):
-        all_matrix = X.to_numpy(dtype="float64", copy=True)
         production_score = np.mean(
             [adapter.predict_proba(state, all_matrix) for state in production_states],
             axis=0,
@@ -817,7 +830,9 @@ def run_candidate(
     production_metadata = {
         **metadata,
         "threshold": production_threshold,
-        "threshold_reference": "all_labeled_history",
+        "threshold_reference": "resolved_history_before_inference_date",
+        "fitted_outcome_end": str(data["dates"].iloc[all_indices].max().date()),
+        "n_fitted": int(len(all_indices)),
     }
     bundle_path = adapter.save(
         production_states,
@@ -907,6 +922,13 @@ def deployment_gates(records: list[dict], winners: dict[str, str]) -> dict[str, 
 
 
 def write_combined_report(records: list[dict], path: str | Path) -> Path:
+    targets = {record.get("target", NEXT_SESSION_TARGET) for record in records}
+    if len(targets) != 1:
+        raise ValueError("combined report requires exactly one target definition")
+    target_name = targets.pop()
+    configured_target({"target": {"name": target_name}})
+    same_day = target_name == SAME_DAY_TARGET
+    next_open_close = target_name == NEXT_SESSION_OPEN_CLOSE_TARGET
     path = Path(path)
     winners = choose_winners(records)
     rows = []
@@ -947,13 +969,16 @@ def write_combined_report(records: list[dict], path: str | Path) -> Path:
         )
     )
     lines = [
-        "# Task 2 Next-Session Expanding-Window Comparison",
+        "# Task 2 Same-Day Open-to-Close Expanding-Window Comparison" if same_day else "# Task 2 Next-Session Open-to-Close Expanding-Window Comparison" if next_open_close else "# Task 2 Next-Session Expanding-Window Comparison",
         "",
-        "Up means the next trading session's final close is strictly greater than the current session's final close. Features use only bars through 15:30 for a 16:00 prediction.",
+        ("Up means the same trading session's final close is strictly greater than its opening price. "
+         if same_day else "Up means the next trading session's final close is strictly greater than that next session's own opening price. "
+         if next_open_close else "Up means the next trading session's final close is strictly greater than the current session's final close. ")
+        + "Features use only bars through 15:30 for a 16:00 prediction; ties are Not Up.",
         "",
         "The protocol retains the chronological 70% train, 15% validation, and 15% historical test split by outcome date. Feature selection, tuning, calibration, and winner selection use only the first 85% development period through eight purged expanding windows; the initial prefix is 55% of development and the remaining rows form eight disjoint outer blocks. The final 15% is scored only after each specification is frozen.",
         "",
-        "The historical test period was already exposed during an earlier smoke run and is therefore reported transparently as previously exposed, not pristine. Production bundles are refitted separately on all labeled history after evaluation.",
+        "The historical test period was already exposed and is descriptive, not pristine. Production bundles are refitted separately using only outcomes dated before the inference day; its final outcome cannot enter fitting or threshold calibration.",
         "",
         "Training uses the same weighting and loss strategy as v3: absolute target-aligned return times exponential recency decay; weighted focal loss (gamma 2) for MLP, weighted logistic loss for Logistic Regression, and weighted binary log loss for HistGradientBoosting. Validation and test metrics are unweighted.",
         "",

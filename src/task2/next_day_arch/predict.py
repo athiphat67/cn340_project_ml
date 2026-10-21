@@ -1,4 +1,4 @@
-"""Prediction helpers for full-history next-session model bundles."""
+"""Prediction helpers for target-checked, cutoff-safe model bundles."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from v3_arch.config import load_config
 
 from .comparison import adapter_for
 from .dataset import load_symbol_dataset
+from .target import NEXT_SESSION_TARGET, SAME_DAY_TARGET, configured_target
 
 
 def prediction_row(
@@ -19,8 +20,18 @@ def prediction_row(
     latest_X: pd.DataFrame,
     prediction_date: pd.Timestamp,
     gate: dict | None = None,
+    *,
+    expected_target: str = NEXT_SESSION_TARGET,
 ) -> dict:
     metadata = bundle["metadata"]
+    actual_target = metadata.get("target", NEXT_SESSION_TARGET)
+    if actual_target != expected_target:
+        raise ValueError(f"bundle target {actual_target!r} differs from requested {expected_target!r}")
+    same_day = expected_target == SAME_DAY_TARGET
+    if expected_target != NEXT_SESSION_TARGET:
+        fitted_end = pd.Timestamp(metadata.get("fitted_outcome_end"))
+        if pd.isna(fitted_end) or fitted_end >= pd.Timestamp(prediction_date):
+            raise ValueError("bundle must train only on outcomes before prediction date")
     feature_names = list(metadata["features"])
     matrix = latest_X.loc[:, feature_names].to_numpy(dtype="float64", copy=True)
     probabilities = np.mean(
@@ -33,8 +44,9 @@ def prediction_row(
         "symbol": metadata["symbol"],
         "model": metadata["model"],
         "prediction_date": str(pd.Timestamp(prediction_date).date()),
-        "horizon": "next_trading_session",
-        "target_session_date": None,
+        "target": actual_target,
+        "horizon": "same_trading_session" if same_day else "next_trading_session",
+        "target_session_date": str(pd.Timestamp(prediction_date).date()) if same_day else None,
         "probability_up": probability,
         "threshold": threshold,
         "prediction": int(probability >= threshold),
@@ -51,7 +63,7 @@ def predict_winners(
     winners: dict[str, str],
     gates: dict[str, dict] | None = None,
 ) -> pd.DataFrame:
-    """Predict the next trading session from each symbol's newest feature row."""
+    """Predict the configured outcome from each symbol's newest cutoff row."""
     cfg = load_config(config_path)
     rows = []
     artifact_dir = Path(cfg["outputs"]["artifacts_dir"])
@@ -67,6 +79,7 @@ def predict_winners(
                 dataset.latest_X,
                 dataset.latest_prediction_date,
                 None if gates is None else gates.get(symbol),
+                expected_target=configured_target(cfg),
             )
         )
     return pd.DataFrame(rows)
