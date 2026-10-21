@@ -92,7 +92,7 @@
 ## M5 — ให้คะแนนครั้งเดียว
 
 1. เจ้าของโหลดข้อมูลหลังตลาดปิด 2026-11-20 (ชุดเดียวกับ v7 M3 + futures ถ้ามี) ไว้ใน `data/raw/task3-v8-m5/`
-2. ตรวจว่าโค้ดไม่เปลี่ยน: `git diff v8-prereg -- src/task3/versions8/pipeline src/task3/versions8/configs` ต้องว่าง
+2. ตรวจว่าโค้ดไม่เปลี่ยน: `git diff v8-prereg -- src/task3/versions8/pipeline src/task3/versions8/configs src/task3/versions8/registries` ต้องว่าง
 3. รันครั้งเดียว → `docs/reports/NN_M5_REPORT.md` · ห้ามแก้โมเดลหลังเห็นผล
 
 ## M6 — ทดสอบไปข้างหน้ารายเดือน
