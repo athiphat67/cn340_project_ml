@@ -1,5 +1,45 @@
 # Task 1 — Even/Odd Stock Price Classification
 
+## Current status — V10 coursework choice (2026-10-23)
+
+The user selected [preopen_spectrogram_v10](preopen_spectrogram_v10/README.md)
+for coursework: ADVANC `m1_no_parity` (54.50%) and KBANK `prior_m1` (56.00%).
+These are fixed-candidate chronological OOF results on 400 Development dates per
+stock, not independent Test scores or scores from the final refit's training data.
+Read the [Thai final report](preopen_spectrogram_v10/FINAL_REPORT_TH.md) and
+[handoff / PowerShell guide](preopen_spectrogram_v10/COURSEWORK_HANDOFF_TH.md)
+for the selected files, private artifacts, model inspection and explicit Git whitelist.
+
+The coursework choice does not rewrite the 2026-10-22 frozen research decision:
+both stocks qualified only 3/4 folds, primary selected Accuracy=null, no statistical
+or live promotion. ADVANC's reduced mean Train–Validation gap comes with lower Odd
+recall and an all-Even final fold. KBANK's chosen control is not width2, which
+answered Even throughout 400 days. Verification PASS does not prove zero
+overfitting or zero leakage. Same integer-baht target, strict pre-08:30 cutoff and
+chronological Development protocol; sealed Test remains excluded.
+Raw MT5 timezone is assumed Thai with user approval, not independently verified:
+**PROVISIONAL / NOT LIVE**. Original [V10 results](preopen_spectrogram_v10/RESULTS_TH.md),
+[V9 fusion research](preopen_spectrogram_v9/README.md) and
+[V7 research](preopen_spectrogram_v7/README.md) remain unchanged historical evidence.
+V7 is no longer the coursework choice. The historical `submission/` package below
+has a different contract and is not a replacement for this assignment.
+
+## Pre-open V3 — integer-baht target, approved 2026-10-16
+
+For the newly agreed assignment, start with [preopen_v3/README.md](preopen_v3/README.md).
+The target is **`floor(raw official same-day closing price in baht) % 2`**:
+150.25 is Even, 151.50 is Odd and 506 is Even. Predictions must finish strictly
+before **08:30 Asia/Bangkok** on the target date, using only already available
+information. V3 recomputes all parity histories using this definition, uses
+official previous-session daily OHLCV, and evaluates prespecified feature groups
+with nested chronological Development folds. The sealed boundary remains
+2026-06-12. Historical publication timing is assumed, not independently proven.
+
+This user-approved variant is isolated from the older tick-parity implementations
+below. Their target definitions, scores, bundles and 15:45 contracts are historical
+and do not describe preopen_v3. See the [Thai results](preopen_v3/RESULTS_TH.md)
+for the current experiment and limitations.
+
 ## Coursework handoff — selected per symbol, 2026-09-10
 
 Start with [submission/README.md](submission/README.md) for the frozen selection,

@@ -1,0 +1,18 @@
+{
+  "base_config": "src/task1/preopen_spectrogram_v4/config.json",
+  "release_id": "task1-preopen-spectrogram-v7-research-loss",
+  "output": "result/task1/task1-preopen-spectrogram-v7-research-loss",
+  "histories": {"recent": "2021-01-04"},
+  "reference_run": "result/task1/task1-preopen-spectrogram-v5-prior-minute",
+  "reference_workflow": "daily10",
+  "frequency_cuts": [0.125, 0.25],
+  "registered_variants": [
+    {"id": "bce_control", "loss_kind": "bce", "gamma": 0.0, "beta": 0.0, "frequency_gate": false},
+    {"id": "frequency_gate_bce", "loss_kind": "bce", "gamma": 0.0, "beta": 0.0, "frequency_gate": true},
+    {"id": "focal_g2", "loss_kind": "focal", "gamma": 2.0, "beta": 0.0, "frequency_gate": false},
+    {"id": "cb_focal_g2", "loss_kind": "cb_focal", "gamma": 2.0, "beta": 0.999, "frequency_gate": false}
+  ],
+  "sanity": {"examples_per_class": 16, "epochs": 500, "learning_rate": 0.01, "seed": 340},
+  "research_accessed_at": "2026-10-21",
+  "minute_data_admitted": false
+}

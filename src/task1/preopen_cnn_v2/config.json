@@ -1,0 +1,28 @@
+{
+  "base_config": "src/task1/preopen_cnn/config.json",
+  "release_id": "task1-preopen-cnn-v2-stage1",
+  "output": "result/task1/task1-preopen-cnn-v2-stage1",
+  "feature_profiles": {
+    "original8": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_atr20", "momentum5_atr20", "previous_close_location", "relative_log_volume20", "odd_balance20"],
+    "boundary8": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "relative_log_volume20", "odd_balance20", "boundary_up_atr20", "boundary_down_atr20"],
+    "boundary10": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "relative_log_volume20", "odd_balance20", "boundary_up_atr20", "boundary_down_atr20", "tick_size_baht", "empirical_odd_probability60"],
+    "boundary12": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "relative_log_volume20", "odd_balance20", "boundary_up_atr20", "boundary_down_atr20", "tick_size_baht", "empirical_odd_probability60", "mean_abs_move20_baht", "previous_range_baht"]
+  },
+  "normalizations": ["none", "standard", "robust"],
+  "lookbacks": [5, 10, 20, 60],
+  "architecture": {"name": "small", "width": 8, "kernel": 3, "dropout": 0.25, "weight_decay": 0.02},
+  "empirical_move_window": 60,
+  "empirical_beta_prior": 1.0,
+  "movement_average_window": 20,
+  "matched_reference": {"profile": "boundary10", "normalization": "standard", "lookback": 20},
+  "baselines": [
+    {"name": "logistic", "C": 0.1, "max_iter": 2000},
+    {"name": "forest", "n_estimators": 128, "max_depth": 4, "min_samples_leaf": 20}
+  ],
+  "baseline_lookback": 20,
+  "previous_run": "result/task1/task1-preopen-cnn-v1",
+  "context_evidence": [
+    {"name": "SET_SET50_BANK_ICT_30m", "manifest": "data/processed/task1-set-export-context-30m-v1/manifest.json", "publication_time_verified": false},
+    {"name": "SET_SET50_BANK_ICT_10m", "manifest": "data/processed/task1-set-export-10m-v1/manifest.json", "publication_time_verified": false}
+  ]
+}

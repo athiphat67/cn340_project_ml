@@ -1,0 +1,21 @@
+{
+  "base_config": "src/task1/preopen_cnn_v2/config.json",
+  "release_id": "task1-preopen-spectrogram-v1",
+  "output": "result/task1/task1-preopen-spectrogram-v1",
+  "histories": {"recent": "2021-01-04", "extended": "2016-08-25"},
+  "source_seam": "2021-01-01",
+  "sources": ["yahoo_chart", "setsmart_eod"],
+  "feature_profiles": {
+    "price8": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "previous_close_location", "momentum5_atr20", "mean_abs_move20_baht", "previous_range_baht"],
+    "price10": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "previous_close_location", "momentum5_atr20", "mean_abs_move20_baht", "previous_range_baht", "boundary_up_atr20", "boundary_down_atr20"],
+    "price12": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "previous_close_location", "momentum5_atr20", "mean_abs_move20_baht", "previous_range_baht", "boundary_up_atr20", "boundary_down_atr20", "tick_size_baht", "empirical_odd_probability60"]
+  },
+  "normalizations": ["standard", "robust"],
+  "lookbacks": [60],
+  "spectrograms": [{"n_fft": 16, "hop": 4}, {"n_fft": 32, "hop": 8}],
+  "spectral_std_floor": 0.000001,
+  "architecture": {"width": 8, "kernel": 3, "dropout": 0.25, "weight_decay": 0.02},
+  "matched_reference": {"profile": "price10", "normalization": "standard", "n_fft": 16, "hop": 4},
+  "illustration_feature": "previous_move_baht",
+  "illustration_max_examples": 2
+}

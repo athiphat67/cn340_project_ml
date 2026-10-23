@@ -1,0 +1,33 @@
+{
+  "base_config": "src/task1/preopen_spectrogram/config.json",
+  "release_id": "task1-preopen-spectrogram-v2-adaptive",
+  "output": "result/task1/task1-preopen-spectrogram-v2-adaptive",
+  "goal_accuracy": 0.60,
+  "primary_workflow": "adaptive",
+  "image_modes": ["power", "complex", "combined"],
+  "windows": ["hann", "rectangular"],
+  "initial_profile": "price10",
+  "initial_normalization": "standard",
+  "conditional_window": 60,
+  "conditional_min_pairs": 10,
+  "conditional_beta": 2.0,
+  "state_profiles": {
+    "state8": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "conditional_odd_probability60", "empirical_odd_probability60", "odd_balance20", "parity_switch20"],
+    "state10": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "conditional_odd_probability60", "empirical_odd_probability60", "odd_balance20", "parity_switch20", "boundary_up_atr20", "boundary_down_atr20"],
+    "state12": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "conditional_odd_probability60", "empirical_odd_probability60", "odd_balance20", "parity_switch20", "boundary_up_atr20", "boundary_down_atr20", "momentum5_atr20", "previous_range_baht"]
+  },
+  "training_variants": [
+    {"name": "default", "width": 8, "dropout": 0.25, "learning_rate": 0.001, "weight_decay": 0.02},
+    {"name": "slow", "width": 8, "dropout": 0.25, "learning_rate": 0.0003, "weight_decay": 0.02},
+    {"name": "fast", "width": 8, "dropout": 0.25, "learning_rate": 0.003, "weight_decay": 0.02},
+    {"name": "wide", "width": 16, "dropout": 0.25, "learning_rate": 0.001, "weight_decay": 0.02},
+    {"name": "low_dropout", "width": 8, "dropout": 0.10, "learning_rate": 0.001, "weight_decay": 0.02},
+    {"name": "wide_regularized", "width": 16, "dropout": 0.35, "learning_rate": 0.001, "weight_decay": 0.05}
+  ],
+  "training_beam": 2,
+  "refinement_steps": 2,
+  "refinement_min_accuracy_gain": 0.008333333333333333,
+  "minimum_features": 8,
+  "maximum_features": 12,
+  "previous_run": "result/task1/task1-preopen-spectrogram-v1"
+}

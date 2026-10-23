@@ -1,5 +1,38 @@
 # Thai Stock Machine Learning Project
 
+## Task 1 current status — V10 coursework choice (2026-10-23)
+
+The user selected [V10 spectrogram CNN](src/task1/preopen_spectrogram_v10/README.md)
+for coursework: ADVANC `m1_no_parity` and KBANK `prior_m1`, with fixed-candidate
+chronological Development Accuracy **54.50% / 56.00%** on 400 dates per stock.
+Start with the [Thai final report](src/task1/preopen_spectrogram_v10/FINAL_REPORT_TH.md)
+and [handoff / PowerShell guide](src/task1/preopen_spectrogram_v10/COURSEWORK_HANDOFF_TH.md).
+Code and small documentation belong in Git; private models, datasets and generated
+results must be delivered separately under the repository's artifact policy.
+
+The target remains `floor(raw_close) % 2`, strictly before 08:30 Asia/Bangkok.
+Coursework selection does not change the frozen 2026-10-22 research decision:
+both stocks qualified only 3/4 outer folds, primary selected Accuracy remains null,
+and there is no statistical or live promotion. ADVANC's mean Train–Validation gap
+fell, but Odd recall also fell and its final fold still answered only Even.
+KBANK's chosen M1 control is not the width2 ablation that answered only Even on all
+400 dates. Scores are repeatedly researched Development results, not independent Test.
+Raw MT5 time is assumed Thai with user approval, not independently verified:
+**PROVISIONAL / NOT LIVE**. Sealed Test remains excluded.
+[V9 research](src/task1/preopen_spectrogram_v9/README.md) and
+[V7 research](src/task1/preopen_spectrogram_v7/README.md) remain historical evidence;
+V7 is no longer the coursework choice. Older tick-parity / 15:45 workflows below
+describe a different historical contract.
+
+## Task 1 pre-open integer-baht workflow (2026-10-16)
+
+The user-approved pre-open variant is [preopen_v3](src/task1/preopen_v3/README.md):
+predict ADVANC/KBANK official same-day close parity as `floor(raw_close) % 2`,
+strictly before **08:30 Asia/Bangkok**. It has its own feature extraction,
+chronological evaluation and prediction API. Its results cannot be compared
+directly with the old tick-parity target. This scoped variant does not change
+Task 2/3 or the historical shared 15:45 workflow described below.
+
 โปรเจกต์นี้เป็นงาน Machine Learning สำหรับทำนายหุ้นไทย 2 ตัว ได้แก่ **KBANK** และ **ADVANC** โดยออกแบบให้สามารถทดลองหลาย dataset, feature และ algorithm แล้วคัดเลือกโมเดลที่เหมาะสมที่สุดสำหรับการทำนายจริง
 
 เป้าหมายของโปรเจกต์ไม่ใช่เพียงการสร้างโมเดลที่มีคะแนนสูงบนข้อมูลย้อนหลัง แต่ต้องสร้างกระบวนการที่อธิบายได้ ทำซ้ำได้ และใช้ข้อมูลที่มีอยู่จริงก่อนเวลาทำนาย โดยเฉพาะการป้องกัน **data leakage** ในข้อมูลประเภท time series

@@ -1,0 +1,19 @@
+{
+  "base_config": "src/task1/preopen_spectrogram_v4/config.json",
+  "release_id": "task1-preopen-spectrogram-v5-prior-minute",
+  "output": "result/task1/task1-preopen-spectrogram-v5-prior-minute",
+  "minute_path": "data/processed/task1-mt5-1m5m-v1/master_1m_mt5.parquet",
+  "minute_sha256": "74c26d2195690b42da0dc0190b4d06532fd7d10ba88e58b4acd341643d65e47a",
+  "history_start": "2021-01-04",
+  "minute_start": "10:00:00",
+  "minute_end": "15:45:00",
+  "late_minutes": 60,
+  "minimum_minute_rows": 2,
+  "daily_core": ["position_mod2_sin", "position_mod2_cos", "atr_baht_20", "previous_move_baht", "previous_close_location", "momentum5_atr20"],
+  "candidate_profiles": ["daily10", "hybrid10", "hybrid12"],
+  "old_v4_output": "result/task1/task1-preopen-spectrogram-v4",
+  "friend_archives": [
+    "C:/Users/Alt 3/Downloads/merge_delivery_preview_20261018.zip",
+    "C:/Users/Alt 3/Downloads/S50_Futures_M1_20251229_20260904.zip"
+  ]
+}
