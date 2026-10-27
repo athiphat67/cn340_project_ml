@@ -17,6 +17,10 @@ The trading session whose cutoff-visible information is used to produce a predic
 _Avoid_: Target date
 
 **Outcome date**:
-The trading session whose final close resolves a prediction's Up or Not-Up outcome.
+The trading session whose target prices resolve a prediction's Up or Not-Up outcome.
 _Avoid_: Prediction date
+
+**Next-session morning Up**:
+The following observed trading session's pre-lunch close is strictly greater than that session's opening price; a tie is Not Up. Its Prediction date is the preceding completed session, with the prediction made after the close.
+_Avoid_: Next-session Up, same-day Up, full-day Up
 

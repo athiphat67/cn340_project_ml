@@ -161,3 +161,15 @@ The prior same-day results are archived and cannot be reused for the new target.
 The spectral workflow requires a newly trained, target-matched residual CNN
 reference; old reference labels and bundles are rejected. CNN evaluation remains
 development-only, without historical-test scoring.
+
+## After-close next-session morning campaign
+
+The separate [morning campaign](noon_arch/README.md) predicts whether the next
+observed trading session's 12:29 close exceeds its first eligible morning open.
+Prediction uses the entire completed current session, including closing records;
+tomorrow's prices are labels only. Strict source-derived targets are shared by
+MLP, Logistic Regression, HistGradientBoosting, Tatane CNN and Proposed CNN at
+30, 15, 10, 5 and 1 minutes, with independent tuning at every duration and fixed
+trading-time lookbacks. Selection uses mean development balanced accuracy,
+then mean accuracy and stability. Existing experiments remain separate and
+historical-test scoring is outside this campaign.

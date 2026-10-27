@@ -1,0 +1,36 @@
+version: next-session-morning-v1
+target: next_session_morning_close_gt_open
+information_boundary: completed_session
+mode: full
+source_dir: master-1m-5m-ADVANC-KBANK-20261021/1m
+source_files:
+  KBANK: KBANK_1M_20170407_20261021.parquet
+  ADVANC: ADVANC_1M_20170412_20261021.parquet
+symbols: [KBANK, ADVANC]
+models: [mlp, logreg, histgb, tatane, proposed]
+timeframes: [30, 15, 10, 5, 1]
+coverage: 0.8
+warmup_minutes: 3360
+n_folds: 8
+initial_fraction: 0.55
+purge_rows: 1
+inner_valid_fraction: 0.15
+fold_limit: null
+selection_enabled: true
+split_boundaries:
+  KBANK: {train_end: '2023-12-06', valid_end: '2025-05-14'}
+  ADVANC: {train_end: '2023-12-07', valid_end: '2025-05-15'}
+session:
+  timezone: Asia/Bangkok
+  morning_start: '09:55'
+  morning_end: '12:30'
+  afternoon_before: '14:25'
+  afternoon_after: '13:55'
+  change_date: '2024-03-25'
+  closing_start: '16:35'
+  closing_last_start: '16:40'
+  day_end: '16:41'
+output_dir: src/task2/noon_arch/reports/noon_20261027
+inherit:
+  tabular: src/task2/next_day_arch/config_task2_next_day.yaml
+  paper: src/task2/paper_cnn_arch/config_three_cnn.yaml
