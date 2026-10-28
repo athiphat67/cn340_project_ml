@@ -77,7 +77,8 @@ def spec2_from_store() -> None:
 def coverage() -> None:
     for rnd in ("morning", "afternoon"):
         t = pd.read_parquet(F.STORE / f"{rnd}.parquet")
-        first = pd.DataFrame({s: g.set_index("date").drop(columns="stock").notna().idxmax() for s, g in t.groupby("stock")})
+        has = {s: g.set_index("date").drop(columns="stock").notna() for s, g in t.groupby("stock")}
+        first = pd.DataFrame({s: h.idxmax().where(h.any(), "never") for s, h in has.items()})
         print(f"\n{rnd}: first date with a value, per stock (only columns that differ)")
         print(first[first["KBANK"] != first["ADVANC"]].to_string())
 

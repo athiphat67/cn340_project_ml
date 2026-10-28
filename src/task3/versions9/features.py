@@ -25,7 +25,7 @@ from src.task3.versions8.pipeline import load
 
 BKK = "Asia/Bangkok"
 STOCKS = ("KBANK", "ADVANC")
-PEERS = {"KBANK": ["BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"], "ADVANC": ["TRUE"]}   # TRUE starts 2023-03-03
+PEERS = {"KBANK": ["BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"], "ADVANC": []}   # ADVANC's one peer TRUE starts 2023-03-03 (owner 2026-10-28: drop)
 SECTOR = {"KBANK": "BANK", "ADVANC": "ICT"}
 CUTOFF = {"morning": dt.time(9, 30), "afternoon": dt.time(13, 0)}
 SESSION_CHANGE = dt.date(2024, 3, 25)        # afternoon opens 14:00 instead of 14:30 (Q07)
@@ -44,6 +44,12 @@ MORNING = ["spx", "thd", "thb", "n225", "hsi", "fut_post", "on_prev", "id_prev",
            "peer_prev", "monday", "gap_days", "long_break", "xd", "atc_push"]
 AFTERNOON = [*MORNING, "r_morning", "jump", "r_last30", "r_last60", "vwap_gap", "range_am", "vol_am", "peer_am",
              "set50_am", "set_am", "sector_am", "fut_am", "basis_1230", "post_2024", "tick_dir"]
+
+
+def feature_cols(rnd: str, stock: str | None = None) -> list:
+    """Columns a model may use. Peer returns only for a stock with peers; pooled models (stock=None) never get them."""
+    cols = MORNING if rnd == "morning" else AFTERNOON
+    return [c for c in cols if not c.startswith("peer_") or (stock is not None and PEERS[stock])]
 
 
 def stamp(dates, t: dt.time, tz: str = BKK) -> pd.DatetimeIndex:
@@ -163,7 +169,7 @@ def build(raw: dict, days: list) -> tuple[pd.DataFrame, pd.DataFrame]:
     f["range_prev"] = np.log(H / L).shift(1)
     f["vol_prev"] = np.log(V / V.rolling(20, min_periods=15).mean()).shift(1)
     atc = pd.DataFrame({p: b[b["session"] == "closing_label"].groupby("trade_date")["close"].last().reindex(idx)
-                        for p, b in raw["peers"].items()})
+                        for p, b in raw["peers"].items()}, index=idx)
     f["peer_prev"] = np.log(atc / atc.shift(1)).mean(axis=1).shift(1)
     f["monday"] = [float(d.weekday() == 0) for d in days]
     f["gap_days"] = [float((d - p).days) if p else np.nan for d, p in zip(days, prev)]
@@ -191,7 +197,7 @@ def build(raw: dict, days: list) -> tuple[pd.DataFrame, pd.DataFrame]:
     a["range_am"] = np.log(g["high"].max() / g["low"].min()).reindex(idx)
     vam = g["volume"].sum().reindex(idx)
     a["vol_am"] = np.log(vam / vam.rolling(20, min_periods=15).mean().shift(1))
-    pam = pd.DataFrame({p: day_close(morning_bars(b)).reindex(idx) for p, b in raw["peers"].items()})
+    pam = pd.DataFrame({p: day_close(morning_bars(b)).reindex(idx) for p, b in raw["peers"].items()}, index=idx)
     a["peer_am"] = np.log(pam / atc.shift(1)).mean(axis=1)
     for name in ("set50", "set", "sector"):
         b = raw[name]
