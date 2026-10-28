@@ -247,9 +247,9 @@ def select(kind: str, X, y, dates) -> tuple:
 
 # ---------------------------------------------------------------- walk-forward
 
-def table(rnd: str) -> pd.DataFrame:
+def table(rnd: str, end: dt.date = SELECT[1]) -> pd.DataFrame:
     t = pd.read_parquet(F.STORE / f"{rnd}.parquet")
-    t = t[t["date"] <= SELECT[1]].copy()          # the confirm period is never read here
+    t = t[t["date"] <= end].copy()          # selection runs never read the confirm period; only confirm.py passes `end`
     t["anchor_m"] = t["C_prev"] - t["D"]
     t["is_kbank"] = (t["stock"] == "KBANK").astype(float)
     t["week"] = pd.to_datetime(t["date"]).dt.to_period("W-SUN")
