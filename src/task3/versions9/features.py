@@ -216,17 +216,48 @@ def build(raw: dict, days: list) -> tuple[pd.DataFrame, pd.DataFrame]:
     return morning, afternoon
 
 
+def sequences(raw: dict, days: list, anchor: pd.Series) -> np.ndarray:
+    """1D-CNN input (02_PROTOCOL §3 step 6), shape (days, 2, 155): per morning minute (bar_end 09:56 → 12:30),
+    log return (the first minute vs the anchor C_{d-1} - D_d) and log(1 + volume / mean volume per minute over the
+    20 days before d). A minute with no trade has return 0 and volume 0 (it happened, it is not a fill).
+    A day with no morning bar or no anchor is all NaN."""
+    am = morning_bars(raw["m1"])
+    t = am["bar_end"].dt.tz_convert(BKK).dt.strftime("%H:%M")
+    close = am.pivot_table(index="trade_date", columns=t, values="close", aggfunc="last").reindex(index=days, columns=MINUTES)
+    vol = am.pivot_table(index="trade_date", columns=t, values="volume", aggfunc="sum").reindex(index=days, columns=MINUTES)
+    traded = close.notna().any(axis=1).to_numpy()
+    a = anchor.reindex(days).to_numpy()
+    c = close.ffill(axis=1).to_numpy()
+    c = np.where(np.isnan(c), a[:, None], c)                       # before the first trade the price is the anchor
+    r = np.diff(np.log(np.column_stack([a, c])), axis=1)
+    v = vol.fillna(0.0)
+    per_min = v.sum(axis=1).rolling(20, min_periods=15).mean().shift(1) / len(MINUTES)
+    q = np.log1p(v.to_numpy() / per_min.to_numpy()[:, None])
+    out = np.stack([r, q], axis=1)
+    out[~(traded & np.isfinite(a) & np.isfinite(per_min.to_numpy()) & (per_min.to_numpy() > 0))] = np.nan
+    return out
+
+
+MINUTES = [f"{h:02d}:{m:02d}" for h, m in ((x // 60, x % 60) for x in range(9 * 60 + 56, 12 * 60 + 31))]
+
+
 def calendar(sym: str) -> list:
     return sorted(load.load_official(sym)["trade_date"])
 
 
 def write() -> dict:
     out = {"morning": [], "afternoon": []}
+    seq, seq_keys = [], []
     for sym in STOCKS:
-        m, a = build(raw_inputs(sym), calendar(sym))
+        raw, days = raw_inputs(sym), calendar(sym)
+        m, a = build(raw, days)
         out["morning"].append(m.assign(stock=sym))
         out["afternoon"].append(a.assign(stock=sym))
+        seq.append(sequences(raw, days, a["C_prev"] - a["D"]))
+        seq_keys += [(sym, str(d)) for d in days]
     STORE.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(STORE / "sequences.npz", x=np.concatenate(seq).astype(np.float32),
+                        stock=np.array([k[0] for k in seq_keys]), date=np.array([k[1] for k in seq_keys]))
     summary = {}
     for rnd, parts in out.items():
         t = pd.concat(parts).reset_index()

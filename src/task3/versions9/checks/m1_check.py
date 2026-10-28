@@ -56,6 +56,12 @@ def cutoff_test() -> None:
                 assert not bad, f"{sym} {d} {rnd}: {bad} change when data after {cut} is dropped: " \
                                 f"{full.loc[d, bad].to_dict()} vs {t.loc[d, bad].to_dict()}"
                 assert pd.isna(t.loc[d, hidden]) and pd.notna(full.loc[d, hidden]), f"{sym} {d} {rnd}: truncation did not bite"
+                if rnd == "afternoon":   # 1D-CNN minute sequences (M3) must not change either
+                    k = days.index(d)
+                    s_full = F.sequences(raw, days, a["C_prev"] - a["D"])[k]
+                    s_cut = F.sequences(F.truncate(raw, cut), days, ta["C_prev"] - ta["D"])[k]
+                    assert np.allclose(s_full, s_cut, equal_nan=True, rtol=0, atol=1e-12), f"{sym} {d}: sequence changes"
+                    assert np.isfinite(s_full).all(), f"{sym} {d}: sequence has NaN on a traded day"
                 checked += 1
         print(f"cutoff test {sym}: {checked} day-rounds, every feature equal after truncation")
 

@@ -25,6 +25,8 @@ import pandas as pd
 from sklearn.ensemble import HistGradientBoostingRegressor
 from sklearn.linear_model import HuberRegressor, Ridge
 from sklearn.neural_network import MLPRegressor
+import torch
+
 
 from src.task3.versions9 import features as F
 
@@ -35,6 +37,10 @@ ALPHAS = list(10.0 ** np.arange(-2, 4.01, 0.5))          # 13 values, ridge and 
 HGB_DEPTHS = [2, 3]
 MLP_DECAYS = [1e-4, 1e-3, 1e-2]
 MLP_SEEDS = range(340, 345)
+CNN_DECAYS = [1e-4, 1e-3, 1e-2]
+CNN_SEEDS = range(340, 343)
+LATE = ["fut_post", "fut_am", "set50_am", "set_am", "sector_am", "basis_1230"]   # start 2019/2020, not 2017
+SEQ: np.ndarray | None = None   # (rows, 2, 155) minute sequences, row = `seq_i` in the table (1D-CNN only)
 FOREIGN = ["spx", "thd", "thb", "n225", "hsi"]
 OUT = F.load.ROOT / "artifacts/task3/v9"
 ROUND = {"morning": ("y_m", "anchor_m", "P"), "afternoon": ("y_a", "P", "C")}   # target, anchor, truth
@@ -56,7 +62,85 @@ def specs(rnd: str) -> list[dict]:
             dict(name="mlp", kind="mlp", cols=lambda s: pooled, pooled=True, n=8),
             dict(name="ensemble", kind="ensemble", parts=("ridge", "hgb"), n=9),
         ]
-    raise NotImplementedError("afternoon ladder is M3")
+    early = lambda s: [c for c in own(s) if c not in LATE]  # noqa: E731
+    pooled_early = [c for c in pooled if c not in LATE]
+    peer = lambda s: ["peer_am"] if F.PEERS[s] else []  # noqa: E731
+    return [
+        dict(name="mean", kind="mean", cols=lambda s: [], n=None),
+        dict(name="ols_small", kind="ols", cols=lambda s: ["r_morning", "r_last30", *peer(s)], n=1),
+        dict(name="ols_range", kind="ols", cols=lambda s: ["r_morning", "r_last30", *peer(s), "r_x_range"], n=2),
+        dict(name="ridge", kind="ridge", cols=early, n=3),
+        dict(name="ridge_index", kind="ridge", cols=own, late=True, n=4),
+        dict(name="huber", kind="huber", cols=early, n=5),
+        dict(name="hgb", kind="hgb", cols=lambda s: pooled_early, pooled=True, n=6),
+        dict(name="mlp", kind="mlp", cols=lambda s: pooled_early, pooled=True, n=7),
+        dict(name="cnn", kind="cnn", cols=lambda s: [*pooled_early, "seq_i"], pooled=True, n=8),
+        dict(name="ensemble", kind="ensemble", parts=("ridge", "hgb"), n=9),
+    ]
+
+
+class Net(torch.nn.Module):
+    """Step 6: conv 2 x (8 channels, kernel 5) over the minutes -> mean over time -> with the tabular features -> linear."""
+
+    def __init__(self, p: int):
+        super().__init__()
+        nn = torch.nn
+        self.conv = nn.Sequential(nn.Conv1d(2, 8, 5), nn.ReLU(), nn.Conv1d(8, 8, 5), nn.ReLU())
+        self.head = nn.Linear(8 + p, 1)
+
+    def forward(self, s, x):
+        return self.head(torch.cat([self.conv(s).mean(-1), x], 1)).squeeze(1)
+
+
+def train_cnn(X, y, hp, n_iter=None, val=None):
+    """1D-CNN, pooled. X's last column is the row in SEQ. AdamW lr 1e-3, batch 64, <= 100 epochs with patience 10
+    on validation, 3 seeds averaged. Tabular features clipped + standardised and each sequence channel
+    standardised on the training window; target fit as y / sd(y)."""
+    tab = X[:, :-1]
+    lo, hi = np.quantile(tab, .01, axis=0), np.quantile(tab, .99, axis=0)
+    c = np.clip(tab, lo, hi)
+    mu, sd = c.mean(0), c.std(0)
+    sd[sd == 0] = 1.0
+    s_tr = SEQ[X[:, -1].astype(int)]
+    s_mu, s_sd = s_tr.mean(axis=(0, 2))[None, :, None], s_tr.std(axis=(0, 2))[None, :, None]
+
+    def prep(Z):
+        return (torch.tensor((SEQ[Z[:, -1].astype(int)] - s_mu) / s_sd, dtype=torch.float32),
+                torch.tensor((np.clip(Z[:, :-1], lo, hi) - mu) / sd, dtype=torch.float32))
+
+    ys = y.std() or 1.0
+    S, T = prep(X)
+    Y = torch.tensor(y / ys, dtype=torch.float32)
+    Sv, Tv = prep(val[0]) if val else (None, None)
+    nets, opts, gens = [], [], []
+    for seed in CNN_SEEDS:
+        torch.manual_seed(seed)
+        net = Net(T.shape[1])
+        nets.append(net)
+        opts.append(torch.optim.AdamW(net.parameters(), lr=1e-3, weight_decay=hp))
+        gens.append(torch.Generator().manual_seed(seed))
+
+    def predict(S_, T_):
+        with torch.no_grad():
+            return np.mean([net(S_, T_).numpy() for net in nets], axis=0) * ys
+
+    curve = []
+    for _ in range(100 if val else n_iter):
+        for net, opt, gen in zip(nets, opts, gens):
+            net.train()
+            for b in torch.randperm(len(Y), generator=gen).split(64):
+                opt.zero_grad()
+                torch.nn.functional.mse_loss(net(S[b], T[b]), Y[b]).backward()
+                opt.step()
+            net.eval()
+        if val:
+            curve.append(float(((val[1] - predict(Sv, Tv)) ** 2).mean()))
+            if len(curve) - 1 - int(np.argmin(curve)) >= 10:
+                break
+    if val:
+        best_iter, v = best_with_patience(curve, 10)
+        return None, best_iter, v
+    return lambda Z: predict(*prep(Z))
 
 
 # ---------------------------------------------------------------- models
@@ -75,6 +159,8 @@ def best_with_patience(curve: list[float], patience: int) -> tuple[int, float]:
 def train(kind: str, X, y, hp, n_iter=None, val=None):
     """Fit one model. With `val=(Xv, yv)`, returns (predict, best_iter, val_mse) for hyperparameter selection."""
     scale = kind in ("ridge", "huber", "mlp")
+    if kind == "cnn":
+        return train_cnn(X, y, hp, n_iter, val)
     if kind == "mean":
         m = float(y.mean())
         f = lambda Z: np.full(len(Z), m)  # noqa: E731
@@ -134,13 +220,13 @@ def train(kind: str, X, y, hp, n_iter=None, val=None):
 
 
 def grid(kind: str) -> list:
-    return {"ridge": ALPHAS, "huber": ALPHAS, "hgb": HGB_DEPTHS, "mlp": MLP_DECAYS}.get(kind, [None])
+    return {"ridge": ALPHAS, "huber": ALPHAS, "hgb": HGB_DEPTHS, "mlp": MLP_DECAYS, "cnn": CNN_DECAYS}.get(kind, [None])
 
 
 def select(kind: str, X, y, dates) -> tuple:
     """Yearly pick (T2-T3): mean validation MSE over 3 time-ordered 10% blocks at the end of the window."""
     g = grid(kind)
-    if len(g) == 1 and kind not in ("hgb", "mlp"):
+    if len(g) == 1 and kind not in ("hgb", "mlp", "cnn"):
         return g[0], None, None
     days = np.sort(np.unique(dates))
     n = len(days)
@@ -167,6 +253,16 @@ def table(rnd: str) -> pd.DataFrame:
     t["anchor_m"] = t["C_prev"] - t["D"]
     t["is_kbank"] = (t["stock"] == "KBANK").astype(float)
     t["week"] = pd.to_datetime(t["date"]).dt.to_period("W-SUN")
+    if rnd == "afternoon":
+        global SEQ
+        t["r_x_range"] = t["r_morning"] * t["range_am"]          # Gao et al.: the move carries on more on wide days
+        z = np.load(F.STORE / "sequences.npz")
+        SEQ = z["x"]
+        pos = pd.Series(np.arange(len(SEQ)), index=pd.MultiIndex.from_arrays([z["stock"], z["date"]]))
+        i = pos.reindex(pd.MultiIndex.from_arrays([t["stock"], t["date"].astype(str)])).to_numpy().astype(float)
+        good = np.zeros(len(i), bool)
+        good[~np.isnan(i)] = np.isfinite(SEQ[i[~np.isnan(i)].astype(int)]).all(axis=(1, 2))
+        t["seq_i"] = np.where(good, i, np.nan)                     # NaN = no complete sequence, row dropped
     return t
 
 
@@ -177,7 +273,7 @@ def walk(spec: dict, t: pd.DataFrame, rnd: str, weeks: list, log: dict) -> pd.Da
     for stock, g in groups:
         cols = spec["cols"](stock or F.STOCKS[0])
         rows = g[(g["date"] >= TRAIN_FROM)].dropna(subset=[*cols, target])
-        hp, n_iter, year = None, None, None
+        hp, n_iter, year, fit_key, f = None, None, None, None, None
         for wk in weeks:
             tr = rows[rows["week"] < wk]
             te = g[(g["week"] == wk)].dropna(subset=cols)
@@ -190,8 +286,12 @@ def walk(spec: dict, t: pd.DataFrame, rnd: str, weeks: list, log: dict) -> pd.Da
                 year = y_year
                 log.setdefault(spec["name"], {})[f"{stock or 'pooled'} {year}"] = {"hp": hp, "n_iter": n_iter,
                                                                                    "val_mse": scores}
-            f = train(spec["kind"], X, y, hp, n_iter)
+            first = te["date"].min()
+            key = (first.year, first.month) if spec["kind"] == "cnn" else wk   # 1D-CNN refits monthly (§1)
+            if key != fit_key:
+                f, fit_key = train(spec["kind"], X, y, hp, n_iter), key
             out.append(pd.DataFrame({"date": te["date"], "stock": te["stock"], "yhat": f(te[cols].to_numpy(float))}))
+    out = out or [pd.DataFrame(columns=["date", "stock", "yhat"])]   # a late spec may not start inside a short window
     return pd.concat(out, ignore_index=True).assign(spec=spec["name"])
 
 
@@ -252,14 +352,14 @@ def main() -> None:
     global ROUND_ANCHOR
     ap = argparse.ArgumentParser()
     ap.add_argument("round", choices=["morning", "afternoon"])
-    ap.add_argument("--smoke", action="store_true", help="2022 only, no artifacts")
+    ap.add_argument("--smoke", action="store_true", help="Jan-Feb 2019 only, forecast counts only, no scores")
     ap.add_argument("--only", nargs="*")
     a = ap.parse_args()
     rnd = a.round
     ROUND_ANCHOR = ROUND[rnd][1]
     t = table(rnd)
-    lo = dt.date(2022, 1, 1) if a.smoke else SELECT[0]
-    weeks = sorted(set(t.loc[(t["date"] >= lo) & (t["date"] <= SELECT[1]), "week"]))
+    hi = dt.date(2019, 2, 28) if a.smoke else SELECT[1]     # M2's smoke run scored 2022; M3's only checks it runs
+    weeks = sorted(set(t.loc[(t["date"] >= SELECT[0]) & (t["date"] <= hi), "week"]))
     preds, hps, secs = {}, {}, {}
     for spec in specs(rnd):
         if a.only and spec["name"] not in a.only and spec["kind"] != "ensemble":
@@ -276,14 +376,21 @@ def main() -> None:
         secs[spec["name"]] = round(time.time() - t0, 1)
         print(f"{spec['name']}: {len(preds[spec['name']])} forecasts in {secs[spec['name']]} s", flush=True)
 
+    if a.smoke:
+        return
     truth = ROUND[rnd][2]
     d = {k: daily(p, t, rnd) for k, p in preds.items()}
-    common = set.intersection(*[set(zip(x["date"], x["stock"])) for x in d.values()])
+    late = {s["name"] for s in specs(rnd) if s.get("late")}
+    keys = {k: set(zip(x["date"], x["stock"])) for k, x in d.items()}
+    common = set.intersection(*[v for k, v in keys.items() if k not in late])
+    on = lambda x, c: x[[(a_, b_) in c for a_, b_ in zip(x["date"], x["stock"])]]  # noqa: E731
     res = {}
-    for k, x in d.items():
-        on = x[[(a_, b_) in common for a_, b_ in zip(x["date"], x["stock"])]]
-        res[k] = {"common_days": metrics(on, truth), "own_days": metrics(x, truth)}
+    for k, x in d.items():   # a late spec is compared with ridge on its own (shorter) days, §1
+        res[k] = {"common_days": metrics(on(x, common & keys[k]), truth), "own_days": metrics(x, truth)}
+        if k in late and "ridge" in d:
+            res[f"ridge@{k}"] = {"common_days": metrics(on(d["ridge"], common & keys[k]), truth)}
     n = {s["name"]: s["n"] for s in specs(rnd)}
+    n.update({k: None for k in res if k.startswith("ridge@")})
     print(f"\ncommon days: {len({c[0] for c in common})} ({min(common)[0]} -> {max(common)[0]})")
     print("| spec | # | skill (pooled) | SE | CW p | KBANK | ADVANC | trim 1% | " +
           " | ".join(str(y) for y in res[next(iter(res))]["common_days"]["skill_by_year"]) + " |")
@@ -292,8 +399,6 @@ def main() -> None:
         print(f"| {k} | {n[k] or '—'} | {c['skill']:+.2%} | {c['skill_se']:.2%} | {c['cw_p']:.4f} | "
               f"{c['KBANK']['skill']:+.2%} | {c['ADVANC']['skill']:+.2%} | {c['skill_trim1']:+.2%} | " +
               " | ".join(f"{v:+.2%}" for v in c["skill_by_year"].values()) + " |")
-    if a.smoke:
-        return
     run = f"v9-{rnd}-{dt.date.today():%Y%m%d}-a"
     out = OUT / run
     while out.exists():
