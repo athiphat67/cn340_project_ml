@@ -38,6 +38,10 @@ def same(x: pd.Series, y: pd.Series) -> pd.Series:
 
 
 def cutoff_test() -> None:
+    # known_at is stamped from the date label, so a mislabeled date hides from truncation (THB=X, M1 review):
+    # every foreign daily bar must sit on a local weekday
+    y = F.yahoo()
+    assert (pd.to_datetime(y["date"]).dt.dayofweek < 5).all(), y[pd.to_datetime(y["date"]).dt.dayofweek >= 5].head()
     for sym in F.STOCKS:
         raw, days = F.raw_inputs(sym), F.calendar(sym)
         m, a = F.build(raw, days)

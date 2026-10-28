@@ -39,6 +39,7 @@ FOREIGN = {"spx": ("^GSPC", "America/New_York", dt.time(16, 0), "close"),
            "thb": ("THB=X", "Europe/London", dt.time(23, 59), "close"),
            "n225": ("^N225", "Asia/Tokyo", dt.time(15, 30), "open"),
            "hsi": ("^HSI", "Asia/Hong_Kong", dt.time(16, 10), "open")}
+HK_PM_ONLY = {dt.date(2020, 8, 19), dt.date(2023, 10, 9)}   # M1 review 2026-10-28; Yahoo still has a row
 OPEN_TIME = {"Asia/Tokyo": dt.time(9, 0), "Asia/Hong_Kong": dt.time(9, 30)}
 MORNING = ["spx", "thd", "thb", "n225", "hsi", "fut_post", "on_prev", "id_prev", "range_prev", "vol_prev",
            "peer_prev", "monday", "gap_days", "long_break", "xd", "atc_push"]
@@ -61,9 +62,12 @@ def yahoo() -> pd.DataFrame:
     out = []
     for name, (sym, tz, close_t, _) in FOREIGN.items():
         r = json.loads((YAHOO / f"{sym.replace('^', '_').replace('=', '_')}.json").read_text())["chart"]["result"][0]
-        off, q = r["meta"]["gmtoffset"], r["indicators"]["quote"][0]
-        d = pd.DataFrame({"date": [dt.datetime.utcfromtimestamp(t + off).date() for t in r["timestamp"]],
-                          "open": q["open"], "close": q["close"]}).drop_duplicates("date", keep="last")
+        q = r["indicators"]["quote"][0]
+        # each bar's own local date: one fixed gmtoffset put THB=X's UK-summer bars (23:00 UTC) on the day before
+        local = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert(r["meta"]["exchangeTimezoneName"])
+        d = pd.DataFrame({"date": local.date, "open": q["open"], "close": q["close"]}).drop_duplicates("date", keep="last")
+        if name == "hsi":   # typhoon signal 8 cancelled these mornings: the "open" came at 13:00 HKT, after 09:30
+            d.loc[d["date"].isin(HK_PM_ONLY), "open"] = np.nan
         for field, t in (("close", close_t), ("open", OPEN_TIME.get(tz, close_t))):
             x = d[["date", field]].dropna().rename(columns={field: "value"})
             out.append(x.assign(name=name, field=field, known_at=stamp(x["date"], t, tz)))

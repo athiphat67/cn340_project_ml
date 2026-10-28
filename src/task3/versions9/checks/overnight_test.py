@@ -46,11 +46,12 @@ def fetch_all() -> None:
 
 
 def series(sym: str) -> pd.DataFrame:
-    """Daily bars indexed by the exchange's local date (from Yahoo's own gmtoffset)."""
+    """Daily bars indexed by each bar's local date in the exchange's own time zone."""
     r = json.loads(raw_path(sym).read_text())["chart"]["result"][0]
-    off = r["meta"]["gmtoffset"]
     q = r["indicators"]["quote"][0]
-    df = pd.DataFrame({"date": [dt.datetime.utcfromtimestamp(t + off).date() for t in r["timestamp"]],
+    # each bar's own local date (fixed 2026-10-28, M1 review): one gmtoffset put THB=X's UK-summer bars a day early
+    local = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert(r["meta"]["exchangeTimezoneName"])
+    df = pd.DataFrame({"date": local.date,
                        "open": q["open"], "close": q["close"]}).dropna()
     df = df[df["date"] <= END].drop_duplicates("date", keep="last").set_index("date").sort_index()
     return df
