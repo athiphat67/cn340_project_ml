@@ -127,3 +127,52 @@ def test_registry_complete():
 def test_smoke_implemented():
     out = Z.main(["afternoon", "--group", "R", "--smoke", "--only", "R0", "R1", "R2", "R3"])
     assert all(v > 0 for v in out["counts"].values()), out
+
+
+# ---------------------------------------------------------------- T01 group A (tickets/T01 §3)
+
+from src.task3.versions9_1 import models_tab as A  # noqa: E402
+
+
+def _toy(n=400, p=6, seed=340):
+    rng = np.random.default_rng(seed)
+    X = rng.standard_normal((n, p))
+    return X, X @ rng.standard_normal(p) * 0.1 + rng.standard_normal(n) * 0.01
+
+
+def test_lasso_near_zero_alpha_is_ols():
+    X, y = _toy()
+    ols = L.train("ols", X, y, None)(X)
+    lasso = A.TRAIN["A01"](X, y, 1e-10)(X)
+    assert np.allclose(lasso / y.std(), ols / y.std(), atol=1e-6)
+
+
+def test_pcr_all_components_is_ols():
+    X, y = _toy()
+    assert np.allclose(A.TRAIN["A04"](X, y, X.shape[1])(X), L.train("ols", X, y, None)(X), atol=1e-10)
+
+
+@pytest.mark.parametrize("k", ["A09", "A10", "A11"])
+def test_booster_curve_matches_refit(k):
+    X, y = _toy()
+    tr, va = slice(0, 300), slice(300, 400)
+    _, best, v = A.TRAIN[k](X[tr], y[tr], Z.MODELS[k]["grid"][0], val=(X[va], y[va]))
+    f = A.TRAIN[k](X[tr], y[tr], Z.MODELS[k]["grid"][0], n_iter=best)
+    assert np.isclose(v, ((y[va] - f(X[va])) ** 2).mean(), rtol=1e-5), (k, best)
+
+
+def test_nn_repeatable():
+    X, y = _toy()
+    a = A.TRAIN["A12"](X, y, 1e-3, n_iter=5)(X)
+    b = A.TRAIN["A12"](X, y, 1e-3, n_iter=5)(X)
+    assert np.array_equal(a, b)
+
+
+@pytest.mark.parametrize("k", [f"A{i:02d}" for i in range(1, 14)])
+def test_predict_uses_training_window_only(k):
+    X, y = _toy()
+    hp = Z.MODELS[k]["grid"][0]
+    f = A.TRAIN[k](X, y, hp, n_iter=5 if Z.MODELS[k]["iterative"] else None)
+    Q = X[:10]
+    extreme = np.vstack([Q, np.full((1, X.shape[1]), 1e6)])
+    assert np.allclose(f(Q), f(extreme)[:10], rtol=0, atol=1e-12), k

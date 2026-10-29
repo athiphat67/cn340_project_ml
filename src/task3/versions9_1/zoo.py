@@ -30,6 +30,7 @@ import torch
 from src.task3.versions9 import features as F
 from src.task3.versions9 import ladder as L
 from src.task3.versions9_1 import inputs as I
+from src.task3.versions9_1 import models_tab
 from src.task3.versions9_1 import score as S
 
 OUT = F.load.ROOT / "artifacts/task3/v9_1"
@@ -88,6 +89,8 @@ MODELS = {
     "E06p": _meta("E", "pooled", "img", "year", [None], iterative=True),
     "E07": _meta("E", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
 }
+for _k, _f in models_tab.TRAIN.items():
+    MODELS[_k]["train"] = _f
 
 
 def registry(rnd: str) -> dict:
@@ -178,7 +181,7 @@ def main(argv=None) -> dict:
     ap.add_argument("round", choices=["morning", "afternoon"])
     ap.add_argument("--group", required=True, choices=["A", "B", "C", "E", "R"])
     ap.add_argument("--only", nargs="*")
-    ap.add_argument("--smoke", action="store_true", help="Jan-Feb 2019, forecast counts only, nothing written")
+    ap.add_argument("--smoke", action="store_true", help="Jul-Aug 2019, forecast counts only, nothing written")
     ap.add_argument("--to", type=dt.date.fromisoformat, default=I.END)
     ap.add_argument("--pc", action="store_true", help="positive control, scored 2021-2022")
     a = ap.parse_args(argv)
@@ -187,8 +190,8 @@ def main(argv=None) -> dict:
     torch.use_deterministic_algorithms(True)
     t = I.table(rnd)
     lo, hi = (PC_SPAN if a.pc else (START, a.to))
-    if a.smoke:
-        lo, hi = START, dt.date(2019, 2, 28)
+    if a.smoke:                    # July-August 2019: the first weeks where both rounds' v9 specs forecast
+        lo, hi = dt.date(2019, 7, 1), dt.date(2019, 8, 31)
     if a.pc:
         t = plant(t, rnd)
     weeks = sorted(set(t.loc[(t["date"] >= lo) & (t["date"] <= hi), "week"]))
