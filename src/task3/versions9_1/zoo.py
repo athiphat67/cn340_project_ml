@@ -1,0 +1,237 @@
+"""Task 3 v9.1 model zoo runner (tickets/T00 §4). Same walk-forward as v9, one registry of every spec.
+
+    OMP_NUM_THREADS=1 .venv/bin/python -W ignore -m src.task3.versions9_1.zoo <round> --group A|B|C|E|R [--only ID ...]
+        [--smoke] [--to YYYY-MM-DD] [--pc]
+
+Expanding window from 2017-04, scored weeks 2019-01-01 -> 2026-09-04 in one pass (an expanding window makes this the
+same as running the selection and confirm periods apart), training on rows dated before each week, >= 120 training
+days. Hyperparameters re-picked once a year on 3 time-ordered 10% blocks (v9 T1-T5). `walk` and `select` are
+ladder.walk / ladder.select with three changes only: train/grid come from MODELS, the refit key follows the spec's
+cadence, and which models pick an iteration count comes from MODELS (`iterative`). R0-R4 rerun v9's own models and
+must reproduce v9 bit for bit (tests/test_task3_v9_1.py).
+--pc plants y_c = y + b*x (T00 §7, rho² 2%) with x a fake feature column, scored on 2021-2022 only.
+Writes artifacts/task3/v9_1/<run id>/: preds, daily, metrics.json, hp.json, diag.json, run_manifest.json.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import json
+import subprocess
+import sys
+import time
+from importlib import metadata
+
+import numpy as np
+import pandas as pd
+import torch
+
+from src.task3.versions9 import features as F
+from src.task3.versions9 import ladder as L
+from src.task3.versions9_1 import inputs as I
+from src.task3.versions9_1 import score as S
+
+OUT = F.load.ROOT / "artifacts/task3/v9_1"
+START = dt.date(2019, 1, 1)
+PC_RHO2, PC_SEED, PC_SPAN = 0.02, 340, (dt.date(2021, 1, 1), dt.date(2022, 12, 31))
+PICK = {"morning": "huber", "afternoon": "hgb"}            # v9-prereg picks (R3)
+
+
+def _v9(name: str, rnd: str) -> dict:
+    """A v9 ladder spec, run through v9's own train()."""
+    s = {x["name"]: x for x in L.specs(rnd)}[name]
+    kind = s["kind"]
+    return dict(group="R", cols=s["cols"], pooled=s.get("pooled", False), refit="month" if kind == "cnn" else "week",
+                grid=L.grid(kind), iterative=kind in ("hgb", "mlp", "cnn"),
+                train=lambda X, y, hp, n_iter=None, val=None, k=kind: L.train(k, X, y, hp, n_iter, val))
+
+
+def _zero(X, y, hp, n_iter=None, val=None):
+    f = lambda Z: np.zeros(len(Z))  # noqa: E731
+    return (f, None, float((val[1] ** 2).mean())) if val else f
+
+
+def _todo(X, y, hp, n_iter=None, val=None):
+    raise NotImplementedError("model not written yet: see its ticket")
+
+
+def _meta(group, cols, inp, refit, grid, iterative=False, rounds=("morning", "afternoon")):
+    return dict(group=group, cols=cols, input=inp, refit=refit, grid=grid, iterative=iterative, rounds=rounds,
+                pooled=cols == "pooled", train=_todo)
+
+
+WD = [1e-4, 1e-3, 1e-2]
+# T01-T04 lock every value below; a train function replaces _todo when its ticket is written
+MODELS = {
+    "A01": _meta("A", "own", "tab", "week", [0.01, 0.03, 0.1]),
+    "A02": _meta("A", "own", "tab", "week", [0.01, 0.03, 0.1]),
+    "A03": _meta("A", "own", "tab", "week", [1, 2, 3]),
+    "A04": _meta("A", "own", "tab", "week", [1, 3, 5]),
+    "A05": _meta("A", "own", "tab", "week", [0.1, 1, 10]),
+    "A06": _meta("A", "own", "tab", "week", [20, 50, 100]),
+    "A07": _meta("A", "pooled", "tab", "week", [50, 100, 200]),
+    "A08": _meta("A", "pooled", "tab", "week", [50, 100, 200]),
+    "A09": _meta("A", "pooled", "tab", "week", [2, 3, 4], iterative=True),
+    "A10": _meta("A", "pooled", "tab", "week", [4, 8, 16], iterative=True),
+    "A11": _meta("A", "pooled", "tab", "week", [2, 3, 4], iterative=True),
+    "A12": _meta("A", "pooled", "tab", "month", WD, iterative=True),
+    "A13": _meta("A", "pooled", "tab", "month", WD, iterative=True),
+    "A14": _meta("A", "pooled", "tab", "week", [None]),
+    "B01": _meta("B", "own", "tab", "week", [(1, 0), (0, 1), (1, 1)]),
+    **{f"B{i:02d}": _meta("B", "pooled", "win", "month", WD, iterative=True) for i in range(2, 12)},
+    "B02m": _meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
+    "B06m": _meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
+    **{f"C0{i}": _meta("C", "none", "fm", "none", [None]) for i in range(1, 5)},
+    **{e: _meta("E", "pooled", "win|min", "month", WD, iterative=True) for e in ("E01", "E02", "E02p", "E03", "E04", "E05")},
+    "E06": _meta("E", "pooled", "img", "year", [None], iterative=True),
+    "E06p": _meta("E", "pooled", "img", "year", [None], iterative=True),
+    "E07": _meta("E", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
+}
+
+
+def registry(rnd: str) -> dict:
+    """Specs of one round: R0-R4 (v9 references, not counted) + the zoo."""
+    r = {"R0": dict(group="R", cols=lambda s: [], pooled=False, refit="week", grid=[None], iterative=False, train=_zero),
+         "R1": _v9("mean", rnd), "R2": _v9("ridge", rnd), "R3": _v9(PICK[rnd], rnd)}
+    if rnd == "afternoon":
+        r["R4"] = _v9("cnn", rnd)
+    for k, m in MODELS.items():
+        if rnd in m["rounds"]:
+            c = m["cols"]
+            r[k] = {**m, "cols": (lambda s, c=c: I.cols(rnd, s, c)) if c in ("own", "pooled") else (lambda s: [])}
+    return r
+
+
+def select(m: dict, X, y, dates) -> tuple:
+    """ladder.select with the grid, the iteration flag and train() taken from the registry."""
+    g = m["grid"]
+    if len(g) == 1 and not m["iterative"]:
+        return g[0], None, None
+    days = np.sort(np.unique(dates))
+    n = len(days)
+    bounds = [days[int(n * q)] for q in (0.7, 0.8, 0.9)] + [days[-1] + dt.timedelta(days=1)]
+    res = {}
+    for hp in g:
+        errs, iters = [], []
+        for a, b in zip(bounds[:-1], bounds[1:]):
+            tr, va = dates < a, (dates >= a) & (dates < b)
+            _, it, v = m["train"](X[tr], y[tr], hp, val=(X[va], y[va]))
+            errs.append(v)
+            iters.append(it)
+        res[hp] = (float(np.mean(errs)), iters)
+    hp = min(res, key=lambda k: res[k][0])
+    it = res[hp][1]
+    return hp, (int(round(np.mean(it))) if it[0] is not None else None), {str(k): v[0] for k, v in res.items()}
+
+
+def refit_key(cadence: str, first: dt.date, wk):
+    return {"week": wk, "month": (first.year, first.month), "year": first.year, "none": wk}[cadence]
+
+
+def walk(name: str, m: dict, t: pd.DataFrame, rnd: str, weeks: list, log: dict) -> pd.DataFrame:
+    """ladder.walk with the registry's train/select and the spec's refit cadence."""
+    target = L.ROUND[rnd][0]
+    groups = [(None, t)] if m.get("pooled") else [(s, t[t["stock"] == s]) for s in F.STOCKS]
+    out = []
+    for stock, g in groups:
+        cols = m["cols"](stock or F.STOCKS[0])
+        rows = g[(g["date"] >= L.TRAIN_FROM)].dropna(subset=[*cols, target])
+        hp, n_iter, year, fit_key, f = None, None, None, None, None
+        for wk in weeks:
+            tr = rows[rows["week"] < wk]
+            te = g[(g["week"] == wk)].dropna(subset=cols)
+            if tr["date"].nunique() < L.MIN_DAYS or te.empty:
+                continue
+            y_year = te["date"].min().year
+            X, y, d = tr[cols].to_numpy(float), tr[target].to_numpy(float), tr["date"].to_numpy()
+            if y_year != year:
+                hp, n_iter, scores = select(m, X, y, d)
+                year = y_year
+                log.setdefault(name, {})[f"{stock or 'pooled'} {year}"] = {"hp": hp, "n_iter": n_iter, "val_mse": scores}
+            key = refit_key(m["refit"], te["date"].min(), wk)
+            if key != fit_key:
+                f, fit_key = m["train"](X, y, hp, n_iter), key
+            out.append(pd.DataFrame({"date": te["date"], "stock": te["stock"], "yhat": f(te[cols].to_numpy(float))}))
+    out = out or [pd.DataFrame(columns=["date", "stock", "yhat"])]
+    return pd.concat(out, ignore_index=True).assign(spec=name)
+
+
+def plant(t: pd.DataFrame, rnd: str) -> pd.DataFrame:
+    """T00 §7: y_c = y + b*x, x ~ N(0,1) as a new feature column `pc_x`; truth moved to match y_c."""
+    target, anchor, truth = L.ROUND[rnd]
+    t = t.copy()
+    x = np.random.default_rng(PC_SEED).standard_normal(len(t))
+    b = np.nanstd(t[target]) * np.sqrt(PC_RHO2 / (1 - PC_RHO2))
+    t["pc_x"] = x
+    t[target] = t[target] + b * x
+    t[truth] = t[anchor] * np.exp(t[target])
+    return t
+
+
+def _git(*a) -> str:
+    return subprocess.run(["git", *a], capture_output=True, text=True, cwd=F.load.ROOT).stdout.strip()
+
+
+def main(argv=None) -> dict:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("round", choices=["morning", "afternoon"])
+    ap.add_argument("--group", required=True, choices=["A", "B", "C", "E", "R"])
+    ap.add_argument("--only", nargs="*")
+    ap.add_argument("--smoke", action="store_true", help="Jan-Feb 2019, forecast counts only, nothing written")
+    ap.add_argument("--to", type=dt.date.fromisoformat, default=I.END)
+    ap.add_argument("--pc", action="store_true", help="positive control, scored 2021-2022")
+    a = ap.parse_args(argv)
+    rnd = a.round
+    torch.set_num_threads(1)
+    torch.use_deterministic_algorithms(True)
+    t = I.table(rnd)
+    lo, hi = (PC_SPAN if a.pc else (START, a.to))
+    if a.smoke:
+        lo, hi = START, dt.date(2019, 2, 28)
+    if a.pc:
+        t = plant(t, rnd)
+    weeks = sorted(set(t.loc[(t["date"] >= lo) & (t["date"] <= hi), "week"]))
+    reg = registry(rnd)
+    names = [k for k, m in reg.items() if m["group"] == a.group and (not a.only or k in a.only)]
+    preds, hps, secs = {}, {}, {}
+    for k in names:
+        m = reg[k]
+        if a.pc:
+            base = m["cols"]
+            m = {**m, "cols": lambda s, base=base: [*base(s), "pc_x"]}
+        t0 = time.time()
+        preds[k] = walk(k, m, t, rnd, weeks, hps)
+        secs[k] = round(time.time() - t0, 1)
+        print(f"{k}: {len(preds[k])} forecasts in {secs[k]} s", flush=True)
+    if a.smoke:
+        return {"counts": {k: len(p) for k, p in preds.items()}}
+
+    res, daily, diag = S.score_round(preds, t, rnd)
+    tag = "pc" if a.pc else a.group
+    run = f"v91-{rnd}-{tag}-{dt.date.today():%Y%m%d}-a"
+    out = OUT / run
+    while out.exists():
+        run = run[:-1] + chr(ord(run[-1]) + 1)
+        out = OUT / run
+    out.mkdir(parents=True)
+    pd.concat(preds.values()).to_parquet(out / "preds.parquet", index=False)
+    daily.to_parquet(out / "daily.parquet", index=False)
+    (out / "metrics.json").write_text(json.dumps(res, indent=1, default=str))
+    (out / "hp.json").write_text(json.dumps(hps, indent=1, default=str))
+    (out / "diag.json").write_text(json.dumps(diag, indent=1, default=str))
+    pk = ["numpy", "pandas", "scikit-learn", "torch", "xgboost", "lightgbm", "catboost"]
+    (out / "run_manifest.json").write_text(json.dumps({
+        "run_id": run, "argv": sys.argv[1:] if argv is None else argv, "git_commit": _git("rev-parse", "HEAD"),
+        "uncommitted_changes": _git("status", "--porcelain", "src/task3/versions9_1", "src/task3/versions9"),
+        "store_commit": json.loads((F.STORE / "manifest.json").read_text())["git_commit"],
+        "scored": [str(lo), str(hi)], "train_from": str(L.TRAIN_FROM), "seconds": secs,
+        "packages": {p: metadata.version(p) for p in pk}, "python": sys.version.split()[0],
+        "finished": dt.datetime.now().isoformat(timespec="seconds")}, indent=1))
+    S.print_table(res)
+    print(f"\nwrote {out.relative_to(F.load.ROOT)}")
+    return {"run": out, "preds": preds}
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,129 @@
+"""Task 3 v9.1 (tickets/T00 §6): the runner reproduces v9, and every input builder is point-in-time.
+
+    OMP_NUM_THREADS=1 .venv/bin/python -m pytest tests/test_task3_v9_1.py -q      # ~minutes (test 1 refits v9 models)
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.task3.versions9 import features as F
+from src.task3.versions9 import ladder as L
+from src.task3.versions9_1 import inputs as I
+from src.task3.versions9_1 import zoo as Z
+
+V9 = {"morning": L.OUT / "v9-morning-20261028-a", "afternoon": L.OUT / "v9-afternoon-20261028-a"}
+REPRO = {"R1": "mean", "R2": "ridge"}
+
+
+@pytest.fixture(scope="module", params=["morning", "afternoon"])
+def rnd_t(request):
+    return request.param, I.table(request.param)
+
+
+# 1 · the runner is v9's walk-forward: R1-R3 match the selection runs to the last bit (R4, the 1D-CNN, takes ~1 h:
+#     checked by the logged R run instead)
+def test_runner_reproduces_v9(rnd_t):
+    rnd, t = rnd_t
+    old = pd.read_parquet(V9[rnd] / "preds.parquet")
+    reg = Z.registry(rnd)
+    weeks = sorted(set(t.loc[(t["date"] >= Z.START) & (t["date"] <= dt.date(2022, 12, 31)), "week"]))
+    for k, v9name in {**REPRO, "R3": Z.PICK[rnd]}.items():
+        new = Z.walk(k, reg[k], t, rnd, weeks, {})
+        o = old[old["spec"] == v9name].merge(new, on=["date", "stock"], suffixes=("_v9", ""))
+        assert len(o) == len(new) == (old["spec"] == v9name).sum(), (k, len(o), len(new))
+        assert np.array_equal(o["yhat_v9"].to_numpy(), o["yhat"].to_numpy()), k
+
+
+# 2 · windows never see row d or later
+def test_windows_point_in_time(rnd_t):
+    rnd, t = rnd_t
+    c = I.cols(rnd, None, "pooled")
+    full = I.windows(t, c)
+    ok = np.flatnonzero(np.isfinite(full).all(axis=(1, 2)))
+    rng = np.random.default_rng(340)
+    for i in rng.choice(ok, 50, replace=False):
+        d, s = t.at[i, "date"], t.at[i, "stock"]
+        cut = t[(t["stock"] != s) | (t["date"] <= d)].copy()
+        cut.loc[cut.index == i, [*c, "y_m_", "y_a_"]] = np.nan          # row d's own values are invisible
+        w = I.windows(cut, c)[list(cut.index).index(i)]
+        assert np.array_equal(w, full[i]), (d, s)
+    j = ok[ok + 1 < len(t)][0]
+    assert t.at[j, "stock"] == t.at[j + 1, "stock"]
+    assert np.array_equal(full[j + 1][-1], t.loc[j, [*c, "y_m_", "y_a_"]].to_numpy(float))   # last step = day d-1
+    assert np.array_equal(full[j + 1][-2], full[j][-1])                  # the window slides one day
+
+
+@pytest.fixture(scope="module")
+def raw():
+    return F.raw_inputs("KBANK")
+
+
+# 3 · half-day candles rebuilt from data cut at a cutoff equal the full build up to that cutoff
+def test_session_candles_point_in_time(raw):
+    full = I.session_candles(raw)
+    am_days = full.loc[full["half"] == "am", "date"]
+    days = [am_days[am_days >= d].iloc[0] for d in (dt.date(2019, 6, 14), dt.date(2022, 3, 2), dt.date(2025, 7, 10))]
+    for d in days:
+        for t_ in (F.CUTOFF["morning"], F.CUTOFF["afternoon"]):
+            cutoff = pd.Timestamp(dt.datetime.combine(d, t_), tz=F.BKK)
+            c = I.session_candles(F.truncate(raw, cutoff))
+            a = full[full["known_at"] <= cutoff].reset_index(drop=True)
+            b = c[c["known_at"] <= cutoff].reset_index(drop=True)
+            pd.testing.assert_frame_equal(a, b)
+            last = a.iloc[-1]
+            assert (last["date"], last["half"]) == ((d, "am") if t_ == F.CUTOFF["afternoon"] else (a.iloc[-1]["date"], "pm"))
+            assert last["date"] < d or t_ == F.CUTOFF["afternoon"]
+
+
+def test_session_candles_match_store(raw):
+    c = I.session_candles(raw).set_index(["date", "half"])["close"]
+    s = pd.read_parquet(F.STORE / "afternoon.parquet").query("stock == 'KBANK'").set_index("date")
+    am = c.xs("am", level="half").reindex(s.index)
+    pm = c.xs("pm", level="half").reindex(s.index)
+    both = s["P"].notna() & am.notna()
+    assert np.allclose(am[both], s.loc[both, "P"])
+    both = s["C"].notna() & pm.notna()
+    assert np.allclose(pm[both], s.loc[both, "C"])
+
+
+# 4 · XD back-adjustment: the last close before an XD morning becomes its anchor C_{d-1} - D_d
+def test_adjust_xd():
+    t = I.table("afternoon")
+    k = t[t["stock"] == "KBANK"].reset_index(drop=True)
+    G = I.xd_log_factor(t, "KBANK")
+    xd = k[k["D"] > 0].iloc[-1]
+    prev = k[k["date"] < xd["date"]].iloc[-1]
+    adj = I.adjust_xd([prev["date"]], np.array([xd["C_prev"]]), G, xd["date"])
+    assert np.isclose(adj[0], xd["C_prev"] - xd["D"])
+    same = I.adjust_xd([xd["date"]], np.array([100.0]), G, xd["date"])
+    assert same[0] == 100.0                                              # the XD day itself is already ex-dividend
+    before = I.adjust_xd([prev["date"]], np.array([xd["C_prev"]]), G, prev["date"])
+    assert before[0] == xd["C_prev"]                                     # an XD after `asof` is not known yet
+
+
+# 5 · same inputs, same forecasts (pooled HGB uses a fixed seed)
+def test_repeatable():
+    t = I.table("afternoon")
+    reg = Z.registry("afternoon")
+    weeks = sorted(set(t.loc[(t["date"] >= Z.START) & (t["date"] <= dt.date(2019, 2, 28)), "week"]))
+    a = Z.walk("R3", reg["R3"], t, "afternoon", weeks, {})
+    b = Z.walk("R3", reg["R3"], t, "afternoon", weeks, {})
+    assert len(a) > 0 and np.array_equal(a["yhat"].to_numpy(), b["yhat"].to_numpy())
+
+
+# 6 · the registry holds every ticket spec (T00 §2: 38 / 41 with D01 computed in T05) and implemented ones run
+def test_registry_complete():
+    for rnd, n in (("morning", 37), ("afternoon", 40)):
+        reg = Z.registry(rnd)
+        assert sum(m["group"] != "R" for m in reg.values()) == n, rnd
+    assert {"R0", "R1", "R2", "R3", "R4"} <= set(Z.registry("afternoon"))
+
+
+def test_smoke_implemented():
+    out = Z.main(["afternoon", "--group", "R", "--smoke", "--only", "R0", "R1", "R2", "R3"])
+    assert all(v > 0 for v in out["counts"].values()), out
