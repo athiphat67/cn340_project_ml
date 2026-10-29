@@ -62,6 +62,21 @@ def score_round(preds: dict, t: pd.DataFrame, rnd: str) -> tuple[dict, pd.DataFr
     return res, pd.concat(daily, ignore_index=True), diag
 
 
+def pc_gain(pc_run, main_run, span=(D(2021, 1, 1), D(2022, 12, 31)), need=0.01) -> dict:
+    """T00 §7: skill on the planted target minus skill on the real one, per spec, on the 2021-2022 days both runs
+    scored. Each skill is against its own target's baseline. Pass = gain >= 1% (half the 2% planted)."""
+    a, b = (pd.read_parquet(r / "daily.parquet") for r in (pc_run, main_run))
+    out = {}
+    for k in sorted(set(a["spec"]) & set(b["spec"])):
+        x, y = a[a["spec"] == k], b[(b["spec"] == k) & (b["window"] == "select")]
+        keys = set(zip(x["date"], x["stock"])) & {kk for kk in zip(y["date"], y["stock"]) if span[0] <= kk[0] <= span[1]}
+        sk = lambda z: 1 - z["se"].sum() / z["se0"].sum()  # noqa: E731
+        on = lambda z: z[[kk in keys for kk in zip(z["date"], z["stock"])]]  # noqa: E731
+        g = float(sk(on(x)) - sk(on(y)))
+        out[k] = {"days": len({kk[0] for kk in keys}), "gain": g, "pass": g >= need}
+    return out
+
+
 def _f(v, fmt: str) -> str:
     return "—" if v is None or (isinstance(v, float) and np.isnan(v)) else format(v, fmt)
 

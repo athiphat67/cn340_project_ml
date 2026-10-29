@@ -1,4 +1,4 @@
-"""Task 3 v9.1 group A: tabular models A01-A13 (tickets/T01). A14 TabPFN waits for the package install.
+"""Task 3 v9.1 group A: tabular models A01-A14 (tickets/T01).
 
 Every train() follows ladder.train: train(X, y, hp, n_iter=None, val=None) returns predict(Z), or with
 val=(Xv, yv) returns (predict or None, best_iter, val_mse) for the yearly pick. Clip at the training window's
@@ -6,6 +6,8 @@ val=(Xv, yv) returns (predict or None, best_iter, val_mse) for the yearly pick. 
 """
 
 from __future__ import annotations
+
+import os
 
 import numpy as np
 import torch
@@ -152,6 +154,40 @@ def nn(widths: tuple):
             best_iter, v = best_with_patience(curve, NN_PATIENCE)
             return None, best_iter, v
         return predict
+    return train
+
+
+def _mps(fn):
+    """Run fn with torch's determinism check off: MPS kernels have no deterministic versions (T01 §2.1 measures
+    the run-to-run difference instead)."""
+    prev = torch.are_deterministic_algorithms_enabled()
+    torch.use_deterministic_algorithms(False)
+    try:
+        return fn()
+    finally:
+        torch.use_deterministic_algorithms(prev)
+
+
+def tabpfn(max_rows: int | None):
+    """A14: TabPFN v2 weights (Prior Labs License), 8 estimators, mean forecast, MPS. No training: each refit puts
+    the window in as context. X's first column is `day_i` (date ordinal), used only to keep the latest `max_rows`
+    rows when T01 §2.1's timing rule caps the context; it is not a feature."""
+    os.environ.setdefault("TABPFN_NO_BROWSER", "1")
+    from tabpfn import TabPFNRegressor
+    from tabpfn.constants import ModelVersion
+
+    def train(X, y, hp, n_iter=None, val=None):
+        day, X = X[:, 0], X[:, 1:]
+        if max_rows and len(X) > max_rows:
+            keep = day >= np.sort(day)[-max_rows]          # whole days: both stocks of the boundary day stay
+            X, y = X[keep], y[keep]
+        apply = prep(X, False)
+        ys = y.std() or 1.0
+        mdl = TabPFNRegressor.create_default_for_version(ModelVersion.V2, device="mps", random_state=340,
+                                                         n_estimators=8)
+        _mps(lambda: mdl.fit(apply(X), y / ys))
+        f = lambda Z: _mps(lambda: mdl.predict(apply(Z[:, 1:]), output_type="mean")) * ys  # noqa: E731
+        return _done(f, val)
     return train
 
 

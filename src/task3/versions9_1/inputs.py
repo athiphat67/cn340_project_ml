@@ -27,6 +27,7 @@ def table(rnd: str, end: dt.date = END) -> pd.DataFrame:
     # left merge keeps v9's row order: pooled HGB/MLP/CNN fits depend on it, and R2-R4 must reproduce v9 bit for bit
     t = t.merge(a[["date", "stock", "y_a", "y_m_"]].rename(columns={"y_a": "y_a_"}), on=["date", "stock"], how="left")
     t["row_i"] = np.arange(len(t), dtype=float)
+    t["day_i"] = [float(d.toordinal()) for d in t["date"]]      # date order for models that cap their context (A14)
     return t
 
 

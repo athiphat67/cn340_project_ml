@@ -37,6 +37,7 @@ OUT = F.load.ROOT / "artifacts/task3/v9_1"
 START = dt.date(2019, 1, 1)
 PC_RHO2, PC_SEED, PC_SPAN = 0.02, 340, (dt.date(2021, 1, 1), dt.date(2022, 12, 31))
 PICK = {"morning": "huber", "afternoon": "hgb"}            # v9-prereg picks (R3)
+TABPFN_ROWS = {"morning": None, "afternoon": None}          # T01 §2.1 timing rule: set from the idle-machine timing
 
 
 def _v9(name: str, rnd: str) -> dict:
@@ -78,7 +79,7 @@ MODELS = {
     "A11": _meta("A", "pooled", "tab", "week", [2, 3, 4], iterative=True),
     "A12": _meta("A", "pooled", "tab", "month", WD, iterative=True),
     "A13": _meta("A", "pooled", "tab", "month", WD, iterative=True),
-    "A14": _meta("A", "pooled", "tab", "week", [None]),
+    "A14": {**_meta("A", "pooled", "tab", "week", [None]), "pre": ["day_i"]},
     "B01": _meta("B", "own", "tab", "week", [(1, 0), (0, 1), (1, 1)]),
     **{f"B{i:02d}": _meta("B", "pooled", "win", "month", WD, iterative=True) for i in range(2, 12)},
     "B02m": _meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
@@ -101,8 +102,11 @@ def registry(rnd: str) -> dict:
         r["R4"] = _v9("cnn", rnd)
     for k, m in MODELS.items():
         if rnd in m["rounds"]:
-            c = m["cols"]
-            r[k] = {**m, "cols": (lambda s, c=c: I.cols(rnd, s, c)) if c in ("own", "pooled") else (lambda s: [])}
+            c, pre = m["cols"], m.get("pre", [])
+            r[k] = {**m, "cols": (lambda s, c=c, pre=pre: [*pre, *I.cols(rnd, s, c)]) if c in ("own", "pooled")
+                    else (lambda s: [])}
+    if "A14" in r:
+        r["A14"]["train"] = models_tab.tabpfn(TABPFN_ROWS[rnd])
     return r
 
 
@@ -197,6 +201,8 @@ def main(argv=None) -> dict:
     weeks = sorted(set(t.loc[(t["date"] >= lo) & (t["date"] <= hi), "week"]))
     reg = registry(rnd)
     names = [k for k, m in reg.items() if m["group"] == a.group and (not a.only or k in a.only)]
+    if not names or (a.only and len(names) != len(set(a.only))):
+        ap.error(f"--only {a.only} does not match group {a.group} in the {rnd} registry")
     preds, hps, secs = {}, {}, {}
     for k in names:
         m = reg[k]
