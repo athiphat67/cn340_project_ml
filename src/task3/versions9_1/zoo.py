@@ -37,7 +37,7 @@ OUT = F.load.ROOT / "artifacts/task3/v9_1"
 START = dt.date(2019, 1, 1)
 PC_RHO2, PC_SEED, PC_SPAN = 0.02, 340, (dt.date(2021, 1, 1), dt.date(2022, 12, 31))
 PICK = {"morning": "huber", "afternoon": "hgb"}            # v9-prereg picks (R3)
-TABPFN_ROWS = {"morning": None, "afternoon": None}          # T01 §2.1 timing rule: set from the idle-machine timing
+TABPFN_ROWS = {"morning": None, "afternoon": None}   # T01 §2.1: idle timing 2026-10-30 = 11-14 s / 24-56 s <= 60 s, full window
 
 
 def _v9(name: str, rnd: str) -> dict:
