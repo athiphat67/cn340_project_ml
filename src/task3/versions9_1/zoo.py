@@ -30,7 +30,7 @@ import torch
 from src.task3.versions9 import features as F
 from src.task3.versions9 import ladder as L
 from src.task3.versions9_1 import inputs as I
-from src.task3.versions9_1 import models_tab
+from src.task3.versions9_1 import models_seq, models_tab
 from src.task3.versions9_1 import score as S
 
 OUT = F.load.ROOT / "artifacts/task3/v9_1"
@@ -80,17 +80,18 @@ MODELS = {
     "A12": _meta("A", "pooled", "tab", "month", WD, iterative=True),
     "A13": _meta("A", "pooled", "tab", "month", WD, iterative=True),
     "A14": {**_meta("A", "pooled", "tab", "week", [None]), "pre": ["day_i"]},
-    "B01": _meta("B", "own", "tab", "week", [(1, 0), (0, 1), (1, 1)]),
-    **{f"B{i:02d}": _meta("B", "pooled", "win", "month", WD, iterative=True) for i in range(2, 12)},
-    "B02m": _meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
-    "B06m": _meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
+    # pre: the row pointer the model reads its y / window / minute sequence through (models_seq.bind)
+    "B01": {**_meta("B", "own", "tab", "week", [(1, 0), (0, 1), (1, 1)]), "pre": ["row_i"]},
+    **{f"B{i:02d}": {**_meta("B", "pooled", "win", "month", WD, iterative=True), "pre": ["win_i"]} for i in range(2, 12)},
+    "B02m": {**_meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)), "pre": ["seq_i"]},
+    "B06m": {**_meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)), "pre": ["seq_i"]},
     **{f"C0{i}": _meta("C", "none", "fm", "none", [None]) for i in range(1, 5)},
     **{e: _meta("E", "pooled", "win|min", "month", WD, iterative=True) for e in ("E01", "E02", "E02p", "E03", "E04", "E05")},
     "E06": _meta("E", "pooled", "img", "year", [None], iterative=True),
     "E06p": _meta("E", "pooled", "img", "year", [None], iterative=True),
     "E07": _meta("E", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
 }
-for _k, _f in models_tab.TRAIN.items():
+for _k, _f in {**models_tab.TRAIN, **models_seq.TRAIN}.items():
     MODELS[_k]["train"] = _f
 
 
@@ -198,6 +199,7 @@ def main(argv=None) -> dict:
         lo, hi = dt.date(2019, 7, 1), dt.date(2019, 8, 31)
     if a.pc:
         t = plant(t, rnd)
+    t = models_seq.bind(t, rnd)
     weeks = sorted(set(t.loc[(t["date"] >= lo) & (t["date"] <= hi), "week"]))
     reg = registry(rnd)
     names = [k for k, m in reg.items() if m["group"] == a.group and (not a.only or k in a.only)]
@@ -217,6 +219,7 @@ def main(argv=None) -> dict:
         return {"counts": {k: len(p) for k, p in preds.items()}}
 
     res, daily, diag = S.score_round(preds, t, rnd)
+    diag["train"] = models_seq.diag()
     tag = "pc" if a.pc else a.group
     run = f"v91-{rnd}-{tag}-{dt.date.today():%Y%m%d}-a"
     out = OUT / run
@@ -229,7 +232,7 @@ def main(argv=None) -> dict:
     (out / "metrics.json").write_text(json.dumps(res, indent=1, default=str))
     (out / "hp.json").write_text(json.dumps(hps, indent=1, default=str))
     (out / "diag.json").write_text(json.dumps(diag, indent=1, default=str))
-    pk = ["numpy", "pandas", "scikit-learn", "torch", "xgboost", "lightgbm", "catboost"]
+    pk = ["numpy", "pandas", "scikit-learn", "torch", "xgboost", "lightgbm", "catboost", "statsmodels", "xlstm"]
     (out / "run_manifest.json").write_text(json.dumps({
         "run_id": run, "argv": sys.argv[1:] if argv is None else argv, "git_commit": _git("rev-parse", "HEAD"),
         "uncommitted_changes": _git("status", "--porcelain", "src/task3/versions9_1", "src/task3/versions9"),

@@ -176,3 +176,63 @@ def test_predict_uses_training_window_only(k):
     Q = X[:10]
     extreme = np.vstack([Q, np.full((1, X.shape[1]), 1e6)])
     assert np.allclose(f(Q), f(extreme)[:10], rtol=0, atol=1e-12), k
+
+
+# ---------------------------------------------------------------- T02 group B (tickets/T02 §5)
+
+import torch  # noqa: E402
+
+from src.task3.versions9_1 import models_seq as B  # noqa: E402
+
+ENC = {"B02": lambda c, n, px: B.Last(torch.nn.LSTM, c, n, px), "B03": lambda c, n, px: B.Last(torch.nn.GRU, c, n, px),
+       "B04": B.TCN, "B05": B.Trans, "B06": B.PatchTST, "B07": B.ITrans, "B08": B.DLinear, "B09": B.NHiTS,
+       "B10": B.TFT, "B11": B.XLSTM, "B06m": lambda c, n, px: B.PatchTST(c, n, px, patch=15)}
+
+
+# 1 · every encoder sees the latest day; the TCN's receptive field reaches the first day of the window
+@pytest.mark.parametrize("k", list(ENC))
+def test_encoder_sees_last_step(k):
+    n = 155 if k == "B06m" else 20
+    torch.manual_seed(340)
+    enc = ENC[k](5, n, 3).eval()
+    w, x = torch.randn(4, n, 5), torch.randn(4, 3)
+    with torch.no_grad():
+        h = enc(w, x)
+        for step in ([-1, 0] if k == "B04" else [-1]):
+            w2 = w.clone()
+            w2[:, step] += 1.0
+            assert h.shape == (4, B.H) and not torch.allclose(h, enc(w2, x)), (k, step)
+
+
+# 2 · ARIMAX: one pass over the week's rows = refiltering the longer series with the same parameters, day by day;
+#     a day's forecast never uses that day's y
+def test_arimax_append_matches_refilter():
+    from statsmodels.tsa.statespace.sarimax import SARIMAX
+    rng = np.random.default_rng(340)
+    n, m = 300, 10
+    e = rng.standard_normal((n, 2))
+    y = np.zeros(n)
+    for i in range(1, n):
+        y[i] = 0.3 * y[i - 1] + e[i] @ [0.5, -0.2] + rng.standard_normal() * 0.5
+    B.CTX.update(y=y, stock=np.array(["KBANK"] * n))
+    X = np.column_stack([np.arange(n, dtype=float), e])
+    f = B.arimax("test")(X[:n - m], y[:n - m], (1, 1))
+    got = f(X[n - m:])
+    ex = B._scale(e, f.scale).astype(float)
+    for k in range(m):
+        mod = SARIMAX(y[:n - m + k + 1], exog=ex[:n - m + k + 1], order=(1, 0, 1), trend="c").filter(f.res.params)
+        assert np.isclose(got[k], mod.predict(start=n - m + k, end=n - m + k)[0], atol=1e-8), k
+    y2 = y.copy()
+    y2[n - 1] += 10.0
+    B.CTX["y"] = y2
+    assert np.array_equal(f(X[n - m:]), got)                              # the last day's own y is not used
+
+
+# 3 · DLinear's trend with equal weights is the hand-computed 5-day moving average (ends repeated)
+def test_dlinear_trend_is_moving_average():
+    w = torch.randn(2, 20, 3, dtype=torch.float64)
+    trend, rest = B.decompose(w)
+    a = w.numpy()
+    pad = np.concatenate([a[:, :1].repeat(2, 1), a, a[:, -1:].repeat(2, 1)], axis=1)
+    hand = np.stack([pad[:, i:i + 5].mean(1) for i in range(20)], axis=1).transpose(0, 2, 1)
+    assert np.allclose(trend.numpy(), hand) and torch.allclose(trend + rest, w.transpose(1, 2))
