@@ -33,6 +33,9 @@ def implementation_hash() -> str:
 
 
 def run_campaign(cfg: dict, output: Path, *, sources: dict | None = None) -> dict:
+    if cfg.get("profile") == "morning-dual-v1":
+        from dual_metric_arch.run_campaign import run_campaign as run_experiment
+        return run_experiment(cfg, output, sources=sources)
     validate_config(cfg)
     if platform.python_version_tuple()[:2] != ("3", "11"):
         raise RuntimeError("campaign requires Python 3.11")

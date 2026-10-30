@@ -18,6 +18,9 @@ def default_config() -> dict:
 
 def load_config(path: str | Path) -> dict:
     cfg = yaml.safe_load(Path(path).read_text(encoding="utf-8"))
+    if cfg.get("profile") == "morning-dual-v1":
+        from dual_metric_arch.config import load_config as load_experiment
+        return load_experiment(path)
     # These retain the existing estimators' family-specific recipes. Copies are
     # embedded in every new bundle so later edits cannot change restoration.
     for name, source in cfg.pop("inherit", {}).items():

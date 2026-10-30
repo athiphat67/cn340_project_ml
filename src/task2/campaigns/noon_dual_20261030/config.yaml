@@ -1,0 +1,22 @@
+profile: morning-dual-v1
+version: morning-dual-20261030
+output_dir: src/task2/dual_metric_arch/reports/noon_dual_20261030
+reference_dir: src/task2/noon_arch/reports/noon_20261027
+stages: [original, heads, temporal, blends]
+variants: [tatane, proposed, tatane16, tatane32, temporal]
+head_widths: {tatane16: 16, tatane32: 32}
+decision_fraction: 0.15
+threshold_grid: {start: 0.10, stop: 0.90, step: 0.02}
+blend_weights: [0.25, 0.5, 0.75]
+temporal:
+  history_minutes: 1800
+  kernel_size: 3
+  widths: [16, 32]
+  depths: [2, 3]
+  dilation_minutes: [30, 60, 120]
+  dropout: 0.15
+bootstrap:
+  iterations: 10000
+  seed: 42
+  block_lengths: [5, 10, 20]
+  confidence: 0.95

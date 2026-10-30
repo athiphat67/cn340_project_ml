@@ -173,3 +173,14 @@ MLP, Logistic Regression, HistGradientBoosting, Tatane CNN and Proposed CNN at
 trading-time lookbacks. Selection uses mean development balanced accuracy,
 then mean accuracy and stability. Existing experiments remain separate and
 historical-test scoring is outside this campaign.
+
+## Dual-metric morning CNN experiments
+
+The separate [dual-metric campaign](dual_metric_arch/README.md) compares original
+Tatane/Proposed CNNs, smaller Tatane heads, a causal temporal CNN and explicit
+CNN/tabular probability blends. It keeps the after-close morning target and
+fixed outer dates, but selects exact frozen ensembles and decisions against
+both balanced accuracy and ordinary accuracy. Matching-input Logistic Regression
+receives comparable decision selection; original references remain visible.
+Execution completion, descriptive performance passes and independent confirmation
+are distinct. Historical-test scoring and deployment remain outside the campaign.
