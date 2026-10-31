@@ -10,6 +10,31 @@
 | เช้า | 38 | 25 | A01–A14, B01–B11 · R0–R3 เป็นตัวเทียบ ไม่นับ |
 | บ่าย | 41 | 27 | A01–A14, B01–B11, B02m, B06m · R0–R4 เป็นตัวเทียบ ไม่นับ |
 
+## 2026-10-31 · T03 กลุ่ม C: ติดตั้ง + โค้ด + smoke (ยังไม่รันจริง)
+
+- **ติดตั้ง (เจ้าของอนุญาต 2026-10-31 ทีละตัว):** `chronos-forecasting` 2.3.2 (+ transformers 5.22.1, accelerate ฯลฯ) ·
+  `timesfm` 3.0.2 จาก GitHub @e51928e (torch, ไม่เอา JAX) · ไม่มีแพ็กเกจเดิมเปลี่ยน (เทียบ pip freeze ก่อน/หลัง)
+  · Kronos = clone `shiyu-coder/Kronos`@67b630e ไว้ที่ `external/Kronos` (gitignore) ไม่ต้องติดตั้งเพิ่ม
+- **Moirai (C03) ใช้ venv แยก `.venv-moirai`** (เจ้าของเลือก): ติดตั้ง uni2ts ตามปกติจะลด torch 2.14→2.4.1, numpy 2→1.26,
+  pandas 3→2.1 และลง JAX · venv แยกใช้ torch 2.14 / numpy 2.4.6 / pandas 2.3.3 · uni2ts@cfd46d4 แบบ `--no-deps` · ไม่มี JAX
+  · ~1 GB · `models_fm.moirai()` ส่ง context เป็นไฟล์ให้ `moirai_side.py` แล้วอ่านค่าทายกลับ
+- **weight** (pin revision + sha256 ใน `models_fm.WEIGHTS` และ manifest · โหลดแบบ `local_files_only` ระหว่างรัน):
+  Chronos-Bolt small 191 MB · TimesFM 2.5 925 MB · Moirai 2.0 R small 46 MB · Kronos-small 99 MB + tokenizer 16 MB
+- **วันปล่อย (= วันสร้าง repo บน Hugging Face) สำหรับช่วงสะอาด §2 (ข):** Chronos-Bolt 2024-11-25 · Moirai 2.0 2025-08-06 ·
+  **Kronos 2025-06-30** (ticket คาด 2025-08) · TimesFM 2.5 2025-09-02 · ช่วงสะอาด = วันถัดไปถึง 2026-09-04
+- **ต่างจาก ticket (ตัดสินก่อนรัน เพราะ API ต่างจากที่ ticket เขียน ไม่ใช่การจูน):**
+  - C03: Moirai 2.0 ทายเป็น quantile คงที่ ไม่มี sample → ใช้ quantile 0.5 แทน "ค่าเฉลี่ย 100 sample" (เหมือน C01)
+  - batch: ทาย C01–C03 ทีละ 64 แถว, C04 ทีละ 16 แถว (ไม่ใช่ "หุ้นละปี") · seed 340 ก่อนทุก batch ของ C04
+  - TimesFM: `infer_is_positive=False` (return ติดลบได้) · ค่าอื่นตาม README (normalize, continuous quantile head,
+    flip invariance, fix quantile crossing)
+  - ไม่มีการเทรน → `prepare()` ทายทุกแถวครั้งเดียวก่อน walk · walk รายสัปดาห์แค่เปิดดูค่า (`refit` = none)
+  - positive control ของกลุ่ม C ใช้ AR(1) ตาม T03 §5: φ = √0.02 = 0.141 (`zoo.plant_ar`) · วันที่ y หายเริ่ม chain ใหม่
+- **test 48 ข้อผ่าน** (เพิ่ม 6: context ไม่มี y ของวัน d · Kronos เช้าจบที่แท่งบ่าย d−1 ซึ่ง close = anchor หลังปรับ XD,
+  บ่ายจบที่แท่งเช้า d ซึ่ง close = P · อนุกรมคงที่ 0.001 → C01–C03 ทาย 0.001)
+- **smoke** (ก.ค.–ส.ค. 2019, 84 แถวทั้งสองรอบ): C01 2 วินาที · C02 6 · C03 4 · **C04 157** (~1.9 วินาที/แถว บน CPU)
+- **ประมาณเวลารันจริง:** C04 ราว 2 ชม. ต่อรอบ (เกิน 1 ชม. ซึ่ง §3 อนุญาต MPS แต่ใช้ CPU ต่อเพราะ MPS ทำซ้ำไม่ได้ทุกบิต
+  ตามที่เห็นใน A14) · positive control ราว 30 นาทีต่อรอบ → **รวม ~5 ชม.**
+
 ## 2026-10-31 · T02 กลุ่ม B ทั้งสองรอบ ทั้งสองช่วง
 
 - **รัน** (commit 635d3a7 · แจ้งเจ้าของแล้วและเจ้าของสั่งรัน 2026-10-30 · ก่อน M5 ต่างจาก Q5 ตามที่เจ้าของเลือก):

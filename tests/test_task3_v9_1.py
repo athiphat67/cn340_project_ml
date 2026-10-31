@@ -236,3 +236,45 @@ def test_dlinear_trend_is_moving_average():
     pad = np.concatenate([a[:, :1].repeat(2, 1), a, a[:, -1:].repeat(2, 1)], axis=1)
     hand = np.stack([pad[:, i:i + 5].mean(1) for i in range(20)], axis=1).transpose(0, 2, 1)
     assert np.allclose(trend.numpy(), hand) and torch.allclose(trend + rest, w.transpose(1, 2))
+
+
+# ---------------------------------------------------------------- T03 group C (tickets/T03 §4; §4.2 = test_session_candles_match_store)
+
+from src.task3.versions9_1 import models_fm as C  # noqa: E402
+
+
+# 1 · a series context never holds day d's own y; Kronos's afternoon context ends with d's morning candle
+def test_series_context_point_in_time():
+    t = I.table("morning")
+    y, st = t["y_m"].to_numpy(float), t["stock"].to_numpy()
+    rows = np.flatnonzero((t["date"] >= dt.date(2021, 3, 1)).to_numpy())[:40]
+    a = C.contexts(y, st, rows)
+    y2 = y.copy()
+    y2[rows] += 1.0                                                      # change day d's own y
+    b = C.contexts(y2, st, rows[:1])
+    assert np.array_equal(a[0], b[0]) and len(a[0]) == C.N_CTX
+    i = rows[0]
+    prev = np.flatnonzero((st == st[i]) & np.isfinite(y) & (np.arange(len(y)) < i))[-1]
+    assert a[0][-1] == y[prev]
+
+
+@pytest.mark.parametrize("rnd", ["morning", "afternoon"])
+def test_kronos_context_point_in_time(rnd):
+    t = I.table(rnd)
+    i = int(np.flatnonzero(((t["date"] >= dt.date(2022, 6, 1)) & (t["stock"] == "KBANK")).to_numpy())[0])
+    (x, ts), = C.kronos_inputs(t, rnd, np.array([i]))
+    d = t.at[i, "date"]
+    last = x.iloc[-1]
+    assert len(x) == C.N_CTX and ts.date() == d
+    if rnd == "morning":
+        assert last["date"] < d and last["half"] == "pm"
+        assert np.isclose(last["close"], t.at[i, "C_prev"] - t.at[i, "D"])  # XD-adjusted anchor
+    else:
+        assert (last["date"], last["half"]) == (d, "am") and np.isclose(last["close"], t.at[i, "P"])
+
+
+# 3 · a constant series forecasts that constant (checks the API's units)
+@pytest.mark.parametrize("k", ["C01", "C02", "C03"])
+def test_constant_series(k):
+    ctx = [np.full(n, 0.001) for n in (512, 300)]
+    assert np.allclose(C.SERIES[k](ctx), 0.001, atol=1e-4), k

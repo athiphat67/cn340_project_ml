@@ -30,7 +30,7 @@ import torch
 from src.task3.versions9 import features as F
 from src.task3.versions9 import ladder as L
 from src.task3.versions9_1 import inputs as I
-from src.task3.versions9_1 import models_seq, models_tab
+from src.task3.versions9_1 import models_fm, models_seq, models_tab
 from src.task3.versions9_1 import score as S
 
 OUT = F.load.ROOT / "artifacts/task3/v9_1"
@@ -85,13 +85,13 @@ MODELS = {
     **{f"B{i:02d}": {**_meta("B", "pooled", "win", "month", WD, iterative=True), "pre": ["win_i"]} for i in range(2, 12)},
     "B02m": {**_meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)), "pre": ["seq_i"]},
     "B06m": {**_meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)), "pre": ["seq_i"]},
-    **{f"C0{i}": _meta("C", "none", "fm", "none", [None]) for i in range(1, 5)},
+    **{f"C0{i}": {**_meta("C", "none", "fm", "none", [None]), "pre": ["row_i"]} for i in range(1, 5)},
     **{e: _meta("E", "pooled", "win|min", "month", WD, iterative=True) for e in ("E01", "E02", "E02p", "E03", "E04", "E05")},
     "E06": _meta("E", "pooled", "img", "year", [None], iterative=True),
     "E06p": _meta("E", "pooled", "img", "year", [None], iterative=True),
     "E07": _meta("E", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
 }
-for _k, _f in {**models_tab.TRAIN, **models_seq.TRAIN}.items():
+for _k, _f in {**models_tab.TRAIN, **models_seq.TRAIN, **models_fm.TRAIN}.items():
     MODELS[_k]["train"] = _f
 
 
@@ -105,7 +105,7 @@ def registry(rnd: str) -> dict:
         if rnd in m["rounds"]:
             c, pre = m["cols"], m.get("pre", [])
             r[k] = {**m, "cols": (lambda s, c=c, pre=pre: [*pre, *I.cols(rnd, s, c)]) if c in ("own", "pooled")
-                    else (lambda s: [])}
+                    else (lambda s, pre=pre: [*pre])}
     if "A14" in r:
         r["A14"]["train"] = models_tab.tabpfn(TABPFN_ROWS[rnd])
     return r
@@ -177,6 +177,28 @@ def plant(t: pd.DataFrame, rnd: str) -> pd.DataFrame:
     return t
 
 
+def plant_ar(t: pd.DataFrame, rnd: str) -> pd.DataFrame:
+    """T03 §5 (group C sees no features): y_c(d) = y(d) + phi*y_c(d-1) per stock, phi = sqrt(rho²) so the predictable
+    part is ~2% of the variance; a missing day restarts the chain. `pc_dy` = y_c - y moves C04's candles."""
+    target, anchor, truth = L.ROUND[rnd]
+    t = t.copy()
+    y = t[target].to_numpy(float)
+    yc = y.copy()
+    phi = np.sqrt(PC_RHO2)
+    for _, idx in t.groupby("stock").indices.items():
+        prev = 0.0
+        for i in np.sort(idx):
+            if np.isfinite(y[i]):
+                yc[i] = y[i] + phi * prev
+                prev = yc[i]
+            else:
+                prev = 0.0
+    t["pc_dy"] = np.nan_to_num(yc - y)
+    t[target] = yc
+    t[truth] = t[anchor] * np.exp(t[target])
+    return t
+
+
 def _git(*a) -> str:
     return subprocess.run(["git", *a], capture_output=True, text=True, cwd=F.load.ROOT).stdout.strip()
 
@@ -198,7 +220,7 @@ def main(argv=None) -> dict:
     if a.smoke:                    # July-August 2019: the first weeks where both rounds' v9 specs forecast
         lo, hi = dt.date(2019, 7, 1), dt.date(2019, 8, 31)
     if a.pc:
-        t = plant(t, rnd)
+        t = plant_ar(t, rnd) if a.group == "C" else plant(t, rnd)
     t = models_seq.bind(t, rnd)
     weeks = sorted(set(t.loc[(t["date"] >= lo) & (t["date"] <= hi), "week"]))
     reg = registry(rnd)
@@ -206,9 +228,12 @@ def main(argv=None) -> dict:
     if not names or (a.only and len(names) != len(set(a.only))):
         ap.error(f"--only {a.only} does not match group {a.group} in the {rnd} registry")
     preds, hps, secs = {}, {}, {}
+    if a.group == "C":                 # no training: forecast every row once, the walk looks them up
+        secs = {f"{k} prepare": v for k, v in models_fm.prepare(t, rnd, names, lo, hi).items()}
+        print(secs, flush=True)
     for k in names:
         m = reg[k]
-        if a.pc:
+        if a.pc and a.group != "C":
             base = m["cols"]
             m = {**m, "cols": lambda s, base=base: [*base(s), "pc_x"]}
         t0 = time.time()
@@ -232,13 +257,14 @@ def main(argv=None) -> dict:
     (out / "metrics.json").write_text(json.dumps(res, indent=1, default=str))
     (out / "hp.json").write_text(json.dumps(hps, indent=1, default=str))
     (out / "diag.json").write_text(json.dumps(diag, indent=1, default=str))
-    pk = ["numpy", "pandas", "scikit-learn", "torch", "xgboost", "lightgbm", "catboost", "statsmodels", "xlstm"]
+    pk = ["numpy", "pandas", "scikit-learn", "torch", "xgboost", "lightgbm", "catboost", "statsmodels", "xlstm", "chronos-forecasting", "timesfm", "transformers"]
     (out / "run_manifest.json").write_text(json.dumps({
         "run_id": run, "argv": sys.argv[1:] if argv is None else argv, "git_commit": _git("rev-parse", "HEAD"),
         "uncommitted_changes": _git("status", "--porcelain", "src/task3/versions9_1", "src/task3/versions9"),
         "store_commit": json.loads((F.STORE / "manifest.json").read_text())["git_commit"],
         "scored": [str(lo), str(hi)], "train_from": str(L.TRAIN_FROM), "seconds": secs,
         "packages": {p: metadata.version(p) for p in pk}, "python": sys.version.split()[0],
+        **({"weights": models_fm.WEIGHTS, "uni2ts": models_fm.UNI2TS, "device": "cpu"} if a.group == "C" else {}),
         "finished": dt.datetime.now().isoformat(timespec="seconds")}, indent=1))
     S.print_table(res)
     print(f"\nwrote {out.relative_to(F.load.ROOT)}")

@@ -85,3 +85,7 @@ deployment_test/output/*
 # v3 generated build output and predictions (produced by build_splits_30m and runs)
 src/task2/v3_arch/data-30m-splits/
 src/task2/v3_arch/predictions/
+
+# v9.1 group C: Moirai side venv and Kronos source (pinned commits in run_manifest)
+.venv-moirai/
+external/
