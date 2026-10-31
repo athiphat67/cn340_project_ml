@@ -122,3 +122,51 @@ existing limitations. Viewed development and historical market dates do not beco
 independent because the target or architecture changes. A restored development
 bundle is not deployment approval, and no architecture is guaranteed to beat the
 baselines on both metrics.
+
+## Full-budget development results - 31 October 2026
+
+The unchanged full profile completed in the fresh local output folder
+`reports/noon_dual_20261031`, after an interrupted seven-record run was preserved
+in `noon_dual_20261030`. The independent final audit passed all 100 records,
+800 fold-bundle hashes, 400 training-cache hashes and 8,000 completed neural
+trials. Recorded restoration error was zero. Common eligible development samples
+remain 1,903 for KBANK and 1,886 for ADVANC. Historical test scoring is false.
+
+The leaders below follow the declared ranking within each stock/group. Every
+listed row exceeds all applicable baselines on both unrounded mean-window
+metrics; baseline strength can differ by metric and information set. Margins are
+percentage points, and these are development comparisons.
+
+| Stock | Group | Model | Minutes | Mean BA | Mean accuracy | BA margin (pp) | Accuracy margin (pp) |
+|---|---|---|---:|---:|---:|---:|---:|
+| KBANK | CNN | tatane | 1 | 53.907% | 60.332% | +2.512 | +0.935 |
+| KBANK | blend | blend_proposed | 10 | 51.587% | 59.751% | +0.781 | +0.354 |
+| ADVANC | CNN | proposed | 15 | 52.866% | 60.424% | +1.013 | +0.235 |
+| ADVANC | blend | blend_tatane32 | 15 | 53.599% | 61.724% | +3.104 | +1.535 |
+
+Passing configurations: KBANK 4/25 CNNs and 2/25 blends; ADVANC 2/25 CNNs and
+9/25 blends. No temporal CNN passed both gates. Under the declared ranking, the smaller-head stage leader for each stock
+does not improve both means over its original-stage leader. For ADVANC, the
+leading blend improves on its own tabular-only component (53.109% BA, 61.604%
+accuracy) by 0.490 and 0.120 percentage points respectively; the result belongs
+to the hybrid procedure. Fixed-weight outer controls never choose the blend weight.
+
+All four leaders have five-session conditional accuracy-margin intervals that
+include zero. The diagnostics condition on fitted models and omit training,
+selection and multiplicity uncertainty. Previously exposed market dates remain
+exposed. These score passes do not establish reliable future improvement.
+
+Local ignored evidence (available after the run):
+
+- [Full CNN/blend rankings](reports/noon_dual_20261031/SUMMARY.md).
+- [Final independent audit](reports/noon_dual_20261031/final_audit.json).
+- [Head-size deltas](reports/noon_dual_20261031/heads/COMPARISON.md).
+- [Blend components and fixed weights](reports/noon_dual_20261031/blends/CONTROLS.md).
+- [Tests and verification](reports/verification_20261031_final/VERIFICATION.md).
+
+The completed run used the existing command with
+`--output src/task2/dual_metric_arch/reports/noon_dual_20261031`.
+Choose another fresh output folder for repetition. All 382 tests passed in the
+final eleven-suite run; Python 3.11 imports and project syntax passed. No static
+type checker was installed/configured, so type checking was not run. Dependencies
+and frameworks are unchanged. No historical-test evaluator or remote mutation ran.
