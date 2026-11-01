@@ -96,6 +96,8 @@ MODELS = {
     "E07": {**_meta("E", "none", "min", "month", WD, iterative=True, rounds=("afternoon",)),
             "pre": ["seq_i", "row_i", "is_kbank", "r2_ok"]},
 }
+for _k in ("E01", "E02", "E03", "E04", "E05", "E02p", "E06", "E06p", "E07"):
+    MODELS[_k]["pooled"] = True       # T04 §1.3: one g for both stocks, is_kbank at the head (ridge stays per stock)
 for _k, _f in {**models_tab.TRAIN, **models_seq.TRAIN, **models_fm.TRAIN, **models_cnn.TRAIN}.items():
     MODELS[_k]["train"] = _f
 

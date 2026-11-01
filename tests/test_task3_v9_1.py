@@ -122,6 +122,7 @@ def test_registry_complete():
         reg = Z.registry(rnd)
         assert sum(m["group"] != "R" for m in reg.values()) == n, rnd
     assert {"R0", "R1", "R2", "R3", "R4"} <= set(Z.registry("afternoon"))
+    assert all(m["pooled"] for k, m in Z.registry("afternoon").items() if m["group"] == "E")   # T04 §1.3
 
 
 def test_smoke_implemented():
