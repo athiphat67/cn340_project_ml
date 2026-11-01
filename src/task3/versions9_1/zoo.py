@@ -30,7 +30,7 @@ import torch
 from src.task3.versions9 import features as F
 from src.task3.versions9 import ladder as L
 from src.task3.versions9_1 import inputs as I
-from src.task3.versions9_1 import models_fm, models_seq, models_tab
+from src.task3.versions9_1 import models_cnn, models_fm, models_seq, models_tab
 from src.task3.versions9_1 import score as S
 
 OUT = F.load.ROOT / "artifacts/task3/v9_1"
@@ -86,12 +86,17 @@ MODELS = {
     "B02m": {**_meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)), "pre": ["seq_i"]},
     "B06m": {**_meta("B", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)), "pre": ["seq_i"]},
     **{f"C0{i}": {**_meta("C", "none", "fm", "none", [None]), "pre": ["row_i"]} for i in range(1, 5)},
-    **{e: _meta("E", "pooled", "win|min", "month", WD, iterative=True) for e in ("E01", "E02", "E02p", "E03", "E04", "E05")},
-    "E06": _meta("E", "pooled", "img", "year", [None], iterative=True),
-    "E06p": _meta("E", "pooled", "img", "year", [None], iterative=True),
-    "E07": _meta("E", "pooled", "min", "month", WD, iterative=True, rounds=("afternoon",)),
+    # T04 §1.3: g sees only its own input and is_kbank (models_cnn.bind sets e_i / img_i)
+    # r2_ok: residual specs use R2's rows only (models_cnn.bind)
+    **{e: {**_meta("E", "none", "win|min", "month", WD, iterative=True), "pre": ["e_i", "row_i", "is_kbank", "r2_ok"]}
+       for e in ("E01", "E02", "E03", "E04", "E05")},
+    "E02p": {**_meta("E", "none", "win|min", "month", WD, iterative=True), "pre": ["e_i", "row_i", "is_kbank"]},
+    "E06": {**_meta("E", "none", "img", "year", [None], iterative=True), "pre": ["img_i", "row_i", "is_kbank", "r2_ok"]},
+    "E06p": {**_meta("E", "none", "img", "year", [None], iterative=True), "pre": ["img_i", "row_i", "is_kbank"]},
+    "E07": {**_meta("E", "none", "min", "month", WD, iterative=True, rounds=("afternoon",)),
+            "pre": ["seq_i", "row_i", "is_kbank", "r2_ok"]},
 }
-for _k, _f in {**models_tab.TRAIN, **models_seq.TRAIN, **models_fm.TRAIN}.items():
+for _k, _f in {**models_tab.TRAIN, **models_seq.TRAIN, **models_fm.TRAIN, **models_cnn.TRAIN}.items():
     MODELS[_k]["train"] = _f
 
 
@@ -152,6 +157,7 @@ def walk(name: str, m: dict, t: pd.DataFrame, rnd: str, weeks: list, log: dict) 
             if tr["date"].nunique() < L.MIN_DAYS or te.empty:
                 continue
             y_year = te["date"].min().year
+            models_cnn.CTX["year_now"] = y_year      # E residual specs refit ridge with R2's alpha of this year
             X, y, d = tr[cols].to_numpy(float), tr[target].to_numpy(float), tr["date"].to_numpy()
             if y_year != year:
                 hp, n_iter, scores = select(m, X, y, d)
@@ -203,6 +209,25 @@ def _git(*a) -> str:
     return subprocess.run(["git", *a], capture_output=True, text=True, cwd=F.load.ROOT).stdout.strip()
 
 
+def plant_z(t: pd.DataFrame, rnd: str) -> pd.DataFrame:
+    """T04 §6: y_c = y + b*z with z seen by the CNN inputs but not by ridge's columns, standardised (missing -> 0).
+    Morning: the XD-adjusted 5-day return to d-1 (sum of y_m + y_a over the 5 previous rows, all in W and the chart).
+    Afternoon: d's 10:00 -> 10:30 return (minutes 10:01-10:30 of S, also in the 5-minute chart)."""
+    target, anchor, truth = L.ROUND[rnd]
+    t = t.copy()
+    if rnd == "morning":
+        z = (t["y_m_"] + t["y_a_"]).groupby(t["stock"]).transform(lambda v: v.shift(1).rolling(5).sum()).to_numpy()
+    else:
+        S, i = I.minute_seq(), t["seq_i"].to_numpy()
+        z = np.full(len(t), np.nan)
+        ok = np.isfinite(i)
+        z[ok] = S[i[ok].astype(int), 0, 5:35].sum(1)
+    z = np.nan_to_num((z - np.nanmean(z)) / np.nanstd(z))
+    t[target] = t[target] + np.nanstd(t[target]) * np.sqrt(PC_RHO2 / (1 - PC_RHO2)) * z
+    t[truth] = t[anchor] * np.exp(t[target])
+    return t
+
+
 def main(argv=None) -> dict:
     ap = argparse.ArgumentParser()
     ap.add_argument("round", choices=["morning", "afternoon"])
@@ -220,7 +245,7 @@ def main(argv=None) -> dict:
     if a.smoke:                    # July-August 2019: the first weeks where both rounds' v9 specs forecast
         lo, hi = dt.date(2019, 7, 1), dt.date(2019, 8, 31)
     if a.pc:
-        t = plant_ar(t, rnd) if a.group == "C" else plant(t, rnd)
+        t = {"C": plant_ar, "E": plant_z}.get(a.group, plant)(t, rnd)
     t = models_seq.bind(t, rnd)
     weeks = sorted(set(t.loc[(t["date"] >= lo) & (t["date"] <= hi), "week"]))
     reg = registry(rnd)
@@ -228,12 +253,15 @@ def main(argv=None) -> dict:
     if not names or (a.only and len(names) != len(set(a.only))):
         ap.error(f"--only {a.only} does not match group {a.group} in the {rnd} registry")
     preds, hps, secs = {}, {}, {}
+    if a.group == "E":                 # residual specs add R2's own walk-forward forecast (T04 §1.1)
+        preds["R2"] = walk("R2", reg["R2"], t, rnd, weeks, hps)
+        t = models_cnn.bind(t, rnd, preds["R2"], hps, reg["R2"]["cols"], names)
     if a.group == "C":                 # no training: forecast every row once, the walk looks them up
         secs = {f"{k} prepare": v for k, v in models_fm.prepare(t, rnd, names, lo, hi).items()}
         print(secs, flush=True)
     for k in names:
         m = reg[k]
-        if a.pc and a.group != "C":
+        if a.pc and a.group not in ("C", "E"):
             base = m["cols"]
             m = {**m, "cols": lambda s, base=base: [*base(s), "pc_x"]}
         t0 = time.time()
@@ -245,6 +273,13 @@ def main(argv=None) -> dict:
 
     res, daily, diag = S.score_round(preds, t, rnd)
     diag["train"] = models_seq.diag()
+    if a.group == "E":                 # T04 §1.6: size of the CNN part, sd(yhat - yhat_R2) / sd(y), on scored rows
+        y = t.set_index(["date", "stock"])[L.ROUND[rnd][0]]
+        r2 = preds["R2"].set_index(["date", "stock"])["yhat"]
+        for k in names:
+            p = preds[k].set_index(["date", "stock"])["yhat"]
+            on = p.index.intersection(r2.index)
+            diag["train"].setdefault(k, {})["cnn_part_sd_ratio"] = float((p[on] - r2[on]).std() / y[on].std())
     tag = "pc" if a.pc else a.group
     run = f"v91-{rnd}-{tag}-{dt.date.today():%Y%m%d}-a"
     out = OUT / run
@@ -265,6 +300,7 @@ def main(argv=None) -> dict:
         "scored": [str(lo), str(hi)], "train_from": str(L.TRAIN_FROM), "seconds": secs,
         "packages": {p: metadata.version(p) for p in pk}, "python": sys.version.split()[0],
         **({"weights": models_fm.WEIGHTS, "uni2ts": models_fm.UNI2TS, "device": "cpu"} if a.group == "C" else {}),
+        **({"device": {"E06": models_cnn.JKX["device"], "other": "cpu"}} if a.group == "E" else {}),
         "finished": dt.datetime.now().isoformat(timespec="seconds")}, indent=1))
     S.print_table(res)
     print(f"\nwrote {out.relative_to(F.load.ROOT)}")

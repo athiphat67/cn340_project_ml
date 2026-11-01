@@ -278,3 +278,85 @@ def test_kronos_context_point_in_time(rnd):
 def test_constant_series(k):
     ctx = [np.full(n, 0.001) for n in (512, 300)]
     assert np.allclose(C.SERIES[k](ctx), 0.001, atol=1e-4), k
+
+
+# ---------------------------------------------------------------- T04 group E (tickets/T04 §4.1, §4.2, §8)
+
+from src.task3.versions9_1 import images as IM  # noqa: E402
+from src.task3.versions9_1 import models_cnn as E  # noqa: E402
+
+
+# 1 · one known bar lands on the right pixels: open left, high-low centre, close right, volume bottom, MA centre
+def test_draw_known_bar():
+    nan = np.nan
+    img = IM.draw(np.array([10.0, 11.0]), np.array([12.0, 12.0]), np.array([8.0, 9.0]), np.array([11.0, 10.0]),
+                  np.array([50.0, 100.0]), np.array([nan, 10.0]))
+    assert img.shape == (64, 6) and set(np.unique(img)) <= {0, 255}
+    row = lambda p: int(np.rint((12 - p) / 4 * 50))  # noqa: E731   high 12, low 8 -> rows 0..50
+    assert img[row(10), 0] == 255 and img[:row(10), 0].sum() == 0               # open = one pixel, left column
+    assert (img[row(12):row(8) + 1, 1] == 255).all() and img[row(8) + 1:52, 1].sum() == 0   # high-low line
+    assert img[row(11), 2] == 255 and img[:51, 2].sum() == 255                  # close = one pixel, right column
+    assert (img[58:, 1] == 255).all() and img[57, 1] == 0                       # volume 50/100 -> 6 of 12 rows
+    assert (img[52:, 4] == 255).all() and img[51].sum() == 0                    # full volume bar; gap row empty
+    assert img[row(10), 4] == 255                                               # the MA point, centre column
+
+
+# 2 · day d's chart never sees day d (morning) or bars after 12:30 (afternoon)
+def test_images_point_in_time(raw):
+    t = I.table("morning")
+    day, G = I.daily_ohlc(raw), I.xd_log_factor(t, "KBANK")
+    d = dt.date(2022, 6, 1)
+    a = IM.daily_image(day, G, d)
+    day2 = day.copy()
+    day2.loc[day2["date"] >= d, ["open", "high", "low", "close", "volume"]] *= 3
+    assert a.shape == (64, 60) and np.array_equal(a, IM.daily_image(day2, G, d))
+    m1 = raw["m1"]
+    on = m1["trade_date"] == d
+    late = on & (m1["bar_end"].dt.tz_convert(F.BKK).dt.time > dt.time(12, 30))
+    m2 = m1.copy()
+    m2.loc[late, ["open", "high", "low", "close", "volume"]] *= 3
+    b = [IM.intraday_image(F.morning_bars(x)[F.morning_bars(x)["trade_date"] == d]) for x in (m1, m2)]
+    assert late.any() and b[0].shape == (64, 90) and np.array_equal(*b)
+
+
+# 3 · 5-minute bars: 09:56-10:00 join the first bar, 12:30 is the last
+def test_five_minute_bins():
+    ts = pd.to_datetime(["2022-06-01 09:56", "2022-06-01 10:00", "2022-06-01 10:05", "2022-06-01 10:06",
+                         "2022-06-01 12:30"]).tz_localize(F.BKK)
+    am = pd.DataFrame({"bar_end": ts, "open": [1, 2, 3, 4, 5.0], "high": [1, 2, 3, 4, 5.0], "low": [1, 2, 3, 4, 5.0],
+                       "close": [1, 2, 3, 4, 5.0], "volume": [1, 1, 1, 1, 1.0]})
+    x = IM.five_minute(am)
+    assert list(x.index) == [0, 1, 29] and x.loc[0, "open"] == 1 and x.loc[0, "close"] == 3 and x.loc[0, "volume"] == 3
+
+
+# 4 · JKX flat size is 46,080 for a 64 x 60 image (T04 §4.2)
+def test_jkx_flatten():
+    net = E.JKXNet(1, 60)
+    assert net.out == 46080 and net(torch.zeros(2, 1, 64, 60)).shape == (2, 46080)
+    assert E.JKXNet(1, 90)(torch.zeros(1, 1, 64, 90)).shape[1] == 256 * 3 * 90
+
+
+# 5 · spectrogram: 17 bins x 16 frames; the signed channel follows the direction, the power channel does not
+def test_spectrogram():
+    rng = np.random.default_rng(340)
+    S = np.zeros((2, 155, 2), np.float32)
+    S[0, :, 0] = rng.standard_normal(155) * 1e-3
+    S[1, :, 0] = -S[0, :, 0]
+    sp = IM.spectrogram(S)
+    assert sp.shape == (2, 2, 17, 16)
+    assert np.allclose(sp[0, 0], sp[1, 0]) and np.allclose(sp[0, 1], -sp[1, 1])
+    assert np.isclose(sp[0, 1, 0, 3], S[0, 24:56, 0].sum())
+
+
+# 6 · every E encoder keeps >= 5 time steps or a causal last step, and its output moves with the latest step
+@pytest.mark.parametrize("k", ["E01", "E02", "E03", "E04", "E05"])
+@pytest.mark.parametrize("n,c", [(20, 6), (155, 2)])
+def test_e_encoder_sees_last_step(k, n, c):
+    torch.manual_seed(340)
+    enc = getattr(E, k)(c, n).eval()
+    w = torch.randn(4, n, c)
+    with torch.no_grad():
+        h = enc(w)
+        w2 = w.clone()
+        w2[:, -1] += 1.0
+        assert h.shape == (4, enc.out) and not torch.allclose(h, enc(w2)), k
