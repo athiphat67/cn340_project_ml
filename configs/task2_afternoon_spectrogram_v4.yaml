@@ -1,0 +1,33 @@
+version: task2-afternoon-spectrogram-v4
+approval: User approved the six-candidate spectrogram plan; real spectrogram input required, architecture unrestricted.
+base: task2_afternoon_v3.yaml
+source_run: outputs/task2/afternoon-v2/20261030T042921079618Z
+output_root: outputs/task2/afternoon-spectrogram-v4
+morning_start: '09:55:00'
+morning_end: '12:30:00'
+prior_pm_start: '13:55:00'
+prior_pm_end: '16:40:00'
+scales: [{interval: 1m, minutes: 1, n_fft: 8, hop: 2}, {interval: 1m, minutes: 1, n_fft: 16, hop: 4}]
+signals: [log_return_bps, log_range_bps]
+std_floor: 0.000001
+network: {width: 4, kernel: 3, dropout: 0.25, frequency_bands: 2, time_bands: 3}
+training:
+  max_epochs: 40
+  min_epochs: 8
+  patience: 8
+  min_delta: 0.0001
+  learning_rate: 0.001
+  weight_decay: 0.02
+  batch_size: 256
+  gradient_clip: 1.0
+  early_tail_fraction: 0.15
+  early_tail_minimum: 60
+  gap: 1
+  cpu_threads: 2
+  loss: unweighted_binary_cross_entropy
+seeds: [340, 341, 342]
+inner_splits: 2
+inner_sessions: 60
+thresholds: [0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.80, 0.90, 1.01]
+ensemble_weight: 0.5
+candidate_ids: [S1_power, S2_direction, S3_multiscale, S4_prior_pm, S5_tabular_fusion, S6_late_mean]

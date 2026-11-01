@@ -1,0 +1,57 @@
+version: task2-afternoon-v2-baseline-gain
+base_experiment: task2_afternoon_provisional.yaml
+approval:
+  approved_on: '2026-10-30'
+  evidence: User explicitly approved implementation of the V2 plan in this chat.
+  provisional_reference_retained: true
+  protected_test_access: false
+goal:
+  primary_metric: accuracy_gain_over_always_not_up
+  applies_per_symbol: true
+  minimum_gain_exclusive: 0.0
+  practical_gain: 0.02
+  positive_outer_folds: 2
+  independent_confirmation_required: true
+features:
+  pm_history_windows: [5, 20]
+  shape_cutoffs: ['10:30:00', '11:30:00', '12:00:00', '12:15:00']
+  context:
+    path: data/processed/task1-set-export-context-30m-v1/market_context_30m_set_export.parquet
+    manifest: data/processed/task1-set-export-context-30m-v1/manifest.json
+    symbols: [SET, SET50, BANK, ICT]
+    earliest_bucket_start: '09:30:00'
+    semantics: PROVISIONAL_USER_APPROVED_FILE_TIME_ASSUMPTION
+evaluation:
+  # Inherit the three previously exposed Development windows, inner 2x60,
+  # one-session gap, 200 minimum training sessions and bootstrap from V1.
+  threshold_grid: [0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.80, 0.90, 1.01]
+  minimum_inner_nonnegative_folds: 2
+  calibration_sessions: 60
+  calibration_gap_sessions: 1
+  calibration_C: 1.0
+  score_status: REPEATED_DEVELOPMENT_PROVISIONAL_NOT_INDEPENDENT_TEST
+  final_test_evaluated: false
+  candidate_budget_including_ensemble: 24
+  selection_order: [inner_gain, worst_inner_fold_gain, fewer_up_predictions, lower_brier]
+models:
+  logistic: {family: logistic, C: 0.1}
+  catboost: {family: catboost, iterations: 300, depth: 3, learning_rate: 0.03, l2_leaf_reg: 5.0}
+  mlp: {family: mlp, hidden_layer_sizes: [16], alpha: 10.0, max_iter: 500}
+registered_search:
+  initial_feature_sets: [F0, F1, F2, F3]
+  initial_models: [logistic, catboost]
+  window_feature_sets: [F1, F3]
+  window_models: [logistic, catboost]
+  history_sessions: [252, 504]
+  calibrated_feature_sets: [F1, F3]
+  calibrated_models: [logistic, catboost]
+  calibration_history_sessions: 504
+  # Additional policies: one MLP, one pooled CatBoost, one monthly refit,
+  # one equal-weight ensemble of two distinct families chosen on inner data.
+  mlp_feature_set: F3
+  pooled_feature_set: F3
+  monthly_feature_set: F3
+  ensemble_distinct_families: 2
+seeds: [340, 341, 342]
+threads: 2
+output_root: outputs/task2/afternoon-v2

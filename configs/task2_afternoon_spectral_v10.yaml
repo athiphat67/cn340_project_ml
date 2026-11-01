@@ -1,0 +1,115 @@
+version: task2-afternoon-spectral-v10
+approval: User explicitly requested research and implementation to improve baseline
+  performance.
+base: task2_afternoon_v3.yaml
+source_run: outputs/task2/afternoon-v2/20261030T042921079618Z
+output_root: outputs/task2/afternoon-spectral-v10
+morning_start: 09:55:00
+morning_end: '12:30:00'
+prior_pm_start: '13:55:00'
+prior_pm_end: '16:40:00'
+scales:
+- interval: 1m
+  minutes: 1
+  n_fft: 8
+  hop: 2
+- interval: 1m
+  minutes: 1
+  n_fft: 16
+  hop: 4
+signals:
+- log_return_bps
+- log_range_bps
+std_floor: 1.0e-06
+network:
+  width: 4
+  kernel: 3
+  dropout: 0.25
+  frequency_bands: 2
+  time_bands: 3
+training:
+  max_epochs: 100
+  min_epochs: 8
+  patience: 8
+  min_delta: 0.0001
+  learning_rate: 0.001
+  weight_decay: 0.02
+  batch_size: 256
+  gradient_clip: 1.0
+  early_tail_fraction: 0.15
+  early_tail_minimum: 60
+  gap: 1
+  cpu_threads: 2
+  loss: unweighted_binary_cross_entropy
+seeds:
+- 340
+- 341
+- 342
+inner_splits: 2
+inner_sessions: 60
+thresholds:
+- 0.35
+- 0.4
+- 0.45
+- 0.5
+- 0.55
+- 0.6
+- 0.65
+- 0.7
+- 0.8
+- 0.9
+- 1.01
+candidate_ids:
+- B_m5_control
+- head_C0
+- head_C1
+- head_C2
+- head_C3
+- random_C0
+- random_C1
+- random_C2
+- random_C3
+primary_candidates:
+- B_m5_control
+- head_C0
+- head_C1
+- head_C2
+- head_C3
+- random_C0
+- random_C1
+- random_C2
+- random_C3
+input_run: outputs/task2/afternoon-spectrogram-v4-convergence/20261030T112427560510Z
+diagnostic:
+  examples_per_class: 16
+  seed: 340
+  learning_rate: 0.01
+  maximum_steps: 2000
+  record_every_steps: 50
+  required_accuracy: 0.95
+  required_bce: 0.15
+  cutoff: '2023-01-01'
+minute5_path: data/processed/task1-mt5-1m5m-v1/master_5m_mt5.parquet
+minute5_sha256: 6339ea6860bc6a2723ae8b6ba343ad129ad71fed28566024ef9847fd809a5d2f
+pretraining:
+  epochs: 50
+  mask_fraction: 0.2
+  learning_rate: 0.001
+  weight_decay: 0.02
+readout_C:
+- 0.001
+- 0.01
+- 0.1
+- 1.0
+random_kernels: 512
+random_bank_shapes:
+- - 3
+  - 1
+- - 3
+  - 2
+- - 5
+  - 1
+- - 5
+  - 2
+- - 7
+  - 1

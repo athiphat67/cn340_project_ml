@@ -1,0 +1,6 @@
+-r ../../requirements.txt
+
+# CatBoost is imported by the original archived experiment dependency graph.
+catboost==1.2.10
+# Already approved PyTorch framework used by the selected spectral pipelines.
+torch==2.9.1

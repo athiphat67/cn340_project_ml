@@ -1,0 +1,94 @@
+version: task2-afternoon-calibration-v16
+approval: User authorized iterative research until win or defensible empirical limit.
+base: task2_afternoon_v3.yaml
+output_root: outputs/task2/afternoon-calibration-v16
+protected_start: '2025-02-26'
+thresholds:
+- 0.35
+- 0.4
+- 0.45
+- 0.5
+- 0.55
+- 0.6
+- 0.65
+- 0.7
+- 0.8
+- 0.9
+- 1.01
+sources:
+  v9:
+    run: outputs/task2/afternoon-spectrogram-v9/20261101T025002434898Z
+  v15:
+    run: outputs/task2/afternoon-peer-v15/20261101T043225686848Z
+backbones:
+  m1:
+    source: v9
+    candidate: A_m1
+  m5:
+    source: v9
+    candidate: B_m5
+  peer:
+    source: v15
+    candidate: D_peer_prior
+candidates:
+- id: A_raw_m5
+  members:
+  - m5
+  C: null
+- id: m1_C001
+  members: &id001
+  - m1
+  C: 0.01
+- id: m1_C01
+  members: *id001
+  C: 0.1
+- id: m1_C1
+  members: *id001
+  C: 1.0
+- id: m5_C001
+  members: &id002
+  - m5
+  C: 0.01
+- id: m5_C01
+  members: *id002
+  C: 0.1
+- id: m5_C1
+  members: *id002
+  C: 1.0
+- id: stack_C001
+  members: &id003
+  - m1
+  - m5
+  - peer
+  C: 0.01
+- id: stack_C01
+  members: *id003
+  C: 0.1
+- id: stack_C1
+  members: *id003
+  C: 1.0
+input_sha256:
+  v9:
+    fixed_predictions.csv: 4e0783aca82e1009a03a4a1b083ff439d60f4735ec0551c3b84877235fad7ed4
+    ADVANC_fold1_inner_predictions.csv: a962880e1bdd0d67cd3f03171c93082f6330ae4c4f041e22b3e21ca8092a675b
+    ADVANC_fold2_inner_predictions.csv: 2d99e0a7f632b67b24fa70417b0d131316d5720d9c61df2312c15917748ef440
+    ADVANC_fold3_inner_predictions.csv: 08c4b6e76c3ec7a0133013f85ecd6a28d4bf9034154500b9d4101b22a3e3ac30
+    ADVANC_final_inner_predictions.csv: 83a7070a9bfcc12f2a354dc7f95976f885dc648a2c2e7edcec8a4e294eb12dd2
+    KBANK_fold1_inner_predictions.csv: 190be6af5620cbd8c49d40c1d47e0485ce06ce424ab192bcd74ddf0749c34fae
+    KBANK_fold2_inner_predictions.csv: d0e2b7b02317109516fb6e21c1142167dc738c7ce05d3fb6e741d31163c7cf8f
+    KBANK_fold3_inner_predictions.csv: 0b6d22ee6f8f687e56242fa78e1e6af93972b90d0e7ad369149183058d6e478c
+    KBANK_final_inner_predictions.csv: 4b62f96f836f1ee6f8113d471054ec2fda4edac7f37e7b813552287e32780c5c
+    ADVANC_spectrogram_research.joblib: 22f8d644ad68c27bebec44458945ebb48d5894de6b52a44ac9518707e5b1ce19
+    KBANK_spectrogram_research.joblib: a9b3b9b74518cee8a6a66075383853f1c8dc8aba4a6cde93783410bc29af2572
+  v15:
+    fixed_predictions.csv: 09d6d3d8c143c55637f27713347c87bfd8277cfd898c08b527b0b92da9dcaf3b
+    ADVANC_fold1_inner_predictions.csv: a3c02b83d90dd326ac069162591ae434f13d15f5d99c7fb737c31bef16dc0191
+    ADVANC_fold2_inner_predictions.csv: 3e855b389197052653df01b66df34fad710eec983ef4535aba56fd63d98b71c0
+    ADVANC_fold3_inner_predictions.csv: 45599918365aadfdcbfca79feb5a418badeffc1c9508553efc78aeff81414970
+    ADVANC_final_inner_predictions.csv: 8212534c3d86297b98674b12cdefcb9abc3f8f4ddeedfa989bc7f2f1caff12df
+    KBANK_fold1_inner_predictions.csv: 5c72cf01fd88c6dd2fd84c64f359a91a4cd34f7549694f1e8ca48cb176876d22
+    KBANK_fold2_inner_predictions.csv: a433d4df44de02985ffa501eab723dc48d052969eab2134d7bf8d2532d138967
+    KBANK_fold3_inner_predictions.csv: 944d90a16f3a2f0661398cfdd419ad2ec0f0f85ecd96a722eb662346a0b03f30
+    KBANK_final_inner_predictions.csv: f3d5ba32bb019fb212c842b1c409d646a0dfab3db4aefaa9447a7a7aa580526b
+    ADVANC_spectrogram_research.joblib: 98f2514353a48fd52d2f712819bccd11ba7368c45c44421471940e9588660bd1
+    KBANK_spectrogram_research.joblib: db50ad7f7b02676c84f7305127b592223d65396faba816bb57999a3e2b90d287

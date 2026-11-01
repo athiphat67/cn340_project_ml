@@ -1,0 +1,37 @@
+version: task2-evening-coursework-v1
+selection_method: USER_FROZEN_AFTER_REPEATED_DEVELOPMENT_COMPARISON
+prediction_deadline_exclusive: '13:00:00'
+feature_cutoff: '12:30:00'
+protected_start: '2025-02-26'
+selected:
+  ADVANC:
+    version: V10
+    candidate: random_C2
+    run: outputs/task2/afternoon-spectral-v10/20261101T031529530982Z
+    expected_correct: 251
+  KBANK:
+    version: V16
+    candidate: stack_C01
+    run: outputs/task2/afternoon-calibration-v16/20261101T045503227379Z
+    expected_correct: 254
+signal_cache: outputs/task2/afternoon-peer-v15/20261101T043225686848Z
+signal_files:
+  am: combined_am.npz
+  pm: combined_pm.npz
+  am5: combined_am5.npz
+  peer5: peer_signals.npz
+replay_rows: 16
+cpu_threads: 2
+probability_tolerance: 1.0e-12
+runtime_packages:
+  - torch
+  - numpy
+  - pandas
+  - scipy
+  - scikit-learn
+  - joblib
+  - pyarrow
+  - catboost
+  - matplotlib
+  - PyYAML
+  - python-dotenv

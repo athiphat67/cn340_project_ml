@@ -1,0 +1,44 @@
+version: task2-afternoon-v1
+project_root: ..
+symbols: [ADVANC, KBANK]
+timezone: Asia/Bangkok
+prediction_deadline_exclusive: '13:00:00'
+morning_start: '09:55:00'
+morning_end: '12:30:00'
+early_end: '10:30:00'
+late_start: '12:00:00'
+session_change_date: '2024-03-25'
+old_afternoon_random_start: '14:25:00'
+old_afternoon_nominal_open: '14:30:00'
+new_afternoon_random_start: '13:55:00'
+new_afternoon_nominal_open: '14:00:00'
+candidate_search_minutes: 15
+audit_start: '2017-01-01'
+development_start: '2021-01-04'
+# Preserve the earliest historical Task 2 test boundary. This is an access
+# restriction, NOT a claim that the old test is untouched or a new split.
+protected_start: '2025-02-26'
+minimum_morning_bars: 30
+daily_return_lags: [1, 5, 20]
+daily_rolling_window: 20
+inputs:
+  daily: data/processed/task1-provisional/master_prices_v1_1.parquet
+  minute: data/processed/task1-mt5-1m5m-v1/master_1m_mt5.parquet
+  comparison: data/processed/task1-set-export-10m-v1/master_10m_set_export.parquet
+  minute_manifest: data/processed/task1-mt5-1m5m-v1/manifest.json
+  comparison_manifest: data/processed/task1-set-export-10m-v1/manifest.json
+  official_labels: null
+provenance:
+  timezone_independently_verified: false
+  bar_timestamps_independently_verified: false
+  trade_price_semantics_independently_verified: false
+  evidence: []
+evaluation:
+  primary_metric: accuracy
+  accuracy_goal_exclusive: 0.60
+  goal_applies_per_symbol: true
+  protocol_registered: false
+  # Register date windows and exposure history after data admission.
+  windows: null
+  test_evaluated: false
+output_root: outputs/task2/afternoon

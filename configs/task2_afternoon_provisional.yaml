@@ -1,0 +1,48 @@
+base_contract: task2_afternoon.yaml
+version: task2-afternoon-provisional-v1
+audit_run: outputs/task2/afternoon/20261027T035403076161Z
+approval:
+  approved_on: '2026-10-27'
+  reference: first_observed_m1_open_within_random_opening_window
+  timezone_and_bar_start_assumed: true
+  exclude_late_first_bars_before_evaluation: true
+  status: PROVISIONAL_RESEARCH_ONLY
+  evidence: Explicit user approval in this chat on 2026-10-27.
+evaluation:
+  # Registered before examining proxy-label model performance.
+  primary_metric: accuracy
+  inner_splits: 2
+  inner_validation_sessions: 60
+  minimum_training_sessions: 200
+  gap_sessions: 1
+  threshold_grid: [0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65]
+  outer_windows:
+    - {start: '2023-09-01', end_exclusive: '2024-03-01'}
+    - {start: '2024-03-01', end_exclusive: '2024-09-01'}
+    - {start: '2024-09-01', end_exclusive: '2025-02-26'}
+  bootstrap_repeats: 2000
+  bootstrap_block_sessions: 10
+  bootstrap_seed: 340
+  score_status: CHRONOLOGICAL_DEVELOPMENT_NOT_INDEPENDENT_TEST
+  prior_exposure: Historical Task 2 test was previously evaluated repeatedly; Task 1 used development dates. No independence claim.
+  sealed_test_access: false
+seeds: [340, 341, 342]
+threads: 2
+candidates:
+  - {id: majority, family: majority, features: all}
+  - {id: logistic_daily, family: logistic, features: daily, C: 0.1}
+  - {id: logistic_morning, family: logistic, features: morning, C: 0.1}
+  - {id: logistic_all_c01, family: logistic, features: all, C: 0.1}
+  - {id: logistic_all_c1, family: logistic, features: all, C: 1.0}
+  - {id: forest, family: forest, features: all, n_estimators: 200, max_depth: 4, min_samples_leaf: 20}
+  - {id: hist_gradient, family: hist_gradient, features: all, max_iter: 150, max_leaf_nodes: 7, min_samples_leaf: 25, learning_rate: 0.03, l2_regularization: 5.0}
+  - {id: catboost_d3, family: catboost, features: all, iterations: 300, depth: 3, learning_rate: 0.03, l2_leaf_reg: 5.0}
+  - {id: catboost_d4, family: catboost, features: all, iterations: 300, depth: 4, learning_rate: 0.03, l2_leaf_reg: 10.0}
+  - {id: mlp_a1, family: mlp, features: all, hidden_layer_sizes: [16], alpha: 1.0, max_iter: 500}
+  - {id: mlp_a10, family: mlp, features: all, hidden_layer_sizes: [16], alpha: 10.0, max_iter: 500}
+ensemble:
+  enabled: true
+  maximum_distinct_families: 3
+  weighting: equal
+  include_majority: false
+output_root: outputs/task2/afternoon-provisional

@@ -1,0 +1,41 @@
+{
+  "selection_method": "USER_AFTER_REPEATED_DEVELOPMENT_COMPARISON",
+  "independent_test": false,
+  "actual_open_verified": false,
+  "models": [
+    {
+      "symbol": "ADVANC",
+      "candidate": "random_C2",
+      "version": "V10",
+      "source_run": "outputs/task2/afternoon-spectral-v10/20261101T031529530982Z",
+      "final_threshold": 1.01,
+      "training_max_date": "2025-02-25",
+      "historical_fixed_policy": {
+        "n": 363,
+        "correct": 251,
+        "accuracy": 0.6914600550964187,
+        "baseline_correct": 250,
+        "baseline_accuracy": 0.6887052341597796,
+        "up_true": 2,
+        "up_false": 1
+      }
+    },
+    {
+      "symbol": "KBANK",
+      "candidate": "stack_C01",
+      "version": "V16",
+      "source_run": "outputs/task2/afternoon-calibration-v16/20261101T045503227379Z",
+      "final_threshold": 1.01,
+      "training_max_date": "2025-02-25",
+      "historical_fixed_policy": {
+        "n": 363,
+        "correct": 254,
+        "accuracy": 0.699724517906336,
+        "baseline_correct": 250,
+        "baseline_accuracy": 0.6887052341597796,
+        "up_true": 10,
+        "up_false": 6
+      }
+    }
+  ]
+}

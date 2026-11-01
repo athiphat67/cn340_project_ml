@@ -1,0 +1,18 @@
+version: task2-afternoon-v3
+base: task2_afternoon_v2.yaml
+approval: User approved the ordered five-part proposal in this chat.
+source_run: outputs/task2/afternoon-v2/20261030T042921079618Z
+output_root: outputs/task2/afternoon-v3
+inner_splits: 4
+inner_sessions: 60
+thresholds: [0.35, 0.40, 0.45, 0.50, 0.55, 0.60, 0.65, 0.70, 0.80, 0.90, 1.01]
+schedule_change: '2024-03-25'
+scheduled_minutes_before: 120
+scheduled_minutes_after: 150
+recency_half_life_sessions: 252
+residual_window: 60
+auxiliary_holdout_sessions: 60
+auxiliary_head_C: 1.0
+candidate_budget: 12
+seeds: [340, 341, 342]
+threads: 2
