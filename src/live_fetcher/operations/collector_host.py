@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import argparse
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import logging
 import os
 import threading
+from time import sleep
 from time import perf_counter
 from typing import Any, Callable
 
@@ -26,7 +27,8 @@ class CollectorStatus:
             "poll_interval_seconds": poll_interval_seconds if poll_interval_seconds is not None
             else load_settings()["poll_seconds"] if mode == "hybrid" else 60,
             "started_at": datetime.now(UTC).isoformat(), "last_cycle_at": None,
-            "last_success_at": None, "next_start": None,
+            "last_success_at": None, "next_start": None, "next_retry_at": None,
+            "restart_count": 0, "last_failure_type": None, "last_failure_at": None,
         }
 
     def observe(self, event: dict[str, Any]) -> None:
@@ -39,6 +41,7 @@ class CollectorStatus:
                 self._values.update(state="collecting", last_cycle_at=now, next_start=None)
                 for key in ("session", "scheduled_at", "status", "symbols_ok", "symbols_error", "candles_upserted"):
                     self._values[key] = event.get(key)
+                self._values["attempt_log_status"] = event.get("attempt_log_status", "unknown")
                 if event.get("symbols_ok", 0) > 0:
                     self._values["last_success_at"] = now
                 self._values["browser_circuit_open"] = event.get("browser_circuit_open", False)
@@ -49,9 +52,13 @@ class CollectorStatus:
                     if symbol in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB"} and isinstance(item, dict)
                 }
 
-    def finish(self, state: str) -> None:
+    def finish(self, state: str, *, failure: Exception | None = None) -> None:
         with self._lock:
-            self._values.update(state=state, stopped_at=datetime.now(UTC).isoformat(), next_start=None)
+            self._values.update(state=state, stopped_at=datetime.now(UTC).isoformat(),
+                                next_start=None, next_retry_at=None)
+            if failure is not None:
+                self._values.update(last_failure_type=type(failure).__name__,
+                                    last_failure_at=datetime.now(UTC).isoformat())
 
     def snapshot(self) -> dict[str, Any]:
         with self._lock:
@@ -59,20 +66,58 @@ class CollectorStatus:
 
 
 def run_worker(status: CollectorStatus, storage: SupabaseStorage, *, calendar, run: Callable | None = None,
-               mode: str = "settrade") -> None:
-    try:
-        if run is None:
-            if mode == "hybrid":
-                from .collect_market import run_continuous as run
-            else:
-                run = run_continuous
-        result = run(storage, calendar=calendar, on_event=status.observe)
-        status.finish(result["status"])
-    except CalendarError:
-        status.finish("calendar_unavailable")
-    except Exception as error:
-        logging.getLogger(__name__).error("Collector stopped (%s)", type(error).__name__)
-        status.finish("error")
+               mode: str = "settrade", retry_sleep: Callable[[float], None] = sleep,
+               max_retry_delay_seconds: int = 300, max_retries: int = 5) -> None:
+    if not isinstance(max_retries, int) or max_retries < 0:
+        raise ValueError("max_retries must be a nonnegative integer")
+    default_hybrid = run is None and mode == "hybrid"
+    if run is None:
+        if default_hybrid:
+            from .collect_market import run_continuous as run
+        else:
+            run = run_continuous
+
+    hybrid_router = None
+    retry_count = 0
+    while True:
+        if retry_count:
+            with status._lock:
+                status._values.update(state="starting", next_retry_at=None)
+        try:
+            run_kwargs = {}
+            if default_hybrid:
+                if hybrid_router is None:
+                    from .collect_market import build_router
+                    hybrid_router = build_router()
+                run_kwargs["router"] = hybrid_router
+            result = run(storage, calendar=calendar, on_event=status.observe, **run_kwargs)
+            status.finish(result["status"])
+            return
+        except CalendarError as error:
+            status.finish("calendar_unavailable", failure=error)
+            return
+        except Exception as error:
+            if retry_count >= max_retries:
+                logging.getLogger(__name__).error(
+                    "Collector retries exhausted (%s) after %s retries",
+                    type(error).__name__, retry_count,
+                )
+                status.finish("retry_exhausted", failure=error)
+                return
+            # Only unexpected runtime failures reach this path. Normal provider
+            # cooldowns and explicit source stops remain owned by the collector.
+            retry_count += 1
+            delay = min(5 * (2 ** min(retry_count - 1, 6)), max_retry_delay_seconds)
+            logging.getLogger(__name__).error(
+                "Collector run failed (%s); retrying in %s seconds (attempt %s)",
+                type(error).__name__, delay, retry_count,
+            )
+            with status._lock:
+                status._values.update(state="recovering", restart_count=retry_count,
+                                      last_failure_type=type(error).__name__,
+                                      last_failure_at=datetime.now(UTC).isoformat(),
+                                      next_retry_at=(datetime.now(UTC) + timedelta(seconds=delay)).isoformat())
+            retry_sleep(delay)
 
 
 def make_server(status: CollectorStatus, *, host: str = "0.0.0.0", port: int = 7860) -> ThreadingHTTPServer:
@@ -92,7 +137,8 @@ def make_server(status: CollectorStatus, *, host: str = "0.0.0.0", port: int = 7
             elif route == "/livez":
                 errors = sorted({item.get("primary_error") for item in state.get("symbols", {}).values()
                                  if item.get("primary_error")})
-                payload = {"status": "running", "collector_state": state["state"],
+                payload = {"status": "running", "process_status": "running",
+                           "collector_state": state["state"],
                            "last_cycle_at": state.get("last_cycle_at"),
                            "last_source_errors": errors,
                            "provider_cooldown_until": state.get("provider_cooldown_until")}
@@ -130,7 +176,7 @@ def check_storage(storage: SupabaseStorage, *, mode: str = "settrade") -> dict[s
     checks = {}
     tables = ["observations", "candles_5m", "candles_10m", "candles_30m", "daily_market_history"]
     if mode == "hybrid":
-        tables.append("market_bars_1m_latest")
+        tables.extend(("market_bars_1m_latest", "market_collection_attempts"))
     for table in tables:
         try:
             storage._request("GET", table, query=[("select", "source,symbol"), ("limit", "0")])

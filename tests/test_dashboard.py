@@ -33,6 +33,39 @@ def dashboard_source() -> str:
 
 
 class DashboardTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_provider_only_fifteen_minute_interval_is_exposed_with_health_coverage(self) -> None:
+        import base64
+
+        page = (ROOT / "public" / "index.html").read_text()
+        app = (ROOT / "public" / "dashboard" / "app.js").read_text()
+        charts = (ROOT / "public" / "dashboard" / "charts.js").read_text()
+        system = (ROOT / "public" / "dashboard" / "system_view.js").read_text()
+        api_source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
+        module = "data:text/javascript;base64," + base64.b64encode(api_source).decode()
+        self.assertIn('<option value="15m">15 minutes · Yahoo bars</option>', page)
+        self.assertIn("interval==='15m'?'15 minutes'", app)
+        self.assertIn("['5m','10m','15m','30m']", app)
+        self.assertIn("['5m','10m','15m','30m']", system)
+        self.assertIn("Provider OHLCV · Unverified · ${candleSource(c.source)}", charts)
+        self.assertIn("Provider OHLCV · Unverified · ${sourceThai(source)}", app)
+        self.assertIn("text(latest?.received_at,true)", app)
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ getCandles, healthStatusRows }} from {module!r};
+          let requested='';
+          const fetcher=async url=>{{requested=String(url);return {{ok:true,json:async()=>({{source:'yahoo_chart_1m',data_kind:'provider_aggregate',candles:[{{timestamp:'2026-10-16T10:00:00+07:00',source:'yahoo_chart_1m',close:101}}]}})}};}};
+          const rows=await getCandles('ADVANC','15m','2026-10-16',null,null,fetcher,'auto');
+          assert.equal(new URL(requested,'https://local').searchParams.get('interval'),'15m');
+          assert.equal(rows[0].data_kind,'provider_aggregate');
+          const [health]=healthStatusRows({{symbols:{{ADVANC:{{candles:{{'15m':{{available:true,health:'degraded',actual_observations:15,expected_observations:15}}}}}}}}}},['ADVANC']);
+          assert.equal(health.candles['15m'].available,true);
+          assert.equal(health.candles['15m'].actual_observations,15);
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script],
+                               capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
     def test_dashboard_shell_uses_responsive_english_top_navigation(self) -> None:
         page = (ROOT / "public" / "index.html").read_text()
         styles = (ROOT / "public" / "dashboard" / "styles.css").read_text()

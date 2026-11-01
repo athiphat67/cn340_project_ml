@@ -13,6 +13,7 @@ from typing import Callable
 from zoneinfo import ZoneInfo
 
 from .. import SYMBOLS
+from ..prediction.trading_calendar import load_calendar
 
 SOURCE = "yahoo_chart_1m"
 THAI = ZoneInfo("Asia/Bangkok")
@@ -21,7 +22,7 @@ INCREMENTAL_OVERLAP = timedelta(minutes=5)
 
 def in_bar_window(stamp: datetime) -> bool:
     clock = stamp.astimezone(THAI).time().replace(tzinfo=None)
-    return time(9, 55) <= clock < time(12, 30) or time(13, 55) <= clock < time(16, 40)
+    return time(10, 0) <= clock < time(12, 30) or time(14, 0) <= clock < time(16, 30)
 
 
 def normalize_bars(frame, symbol: str, *, received_at: datetime) -> tuple[list[dict], int]:
@@ -39,14 +40,16 @@ def normalize_bars(frame, symbol: str, *, received_at: datetime) -> tuple[list[d
         raise ValueError("Yahoo bars are missing OHLCV columns")
     duplicates = frame.index.duplicated(keep=False)
     rows, invalid = [], 0
+    trade_date = received_at.astimezone(THAI).date()
+    if not load_calendar().is_trading_day(trade_date):
+        return [], 0
     for duplicate, (stamp, values) in zip(duplicates, frame.iterrows()):
         local = stamp.to_pydatetime().astimezone(THAI)
         end = local + timedelta(minutes=1)
         if duplicate or local.second or local.microsecond:
             invalid += 1
             continue
-        if (local.date() != received_at.astimezone(THAI).date()
-                or not in_bar_window(local) or end > received_at):
+        if local.date() != trade_date or not in_bar_window(local) or end > received_at:
             continue
         try:
             numbers = [float(values[name]) for name in required]

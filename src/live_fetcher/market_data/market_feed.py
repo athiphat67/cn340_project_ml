@@ -5,13 +5,20 @@ from __future__ import annotations
 from datetime import time
 
 from .. import SYMBOLS
-from .bar_ingestion import aggregate_bars
+from .bar_ingestion import aggregate_complete_provider_bars
 from .feed_policy import THAI, choose_source, fresh, load_settings, stamp
 from .yfinance_source import SOURCE
 
 
 def read_series(storage, symbol, interval, *, day, limit, now, source="auto"):
     bars = storage.provider_bar_rows(symbol, trade_date=day)
+    if interval == "15m":
+        # A 15-minute candle is supported only as an aggregate of true Yahoo
+        # provider bars. Quote snapshots have no OHLCV contract to aggregate.
+        if source == "settrade_web":
+            return source, [], "unsupported_snapshot_interval"
+        if source == "auto":
+            source = SOURCE
     if source == "auto":
         quotes = storage.candle_rows(symbol, "1m", 1, day, source="settrade_web")
         latest = max((stamp(r["bar_end"]) for r in bars), default=None)
@@ -21,7 +28,7 @@ def read_series(storage, symbol, interval, *, day, limit, now, source="auto"):
         if interval == "1m":
             rows = sorted(bars, key=lambda r: stamp(r["timestamp"]))
         else:
-            rows = aggregate_bars(bars, int(interval[:-1]), now=now)
+            rows = aggregate_complete_provider_bars(bars, int(interval[:-1]), now=now)
         return source, rows[-limit:], "provider_1m_bar" if interval == "1m" else "provider_aggregate"
     rows = storage.candle_rows(symbol, interval, limit, day, source="settrade_web")
     return source, list(reversed(rows)), "quote_snapshot" if interval == "1m" else "polling_aggregate"
@@ -49,11 +56,11 @@ def hybrid_health(storage, legacy: dict, *, now, calendar):
         status = "MARKET_CLOSED" if not active else "DELAYED" if fresh(bar["bar_end"], now, config["max_yahoo_lag_seconds"]) else "STALE"
         today_rows = [r for r in bars if r["trade_date"] == bar["trade_date"]]
         intervals = {}
-        for minutes in (5, 10, 30):
-            aggregated = aggregate_bars(today_rows, minutes, now=now)
+        for minutes in (5, 10, 15, 30):
+            aggregated = aggregate_complete_provider_bars(today_rows, minutes, now=now)
             latest = aggregated[-1] if aggregated else None
             intervals[f"{minutes}m"] = {
-                "available": bool(latest), "health": "degraded" if latest else "invalid",
+                "available": bool(latest), "health": latest.get("health") if latest else "invalid",
                 "last_complete_bar_end": None,
                 "last_candle_bar_end": latest["bar_end"] if latest else None,
                 **{key: latest.get(key) if latest else None for key in (

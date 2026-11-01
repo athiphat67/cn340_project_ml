@@ -8,10 +8,12 @@ adapter for per-symbol fallback. Run one persistent collector instance; Vercel
 serves the dashboard/API. Both hosts must target the same reviewed Supabase
 project. Existing Settrade-only mode remains the API default.
 
-1. Review [`010_yahoo_market_bars.sql`](../supabase/migrations/010_yahoo_market_bars.sql).
-   Applying it requires separate database approval. It adds private, append-only
-   minute-bar revisions and a service-role-only latest-revision view. Existing
-   observations and verified outcomes retain their original sources.
+1. Migration 010 has already been applied to the existing Supabase project. Review
+   [`011_collection_attempts.sql`](../supabase/migrations/011_collection_attempts.sql)
+   and apply it through the approved database path. The hybrid `--check` command
+   includes `market_collection_attempts`, so readiness will fail until migration
+   011 is present. Collection itself can continue without attempt logging, but
+   that is not an accepted test-ready deployment.
 2. Install `src/live_fetcher/requirements_collector.txt` in an isolated Python
    3.11 environment, install Playwright Chromium, and run
    `python -m src.live_fetcher.operations.collect_market --once`. This previews
@@ -19,8 +21,8 @@ project. Existing Settrade-only mode remains the API default.
 3. Set the existing `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` privately on
    the collector host. Run
    `python -m src.live_fetcher.operations.collector_host --collector hybrid --check`
-   to check read-only access, including the new view. This does not prove SQL
-   indexes, insert privileges, or actual data freshness.
+   to check read-only access to the collector tables and views. This does not
+   prove SQL indexes, insert privileges, or actual data freshness.
 4. After deployment/write approval, build `Dockerfile.collector` and run it on
    an always-running host. The image's default command starts
    `collector_host --collector hybrid --apply`, which writes data. Keep one
@@ -715,3 +717,42 @@ the official SET annual calendar. A new year must be reviewed and added before i
 an unknown year fails closed instead of guessing a next trading day. The live policy in
 `src/live_fetcher/prediction/prediction_schedule.py` derives target dates, task/horizon timing, and expected
 slot identities from that calendar and the frozen release cutoffs.
+
+## Persistent collector execution history
+
+Hybrid collector attempts are summarized once per observed polling cycle in an
+idempotent batch to `market_collection_attempts`. The additive migration is
+[`011_collection_attempts.sql`](../supabase/migrations/011_collection_attempts.sql).
+It is not applied by this change. Apply it only after separate database
+approval; the read-only `collector_host --check --collector hybrid` readiness
+check requires the table, but the collector itself continues if attempt logging
+is unavailable. `/health` reports worker status and is not a database readiness
+check.
+
+Rows are keyed by job, source, symbol, and observed `scheduled_at`. The timestamp
+is the configured polling slot, aligned to the interval and clamped to session
+open; it is not the provider's exact request time. `NO_ATTEMPT` means a running
+process observed the cycle but no provider call for that symbol;
+`SKIPPED` is reserved for an observed provider or symbol cooldown. Neither status
+claims to enumerate polling slots missed while the process was stopped. Such
+downtime would need separately bounded schedule reconciliation and is not
+inferred here.
+
+`SUCCESS` and `SUCCESS_ZERO_RECORDS` indicate a completed source attempt and
+persistence path with one or more, or zero, rows respectively in successful
+upsert payloads. Provider outcomes are classified separately, even when the
+other provider supplies the selected value. `FAILED` indicates an observed
+provider attempt or persistence path failed. Unexpected cycle exceptions are
+logged with the sanitized `collector_error` category before the worker stops.
+`records_written` counts
+source-tagged rows submitted by successful storage upserts, not unique inserts;
+idempotent conflicts may be ignored or merged. A snapshot cycle can count both
+the observation and its derived candle rows. A failed partial cycle can have a
+nonzero count when an earlier write succeeded. `last_success_at` is persisted per
+source and symbol and restored using bounded latest-success reads per
+source/symbol after restart, so old markers are not omitted by a global history
+limit. Error details
+are restricted to safe categories; raw exceptions, credentials, and market
+payloads are not stored. One batch summary write per cycle avoids extra writes
+per source row. If that audit-table write fails, the collector logs the error
+type and continues collecting, but the affected execution summary is absent.

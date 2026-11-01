@@ -60,18 +60,24 @@ class MemoryBars(SupabaseStorage):
 
 
 class YahooBarTests(unittest.TestCase):
-    def test_normalization_keeps_auction_and_afternoon_bars_and_rejects_incomplete_or_bad_values(self):
+    def test_normalization_keeps_only_completed_continuous_session_bars(self):
         received = NOW.replace(hour=17)
-        source = frame(["2026-10-19 09:56", "2026-10-19 14:00", "2026-10-19 12:30",
-                        "2026-10-19 16:39", "2026-10-19 16:40", "2026-10-19 10:00"],
-                       volumes=[1, 2, 3, 4, 5, -1])
+        source = frame(["2026-10-19 09:56", "2026-10-19 10:00", "2026-10-19 14:00",
+                        "2026-10-19 12:30", "2026-10-19 13:58", "2026-10-19 16:29",
+                        "2026-10-19 16:30", "2026-10-19 10:01"],
+                       volumes=[1, 2, 3, 4, 5, 6, 7, -1])
         rows, invalid = normalize_bars(source, "ADVANC", received_at=received)
-        self.assertEqual([r["timestamp"][11:16] for r in rows], ["09:56", "14:00", "16:39"])
+        self.assertEqual([r["timestamp"][11:16] for r in rows], ["10:00", "14:00", "16:29"])
         self.assertEqual(invalid, 1)
         self.assertTrue(all(r["quality"] == "degraded" and r["data_kind"] == "provider_1m_bar" for r in rows))
         rows, _ = normalize_bars(frame(["2026-10-19 10:29", "2026-10-19 10:30"]), "ADVANC", received_at=NOW)
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["bar_end"], NOW.isoformat())
+
+    def test_normalization_rejects_set_special_holiday_bars(self):
+        received = datetime(2026, 10, 16, 17, tzinfo=THAI)
+        rows, invalid = normalize_bars(frame(["2026-10-16 10:00"]), "ADVANC", received_at=received)
+        self.assertEqual((rows, invalid), ([], 0))
 
     def test_ambiguous_duplicates_nan_and_naive_time_are_rejected(self):
         rows, invalid = normalize_bars(frame(["2026-10-19 10:00"] * 2), "ADVANC", received_at=NOW)
@@ -458,9 +464,10 @@ class ScheduleAndApiTests(unittest.TestCase):
         storage._request.return_value = []
         self.assertTrue(check_storage(storage, mode="hybrid")["ready"])
         calls = storage._request.call_args_list
-        self.assertEqual(len(calls), 6)
+        self.assertEqual(len(calls), 7)
         self.assertTrue(all(call.args[0] == "GET" for call in calls))
-        self.assertEqual(calls[-1].args[1], "market_bars_1m_latest")
+        self.assertEqual(calls[-2].args[1], "market_bars_1m_latest")
+        self.assertEqual(calls[-1].args[1], "market_collection_attempts")
 
     def test_livez_exposes_sanitized_source_429_and_emits_structured_access_log(self):
         status = CollectorStatus(mode="hybrid")
@@ -505,6 +512,53 @@ class ScheduleAndApiTests(unittest.TestCase):
                            clock=lambda: clock[0], sleep=lambda s: clock.__setitem__(0, clock[0] + timedelta(seconds=s)), on_event=on_event)
         self.assertEqual([e["status"] for e in events], ["storage_error", "ok"])
         self.assertGreaterEqual(router.close_browser.call_count, 1)
+
+    def test_slow_cycle_skips_missed_ticks_without_overlapping_collection(self):
+        current = [datetime(2026, 10, 19, 3, 0, 17, tzinfo=UTC)]
+        router = Mock(browser_stopped=True, provider_retry_at=None, state={})
+        cycle_times = []
+        active, max_active = [0], [0]
+
+        def cycle(_storage, *, now):
+            active[0] += 1
+            max_active[0] = max(max_active[0], active[0])
+            try:
+                cycle_times.append(now)
+                if len(cycle_times) == 1:
+                    current[0] += timedelta(minutes=10)
+                return {"record_type": "collection_cycle", "status": "ok",
+                        "symbols_ok": len(SYMBOLS), "symbols_error": 0, "symbols": {}}
+            finally:
+                active[0] -= 1
+
+        router.cycle.side_effect = cycle
+        delays = []
+        events = []
+
+        class StopAfterTwoCycles(Exception):
+            pass
+
+        def on_event(event):
+            events.append(event)
+            if len(events) == 2:
+                raise StopAfterTwoCycles()
+
+        def sleep(seconds):
+            delays.append(seconds)
+            current[0] += timedelta(seconds=seconds)
+
+        with self.assertRaises(StopAfterTwoCycles):
+            run_continuous(Mock(), calendar=load_calendar(), router=router,
+                           clock=lambda: current[0], sleep=sleep, on_event=on_event)
+
+        self.assertEqual(cycle_times, [
+            datetime(2026, 10, 19, 3, 0, 17, tzinfo=UTC),
+            datetime(2026, 10, 19, 3, 12, 0, tzinfo=UTC),
+        ])
+        self.assertEqual(len(delays), 1)
+        self.assertEqual(delays[0], 103)
+        self.assertEqual(max_active[0], 1)
+        self.assertEqual(len(events), 2)
 
     def test_session_finalization_runs_once_before_waiting_for_afternoon(self):
         current = [NOW.replace(hour=12, minute=49, second=40)]

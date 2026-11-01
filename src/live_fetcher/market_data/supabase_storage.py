@@ -43,6 +43,23 @@ class SupabaseStorage:
         self.service_role_key = service_role_key
         self.timeout_seconds = timeout_seconds
         self.opener = opener
+        # Counts submitted to successful source-scoped upserts during one worker
+        # cycle. These are operational evidence, not counts of newly inserted
+        # rows when PostgREST resolves an idempotent conflict.
+        self._cycle_write_counts: dict[tuple[str, str], int] = {}
+
+    def reset_cycle_write_counts(self) -> None:
+        self._cycle_write_counts = {}
+
+    def cycle_write_counts(self) -> dict[tuple[str, str], int]:
+        return dict(self._cycle_write_counts)
+
+    def _count_cycle_rows(self, rows: list[dict[str, Any]]) -> None:
+        for row in rows:
+            source, symbol = row.get("source"), row.get("symbol")
+            if isinstance(source, str) and isinstance(symbol, str):
+                key = (source, symbol)
+                self._cycle_write_counts[key] = self._cycle_write_counts.get(key, 0) + 1
 
     def _request(
         self,
@@ -148,6 +165,7 @@ class SupabaseStorage:
                 rows=rows,
                 prefer="resolution=merge-duplicates,return=minimal",
             )
+            self._count_cycle_rows(rows)
 
     def provider_bar_rows(self, symbol: str, *, trade_date: str | None = None,
                           limit: int = 500) -> list[dict[str, Any]]:
@@ -187,6 +205,7 @@ class SupabaseStorage:
             self._request("POST", "market_bars_1m",
                           query=[("on_conflict", "source,symbol,timestamp,received_at")], rows=changes,
                           prefer="resolution=ignore-duplicates,return=minimal")
+            self._count_cycle_rows(changes)
         return len(changes)
 
     def upsert_candles(self, rows: list[dict[str, Any]], *, table: str = "candles_10m") -> None:
@@ -197,6 +216,47 @@ class SupabaseStorage:
                 "POST",
                 table,
                 query=[("on_conflict", "source,symbol,interval,timestamp")],
+                rows=rows,
+                prefer="resolution=merge-duplicates,return=minimal",
+            )
+            self._count_cycle_rows(rows)
+
+    def collection_attempt_rows(self, job_id: str, *, source: str | None = None,
+                                symbol: str | None = None, limit: int = 500,
+                                latest_success: bool = False) -> list[dict[str, Any]]:
+        """Read bounded attempt evidence; source-scoped success reads survive long runs."""
+        if not isinstance(job_id, str) or not job_id.strip() or len(job_id) > 128:
+            raise ValueError("invalid collector job id")
+        if source is not None and source not in {"yahoo_chart_1m", "settrade_web", "hybrid"}:
+            raise ValueError("invalid collector source")
+        if symbol is not None and symbol not in SYMBOLS:
+            raise ValueError("invalid collector symbol")
+        query = [
+            ("select", "job_id,source,symbol,scheduled_at,started_at,finished_at,last_success_at,status,records_written,error_details"),
+            ("job_id", f"eq.{job_id}"),
+        ]
+        if source is not None:
+            query.append(("source", f"eq.{source}"))
+        if symbol is not None:
+            query.append(("symbol", f"eq.{symbol}"))
+        if latest_success:
+            query.extend([("last_success_at", "not.is.null"), ("order", "last_success_at.desc")])
+        else:
+            query.append(("order", "scheduled_at.desc"))
+        query.append(("limit", str(max(1, min(int(limit), 1000)))))
+        return self._request(
+            "GET",
+            "market_collection_attempts",
+            query=query,
+        ) or []
+
+    def upsert_collection_attempts(self, rows: list[dict[str, Any]]) -> None:
+        """Persist one bounded cycle as an idempotent batch, without raw errors."""
+        if rows:
+            self._request(
+                "POST",
+                "market_collection_attempts",
+                query=[("on_conflict", "job_id,source,symbol,scheduled_at")],
                 rows=rows,
                 prefer="resolution=merge-duplicates,return=minimal",
             )

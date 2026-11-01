@@ -6,6 +6,31 @@ read Yahoo minute bars with the existing Settrade browser collector as fallback.
 Collection runs in a separate worker; dashboard requests only read storage.
 The retired Oanor fetch endpoints return HTTP 410 and do not make provider requests.
 
+## Historical Yahoo 1-minute import and candle display
+
+`scripts/collect_yfinance_1m.py` creates a recent Yahoo OHLCV export and source
+manifest for ADVANC and KBANK. Validate the two normalized CSVs before any
+database write:
+
+```bash
+python3.11 scripts/import_yfinance_1m.py \
+  --manifest data/raw/yfinance_1m/RUN_ID/manifest.json \
+  --csv-dir outputs/set_intraday
+```
+
+This defaults to dry-run. It checks provider/source identity, source timestamps,
+the SET trading calendar and sessions, duplicates, and OHLCV consistency. Add
+`--apply` only after confirming the additive migration 010 is present and the
+target database is correct. The importer stores source time and manifest receipt
+time separately, appends by symbol/date through `SupabaseStorage`, and can be
+rerun safely. It does not use Settrade snapshot rows or synthesize candles.
+
+The read API derives 5m, 10m, 15m, and 30m bars from canonical Yahoo 1m rows.
+It returns only closed buckets with every expected minute present in the same
+continuous SET session. 15m is provider-only; a Settrade snapshot selection
+returns no 15m candles. Aggregates remain marked as unverified Yahoo provider
+data, separately from snapshot-derived fallback bars.
+
 ## Hybrid Yahoo / Playwright collector
 
 The hybrid collector covers ADVANC, KBANK, BBL, KTB, SCB, TRUE and TTB through
@@ -260,3 +285,37 @@ dashboard is configured to read that Supabase project.
 ## Prediction input readiness
 
 Task 1 feature preparation reuses the frozen coursework 47-feature snapshot code. It accepts only healthy, complete `True1mBar` rows for all seven symbols at the exact 15:45 Bangkok cutoff, plus explicitly sourced prior feature history and daily closes. The current live storage path provides quote snapshots, not that complete input set, so Task 1 remains blocked and falls back until a verified bar/history source is available. Its next-day release is unavailable. Task 2 remains fail-closed because the frozen live feature formulas are not available. This milestone does not change prediction input sources or the historical prediction/outcome records; Settrade snapshots are not yet eligible inputs for those workflows.
+
+## Persistent collection attempts
+
+Hybrid collection writes one idempotent, batched per-symbol summary per
+observed cycle to `market_collection_attempts`. Applying additive migration
+[`011_collection_attempts.sql`](../../supabase/migrations/011_collection_attempts.sql)
+is a separate database action and has not been performed by these code changes.
+Hybrid readiness checks this table; until migration 011 is applied, attempt-log
+status is unavailable and collection continues without persistent summaries.
+
+`SUCCESS` means a provider attempt and its persistence path completed with one
+or more rows submitted to storage. `SUCCESS_ZERO_RECORDS` means the attempt
+completed without an error but submitted no rows in that cycle. Each provider
+is classified independently, even when another provider supplies the selected
+dashboard value. `FAILED` means an observed provider attempt or its persistence
+path failed. An unexpected cycle exception is summarized with the sanitized
+`collector_error` category before the worker stops. `SKIPPED` is used
+only when a provider or symbol cooldown explains why no provider call occurred.
+`NO_ATTEMPT` means this process observed a scheduler cycle but no provider call
+for that symbol; it does not infer missed cycles during process downtime.
+`scheduled_at` is the polling slot aligned to the configured interval and
+clamped to session open, not the provider-side request timestamp.
+
+`records_written` counts rows in successful source-tagged upsert payloads for
+that symbol during the cycle. It is not a count of unique inserts: idempotent
+conflicts may update or ignore existing rows, and a Settrade snapshot cycle can
+count both its observation row and derived candle rows. A failed partial cycle
+can have a nonzero count when an earlier write succeeded. `last_success_at` is
+maintained per source and symbol and restored with bounded latest-success reads
+per source/symbol after a process restart, so long-running jobs do not lose old
+markers to a global history limit. Error details contain allowlisted categories only, never raw
+provider messages or credentials. Summary writes are batched once per cycle; if
+the log table is unavailable, collection proceeds and reports the unavailable
+summary status.

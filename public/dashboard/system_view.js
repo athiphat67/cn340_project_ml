@@ -12,7 +12,7 @@ function detailList(entries){
 
 function intervalCards(info,diagnostic=false){
   const grid=document.createElement('div');grid.className='interval-quality-grid';
-  for(const interval of ['5m','10m','30m']){
+  for(const interval of ['5m','10m','15m','30m']){
     const candle=info.candles[interval],item=document.createElement('article');item.className='interval-quality';
     const title=document.createElement('strong');title.textContent=`${interval.slice(0,-1)} minutes`;
     const quality=candleIntervalLabel(candle);
