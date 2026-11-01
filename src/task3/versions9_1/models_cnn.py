@@ -25,6 +25,9 @@ CTX: dict = {}        # bind(): round, R2 forecasts and alphas, ridge columns, i
 SEQ = dict(opt=torch.optim.AdamW, lr=1e-3, batch=64, patience=10, seeds=range(340, 345), drop=0.1, device="cpu")
 JKX = dict(opt=torch.optim.Adam, lr=1e-5, batch=128, patience=2, seeds=range(340, 343), drop=0.5,
            device="mps" if torch.backends.mps.is_available() else "cpu")
+# T04 §4.3 training rule, decided on the positive control 2026-11-01 (EXPERIMENT_LOG): morning E06p failed (+0.11%) and
+# stopped at epoch 1 in 5/6 fits -> lr 1e-4; afternoon E06p passed (+1.33%) -> stays 1e-5
+JKX_P = {**JKX, "lr": {"morning": 1e-4, "afternoon": 1e-5}}
 
 
 def bind(t, rnd: str, r2, r2_log: dict, r2_cols, specs: list):
@@ -278,7 +281,8 @@ def cnn_model(name: str, make, src: str = "e", residual: bool = True, cfg: dict 
             torch.manual_seed(s)
             net = Net(make(*((A.shape[1], A.shape[-1]) if src == "img" else (A.shape[-1], A.shape[1]))), cfg["drop"])
             nets.append((_xavier(net) if src == "img" else net).to(dev))
-            opts.append(cfg["opt"](net.parameters(), lr=cfg["lr"], **({"weight_decay": hp} if hp is not None else {})))
+            lr = cfg["lr"][CTX["rnd"]] if isinstance(cfg["lr"], dict) else cfg["lr"]
+            opts.append(cfg["opt"](net.parameters(), lr=lr, **({"weight_decay": hp} if hp is not None else {})))
             gens.append(torch.Generator().manual_seed(s))
 
         def g(j, kk):
@@ -323,6 +327,6 @@ TRAIN = {
     "E04": cnn_model("E04", E04),
     "E05": cnn_model("E05", E05),
     "E06": cnn_model("E06", JKXNet, "img", cfg=JKX),
-    "E06p": cnn_model("E06p", JKXNet, "img", residual=False, cfg=JKX),
+    "E06p": cnn_model("E06p", JKXNet, "img", residual=False, cfg=JKX_P),
     "E07": cnn_model("E07", E07, "spec"),
 }
