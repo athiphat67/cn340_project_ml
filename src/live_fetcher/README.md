@@ -186,6 +186,13 @@ Playwright dependency is required. Applying migration 009 and running the
 command with `--apply` writes to Supabase; that step requires separate approval.
 Keep the dashboard behind access protection before serving the stored history.
 
+The GitHub Actions workflow `Refresh SET daily history` runs Monday through
+Friday at 07:17 Asia/Bangkok and refreshes only `daily_market_history` from the
+visible SET pages. It does not append `daily_outcomes`. The schedule runs only
+after this workflow is merged into the repository's default branch; manual
+dispatch from another branch is skipped. It requires migration 009 and the
+repository secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`.
+
 Only quote timestamps on the exact minute grid and no more than five minutes old are accepted. The adapter reads the displayed market status and accepts canonical observations only for `Open1` or `Open2`; `Closed` and `PreOpen` rows are excluded as non-circuit inactive results. Missing or unknown status is malformed. Inactive and stale quotes do not open the source-block circuit, and the worker does not assume a fixed afternoon continuous-open time. Valid symbols from a partially failed read are persisted; missing symbols get the existing `NO_DATA` row and per-symbol details appear in worker logs. HTTP blocks and malformed page contracts stop further symbol reads and end that worker session after any already-read valid observations are persisted.
 
 Install the browser-only dependency in an isolated Python 3.11 environment and install Chromium:
