@@ -52,8 +52,11 @@
     "project_src_importable": false,
     "sklearn_importable": false
   },
-  "pytest": "42 targeted tests passed",
   "crlf_checkout_regression": "PASS",
   "no_protected_real_stock_rows_opened": true,
-  "limits": "Synthetic goldens and numerical parity are integration checks, not unseen forecast accuracy. Windows CPython3.11 CPU tested; other platforms/builds require golden verification."
+  "limits": "Synthetic goldens and numerical parity are integration checks, not unseen forecast accuracy. Windows CPython3.11 CPU tested; other platforms/builds require golden verification.",
+  "original_release_pytest": "42 targeted tests passed",
+  "pytest": "8 deployment tests passed, including score0.499/0.50/0.501 threshold boundaries",
+  "release_version": "1.0.1",
+  "threshold_change": "ADVANC user override1.01 to0.50; no refit or new accuracy evaluation"
 }

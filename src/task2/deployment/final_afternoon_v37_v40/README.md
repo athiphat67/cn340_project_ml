@@ -7,17 +7,20 @@ Morningให้เพื่อนส่งแยก ไม่ใช้Morningch
 
 | หุ้น | สูตรที่ผู้ใช้เลือก | Final threshold | Train dates/rows |
 |---|---|---:|---|
-| ADVANC | V37 `B_USdirection_closed_C10` (C=1.0) | **1.01** |2021-01-04–2025-02-25 /994วัน|
+| ADVANC | V37 `B_USdirection_closed_C10` (C=1.0) | **0.50** |2021-01-04–2025-02-25 /994วัน|
 | KBANK | V40 `C_joint_rbf_C10` (C=1.0) | **0.45** |2021-01-04–2025-02-25 /1002วัน|
 
 นี่คือfinalrefitใหม่บนadmittedhistoryทั้งหมด ไม่ใช่เลือกไฟล์ของdevelopmentfoldมาเปลี่ยนชื่อ
-เลือกdecisionthresholdจากchronologicalOOS2×60วันล่าสุดด้วยกฎเดิมก่อนfinalrefit
+threshold เริ่มต้นเลือกจาก chronological OOS 2×60 วันล่าสุดก่อน final refit
+Release **1.0.1** เปลี่ยนเฉพาะ ADVANC เป็น **0.50 ตามคำสั่งผู้ใช้**; KBANK คง 0.45
 ทุกscaler/PCA/normalization/centers/headถูกfitด้วยTrainของprefixนั้นเท่านั้น
 KBANKfitauxiliarypeerCNN100epochs/seed340–342ที่แต่ละcutoffก่อนfitjointhead
 ไม่เปิดstockrowsตั้งแต่2025-02-26เพื่อfit/select ไม่อ้างว่าฝึกถึงปัจจุบัน2026
 
-**ADVANCfinalตอบNotUpทุกครั้ง** เพราะกฎเดิมเลือกthreshold1.01 scoreยังคำนวณจริง
-ห้ามเปลี่ยนthresholdเป็น.5เองแล้วอ้างเป็นpackageเดียวกัน
+**ADVANC: score_up >= 0.50 → Up; score_up < 0.50 → NotUp**
+การเปลี่ยนนี้แทน threshold เดิม 1.01 โดยไม่ refit weights หรือ preprocessing
+เป็นค่าที่ผู้ใช้กำหนด ไม่ใช่ค่าที่ชนะ validation และยังไม่มีผล accuracy ของ final model ที่ threshold นี้
+บันทึก decision_validation ใน manifest/provenance คงผลเดิมที่ threshold 1.01 เพื่อรักษาประวัติ
 คะแนนselectedfixedrecipesบนDevelopment363วันเดิมคือAccuracy69.42%ทั้งคู่,
 BalancedAccuracy51.37%ADVANC/53.55%KBANK เป็นpost-hocselectionบนRepeatedDevelopment
 **ไม่ใช่Accuracyของไฟล์finalหรือผลยืนยันวันใหม่** ดูmanifest/provenance
@@ -145,7 +148,7 @@ Scoreเป็นsigmoidmodelscore ยังไม่อ้างindependentprob
 ## Golden cases และการส่งต่อ
 
 `tests/golden_cases.json`อ้างอิงsyntheticexamplesที่มีpost-cutoffpoisonbarด้วย
-ADVANCexpectedscore0.3557516434,threshold1.01→NotUp
+ADVANCexpectedscore0.3557516434,threshold0.50→NotUp
 KBANKexpectedscore0.6464106350,threshold.45→Up
 เทียบscoreด้วยabsolute tolerance1e−6 และmetadata/decisionตรงทุกfield
 ตัวอย่างเป็นข้อมูลสังเคราะห์สำหรับadapter ไม่ใช่ราคาตลาดหรือผลทำนายจริง

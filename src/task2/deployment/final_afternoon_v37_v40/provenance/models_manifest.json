@@ -4,7 +4,7 @@
     {
       "symbol": "ADVANC",
       "candidate": "B_USdirection_closed_C10",
-      "threshold": 1.01,
+      "threshold": 0.5,
       "train_start": "2021-01-04",
       "train_end": "2025-02-25",
       "training_rows": 994,
@@ -42,7 +42,18 @@
         ]
       },
       "portable_probability_max_delta": 0.0,
-      "final_fit": true
+      "final_fit": true,
+      "threshold_policy": {
+        "source": "explicit_user_request",
+        "approved_local_date": "2026-11-08",
+        "previous_threshold": 1.01,
+        "deployed_threshold": 0.5,
+        "rule": "Up when score_up >= 0.50; otherwise NotUp",
+        "validation_selected": false,
+        "new_accuracy_evaluation": false,
+        "weights_refitted": false,
+        "note": "Historical decision_validation remains the original threshold1.01 record; its metrics do not describe the user-overridden threshold0.50"
+      }
     },
     {
       "symbol": "KBANK",

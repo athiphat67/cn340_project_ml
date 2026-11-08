@@ -54,3 +54,16 @@ def test_windows_crlf_checkout_keeps_model_json_hash_valid(tmp_path):
         if p.is_file() and p.suffix in ['.json','.csv','.py','.md','.txt']:
             p.write_bytes(p.read_bytes().replace(b'\r\n',b'\n').replace(b'\n',b'\r\n'))
     assert load_model('ADVANC',copy)['stage']=='FINAL_REFIT'
+
+
+@pytest.mark.parametrize("score,expected_up", [(0.499,False),(0.50,True),(0.501,True)])
+def test_advanc_user_threshold_boundary(monkeypatch,score,expected_up):
+    import importlib
+    inference=importlib.import_module("src.task2.deployment.final_afternoon_v37_v40.predict")
+    monkeypatch.setattr(inference,"probability",lambda *args: np.array([score]))
+    bars,markets=inputs()
+    result=inference.predict("ADVANC",bars,markets,"2025-02-27","2025-02-27T12:45:00+07:00",["2025-02-27"],ROOT)
+    assert result["threshold"]==0.50
+    assert result["score_up"]==score
+    assert result["predicted_up"] is expected_up
+    assert result["prediction"]==("Up" if expected_up else "NotUp")

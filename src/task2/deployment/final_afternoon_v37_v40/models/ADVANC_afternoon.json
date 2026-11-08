@@ -47,7 +47,7 @@
   "intercept": {
     "array": "a10"
   },
-  "threshold": 1.01,
+  "threshold": 0.5,
   "stage": "FINAL_REFIT",
   "train_end": "2025-02-25",
   "training_rows": 994,

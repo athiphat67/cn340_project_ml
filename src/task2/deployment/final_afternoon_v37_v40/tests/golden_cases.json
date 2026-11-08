@@ -14,7 +14,7 @@
         "trade_date": "2025-02-27",
         "score_up": 0.35575164336593035,
         "probability_up": 0.35575164336593035,
-        "threshold": 1.01,
+        "threshold": 0.5,
         "predicted_up": false,
         "prediction": "NotUp",
         "class_mapping": {
