@@ -9,47 +9,57 @@
 
 ## 0. ชุด deploy (เริ่มอ่านที่นี่)
 
-| ไฟล์ | คืออะไร |
-|---|---|
-| `bundle/models.joblib` | โมเดลที่ fit แล้วทั้ง 6 ตัว (Huber 2 หุ้น, ols_atc 2 หุ้น, HGB 1 ตัวใช้ร่วม, ols_small 2 หุ้น) **รวมค่า preprocessing** ที่ fit มากับโมเดล (ขอบ clip 1%/99%, mean, SD, sd(y)) |
-| `bundle/manifest.json` | ช่วงข้อมูลเทรนและจำนวนแถวของแต่ละโมเดล, hyperparameter, κ, เวลาที่ fit, git commit, hash ของข้อมูลและโมเดล, เวอร์ชัน Python และ library |
-| `predict.py` | ตัวทาย รับ request JSON แล้วคืนราคาทาย ใช้แค่ `numpy`, `scikit-learn`, `joblib` ไม่ต้องใช้โค้ดอื่นใน repo |
-| `examples.json` | ตัวอย่าง 20 ชุด (5 วันสุดท้าย 2026-10-14 → 10-21 × 2 หุ้น × 2 รอบ) มี feature, ค่าทายที่ต้องได้ และราคาจริง |
-| `build_data.py` + `data_config.yaml` | สร้าง feature store ชุด deploy จากไฟล์ export ใหม่ ด้วยโค้ด feature ของ v9 ที่ล็อก (ไม่ทับ store เดิม) |
-| `fit.py` | สคริปต์ fit ใหม่ (สองตัวนี้รันบน `dev/athiphat-task3` เพราะต้องใช้ `src/task3/versions9/`) |
-
-**เวอร์ชันที่ใช้ fit:** Python 3.11.15 · scikit-learn 1.9.0 · numpy 2.4.6 · joblib 1.5.3
-ฝั่ง deploy ต้องใช้ **scikit-learn 1.9.0 ตัวเดียวกัน** เพราะไฟล์ joblib โหลดข้าม version ไม่ได้แน่นอน
-
-### วิธีใช้
+**ฝั่ง deploy ไม่ต้องเขียนสูตร feature เอง** แค่วางข้อมูลดิบเป็น CSV 5 ไฟล์ แล้วรัน `live.py`
+`live.py` คำนวณ feature ด้วยโค้ดชุดเดียวกับตอนเทรน (คัดลอกตรงตัวไว้ใน `v9_features.py`) ทายราคา และบันทึกพร้อมเวลา
 
 ```bash
 cd src/task3/deployment/v9
-python predict.py --selftest          # ต้องขึ้น "ok: 20 examples match"
-python predict.py request.json        # ทายหนึ่งค่า
+pip install -r requirements.txt                 # Python 3.11, scikit-learn 1.9.0 ต้องตรง
+python live.py --selftest                       # ต้องขึ้น "ok: 4 live runs ..." (+ "ok: 20 examples match" จาก predict.py --selftest)
+python live.py --inputs INPUT_DIR --round morning   --date 2026-11-10 --log predictions.jsonl   # ก่อน 09:30
+python live.py --inputs INPUT_DIR --round afternoon --date 2026-11-10 --log predictions.jsonl   # หลัง 12:30 ก่อน 13:00
 ```
 
-ใน Python:
+แต่ละรอบได้ 1 บรรทัดต่อหุ้นใน `predictions.jsonl` มี `prediction` (ราคาทาย), `model` (หลักหรือสำรอง), `created_at`, `cutoff`, `on_time`,
+`bundle_sha256`, `missing_for_primary` และ feature ทุกตัว ถ้าหุ้นตัวไหนข้อมูลไม่พอจะได้ `error` แทน แต่อีกตัวยังรันต่อ
+
+### ข้อมูลที่ต้องวางใน `INPUT_DIR` (ตัวอย่างจริงอยู่ใน `inputs_example/` ของวันที่ 2026-08-31)
+
+| ไฟล์ | คอลัมน์ | ต้องมีอะไร |
+|---|---|---|
+| `daily.csv` | `symbol, trade_date, open, high, low, close, volume` | ราคารายวันทางการของ KBANK และ ADVANC **≥ 21 วันซื้อขาย** ถึงเมื่อวาน |
+| `bars_1m.csv` | `symbol, bar_end, open, high, low, close, volume` (+ `session` ถ้ามี) | แท่ง 1m ที่จบแล้ว ตั้งชื่อตาม **เวลาจบ** (เช่น `2026-11-10T09:58:00+07:00`): KBANK, ADVANC ย้อนหลัง **≥ 21 วัน** ถึงตอนนี้ · หุ้นแบงก์ BBL, KTB, SCB, TTB, KKP, TISCO 2 วันล่าสุด (+ เช้าวันนี้) · ไม่มี `session` จะคำนวณจากเวลาให้ (ตรงกับ MT5 ทุกแท่งในอดีต) |
+| `yahoo.csv` | `name, date, open, close` | `name` = `spx` (^GSPC), `thd` (THD), `thb` (THB=X), `n225` (^N225), `hsi` (^HSI) · `date` = วันที่ของตลาดนั้นเอง · ย้อนหลังสัก 10 วัน + ราคาเปิด Nikkei/HSI ของวันนี้ |
+| `futures.csv` (ไม่บังคับ) | `trade_date, fut_1645, fut_1655` | S50 front month: ราคาปิดแท่ง 30m ที่เริ่ม 16:15 และที่เริ่ม 16:45 ของเมื่อวาน · ไม่มี → รอบเช้าใช้โมเดลสำรอง |
+| `xd.csv` (ไม่บังคับ) | `symbol, xd_date, dividend_thb, announce_datetime` | ปันผลที่ขึ้น XD (ต้องมีถ้าวันนี้มี XD) |
+
+- **ใส่ข้อมูลเกินได้ ไม่รั่ว:** `live.py` ตัดทุกแถวที่ออกหลังเวลาตัด (09:30 / 13:00 ของ `--date`) ด้วยกติกาเดียวกับตอนเทรนก่อนคำนวณ
+- **volume ต้องมาจากแหล่งเดียวกันทั้ง 21 วัน** (ข้อ 3)
+- ปฏิทินวันซื้อขายใช้วันที่ใน `daily.csv` ดังนั้นห้ามมีวันหายในช่วงนั้น
+
+### ไฟล์ในโฟลเดอร์นี้
+
+| ไฟล์ | คืออะไร |
+|---|---|
+| `live.py` | **ตัวที่รันจริง** CSV → feature → ราคาทาย → log |
+| `v9_features.py` | โค้ดคำนวณ feature ของ v9 ที่ล็อก คัดลอกตรงตัว ห้ามแก้ (`live.py --selftest` เช็กว่ายังตรงกับต้นฉบับ) |
+| `predict.py` | รับ feature แล้วคืนราคา สลับไปโมเดลสำรองเองถ้า feature ขาด |
+| `bundle/models.joblib` | โมเดลที่ fit แล้ว 6 ตัว (Huber 2 หุ้น, ols_atc 2 หุ้น, HGB 1 ตัวใช้ร่วม, ols_small 2 หุ้น) **รวมค่า preprocessing** (clip 1%/99%, mean, SD, sd(y)) |
+| `bundle/manifest.json` | ช่วงข้อมูลเทรน จำนวนแถว hyperparameter κ hash และเวอร์ชัน library |
+| `requirements.txt` | numpy 2.4.6 · pandas 3.0.5 · scikit-learn 1.9.0 · joblib 1.5.3 (Python 3.11) |
+| `inputs_example/` | CSV ตัวอย่างของวันจริง (2026-08-31) + `expected.json` ใช้ทั้งเป็นแบบฟอร์มและเป็น test |
+| `examples.json` | request ของ `predict.py` 20 ชุด (2026-10-14 → 10-21) + ค่าที่ต้องได้ + ราคาจริง |
+| `replay_check.py` | (ฝั่ง BIG) ย้อนรัน `live.py` ทุกวันในอดีต เทียบกับ feature ตอนเทรน |
+| `build_data.py`, `data_config.yaml`, `fit.py` | (ฝั่ง BIG) สร้างข้อมูลและ fit ใหม่ รันบน `dev/athiphat-task3` เท่านั้น |
+
+### ถ้าจะเรียกเป็นฟังก์ชันใน Python
 
 ```python
-from predict import predict
-predict({"round": "morning", "symbol": "KBANK", "date": "2026-11-09",
-         "C_prev": 248.0, "D": 0.0,                 # รอบเช้า: anchor = C_prev − D
-         "features": {"spx": 0.0012, "thd": ..., ...}})
-# → {"model": "huber" หรือ "ols_atc", "yhat": ..., "prediction": ราคาทาย, "anchor": ..., ...}
+import sys; sys.path.insert(0, "src/task3/deployment/v9")
+from live import run, features
+rows = run(Path("INPUT_DIR"), "morning", date(2026, 11, 10), log=Path("predictions.jsonl"))
+# หรือส่ง feature เองเข้า predict.predict({...}) ตามตัวอย่างใน examples.json
 ```
-
-- รอบบ่ายส่ง `"P": ราคาปิดภาคเช้าจริง` แทน `C_prev` / `D`
-- ส่ง feature ทุกตัวตามข้อ 4–5 ถ้าตัวไหนไม่มีให้ส่ง `null` แล้ว `predict.py` จะสลับไปใช้โมเดลสำรองเอง และบอกว่าขาดตัวไหนใน `missing_for_primary`
-- ถ้าโมเดลสำรองก็ขาด feature จะ error เพราะส่ง "ราคาไม่ขยับ" เป็นคำตอบไม่ได้
-- ไม่ต้องส่ง `is_kbank` เพราะ `predict.py` ใส่ให้จาก `symbol`
-
-### ตรวจว่าระบบเราคำนวณตรงกัน (parity test)
-
-1. รัน `--selftest` เพื่อเช็กว่าโมเดลโหลดได้และ library ตรง
-2. ถ้ามีข้อมูลย้อนหลังของ 2026-10-14 → 10-21 ให้สร้าง feature ด้วย pipeline ของระบบเอง แล้วเทียบกับ `features` ใน `examples.json`
-   ค่าควรตรงกันเกือบทุกหลัก ถ้าไม่ตรง pipeline ฝั่ง live ต่างจากตอนเทรน
-3. ตัวอย่างพวกนี้อยู่ในช่วงเทรนของโมเดล จึงใช้เช็กว่าระบบต่อกันถูก **ไม่ได้ใช้วัดความแม่น**
 
 ### ตรวจแล้วว่าตรงกับ v9 ที่ล็อก
 
@@ -72,7 +82,7 @@ predict({"round": "morning", "symbol": "KBANK", "date": "2026-11-09",
   (มัธยฐาน ×0.9997 และ 80% ของวันห่างไม่เกิน 1%) `build_data.py` จะหยุดถ้าราคาตรงกันน้อยกว่า 99%
   ส่วน feature หุ้นแบงก์ (`peer_prev`, `peer_am`) ของวันหลัง 09-04 เว้นว่างไว้ เพราะเหลือข้อมูลแค่ 2 ใน 6 ธนาคาร
   เป็นข้อมูลแบบ expanding window ตั้งแต่ 2017 (~2,000 แถวต่อหุ้น) การขาด 2 เดือนล่าสุดน่าจะเปลี่ยนโมเดลไม่มาก แต่ต้องรายงานว่าเบี่ยงจากแผน
-  เมื่อได้ export ใหม่ (ทุกวันศุกร์หลังตลาดปิด): `build_data.py --mt5 <โฟลเดอร์ 1m ใหม่> --yahoo <โฟลเดอร์ Yahoo ใหม่>` → `fit.py` → commit `bundle/` + `examples.json`
+  **ไม่ fit ถึงข้อมูลล่าสุดแล้ว (เจ้าของตัดสิน 2026-11-09)** ใช้ bundle นี้ตลอดสัปดาห์สอบ · ถ้าจะกลับมาทำ: `build_data.py --mt5 … --yahoo …` → `fit.py` → commit `bundle/` + `examples.json`
 - **รอบเช้าต้องใช้ `fut_post` (S50 futures แท่ง 16:45)** ถ้าระบบยังดึงไม่ได้ จะใช้ `ols_atc` ทุกวัน
   ซึ่งยังชนะตัวเทียบบนช่วงยืนยัน (+5.8% เทียบกับ Huber +6.4%) ในตัวอย่าง 5 วันสุดท้ายจึงใช้ `ols_atc` ทุกวัน เพราะไฟล์ futures หมดที่ 08-28
 - **KBANK ต้องใช้ราคาหุ้นแบงก์ 6 ตัว** ใน Huber รอบเช้า (`peer_prev`) และในโมเดลสำรองรอบบ่าย (`peer_am`)
@@ -81,8 +91,8 @@ predict({"round": "morning", "symbol": "KBANK", "date": "2026-11-09",
 
 | งาน | ใคร |
 |---|---|
-| ดึงข้อมูลสด, สร้าง feature ตามข้อ 6, เรียก `predict.py`, บันทึกค่าทายพร้อมเวลาก่อน 09:30 / 13:00 | ฝั่ง deploy (Rich) |
-| fit รายสัปดาห์ด้วยโค้ดที่ล็อก แล้ว push `bundle/` ใหม่ | BIG (ต้องมีข้อมูลรายวันทางการ + 1m ถึงวันศุกร์ล่าสุด) |
+| ดึงข้อมูลสดเป็น CSV 5 ไฟล์, ตั้งเวลารัน `live.py` ก่อน 09:30 / 13:00, เก็บ `predictions.jsonl` | ฝั่ง deploy (Rich) |
+| โมเดล, โค้ด feature, `live.py`, การตรวจย้อนหลัง | BIG (ส่งแล้ว) · **ไม่ fit ใหม่ระหว่างสัปดาห์สอบ** ใช้ `bundle/` ที่เทรนถึง 10-21 (เจ้าของตัดสิน 2026-11-09) |
 
 ---
 
@@ -197,7 +207,7 @@ predict({"round": "morning", "symbol": "KBANK", "date": "2026-11-09",
 | `thb` | เหมือน `spx` แต่ใช้ USD/THB (ใช้วันที่ตามเวลาลอนดอนของแต่ละแท่ง) | Yahoo `THB=X` | ~06:00 | |
 | `n225` | `log(ราคาเปิด Nikkei วันนี้ / ราคาปิดล่าสุดที่วันที่ ≤ prev)` ถ้าตลาดปิดให้ใช้ 0 | Yahoo `^N225` | 07:00 | |
 | `hsi` | เหมือน `n225` แต่ใช้ Hang Seng | Yahoo `^HSI` | 08:30 | |
-| `fut_post` | log return ของแท่ง S50 futures 30m ที่เริ่ม 16:45 (หลังหุ้นปิด) ของ prev | TFEX S50 front month (TradingView `S501!`) | 17:15 ของ prev | |
+| `fut_post` | `log(fut_1655 / fut_1645)` ของ prev: `fut_1645` = ราคาปิดแท่ง 30m ที่เริ่ม 16:15, `fut_1655` = ราคาปิดแท่งที่เริ่ม 16:45 (TFEX ปิด 16:55) | TFEX S50 front month (TradingView `S501!`) | 17:15 ของ prev | |
 | `on_prev` | `log(O_{d-1} / (C_{d-2} − D_{d-1}))` | OHLCV รายวันทางการ | 17:00 ของ prev | |
 | `id_prev` | `log(C_{d-1} / O_{d-1})` | OHLCV รายวันทางการ | 17:00 ของ prev | |
 | `range_prev` | `log(H_{d-1} / L_{d-1})` | OHLCV รายวันทางการ | 17:00 ของ prev | |
