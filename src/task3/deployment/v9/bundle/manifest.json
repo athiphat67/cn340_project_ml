@@ -1,9 +1,9 @@
 {
  "bundle": "task3-v9-deploy",
- "fitted_at": "2026-11-09T00:21:17+07:00",
- "git_commit": "2f1433cdc2d38d8287882deab9e646b83d075bdf",
+ "fitted_at": "2026-11-09T00:32:51+07:00",
+ "git_commit": "e2ed9a7fd1e5d63f28968784259d46c21424f7ef",
  "locked_tag": "v9-prereg (8021a49)",
- "train_end": "2026-09-04",
+ "train_end": "2026-10-21",
  "hyperparameters": "2026 picks of the confirm run v9-confirm-20261028-a",
  "kappa": {
   "morning": 0.7,
@@ -58,9 +58,9 @@
    "hp": 100.0
   },
   "morning/ols_atc/KBANK": {
-   "rows": 2282,
+   "rows": 2313,
    "first": "2017-04-10",
-   "last": "2026-09-04",
+   "last": "2026-10-21",
    "features": [
     "spx",
     "thd",
@@ -72,9 +72,9 @@
    "hp": null
   },
   "morning/ols_atc/ADVANC": {
-   "rows": 2279,
+   "rows": 2310,
    "first": "2017-04-17",
-   "last": "2026-09-04",
+   "last": "2026-10-21",
    "features": [
     "spx",
     "thd",
@@ -86,9 +86,9 @@
    "hp": null
   },
   "afternoon/hgb/pooled": {
-   "rows": 4519,
+   "rows": 4581,
    "first": "2017-05-03",
-   "last": "2026-09-04",
+   "last": "2026-10-21",
    "features": [
     "spx",
     "thd",
@@ -132,9 +132,9 @@
    "hp": null
   },
   "afternoon/ols_small/ADVANC": {
-   "rows": 2280,
+   "rows": 2311,
    "first": "2017-04-12",
-   "last": "2026-09-04",
+   "last": "2026-10-21",
    "features": [
     "r_morning",
     "r_last30"
@@ -142,11 +142,12 @@
    "hp": null
   }
  },
+ "feature_store": "data/final_data/task3-v9-deploy-store",
  "feature_store_sha256": {
-  "afternoon.parquet": "3212523f6ded0ce1b6239c1a8e4ddbc8776ceb32025f49e0d0d1a99537d0796d",
-  "morning.parquet": "a425661f1e714f0248226559c17041de4c030b4c94e7543540dd82e79ac3a1d9"
+  "afternoon.parquet": "5d76bd02bfdde4cb82c4aad1cea75182299dd6058e62430212d8939417deda1e",
+  "morning.parquet": "627c4983db0bbeaa1a600bc90d58ba59ef3164de6e9abd0211bbb02b1e64dd92"
  },
- "models_joblib_sha256": "3d7febc8c2742e11e46c1f591a5a3bf56f2138d0944ffbd821e3dbf0883161e5",
+ "models_joblib_sha256": "a63137bb441b9e3cf538b23ce6ef5d2548925ca18f2b0eb91217042f12e055be",
  "python": "3.11.15",
  "versions": {
   "scikit-learn": "1.9.0",
