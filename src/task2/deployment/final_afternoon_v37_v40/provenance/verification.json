@@ -1,0 +1,59 @@
+{
+  "status": "PASS",
+  "python": "3.11.9",
+  "runtime": {
+    "numpy": "2.4.6",
+    "pandas": "2.3.3",
+    "torch": "2.9.1+cpu"
+  },
+  "final_refit": true,
+  "final_models": [
+    "ADVANC V37 B_USdirection_closed_C10",
+    "KBANK V40 C_joint_rbf_C10"
+  ],
+  "raw_adapter": {
+    "status": "PASS",
+    "records": [
+      {
+        "symbol": "ADVANC",
+        "days": 994,
+        "native_values_and_mask": "EXACT",
+        "context_max_delta": 0.0,
+        "probability_max_delta": 0.0
+      },
+      {
+        "symbol": "KBANK",
+        "days": 1002,
+        "native_values_and_mask": "EXACT",
+        "context_max_delta": 0.0,
+        "probability_max_delta": 0.0
+      }
+    ],
+    "source_availability": "Historical fixture assumption=bar_end/event+buffer, not actual historical receipt proof",
+    "protected_stock_rows": 0
+  },
+  "clean_environment": {
+    "status": "PASS",
+    "checks": [
+      "ADVANC_afternoon",
+      "ADVANC_afternoon_future_poison_excluded",
+      "KBANK_afternoon",
+      "KBANK_afternoon_future_poison_excluded",
+      "missing_target",
+      "deadline",
+      "early_decision",
+      "future_label",
+      "duplicate",
+      "tamper"
+    ],
+    "synthetic_golden_cases": 2,
+    "probability_tolerance": 1e-06,
+    "clean_venv": true,
+    "project_src_importable": false,
+    "sklearn_importable": false
+  },
+  "pytest": "42 targeted tests passed",
+  "crlf_checkout_regression": "PASS",
+  "no_protected_real_stock_rows_opened": true,
+  "limits": "Synthetic goldens and numerical parity are integration checks, not unseen forecast accuracy. Windows CPython3.11 CPU tested; other platforms/builds require golden verification."
+}

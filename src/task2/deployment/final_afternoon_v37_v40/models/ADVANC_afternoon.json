@@ -1,0 +1,55 @@
+{
+  "symbol": "ADVANC",
+  "candidate": "B_USdirection_closed_C10",
+  "base_prep": {
+    "parameters": [
+      {
+        "array": "a0"
+      },
+      {
+        "array": "a1"
+      },
+      {
+        "array": "a2"
+      },
+      {
+        "array": "a3"
+      }
+    ],
+    "alignment": "right",
+    "n_fft": 8,
+    "hop": 2,
+    "slots": 31
+  },
+  "spectral_scaler": {
+    "mean": {
+      "array": "a4"
+    },
+    "scale": {
+      "array": "a5"
+    }
+  },
+  "context_scaler": {
+    "mean": {
+      "array": "a6"
+    },
+    "scale": {
+      "array": "a7"
+    }
+  },
+  "centers": {
+    "array": "a8"
+  },
+  "gamma": 0.002597402597402598,
+  "coefficient": {
+    "array": "a9"
+  },
+  "intercept": {
+    "array": "a10"
+  },
+  "threshold": 1.01,
+  "stage": "FINAL_REFIT",
+  "train_end": "2025-02-25",
+  "training_rows": 994,
+  "format_version": 1
+}

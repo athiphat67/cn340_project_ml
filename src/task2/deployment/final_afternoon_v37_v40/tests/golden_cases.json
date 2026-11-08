@@ -1,0 +1,98 @@
+{
+  "description": "Synthetic adapter fixtures only, not actual trades or forecasting evidence; includes post-cutoff poison rows",
+  "absolute_probability_tolerance": 1e-06,
+  "cases": [
+    {
+      "id": "ADVANC_afternoon",
+      "symbol": "ADVANC",
+      "date": "2025-02-27",
+      "as_of": "2025-02-27T12:45:00+07:00",
+      "expected": {
+        "status": "forecast",
+        "symbol": "ADVANC",
+        "session": "afternoon",
+        "trade_date": "2025-02-27",
+        "score_up": 0.35575164336593035,
+        "probability_up": 0.35575164336593035,
+        "threshold": 1.01,
+        "predicted_up": false,
+        "prediction": "NotUp",
+        "class_mapping": {
+          "0": "NotUp",
+          "1": "Up"
+        },
+        "candidate": "B_USdirection_closed_C10",
+        "model_stage": "FINAL_REFIT",
+        "train_end": "2025-02-25",
+        "cutoff": "2025-02-27T12:30:00+07:00",
+        "as_of": "2025-02-27T12:45:00+07:00",
+        "observed_target_minutes": 150,
+        "valid_spectral_frames": 11,
+        "public_lineage": [
+          {
+            "source": "SP500",
+            "observed_date": "2025-02-26",
+            "clock": "market_close",
+            "missing": false
+          },
+          {
+            "source": "NASDAQCOM",
+            "observed_date": "2025-02-26",
+            "clock": "market_close",
+            "missing": false
+          }
+        ],
+        "target": "official_raw_close_same_day > first_observed_afternoon_M1_Open; equality=NotUp"
+      }
+    },
+    {
+      "id": "KBANK_afternoon",
+      "symbol": "KBANK",
+      "date": "2025-02-27",
+      "as_of": "2025-02-27T12:45:00+07:00",
+      "expected": {
+        "status": "forecast",
+        "symbol": "KBANK",
+        "session": "afternoon",
+        "trade_date": "2025-02-27",
+        "score_up": 0.6464106350025807,
+        "probability_up": 0.6464106350025807,
+        "threshold": 0.45,
+        "predicted_up": true,
+        "prediction": "Up",
+        "class_mapping": {
+          "0": "NotUp",
+          "1": "Up"
+        },
+        "candidate": "C_joint_rbf_C10",
+        "model_stage": "FINAL_REFIT",
+        "train_end": "2025-02-25",
+        "cutoff": "2025-02-27T12:30:00+07:00",
+        "as_of": "2025-02-27T12:45:00+07:00",
+        "observed_target_minutes": 150,
+        "valid_spectral_frames": 11,
+        "public_lineage": [
+          {
+            "source": "SP500",
+            "observed_date": "2025-02-25",
+            "clock": "conservative",
+            "missing": false
+          },
+          {
+            "source": "NASDAQCOM",
+            "observed_date": "2025-02-25",
+            "clock": "conservative",
+            "missing": false
+          },
+          {
+            "source": "VIX",
+            "observed_date": "2025-02-25",
+            "clock": "conservative",
+            "missing": false
+          }
+        ],
+        "target": "official_raw_close_same_day > first_observed_afternoon_M1_Open; equality=NotUp"
+      }
+    }
+  ]
+}

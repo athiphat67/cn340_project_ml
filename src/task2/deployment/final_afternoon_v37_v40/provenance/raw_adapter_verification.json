@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "records": [
+    {
+      "symbol": "ADVANC",
+      "days": 994,
+      "native_values_and_mask": "EXACT",
+      "context_max_delta": 0.0,
+      "probability_max_delta": 0.0
+    },
+    {
+      "symbol": "KBANK",
+      "days": 1002,
+      "native_values_and_mask": "EXACT",
+      "context_max_delta": 0.0,
+      "probability_max_delta": 0.0
+    }
+  ],
+  "source_availability": "Historical fixture assumption=bar_end/event+buffer, not actual historical receipt proof",
+  "protected_stock_rows": 0
+}
