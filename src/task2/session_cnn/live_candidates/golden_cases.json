@@ -1,0 +1,214 @@
+{
+  "fixture_kind": "synthetic_m1",
+  "score_absolute_tolerance": 1e-06,
+  "calendar": [
+    "2025-06-02",
+    "2025-06-03",
+    "2025-06-04",
+    "2025-06-05",
+    "2025-06-06",
+    "2025-06-09",
+    "2025-06-10",
+    "2025-06-11",
+    "2025-06-12",
+    "2025-06-13",
+    "2025-06-16",
+    "2025-06-17",
+    "2025-06-18",
+    "2025-06-19",
+    "2025-06-20",
+    "2025-06-23",
+    "2025-06-24",
+    "2025-06-25",
+    "2025-06-26",
+    "2025-06-27",
+    "2025-06-30"
+  ],
+  "fixtures": {
+    "full": {
+      "blocks": [
+        {
+          "start": "2025-06-27T14:30:00+07:00",
+          "minutes": 120
+        },
+        {
+          "start": "2025-06-30T10:00:00+07:00",
+          "minutes": 150
+        },
+        {
+          "start": "2025-06-30T14:00:00+07:00",
+          "minutes": 31
+        }
+      ],
+      "base_open": 100.0,
+      "open_step": 0.01,
+      "high_offset": 0.03,
+      "low_offset": -0.01,
+      "close_offset": 0.02
+    },
+    "reopening_only": {
+      "blocks": [
+        {
+          "start": "2025-06-30T14:00:00+07:00",
+          "minutes": 30
+        }
+      ],
+      "base_open": 100.0,
+      "open_step": 0.01,
+      "high_offset": 0.03,
+      "low_offset": -0.01,
+      "close_offset": 0.02
+    },
+    "future_only": {
+      "blocks": [
+        {
+          "start": "2025-06-30T10:00:00+07:00",
+          "minutes": 2
+        }
+      ],
+      "base_open": 100.0,
+      "open_step": 0.01,
+      "high_offset": 0.03,
+      "low_offset": -0.01,
+      "close_offset": 0.02
+    }
+  },
+  "cases": [
+    {
+      "id": "advanc_morning",
+      "fixture": "full",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "ADVANC",
+        "candidate": "classification_recent_fixed",
+        "date": "2025-06-30",
+        "session": "morning",
+        "cutoff": "2025-06-30T09:59:00+07:00",
+        "entry": "2025-06-30T10:00:00+07:00",
+        "as_of": "2025-06-30T09:59:00+07:00",
+        "status": "forecast",
+        "input": "long_history",
+        "score_up": 0.5547984838485718,
+        "threshold": 0.5,
+        "decision": "Up"
+      }
+    },
+    {
+      "id": "advanc_afternoon",
+      "fixture": "full",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T14:29:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "ADVANC",
+        "candidate": "classification_recent_fixed",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T14:29:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T14:29:00+07:00",
+        "status": "forecast",
+        "input": "long_history",
+        "score_up": 0.5123287439346313,
+        "threshold": 0.5,
+        "decision": "Up"
+      }
+    },
+    {
+      "id": "kbank_morning",
+      "fixture": "full",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "KBANK",
+        "candidate": "shared_return_weighted_holding_005",
+        "date": "2025-06-30",
+        "session": "morning",
+        "cutoff": "2025-06-30T09:59:00+07:00",
+        "entry": "2025-06-30T10:00:00+07:00",
+        "as_of": "2025-06-30T09:59:00+07:00",
+        "status": "forecast",
+        "input": "long_history",
+        "score_up": 0.45118448138237,
+        "threshold": 0.45,
+        "decision": "Up"
+      }
+    },
+    {
+      "id": "kbank_afternoon",
+      "fixture": "full",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T14:29:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "KBANK",
+        "candidate": "shared_return_weighted_holding_005",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T14:29:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T14:29:00+07:00",
+        "status": "forecast",
+        "input": "long_history",
+        "score_up": 0.386817991733551,
+        "threshold": 0.45,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "kbank_afternoon_reopening_only",
+      "fixture": "reopening_only",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T14:29:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "KBANK",
+        "candidate": "shared_return_weighted_holding_005",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T14:29:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T14:29:00+07:00",
+        "status": "forecast",
+        "input": "afternoon_fallback",
+        "score_up": 0.4506910443305969,
+        "threshold": 0.41167524456977844,
+        "decision": "Up"
+      }
+    },
+    {
+      "id": "advanc_morning_future_only",
+      "fixture": "future_only",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "ADVANC",
+        "candidate": "classification_recent_fixed",
+        "date": "2025-06-30",
+        "session": "morning",
+        "cutoff": "2025-06-30T09:59:00+07:00",
+        "entry": "2025-06-30T10:00:00+07:00",
+        "as_of": "2025-06-30T09:59:00+07:00",
+        "status": "no_signal",
+        "reason": "insufficient_history",
+        "decision": null
+      }
+    }
+  ]
+}

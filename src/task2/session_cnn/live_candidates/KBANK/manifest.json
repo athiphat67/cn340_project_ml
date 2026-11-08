@@ -1,0 +1,106 @@
+{
+  "symbol": "KBANK",
+  "identifier": "shared_return_weighted_holding_005",
+  "architecture_weights": "shared_across_sessions",
+  "channels": [
+    "close_return_real",
+    "close_return_imag",
+    "open_to_close_real",
+    "open_to_close_imag",
+    "high_to_low_real",
+    "high_to_low_imag"
+  ],
+  "source": {
+    "sha256": "76c5f51f08551bb92889651ca24121919928c1cc3ca1e99306f70cac7fe44430",
+    "snapshot": "2026-11-06T14:16:00+07:00"
+  },
+  "release": "master-1m-20261106",
+  "timezone": "Asia/Bangkok",
+  "spectrogram": {
+    "lookback": 96,
+    "window": 32,
+    "hop": 8,
+    "max_gap": 2,
+    "min_observed": 0.9
+  },
+  "context": {
+    "width": 8,
+    "afternoon_start": "14:00",
+    "afternoon_cutoff": "14:29",
+    "afternoon_schedule_change": "2024-03-25"
+  },
+  "label_and_execution_sessions": {
+    "morning": {
+      "entry": "10:00",
+      "exit": "12:30",
+      "cutoff": "09:59"
+    },
+    "afternoon": {
+      "entry": "14:30",
+      "exit": "16:30",
+      "cutoff": "14:29"
+    }
+  },
+  "seeds": [
+    42,
+    43
+  ],
+  "torch": "2.13.0+cu126",
+  "format_version": 1,
+  "mode": "shadow",
+  "forward_confirmed": false,
+  "fold": 1,
+  "fitting_cutoff": "2024-12-02T09:59:00+07:00",
+  "threshold_decision_window": [
+    "2024-12-02",
+    "2025-05-14"
+  ],
+  "thresholds": {
+    "morning": 0.45,
+    "afternoon": 0.45
+  },
+  "fallback_afternoon_threshold": 0.41167524456977844,
+  "reopening_stft": {
+    "window": 8,
+    "hop": 4,
+    "minimum_observed": 24
+  },
+  "checkpoint_files_by_session": {
+    "morning": [
+      "shared_return_weighted_holding_005_KBANK_1_42.pt",
+      "shared_return_weighted_holding_005_KBANK_1_43.pt"
+    ],
+    "afternoon": [
+      "shared_return_weighted_holding_005_KBANK_1_42.pt",
+      "shared_return_weighted_holding_005_KBANK_1_43.pt"
+    ]
+  },
+  "checkpoint_sha256": {
+    "shared_return_weighted_holding_005_KBANK_1_42.pt": "1a4d8ac5e272115c8e20792dd664d0f2ffaf3e6fd7ab3e1258afdcd04f302f88",
+    "shared_return_weighted_holding_005_KBANK_1_43.pt": "1d923268bb6fc06bf4168900b5947fd718500bc12391e7a279421abfab8f1d57"
+  },
+  "frozen_historical_replay": {
+    "cohort_start": "2025-05-15",
+    "end": "2026-10-21",
+    "cohort_days": 332,
+    "trade_days": 348,
+    "morning": {
+      "balanced_accuracy": 0.550269,
+      "up_recall": 0.836538,
+      "not_up_recall": 0.264,
+      "f1_up": 0.614841,
+      "scored_rows": 229
+    },
+    "afternoon": {
+      "balanced_accuracy": 0.507963,
+      "up_recall": 0.123711,
+      "not_up_recall": 0.892216,
+      "f1_up": 0.188976,
+      "scored_rows": 264
+    },
+    "gross_xirr": 0.148961,
+    "buy_and_hold_gross_xirr": 0.301691,
+    "net_xirr_at_10_bps_per_side": -0.084443,
+    "passes_both_gross_benchmarks": false
+  }
+}

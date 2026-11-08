@@ -85,3 +85,11 @@ deployment_test/output/*
 # v3 generated build output and predictions (produced by build_splits_30m and runs)
 src/task2/v3_arch/data-30m-splits/
 src/task2/v3_arch/predictions/
+
+# Six reviewed Task 2 shadow-testing checkpoints.
+!/src/task2/session_cnn/live_candidates/ADVANC/classification_recent_ADVANC_afternoon_1_42.pt
+!/src/task2/session_cnn/live_candidates/ADVANC/classification_recent_ADVANC_afternoon_1_43.pt
+!/src/task2/session_cnn/live_candidates/ADVANC/classification_recent_ADVANC_morning_1_42.pt
+!/src/task2/session_cnn/live_candidates/ADVANC/classification_recent_ADVANC_morning_1_43.pt
+!/src/task2/session_cnn/live_candidates/KBANK/shared_return_weighted_holding_005_KBANK_1_42.pt
+!/src/task2/session_cnn/live_candidates/KBANK/shared_return_weighted_holding_005_KBANK_1_43.pt
