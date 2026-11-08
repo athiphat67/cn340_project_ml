@@ -2,7 +2,7 @@
   "bundle_id": "task3-v9-two-session-closes-metadata-20261108",
   "version": "v9",
   "locked_tag": "v9-prereg (8021a49, pushed 2026-10-28)",
-  "status": "fitted models are in bundle/models.joblib (trained on data to 2026-09-04, see bundle/manifest.json); predict.py scores a request; the weekly fit (02_PROTOCOL section 1) should rerun fit.py on data up to the last trading day before the prediction week.",
+  "status": "fitted models are in bundle/models.joblib (trained on data to 2026-10-21, morning Huber to 2026-08-31 (no futures after 08-28); daily bars after 2026-09-04 built from MT5 1m; see bundle/manifest.json); predict.py scores a request; the weekly fit (02_PROTOCOL section 1) should rerun build_data.py then fit.py on data up to the last trading day before the prediction week.",
   "timezone": "Asia/Bangkok",
   "symbols": ["KBANK", "ADVANC"],
   "graded_live_days": "2026-11-09 to 2026-11-13, 2 stocks x 2 rounds every day = 20 predictions, each saved with a timestamp before its cutoff",

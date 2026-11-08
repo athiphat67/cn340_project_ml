@@ -1,8 +1,8 @@
 """Fit the four v9 deploy models with the locked v9 code and save them as one bundle.
 
-    OMP_NUM_THREADS=1 .venv/bin/python -W ignore -m src.task3.deployment.v9.fit [--train-end YYYY-MM-DD]
+    OMP_NUM_THREADS=1 .venv/bin/python -W ignore -m src.task3.deployment.v9.fit [--train-end YYYY-MM-DD] [--store DIR]
 
-Reads the v9 feature store (src/task3/versions9/features.py writes it). Same rules as ladder.train / ladder.walk:
+Reads a v9 feature store: --store, default the deploy store build_data.py writes (data/final_data/task3-v9-deploy-store). Same rules as ladder.train / ladder.walk:
 rows from 2017-04-01, rows with a missing feature or target dropped, clip at the window's 1%/99%, Huber and OLS
 per stock, HGB pooled. Hyperparameters are the 2026 picks of the confirm run (v9-confirm-20261028-a), which
 v9 keeps for the whole year. Writes bundle/models.joblib + bundle/manifest.json and checks every model against
@@ -67,7 +67,8 @@ def predict_one(m: dict, X: np.ndarray) -> np.ndarray:
     return m["est"].predict(Z) * m["ys"]
 
 
-def main(train_end: dt.date | None) -> dict:
+def main(train_end: dt.date | None, store: Path | None = None) -> dict:
+    F.STORE = store or F.load.ROOT / "data/final_data/task3-v9-deploy-store"
     tables = {r: L.table(r, end=train_end or dt.date(2100, 1, 1)) for r in ("morning", "afternoon")}
     models, rows_info = {}, {}
     for rnd, name, kind, pooled in MODELS:
@@ -100,6 +101,7 @@ def main(train_end: dt.date | None) -> dict:
         "hyperparameters": "2026 picks of the confirm run v9-confirm-20261028-a",
         "kappa": KAPPA,
         "models": rows_info,
+        "feature_store": str(store.relative_to(F.load.ROOT)),
         "feature_store_sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest()
                                  for p in sorted(store.glob("*.parquet"))},
         "models_joblib_sha256": hashlib.sha256((BUNDLE / "models.joblib").read_bytes()).hexdigest(),
@@ -137,4 +139,6 @@ def write_examples(tables: dict, days: int = 5) -> None:
 if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--train-end", type=dt.date.fromisoformat, default=None, help="last training date (default: all)")
-    print(json.dumps(main(ap.parse_args().train_end), indent=1, default=str))
+    ap.add_argument("--store", type=Path, default=None, help="feature store dir (default: the deploy store)")
+    a = ap.parse_args()
+    print(json.dumps(main(a.train_end, a.store), indent=1, default=str))
