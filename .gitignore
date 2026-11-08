@@ -89,3 +89,4 @@ src/task2/v3_arch/predictions/
 # v9.1 group C: Moirai side venv and Kronos source (pinned commits in run_manifest)
 .venv-moirai/
 external/
+!src/task3/deployment/v9/bundle/models.joblib
