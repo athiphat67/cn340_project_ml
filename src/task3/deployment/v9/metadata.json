@@ -2,7 +2,7 @@
   "bundle_id": "task3-v9-two-session-closes-metadata-20261108",
   "version": "v9",
   "locked_tag": "v9-prereg (8021a49, pushed 2026-10-28)",
-  "status": "metadata only: lists inputs, features and models. No fitted weights here; the weekly fit (02_PROTOCOL section 1) must run on data up to the last trading day before the prediction week.",
+  "status": "fitted models are in bundle/models.joblib (trained on data to 2026-09-04, see bundle/manifest.json); predict.py scores a request; the weekly fit (02_PROTOCOL section 1) should rerun fit.py on data up to the last trading day before the prediction week.",
   "timezone": "Asia/Bangkok",
   "symbols": ["KBANK", "ADVANC"],
   "graded_live_days": "2026-11-09 to 2026-11-13, 2 stocks x 2 rounds every day = 20 predictions, each saved with a timestamp before its cutoff",
