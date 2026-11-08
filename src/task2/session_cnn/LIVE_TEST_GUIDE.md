@@ -23,6 +23,41 @@ At 10 basis points per side the historical net XIRRs were −2.33% and −8.44%,
 respectively. KBANK fell short of the gross buy-and-hold benchmark. Both
 candidates are designated for shadow testing.
 
+## Predeadline (12:59) afternoon package
+
+A second package reuses the full frozen CNN campaign (holdout from 15 May
+2025) to move the afternoon decision one round earlier: the cutoff is 12:59
+and the entry stays at 14:30 against the same 16:30 bar-proxy target.
+Because both candidates consume the 96-bar spectrogram of the same-date
+morning block that ends at 12:30, the 12:59 decision sees exactly the input
+window used during training and no post-cutoff bar can enter it.
+[Package manifest](live_candidates/afternoon_1259/manifest.json) ·
+[Golden cases](live_candidates/predeadline_golden_cases.json) ·
+[Runner](afternoon_predeadline.py)
+
+| Stock | Candidate (input · architecture) | Holdout balanced accuracy | Model net return | Buy-and-hold net return |
+|---|---|---:|---:|---:|
+| ADVANC | [signed-STFT · inception](live_candidates/afternoon_1259/manifest.json) | 54.99% | −24.85% | 12.95% |
+| KBANK | [log-power STFT · efficientnet](live_candidates/afternoon_1259/manifest.json) | 45.44% | −13.25% | 46.17% |
+
+Both symbols lost to buy-and-hold in the frozen replay and KBANK scored
+below chance (45.44%, `beat_chance: false`). The package is for shadow
+testing only; do not treat its Up decisions as validated signals. The two
+seeds (42 and 43) per symbol are averaged in the score just like the 14:29
+package. Verify the deployment with the six predeadline golden cases, which
+cover both stocks in both synthetic rounds and the post-cutoff exclusion for
+each stock. [Predeadline test](tests/test_predeadline_package.py)
+
+~~~powershell
+python -B -m pytest src/task2/session_cnn/tests/test_predeadline_package.py -q -p no:cacheprovider
+python -m src.task2.session_cnn.afternoon_predeadline --symbol ADVANC --date 2026-10-21 --as-of 2026-10-21T12:59:00+07:00 --bars path\to\advanc_m1_snapshot.csv --calendar path\to\set_calendar.csv --device cpu
+~~~
+
+The runner validates bars, availability and the calendar exactly like the
+14:29 runner, rejects any as-of outside [12:59, 14:30), and emits
+`no_signal` when the morning block is unavailable; there is no reopening
+fallback in this package.
+
 ## Set up the runner
 
 From the repository root, use Python 3.11 with the pinned CPU inference

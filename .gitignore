@@ -92,3 +92,9 @@ src/task2/next_day_arch/reports/*
 !/src/task2/session_cnn/live_candidates/ADVANC/classification_recent_ADVANC_morning_1_43.pt
 !/src/task2/session_cnn/live_candidates/KBANK/shared_return_weighted_holding_005_KBANK_1_42.pt
 !/src/task2/session_cnn/live_candidates/KBANK/shared_return_weighted_holding_005_KBANK_1_43.pt
+
+# Four reviewed Task 2 predeadline (12:59) shadow-testing checkpoints.
+!/src/task2/session_cnn/live_candidates/afternoon_1259/ADVANC_42.pt
+!/src/task2/session_cnn/live_candidates/afternoon_1259/ADVANC_43.pt
+!/src/task2/session_cnn/live_candidates/afternoon_1259/KBANK_42.pt
+!/src/task2/session_cnn/live_candidates/afternoon_1259/KBANK_43.pt

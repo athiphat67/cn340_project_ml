@@ -73,6 +73,22 @@
     "no_signal_decision": null
   },
   "golden_cases": "golden_cases.json",
+  "predeadline_packages": {
+    "afternoon_1259": {
+      "package_id": "task2-afternoon-1259-shadow-v1",
+      "manifest": "afternoon_1259/manifest.json",
+      "inference_module": "src.task2.session_cnn.afternoon_predeadline",
+      "golden_cases": "predeadline_golden_cases.json",
+      "deployment_status": "shadow",
+      "sessions": {
+        "afternoon": {
+          "entry": "14:30",
+          "exit": "16:30",
+          "cutoff": "12:59"
+        }
+      }
+    }
+  },
   "models": {
     "ADVANC": {
       "candidate_id": "classification_recent_fixed",
