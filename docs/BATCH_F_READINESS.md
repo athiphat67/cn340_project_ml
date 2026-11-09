@@ -19,6 +19,14 @@ and [Windows 2022](https://github.com/purichampawa/cn340_project_ml/actions/runs
 The cause of exit 1 is unknown; no conclusion about broker network access can
 be drawn from these runs.
 
+Subsequent Windows cloud runs waited for the installer child and found the
+terminal executable. The Python connector then failed to initialize with IPC
+timeout `-10005`, including portable mode with a 180-second timeout. A further
+[sanitized diagnostic run](https://github.com/purichampawa/cn340_project_ml/actions/runs/42582956193)
+found one responding `terminal64` process and the executable on disk, but
+Python still timed out. Broker login, symbol access and cloud latency remain
+unverified; the process state does not establish the cause of the IPC failure.
+
 As a fallback, Windows Python 3.11 and its packages were prepared in an
 isolated temporary directory and run in the existing Mac Wine prefix. The
 existing terminal reported a connected **demo** account at Pi Securities. The
