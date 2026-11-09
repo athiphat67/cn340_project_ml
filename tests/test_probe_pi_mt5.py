@@ -109,6 +109,18 @@ class ProbeTests(unittest.TestCase):
         mt5.copy_rates_from_pos.assert_not_called()
         mt5.shutdown.assert_called_once()
 
+    def test_portable_initialization_uses_bounded_timeout(self):
+        mt5 = Mock()
+        mt5.initialize.return_value = False
+        mt5.last_error.return_value = (-10005, 'fixture')
+        with (patch.dict('sys.modules', {'MetaTrader5': mt5}),
+              patch.dict('os.environ', {'MT5_LOGIN': '123', 'MT5_PASSWORD': 'fixture', 'MT5_SERVER': 'fixture'}),
+              patch('sys.argv', ['probe', '--portable', '--timeout-seconds', '180']),
+              patch('builtins.print')):
+            self.assertEqual(main(), 1)
+        self.assertTrue(mt5.initialize.call_args.kwargs['portable'])
+        self.assertEqual(mt5.initialize.call_args.kwargs['timeout'], 180000)
+
     def test_demo_gate_and_unproven_collection_exit_unsuccessfully(self):
         for mode in (0, 2):
             with self.subTest(mode=mode), TemporaryDirectory() as directory:
