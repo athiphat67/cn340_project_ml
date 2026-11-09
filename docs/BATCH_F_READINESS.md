@@ -5,6 +5,57 @@ This audit used the dirty local `feature/data-live-fetcher` tree at HEAD
 `6ee4c3f`; it describes local code, not deployed equivalence. Existing user
 changes were preserved. Cloud and database inspection was read-only.
 
+## Afternoon live test update — 9 November
+
+The repository's `feature/data-live-fetcher` was committed in module groups and
+pushed to the user's fork. The linked Vercel deployment is a **preview**;
+successful build does not verify prediction operation. Original scratch
+artifacts are retained locally and ignored by Git.
+
+Three read-only GitHub-hosted Windows dispatches failed at the MT5 installer
+with exit code 1 before account login: [initial Windows 2025](https://github.com/purichampawa/cn340_project_ml/actions/runs/42579840849),
+[Windows 2025 with explicit install path](https://github.com/purichampawa/cn340_project_ml/actions/runs/42580082972),
+and [Windows 2022](https://github.com/purichampawa/cn340_project_ml/actions/runs/42580210372).
+The cause of exit 1 is unknown; no conclusion about broker network access can
+be drawn from these runs.
+
+As a fallback, Windows Python 3.11 and its packages were prepared in an
+isolated temporary directory and run in the existing Mac Wine prefix. The
+existing terminal reported a connected **demo** account at Pi Securities. The
+temporary Windows NumPy 2.4.6 import timed out under this Wine setup; using
+NumPy 1.26.4 with one BLAS thread allowed the connector to load. This is Mac
+diagnostic evidence, not a change to the Windows GitHub runner dependency pin.
+
+At 14:40–14:42 ICT, three consecutive samples for each target returned advancing
+M1 bars. All eight needed stock symbols were available; each returned 10,000
+bars spanning 34–40 distinct dates. For ADVANC and KBANK, all 10,000 returned
+rows per symbol had internally consistent OHLCV, no repeated timestamp, and
+nonzero `real_volume`; these counts do not certify session completeness.
+
+The API's raw timestamps, interpreted naively as UTC, were approximately seven
+hours ahead of actual receipt. Interpreting the encoded wall clock as Bangkok
+time produced overlaps with the previously imported Pi export: ADVANC **139/139**
+and KBANK **151/151** rows matched on all OHLC fields and API `real_volume`
+matched export `VOL` on every overlapping row. This supports the candidate
+interpretation for the overlapping date; preserve raw epochs and verify the
+broker clock and volume contract across the intended history before admission.
+
+Within the fetched rolling window, today's afternoon 14:00–14:41 had every
+minute for both targets. ADVANC's observed morning window 10:03–12:29 had
+12 unobserved grid minutes; these may reflect no-trade minutes or missing data
+and must not be filled without an approved model policy. The morning window
+for KBANK was 10:15–12:29 and had no unobserved minutes. These are bounded
+windows, not whole-session completeness claims.
+
+The reusable probe now supports `--existing-session` and the explicit opt-in
+`--clock-mode broker-wall-bangkok`; it still checks for a demo account before
+reading and preserves the raw MT5 epoch. A 15-minute run started locally at
+about 14:42 ICT with output under the ignored `outputs/mt5_probe/` directory.
+It performs no Supabase write. Its completed result must be inspected separately.
+Live MT5 → Supabase, stable historical/live joining, the official-daily receipt
+error and real-data model preflight remain open; tomorrow's predictions remain
+**NO GO** until those gates are resolved.
+
 ## Evidence and component status
 
 | Component | Existing implementation | Verified evidence | Missing work / status |
