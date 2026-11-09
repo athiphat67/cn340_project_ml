@@ -131,7 +131,7 @@ def write_examples(tables: dict, days: int = 5) -> None:
             req.update({"C_prev": float(r["C_prev"]), "D": float(r["D"])} if rnd == "morning" else {"P": float(r["P"])})
             got = P.predict(req)
             truth = float(r["P"] if rnd == "morning" else r["C"])
-            out.append({"request": req, "expected": {k: got[k] for k in ("model", "yhat", "prediction")},
+            out.append({"request": req, "expected": {"model": got["model"], "yhat": got["yhat"], "prediction": got["prediction_raw"]},
                         "actual_price": truth})
     (HERE / "examples.json").write_text(json.dumps(out, indent=1))
 
