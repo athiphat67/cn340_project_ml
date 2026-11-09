@@ -51,10 +51,44 @@ The reusable probe now supports `--existing-session` and the explicit opt-in
 `--clock-mode broker-wall-bangkok`; it still checks for a demo account before
 reading and preserves the raw MT5 epoch. A 15-minute run started locally at
 about 14:42 ICT with output under the ignored `outputs/mt5_probe/` directory.
-It performs no Supabase write. Its completed result must be inspected separately.
+It completed with 15/15 fresh cycles and 15 distinct latest bars per target,
+with no invalid rows or duplicate timestamps in cycle responses. For bars
+opening 14:41–14:55 ICT, observed receipt was 58.02–58.08 seconds after bar
+close on both symbols (polling every 60 seconds). This is a 15-minute sample,
+not a latency guarantee. It performed no Supabase write. The user does not want
+to keep the Mac running as a server; the Mac is a diagnostic host only.
 Live MT5 → Supabase, stable historical/live joining, the official-daily receipt
 error and real-data model preflight remain open; tomorrow's predictions remain
 **NO GO** until those gates are resolved.
+
+All eight symbols matched the earlier Pi export on 1,187/1,187 overlapping M1
+rows for OHLC and API `real_volume` versus export `VOL`. Each target had bars on
+all 21 completed reviewed trading dates from October 6 through November 6. The
+10:00–12:29 and 14:00–16:29 grids had 183 unobserved minutes for ADVANC and 168
+for KBANK across those dates. These can include no-trade and session-opening
+minutes and do not by themselves prove data loss.
+
+Using the existing Pi dataset and real original receipt and ingestion bounds,
+a post-deadline diagnostic for November 9 Afternoon constructed features and
+ran Task 2 inference for both symbols without writing prediction results. Task
+3's MT5 bars and Yahoo external inputs passed their individual snapshot reads,
+but required SET daily references failed coverage at the historical receipt
+cutoff. Its 21-day same-source history and the live source path still need
+validation. This diagnostic is not an on-time LIVE prediction.
+
+The user confirmed November 9 that Pi MT5 volume is the preferred primary model
+volume. For 19 overlapping completed dates per target, MT5 D1 OHLC matched SET
+daily OHLC 19/19, while D1 `real_volume` differed on all 19 dates per symbol.
+Retain the broker's M1/D1 provenance; do not label its volume official SET
+volume. Admission of a replacement for a specifically required official-daily
+input still requires implementation and verification.
+
+The connected demo exposed 982 symbols. Catalog searches found no clearly
+matching S&P 500, Nasdaq, VIX, THD, THB FX, Nikkei or Hang Seng instrument;
+`SETTHSI` is the Thai SET THSI index, not Hang Seng. Some pinned models require
+these external market series. Pi MT5 alone is unverified as a complete source;
+absence in name/description searches does not exclude a different broker
+entitlement or symbol mapping.
 
 ## Evidence and component status
 
