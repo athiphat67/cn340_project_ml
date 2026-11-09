@@ -1,4 +1,4 @@
-"""Fetch one day's Yahoo Finance 1m bars and write an auditable 12-slot replay ledger."""
+"""Fetch one day's Yahoo Finance 1m bars and write an auditable 8-slot replay ledger."""
 
 from __future__ import annotations
 
@@ -20,16 +20,13 @@ if __package__ in (None, ""):
 from src.live_fetcher.prediction.prediction_adapter import release_for
 from src.live_fetcher.manual.mt5_replay import _MODEL_PATHS, _artifact_hash
 from src.live_fetcher.prediction.trading_calendar import load_calendar
-from src.task1.target import close_tick_parity
 
 
 SYMBOLS = ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB")
 OUTPUT_SYMBOLS = ("ADVANC", "KBANK")
 THAI = ZoneInfo("Asia/Bangkok")
-MODEL_NAMES = {"task1": "Even/Odd classifier", "task2": "Up/Not Up classifier", "task3": "raw-close regression / B0 baseline"}
+MODEL_NAMES = {"task2": "Up/Not Up classifier", "task3": "raw-close regression / B0 baseline"}
 CUTOFFS = {
-    ("task1", "intraday"): time(15, 45),
-    ("task1", "next_day"): time(15, 45),
     ("task2", "intraday"): time(15, 50),
     ("task2", "next_day"): time(16, 0),
     ("task3", "intraday"): time(15, 59),
@@ -139,7 +136,7 @@ def build_ledger(
     hashes: dict[str, str],
     symbol_reports: dict[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Write twelve explicit slots using contract-valid model or labeled recovery outputs."""
+    """Write eight explicit active slots using contract-valid outputs."""
     records: list[dict[str, Any]] = []
     root = Path.cwd()
     symbol_reports = symbol_reports or {}
@@ -148,13 +145,10 @@ def build_ledger(
         calendar_error = None
     except Exception as error:
         target_trade_date, calendar_error = None, f"{type(error).__name__}: {error}"
-    for task in ("task1", "task2", "task3"):
+    for task in ("task2", "task3"):
         for symbol in OUTPUT_SYMBOLS:
             for timing in ("intraday", "next_day"):
                 release = release_for(task, timing)
-                # The real Task 1 feature pipeline needs seven symbols. Today’s
-                # target-compatible persistence/zero-change baselines only use
-                # the output symbol, so their provenance must not imply otherwise.
                 required_symbols = (symbol,)
                 cutoff = datetime.combine(trading_date, CUTOFFS[(task, timing)], tzinfo=THAI)
                 source_rows = {
@@ -174,11 +168,7 @@ def build_ledger(
                 baseline_method = None
                 prediction_source = None
 
-                if task == "task1" and timing == "intraday":
-                    reason = "task1_250_session_feature_and_official_close_history_unavailable"
-                elif task == "task1" and timing == "next_day":
-                    reason = "task1_preopen_v2_release_development_only"
-                elif task == "task2" and timing == "intraday":
+                if task == "task2" and timing == "intraday":
                     reason = "task2_intraday_release_requires_production_refit"
                 elif task == "task2" and timing == "next_day":
                     reason = "task2_nextday_official_close_history_and_contract_matching_feature_builder_unavailable"
@@ -199,16 +189,7 @@ def build_ledger(
                 # where its method matches the actual task target semantics.
                 eligible_rows = source_rows[symbol]
                 last_row = eligible_rows[-1] if eligible_rows else None
-                if task == "task1" and last_row is not None:
-                    try:
-                        prediction = close_tick_parity(last_row["close"], trade_date=trading_date)
-                        prediction_label = "Even" if prediction == 0 else "Odd"
-                        status = "BASELINE" if last_row["bar_end"] == cutoff.isoformat() else "FALLBACK"
-                        baseline_method = "persistence_last_valid_price_then_official_set_tick_parity"
-                        reason += "; temporary parity persistence from last valid Yahoo close, not official close"
-                    except ValueError as error:
-                        reason += f"; temporary parity baseline unavailable: {error}"
-                elif task == "task2":
+                if task == "task2":
                     # Task 2 defines Up as target close > prior official close;
                     # a zero-change forecast is therefore the defined Not Up class.
                     prediction = 0
@@ -265,8 +246,8 @@ def build_ledger(
                     "quality_flags": quality_flags,
                     "reason": reason,
                 })
-    if len(records) != 12:
-        raise AssertionError(f"expected 12 prediction slots, got {len(records)}")
+    if len(records) != 8:
+        raise AssertionError(f"expected 8 active prediction slots, got {len(records)}")
     return records
 
 
@@ -322,7 +303,7 @@ def main() -> int:
             rows_by_symbol[symbol] = rows
             report.update({"ticker": ticker, "raw_file": str(raw_path), "sha256": file_hashes[symbol]})
             reports[symbol] = report
-        except Exception as error:  # preserve per-symbol failures while still emitting all twelve slots
+        except Exception as error:  # preserve per-symbol failures while still emitting all active slots
             rows_by_symbol[symbol] = []
             reports[symbol] = {"ticker": ticker, "error": f"{type(error).__name__}: {error}", "rows": 0}
 
@@ -349,7 +330,7 @@ def main() -> int:
     _write_json(output_dir / "manifest.json", {
         "run_id": "yfinance_one_shot_replay", "trading_date": trading_date.isoformat(),
         "prediction_generated_at": generated_at.isoformat(), "input_retrieval_started_at": retrieval_started_at.isoformat(), "execution_mode": "replay",
-        "input_source": "yfinance_manual_one_shot", "expected_slots": 12,
+        "input_source": "yfinance_manual_one_shot", "expected_slots": 8,
         "status_counts": statuses, "input_manifest": str(raw_dir / "manifest.json"),
         "prediction_values_written": sum(record["prediction"] is not None for record in records),
         "input_retrieval_started_at": manifest["retrieval_started_at"],

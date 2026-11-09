@@ -2,7 +2,7 @@
 
 Data Phase 10 of the V1.1 plan. V1's finalizer stays untouched because V1.1 adds
 gates it never had: source precedence across the seam, official calendar continuity,
-the Task 1 label gate, the supplementary statistics table and the V1 comparison.
+the price tick-grid check, the supplementary statistics table and the V1 comparison.
 """
 
 from __future__ import annotations
@@ -238,7 +238,6 @@ def acceptance_gates(
     ]
 
     non_integer_ticks = []
-    label_counts = {"even": 0, "odd": 0}
     for row in rows:
         index = tick_index(row["close"])
         if index != index.to_integral_value():
@@ -246,7 +245,6 @@ def acceptance_gates(
                 f"{row['symbol']}:{row['trade_date'].isoformat()}:{row['close']}"
             )
             continue
-        label_counts["even" if int(index) % 2 == 0 else "odd"] += 1
 
     gates = {
         "1_row_count": len(rows) == expected_rows,
@@ -260,7 +258,7 @@ def acceptance_gates(
         "9_calendar_continuity": missing_session_count == 0,
         "10_point_in_time": not stale_retrieval and not after_window,
         "11_no_blind_test_leakage": not blind_test_rows,
-        "12_task1_label": not non_integer_ticks and all(label_counts.values()),
+        "12_price_tick_grid": not non_integer_ticks,
         "13_deterministic_checksum": (
             reproducibility["status"] == "PASS"
             and reproducibility["canonical_sha256"] == reproducibility["rebuilt_sha256"]
@@ -288,7 +286,7 @@ def acceptance_gates(
         "rows_after_observation_window": after_window,
         "blind_test_rows": blind_test_rows,
         "non_integer_tick_rows": non_integer_ticks,
-        "task1_label_counts": label_counts,
+        "off_tick_grid_rows": non_integer_ticks,
         "final_sha256": parquet_sha256,
         "forbidden_columns": [
             name
@@ -326,16 +324,9 @@ def compare_with_baseline(baseline_path: Path, table: pa.Table) -> dict[str, Any
                     "trade_date": key[1].isoformat(),
                     "source": {"v1": before["source"], "v1_1": after["source"]},
                     "fields": fields,
-                    "task1_label_changed": (
-                        int(tick_index(before["close"])) % 2
-                        != int(tick_index(after["close"])) % 2
-                        if fields.get("close")
-                        else False
-                    ),
                 }
             )
     value_changed = [item for item in changed if item["fields"]]
-    label_changed = [item for item in changed if item["task1_label_changed"]]
     return {
         "baseline": str(baseline_path),
         "baseline_rows": len(baseline),
@@ -343,7 +334,6 @@ def compare_with_baseline(baseline_path: Path, table: pa.Table) -> dict[str, Any
         "added_rows": len(added),
         "removed_rows": len(removed),
         "rows_with_changed_values": len(value_changed),
-        "rows_with_changed_task1_label": len(label_changed),
         "added": [
             {"symbol": symbol, "trade_date": day.isoformat()} for symbol, day in added
         ],
@@ -356,7 +346,6 @@ def compare_with_baseline(baseline_path: Path, table: pa.Table) -> dict[str, Any
             for symbol, day in removed
         ],
         "changed": changed,
-        "task1_label_changes": label_changed,
     }
 
 
@@ -436,9 +425,8 @@ def report_markdown(
         f"- Rows added: **{diff['added_rows']}**",
         f"- Rows removed: **{diff['removed_rows']}**",
         f"- Rows with changed values: **{diff['rows_with_changed_values']}**",
-        f"- Rows whose Task 1 label changed: **{diff['rows_with_changed_task1_label']}**",
         "",
-        "Task 1, 2 and 3 must recompute every target from this release. Metrics from",
+        "Active tasks must recompute every target from this release. Metrics from",
         "different dataset releases are not directly comparable when split sizes differ.",
         "",
         "## Split sizes",
@@ -663,7 +651,6 @@ def finalize_master_dataset_v1_1(
                 for source in (YAHOO_SOURCE, SETSMART_SOURCE)
             },
             "statistics_rows": statistics_table.num_rows,
-            "task1_label_counts": quality["task1_label_counts"],
             "split_sizes": splits,
         },
         "output_sha256": parquet_sha256,

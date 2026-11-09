@@ -62,11 +62,14 @@ def _as_datetime_index(history: pd.DataFrame) -> pd.DataFrame:
     return frame
 
 
-def normalize_bars(symbol: str, history: pd.DataFrame) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+def normalize_bars(
+    symbol: str, history: pd.DataFrame, *, calendar: SetTradingCalendar | None = None,
+) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Keep valid provider candles, count anomalies, and never synthesize rows."""
     if history.empty:
         return [], {"provider_rows": 0, "invalid_rows": 0, "duplicate_timestamps": 0}
     frame = _as_datetime_index(history)
+    cal = calendar or load_calendar()
     provider_rows = len(frame)
     required = {"Open", "High", "Low", "Close", "Volume"}
     missing = required - set(frame.columns)
@@ -74,6 +77,7 @@ def normalize_bars(symbol: str, history: pd.DataFrame) -> tuple[list[dict[str, A
         raise ValueError(f"Yahoo response missing columns: {', '.join(sorted(missing))}")
     in_session = [any(begin <= stamp.time().replace(tzinfo=None) < end for begin, end in SESSIONS) for stamp in frame.index]
     frame = frame.loc[in_session]
+    frame = frame.loc[[cal.is_trading_day(stamp.date()) for stamp in frame.index]]
 
     rows: list[dict[str, Any]] = []
     invalid = 0
@@ -234,7 +238,7 @@ def collect(
                 chunks_report.append({**request, "error": f"{type(exc).__name__}: {exc}"})
         combined = pd.concat(frames).sort_index() if frames else pd.DataFrame()
         try:
-            rows, validation = normalize_bars(symbol, combined)
+            rows, validation = normalize_bars(symbol, combined, calendar=cal)
             rows = [row for row in rows if start <= date.fromisoformat(row["trade_date"]) < end_exclusive]
         except Exception as exc:
             rows, validation = [], {"validation_error": f"{type(exc).__name__}: {exc}", "provider_rows": len(combined), "invalid_rows": 0, "duplicate_timestamps": 0}

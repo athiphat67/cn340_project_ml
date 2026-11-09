@@ -34,7 +34,7 @@ class YahooIntradayReplayTests(unittest.TestCase):
              "symbol": "KBANK", "source_symbol": "KBANK.BK", "close": 201.0},
         ]
         ledger = build_ledger(date(2026, 9, 28), datetime.fromisoformat("2026-09-28T16:01:00+07:00"), all_rows, {})
-        self.assertEqual(len(ledger), 12)
+        self.assertEqual(len(ledger), 8)
         b0 = next(row for row in ledger if row["task"] == "task3" and row["timing"] == "next_day" and row["symbol"] == "KBANK")
         self.assertEqual((b0["prediction"], b0["status"]), (200.0, "BASELINE"))
         self.assertEqual(b0["prediction_source"], "temporary_recovery_baseline")
@@ -67,16 +67,13 @@ class YahooIntradayReplayTests(unittest.TestCase):
         ledger = build_ledger(
             date(2026, 9, 28), datetime.fromisoformat("2026-09-28T16:40:00+07:00"), rows, {}
         )
-        self.assertEqual(len(ledger), 12)
+        self.assertEqual(len(ledger), 8)
         self.assertTrue(all(row["prediction"] is not None for row in ledger))
         self.assertTrue(all(row["prediction_source"] == "temporary_recovery_baseline" for row in ledger))
         self.assertTrue(all(row["execution_mode"] == "replay" for row in ledger))
         self.assertTrue(all(row["input_source"] == "yfinance" for row in ledger))
         self.assertTrue(all(row["include_in_model_accuracy"] is False for row in ledger))
 
-        task1 = next(row for row in ledger if row["task"] == "task1" and row["symbol"] == "ADVANC")
-        self.assertEqual((task1["prediction"], task1["prediction_label"]), (1, "Odd"))
-        self.assertEqual(task1["baseline_method"], "persistence_last_valid_price_then_official_set_tick_parity")
         task2 = next(row for row in ledger if row["task"] == "task2" and row["symbol"] == "KBANK")
         self.assertEqual((task2["prediction"], task2["prediction_label"]), (0, "Not Up (Down)"))
         task3_intraday = next(row for row in ledger if row["task"] == "task3" and row["timing"] == "intraday")

@@ -135,8 +135,6 @@ class AcceptanceGateTests(unittest.TestCase):
         self.assertEqual(quality["status"], "PASS")
         self.assertEqual(len(quality["gates"]), 14)
         self.assertTrue(all(quality["gates"].values()))
-        # 100.00 and 101.00 sit on even tick indices 200 and 202; 100.50 is 201.
-        self.assertEqual(quality["task1_label_counts"], {"even": 4, "odd": 2})
 
     def test_a_backfill_row_after_the_seam_fails_precedence_and_seam_gates(self):
         rows = default_rows()
@@ -166,14 +164,14 @@ class AcceptanceGateTests(unittest.TestCase):
         self.assertEqual(quality["status"], "FAIL")
         self.assertFalse(quality["gates"]["2_symbol_counts_equal"])
 
-    def test_a_price_off_the_tick_grid_fails_the_task1_label_gate(self):
+    def test_a_price_off_the_tick_grid_fails_the_tick_grid_gate(self):
         rows = default_rows()
         rows[0] = row("ADVANC", "2020-12-30", "yahoo_chart", "100.30")
 
         quality = run_gates(rows)
 
         self.assertEqual(quality["status"], "FAIL")
-        self.assertFalse(quality["gates"]["12_task1_label"])
+        self.assertFalse(quality["gates"]["12_price_tick_grid"])
         self.assertEqual(len(quality["non_integer_tick_rows"]), 1)
 
     def test_a_blind_test_row_fails_the_leakage_gate(self):
@@ -201,7 +199,7 @@ class AcceptanceGateTests(unittest.TestCase):
 
 
 class BaselineComparisonTests(unittest.TestCase):
-    def test_diff_reports_added_rows_and_flipped_task1_labels(self):
+    def test_diff_reports_added_and_changed_price_rows(self):
         with tempfile.TemporaryDirectory() as directory:
             baseline_path = Path(directory) / "baseline.parquet"
             baseline_rows = [
@@ -217,8 +215,6 @@ class BaselineComparisonTests(unittest.TestCase):
             self.assertEqual(diff["added_rows"], 2)
             self.assertEqual(diff["removed_rows"], 0)
             self.assertEqual(diff["rows_with_changed_values"], 2)
-            # 100.00 -> 100.50 moves the tick index from 200 to 201.
-            self.assertEqual(diff["rows_with_changed_task1_label"], 2)
 
 
 if __name__ == "__main__":
