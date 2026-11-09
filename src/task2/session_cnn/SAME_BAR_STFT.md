@@ -71,3 +71,73 @@ The experiment writes `report.json` and `predictions.csv` in the local ignored
 hash manifest are in the local ignored `artifacts/same_bar_stft_control/`
 directory. The report and manifest record input and implementation hashes. Keep the
 outputs together to verify a saved run.
+
+## Fine-tune the ImageNet ResNet-18 and ResNet-50
+
+The two transfer models train on both close-to-close and same-bar inputs.
+They use the same dates, cutoff, labels, seeds and 0.50 threshold as the
+Compact ResNet control. The runner checks the input file hashes and verifies
+the validation dates against Ticket 01's prediction file. It scores only
+the three sliding validation blocks.
+
+Both models use ImageNet-1K V1 weights. The three STFT channels are
+real, imaginary and coverage. The stem keeps the pretrained filters with
+stride one and omits the max pool to preserve the 17 by 9 grid before the
+residual stages. Pool by spatial mean before the binary head. Keep batch
+normalization statistics fixed. Train the head for two epochs, then the
+head and final residual block for six epochs at separate learning rates.
+The runner fits input normalization on the training slice and uses gradient
+accumulation to share the same effective batch size across architectures.
+
+Install the [pinned training requirements](requirements_same_bar_finetune.txt)
+into a Python 3.11 CUDA environment. Use the existing Task 2 CUDA environment
+with an isolated TorchVision overlay if it already has the other pinned
+packages. If using an overlay, add it to `PYTHONPATH` and set `TORCH_HOME` to
+its weights cache before running the command. TorchVision fetches both base
+weights from the official PyTorch distribution. The manifest records their
+SHA-256 hashes.
+
+~~~powershell
+python -m src.task2.session_cnn.run_same_bar_stft_finetune --release D:\cn340_project_ml\master-1m-20261106
+python -B -m pytest src/task2/session_cnn/tests/test_same_bar_stft_finetune.py -q -p no:cacheprovider
+~~~
+
+Keep Ticket 01's `report.json` and `predictions.csv` available in the default
+control reports directory or pass their directory using `--control-dir`.
+The run writes local validation reports under `reports/same_bar_stft_finetune/`
+and a manifest and trainable-weight deltas under `artifacts/same_bar_stft_finetune/`.
+Restore a checkpoint by loading the pinned pretrained backbone, applying its
+final-block and head delta, and using its stored train-only normalization.
+
+## Frozen historical test for ADVANC
+
+The ADVANC plan pins both close-to-close candidates from validation,
+Compact ResNet and ImageNet ResNet-50, at threshold 0.50. The two seeds
+from validation are refitted independently for each session and architecture.
+The fit window uses the same 70% calendar length and ends at the end of
+development. For the current M1 release the refit spans 11 September 2018
+through 27 May 2025, before filtering the 1,628 dates for data and labels.
+The test spans 28 May 2025 through 5 November 2026, with 349 calendar dates
+from the union of the symbol masters.
+
+Run the phases separately in the GPU environment above, with both
+validation reports and the pinned ImageNet weights cache available.
+
+~~~powershell
+python -m src.task2.session_cnn.run_same_bar_stft_frozen_test fit --release D:\cn340_project_ml\master-1m-20261106
+python -m src.task2.session_cnn.run_same_bar_stft_frozen_test score --release D:\cn340_project_ml\master-1m-20261106
+python -B -m pytest src/task2/session_cnn/tests/test_same_bar_stft_frozen_test.py -q -p no:cacheprovider
+~~~
+
+The fit command writes eight checkpoints and a hashed protocol in
+`artifacts/same_bar_stft_frozen_test/`. The score command validates those
+checkpoints before loading historical test bars. Both architectures receive
+the same cutoff-eligible slots independently of whether settlement prices
+exist. Reports in `reports/same_bar_stft_frozen_test/` include predictions,
+class metrics, coverage and a shared buy-and-hold comparison under the
+continuous long-or-cash rule. The commands refuse to overwrite existing runs.
+
+The outcome uses the observed M1 bar proxy. The test is held out from
+these refits, and its dates were already used in earlier experiments.
+Treat its results as historical evidence and evaluate blind performance
+on fresh data with official settlement.

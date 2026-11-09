@@ -1,0 +1,7 @@
+# Install in the existing Task 2 CUDA runtime or an isolated overlay.
+--extra-index-url https://download.pytorch.org/whl/cu126
+torch==2.13.0+cu126
+torchvision==0.28.0+cu126
+numpy==2.4.6
+pandas==3.0.6
+pyarrow==24.0.0

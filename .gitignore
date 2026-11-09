@@ -104,3 +104,10 @@ src/task2/next_day_arch/reports/*
 !/src/task2/session_cnn/live_candidates/afternoon_morning_1259/ADVANC_43.pt
 !/src/task2/session_cnn/live_candidates/afternoon_morning_1259/KBANK_42.pt
 !/src/task2/session_cnn/live_candidates/afternoon_morning_1259/KBANK_43.pt
+
+# Reviewed ADVANC ResNet-50 two-round shadow weights.
+!/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/prefix.pt
+!/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_morning_seed42.pt
+!/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_morning_seed43.pt
+!/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_afternoon_seed42.pt
+!/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_afternoon_seed43.pt

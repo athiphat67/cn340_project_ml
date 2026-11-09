@@ -1,0 +1,117 @@
+{
+  "fixture": {
+    "calendar": [
+      "2025-06-27",
+      "2025-06-30"
+    ],
+    "blocks": [
+      [
+        "2025-06-27T14:30:00+07:00",
+        120
+      ],
+      [
+        "2025-06-30T10:00:00+07:00",
+        150
+      ],
+      [
+        "2025-06-30T14:30:00+07:00",
+        3
+      ]
+    ]
+  },
+  "score_absolute_tolerance": 0.001,
+  "cases": [
+    {
+      "id": "morning_forecast",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:29:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-advanc-resnet50-close-to-close-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_resnet50_close_to_close_ticket04",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "morning",
+        "as_of": "2025-06-30T09:29:00+07:00",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "submit_before": "2025-06-30T09:30:00+07:00",
+        "history_date": "2025-06-27",
+        "status": "forecast",
+        "score_up": 0.36362650990486145,
+        "threshold": 0.5,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "afternoon_forecast",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-advanc-resnet50-close-to-close-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_resnet50_close_to_close_ticket04",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "history_date": "2025-06-30",
+        "status": "forecast",
+        "score_up": 0.42634421586990356,
+        "threshold": 0.5,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "morning_late_bar",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:29:45+07:00",
+      "late_bar_end": "2025-06-27T16:30:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-advanc-resnet50-close-to-close-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_resnet50_close_to_close_ticket04",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "morning",
+        "as_of": "2025-06-30T09:29:45+07:00",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "submit_before": "2025-06-30T09:30:00+07:00",
+        "history_date": "2025-06-27",
+        "status": "no_signal",
+        "reason": "insufficient_observed_history",
+        "decision": null
+      }
+    },
+    {
+      "id": "afternoon_late_bar",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:45+07:00",
+      "late_bar_end": "2025-06-30T12:30:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-advanc-resnet50-close-to-close-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_resnet50_close_to_close_ticket04",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:45+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "history_date": "2025-06-30",
+        "status": "no_signal",
+        "reason": "insufficient_observed_history",
+        "decision": null
+      }
+    }
+  ]
+}

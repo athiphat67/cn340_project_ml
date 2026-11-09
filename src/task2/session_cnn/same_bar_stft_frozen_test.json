@@ -1,0 +1,7 @@
+{
+  "symbol": "ADVANC",
+  "input": "close_to_close",
+  "architectures": ["compact_resnet", "resnet50"],
+  "threshold": 0.5,
+  "evaluation_kind": "historical_test"
+}

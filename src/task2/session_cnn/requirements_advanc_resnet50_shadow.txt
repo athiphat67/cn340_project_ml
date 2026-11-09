@@ -1,0 +1,6 @@
+# CPU inference and verification for the ADVANC ResNet-50 shadow package.
+--extra-index-url https://download.pytorch.org/whl/cpu
+numpy==2.4.6
+pandas==3.0.6
+torch==2.13.0+cpu
+torchvision==0.28.0+cpu
