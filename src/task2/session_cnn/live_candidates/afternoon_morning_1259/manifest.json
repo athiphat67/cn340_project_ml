@@ -1,0 +1,91 @@
+{
+  "contract": {
+    "contract_id": "task2-signed-stft-shadow-afternoon-1259-v1",
+    "cutoff": "12:59",
+    "submit_before": "13:00",
+    "morning": {
+      "entry": "10:00",
+      "exit": "12:30"
+    },
+    "afternoon": {
+      "entry": "14:30",
+      "exit": "16:30"
+    },
+    "target_kind": "m1_bar_proxy",
+    "spectrogram": {
+      "lookback": 96,
+      "window": 32,
+      "hop": 8,
+      "max_gap": 2,
+      "min_observed": 0.9
+    },
+    "models": {
+      "ADVANC": {
+        "channels": 2,
+        "threshold": 0.5
+      },
+      "KBANK": {
+        "channels": 6,
+        "threshold": 0.45
+      }
+    },
+    "training": {
+      "partial_date": "2026-11-06",
+      "boundaries": [
+        70,
+        75,
+        80,
+        85
+      ],
+      "seeds": [
+        42,
+        43
+      ],
+      "epochs": 8,
+      "batch_size": 128,
+      "cuda_microbatch_size": 16,
+      "learning_rate": 0.001,
+      "weight_decay": 0.01,
+      "width": 12,
+      "context_width": 8,
+      "dropout": 0.2,
+      "normalization_floor": 1e-06,
+      "kbank_return_weighting": {
+        "strength": 0.5,
+        "cap": 3.0
+      },
+      "kbank_holding_loss": {
+        "weight": 0.05,
+        "cap": 3.0
+      }
+    }
+  },
+  "sources": {
+    "ADVANC": {
+      "file": "ADVANC_1M_20170412_20261106.parquet",
+      "sha256": "9fc90e7a3c698f3c57f56d64a3a2916aa371d8de7bd20e7ed197fdf14823dcfd"
+    },
+    "KBANK": {
+      "file": "KBANK_1M_20170407_20261106.parquet",
+      "sha256": "99955340cb35ef3c02429ef390251df05a787b2235891d02c499ebf60960fd3a"
+    }
+  },
+  "models": {
+    "ADVANC": {
+      "candidate": "ADVANC_afternoon_1259_signed_stft",
+      "fitted_before": "2025-05-28",
+      "checkpoint_sha256": {
+        "ADVANC_42.pt": "b19a4aa540e7d758a994769dec369a1e68e849427f02f340a7bf026eb69dfce7",
+        "ADVANC_43.pt": "7d713640e158de4b270fa86b87a7dff05476cba864fe5b9b55e4f69a665b3783"
+      }
+    },
+    "KBANK": {
+      "candidate": "KBANK_afternoon_1259_signed_stft",
+      "fitted_before": "2025-05-28",
+      "checkpoint_sha256": {
+        "KBANK_42.pt": "8e03b9f19967b9129cf66cf696e9db7d605e04ec13cb02c789a2f6cdd981db5d",
+        "KBANK_43.pt": "90685c68e0b1cee0b05eab417458931c11b0ea1d8aa24af54476102f5b720fb7"
+      }
+    }
+  }
+}

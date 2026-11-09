@@ -87,6 +87,26 @@
           "cutoff": "12:59"
         }
       }
+    },
+    "morning_0929": {
+      "manifest": "morning_0929.json",
+      "inference_module": "src.task2.session_cnn.predict_predeadline",
+      "golden_cases": "predeadline_morning_context_goldens.json",
+      "deployment_status": "shadow",
+      "cutoff": "09:29",
+      "submit_before": "09:30",
+      "requires_calendar": true,
+      "target_kind": "m1_bar_proxy"
+    },
+    "afternoon_morning_1259": {
+      "manifest": "afternoon_morning_1259/manifest.json",
+      "inference_module": "src.task2.session_cnn.afternoon_morning_1259",
+      "golden_cases": "predeadline_morning_context_goldens.json",
+      "deployment_status": "shadow",
+      "cutoff": "12:59",
+      "submit_before": "13:00",
+      "requires_calendar": false,
+      "target_kind": "m1_bar_proxy"
     }
   },
   "models": {
@@ -240,6 +260,14 @@
     "ADVANC/manifest.json": "1bf4379a3019a06d36584b383ce37b4ac86cee8f81f3921d4692917069adce13",
     "KBANK/shared_return_weighted_holding_005_KBANK_1_42.pt": "1a4d8ac5e272115c8e20792dd664d0f2ffaf3e6fd7ab3e1258afdcd04f302f88",
     "KBANK/shared_return_weighted_holding_005_KBANK_1_43.pt": "1d923268bb6fc06bf4168900b5947fd718500bc12391e7a279421abfab8f1d57",
-    "KBANK/manifest.json": "d3ac7730422e5fd1b0a82e1afe6f0cf7b71b638d1bf0806c36aa08c807d5d4f9"
+    "KBANK/manifest.json": "d3ac7730422e5fd1b0a82e1afe6f0cf7b71b638d1bf0806c36aa08c807d5d4f9",
+    "morning_0929.json": "2473513c1367882fdc91e39530fa675c8452379df90ee3a0bc7c65de22c9e661",
+    "afternoon_1259.json": "e956657e45ad2eecade91f95afbfe8a8bb8372c0225a0322891a7f62a058c69a",
+    "predeadline_morning_context_goldens.json": "3e73f40a950378ce174d8bb5365c7f9dea76d8ac375e37d18f3b08b1e338d06d",
+    "afternoon_morning_1259/ADVANC_42.pt": "b19a4aa540e7d758a994769dec369a1e68e849427f02f340a7bf026eb69dfce7",
+    "afternoon_morning_1259/ADVANC_43.pt": "7d713640e158de4b270fa86b87a7dff05476cba864fe5b9b55e4f69a665b3783",
+    "afternoon_morning_1259/KBANK_42.pt": "8e03b9f19967b9129cf66cf696e9db7d605e04ec13cb02c789a2f6cdd981db5d",
+    "afternoon_morning_1259/KBANK_43.pt": "90685c68e0b1cee0b05eab417458931c11b0ea1d8aa24af54476102f5b720fb7",
+    "afternoon_morning_1259/manifest.json": "4036279cd0365212cdef065f680a28095b9d19fd389d1d1c1173724c91346608"
   }
 }

@@ -1,0 +1,88 @@
+{
+  "fixture_file": "golden_cases.json",
+  "score_absolute_tolerance": 1e-06,
+  "cases": [
+    {
+      "fixture_case": "advanc_morning",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "ADVANC",
+        "candidate": "classification_recent_fixed",
+        "date": "2025-06-30",
+        "session": "morning",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "entry": "2025-06-30T10:00:00+07:00",
+        "as_of": "2025-06-30T09:29:00+07:00",
+        "status": "forecast",
+        "input": "long_history",
+        "score_up": 0.5547984838485718,
+        "threshold": 0.5,
+        "decision": "Up",
+        "contract": "task2-signed-stft-shadow-morning-0929-v1",
+        "submit_before": "2025-06-30T09:30:00+07:00"
+      }
+    },
+    {
+      "fixture_case": "advanc_afternoon",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-signed-stft-shadow-afternoon-1259-v1",
+        "candidate": "ADVANC_afternoon_1259_signed_stft",
+        "target_kind": "m1_bar_proxy",
+        "symbol": "ADVANC",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "status": "forecast",
+        "input": "morning_signed_stft",
+        "score_up": 0.546012282371521,
+        "threshold": 0.5,
+        "decision": "Up"
+      }
+    },
+    {
+      "fixture_case": "kbank_morning",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "KBANK",
+        "candidate": "shared_return_weighted_holding_005",
+        "date": "2025-06-30",
+        "session": "morning",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "entry": "2025-06-30T10:00:00+07:00",
+        "as_of": "2025-06-30T09:29:00+07:00",
+        "status": "forecast",
+        "input": "long_history",
+        "score_up": 0.45118448138237,
+        "threshold": 0.45,
+        "decision": "Up",
+        "contract": "task2-signed-stft-shadow-morning-0929-v1",
+        "submit_before": "2025-06-30T09:30:00+07:00"
+      }
+    },
+    {
+      "fixture_case": "kbank_afternoon",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-signed-stft-shadow-afternoon-1259-v1",
+        "candidate": "KBANK_afternoon_1259_signed_stft",
+        "target_kind": "m1_bar_proxy",
+        "symbol": "KBANK",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "status": "forecast",
+        "input": "morning_signed_stft",
+        "score_up": 0.5415341258049011,
+        "threshold": 0.45,
+        "decision": "Up"
+      }
+    }
+  ]
+}

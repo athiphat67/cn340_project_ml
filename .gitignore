@@ -98,3 +98,9 @@ src/task2/next_day_arch/reports/*
 !/src/task2/session_cnn/live_candidates/afternoon_1259/ADVANC_43.pt
 !/src/task2/session_cnn/live_candidates/afternoon_1259/KBANK_42.pt
 !/src/task2/session_cnn/live_candidates/afternoon_1259/KBANK_43.pt
+
+# Task 2 morning-context afternoon shadow checkpoints.
+!/src/task2/session_cnn/live_candidates/afternoon_morning_1259/ADVANC_42.pt
+!/src/task2/session_cnn/live_candidates/afternoon_morning_1259/ADVANC_43.pt
+!/src/task2/session_cnn/live_candidates/afternoon_morning_1259/KBANK_42.pt
+!/src/task2/session_cnn/live_candidates/afternoon_morning_1259/KBANK_43.pt

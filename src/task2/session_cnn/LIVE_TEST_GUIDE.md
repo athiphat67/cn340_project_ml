@@ -1,5 +1,10 @@
 # Task 2 live-data shadow testing
 
+For the 09:30 and 13:00 delivery deadlines, use the
+[09:29 morning runner](#submit-the-morning-shadow-forecast-before-0930) and the
+[12:59 morning-context afternoon runner](#submit-the-afternoon-shadow-forecast-before-1300).
+The manifests below distinguish those profiles from earlier replay packages.
+
 This handoff freezes the first-fold signed-STFT CNNs evaluated in the historical
 replay. Use the package to log predictions and simulate positions with observed
 market data. [Package manifest](live_candidates/manifest.json)
@@ -22,6 +27,93 @@ each stock's full cohort span through 21 October 2026, starting on 16 May
 At 10 basis points per side the historical net XIRRs were −2.33% and −8.44%,
 respectively. KBANK fell short of the gross buy-and-hold benchmark. Both
 candidates are designated for shadow testing.
+
+## Submit the morning shadow forecast before 09:30
+
+Run the morning adapter for each symbol. Its cutoff is 09:29 Bangkok.
+Supply the actual timezone-aware decision time as `--as-of` in the window
+from 09:29 inclusive to 09:30 exclusive. The snapshot uses bars ending by
+09:29 that were also received by 09:29. The morning label remains the
+observed close of the M1 bar ending 12:30 greater than the observed open
+of the M1 bar starting 10:00.
+
+~~~powershell
+python -m src.task2.session_cnn.predict_predeadline --symbol ADVANC --date 2026-10-21 --as-of 2026-10-21T09:29:00+07:00 --bars path\to\advanc_m1_snapshot.csv --calendar path\to\set_calendar.csv --device cpu
+~~~
+
+The JSON adds `contract` and `submit_before` to the existing decision
+record. Use `submit_before` to enforce the delivery deadline in the
+scheduler and log the actual receipt time. A forecast delivered at or after
+09:30 counts as a missed slot even if inference started on time.
+
+A historical comparison on 12 dates per stock produced identical scores,
+decisions and signal eligibility at 09:29 and 09:59. ADVANC forecast all 12
+dates and KBANK forecast 11. The comparison used bar-end time as a proxy
+for historical receipt time. Use actual feed receipt times during shadow
+testing.
+
+## Submit the afternoon shadow forecast before 13:00
+
+For each scheduled trading date, run the afternoon adapter once per
+symbol from 12:59 inclusive to 13:00 exclusive, Bangkok time. Use the
+same M1 CSV schema as for the morning. The afternoon adapter needs only
+the target date's morning bars. The calling scheduler supplies the date
+and enforces the delivery deadline in `submit_before`.
+
+~~~powershell
+python -m src.task2.session_cnn.afternoon_morning_1259 --symbol KBANK --date 2026-10-21 --as-of 2026-10-21T12:59:00+07:00 --bars path\to\kbank_m1_snapshot.csv --device cpu
+~~~
+
+The signed STFT uses the trailing 96 M1 returns of the session ending
+12:30, with a 32-bar Hann window and 8-bar hop. ADVANC uses two signed
+close-return channels. KBANK adds signed open-to-close and high-to-low
+channels. The two context inputs are the 10:00 open-to-12:30 close log
+return and realized volatility, computed as the square root of the
+sum of squared log returns across consecutive observed morning closes.
+Both endpoints must be observed. The spectrogram applies the contract's
+coverage and bounded gap rules. Missing coverage emits `no_signal` for
+either stock. This profile uses neither afternoon reopening features nor
+a KBANK fallback.
+
+The JSON carries `target_kind: m1_bar_proxy`. Here Up means the observed
+close of the M1 bar ending 16:30 exceeds the observed open of the M1 bar
+starting 14:30. Ties are Not Up. Report comparisons against the SET
+Official Close separately when the official settlement data is available.
+
+To regenerate the afternoon checkpoint manifest, weights and replay
+report, use Python 3.11 with NumPy, pandas, PyArrow and a CUDA-enabled
+PyTorch installation. The command writes to the local ignored
+`artifacts/afternoon_1259/` and `reports/afternoon_1259/` directories.
+The published checkpoints are bundled in the [morning-context package]
+(live_candidates/afternoon_morning_1259/manifest.json). The adapter uses
+that directory by default. Pass an explicit `--artifacts` directory to
+test a locally regenerated set.
+
+~~~powershell
+$env:CUDA_MODULE_LOADING = "LAZY"
+$env:CUBLAS_WORKSPACE_CONFIG = ":16:8"
+$env:CUBLASLT_WORKSPACE_SIZE = "0"
+$env:PYTORCH_NO_CUDA_MEMORY_CACHING = "1"
+python -m src.task2.session_cnn.train_afternoon_predeadline --release D:\cn340_project_ml\master-1m-20261106 --device cuda --disable-cudnn
+~~~
+
+The fit uses three expanding validation folds from the 70–85% date
+segment, followed by a refit on the first 85% and a replay on the final
+15%. These are historical dates and results do not establish forward
+performance. The fit accumulates gradients in CUDA microbatches before
+each configured optimizer update. The M1 release uses bar-end time as a
+proxy for historical receipt time. The live adapter uses actual receipt
+time from the feed.
+
+The released afternoon models scored 48.71% balanced accuracy for ADVANC
+and 45.03% for KBANK on the historical final 15% segment, with forecast
+coverage of 58.45% and 55.01%, respectively. Use them for shadow testing.
+
+Check both deadlines with the [two-round golden cases](live_candidates/predeadline_morning_context_goldens.json).
+
+~~~powershell
+python -B -m pytest src/task2/session_cnn/tests/test_predeadline_morning_context_package.py -q -p no:cacheprovider
+~~~
 
 ## Predeadline (12:59) afternoon package
 

@@ -1,0 +1,29 @@
+{
+  "contract_id": "task2-signed-stft-shadow-afternoon-1259-v1",
+  "cutoff": "12:59",
+  "submit_before": "13:00",
+  "morning": {"entry": "10:00", "exit": "12:30"},
+  "afternoon": {"entry": "14:30", "exit": "16:30"},
+  "target_kind": "m1_bar_proxy",
+  "spectrogram": {"lookback": 96, "window": 32, "hop": 8, "max_gap": 2, "min_observed": 0.9},
+  "models": {
+    "ADVANC": {"channels": 2, "threshold": 0.5},
+    "KBANK": {"channels": 6, "threshold": 0.45}
+  },
+  "training": {
+    "partial_date": "2026-11-06",
+    "boundaries": [70, 75, 80, 85],
+    "seeds": [42, 43],
+    "epochs": 8,
+    "batch_size": 128,
+    "cuda_microbatch_size": 16,
+    "learning_rate": 0.001,
+    "weight_decay": 0.01,
+    "width": 12,
+    "context_width": 8,
+    "dropout": 0.2,
+    "normalization_floor": 0.000001,
+    "kbank_return_weighting": {"strength": 0.5, "cap": 3.0},
+    "kbank_holding_loss": {"weight": 0.05, "cap": 3.0}
+  }
+}
