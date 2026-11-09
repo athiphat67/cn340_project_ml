@@ -141,3 +141,28 @@ The outcome uses the observed M1 bar proxy. The test is held out from
 these refits, and its dates were already used in earlier experiments.
 Treat its results as historical evidence and evaluate blind performance
 on fresh data with official settlement.
+
+## Additional ResNet validation
+
+The extension compares ResNet-101, ResNeSt-50d, Wide ResNet-50-2 and
+ResNeXt-50-32x4d with both inputs for both symbols and sessions. It uses
+the same matched three sliding validation folds, two seeds, train-only
+normalization, threshold and training budget as the transfer experiment.
+The 17 by 9 signed STFT grid is retained. Each backbone starts from its
+pinned ImageNet weights, with its prefix frozen and its final block and
+head trained. The test portion is excluded from scoring.
+
+Install the pinned packages in requirements_resnet_extension.txt in the
+Python 3.11 CUDA environment. The configuration records the pretrained
+weight URLs and checksums. Store these files in the weights folder under
+the configured runtime root before launching the experiment.
+
+~~~powershell
+python -m src.task2.session_cnn.run_resnet_extension --release D:\cn340_project_ml\master-1m-20261106
+python -B -m pytest src/task2/session_cnn/tests/test_resnet_extension.py -q -p no:cacheprovider
+~~~
+
+The runner verifies the source hashes and matches validation dates against
+the existing control. Reports are saved under reports/resnet_extension and
+checkpoints under the configured external runtime root. Both the pretrained
+weights and saved deltas are required to restore a model.

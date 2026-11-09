@@ -1,0 +1,29 @@
+{
+  "runtime_root": "D:/codex-runtime/task2-resnet-extension",
+  "architectures": {
+    "resnet101": {
+      "weights": "IMAGENET1K_V1",
+      "file": "resnet101-63fe2227.pth",
+      "url": "https://download.pytorch.org/models/resnet101-63fe2227.pth",
+      "sha256_prefix": "63fe2227"
+    },
+    "resnest50d": {
+      "weights": "resnest50d.in1k",
+      "file": "resnest50d.in1k.safetensors",
+      "url": "https://huggingface.co/timm/resnest50d.in1k/resolve/2239b0d822126dee3bc7a5357514de35b8f42092/model.safetensors",
+      "sha256_prefix": "974cbcb901945f63d1794dafcb569244f76d6ecfd42bb7255845c3b6e2f0de53"
+    },
+    "wide_resnet50_2": {
+      "weights": "IMAGENET1K_V1",
+      "file": "wide_resnet50_2-95faca4d.pth",
+      "url": "https://download.pytorch.org/models/wide_resnet50_2-95faca4d.pth",
+      "sha256_prefix": "95faca4d"
+    },
+    "resnext50_32x4d": {
+      "weights": "IMAGENET1K_V1",
+      "file": "resnext50_32x4d-7cdf4587.pth",
+      "url": "https://download.pytorch.org/models/resnext50_32x4d-7cdf4587.pth",
+      "sha256_prefix": "7cdf4587"
+    }
+  }
+}
