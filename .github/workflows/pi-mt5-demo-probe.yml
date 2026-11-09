@@ -129,6 +129,15 @@ jobs:
           PROBE_CLOCK_MODE: ${{ inputs.clock_mode }}
         run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES --clock-mode $env:PROBE_CLOCK_MODE --portable --timeout-seconds 180
 
+      - name: Diagnose terminal startup
+        if: failure()
+        shell: pwsh
+        run: |
+          $processes = @(Get-Process -Name terminal64 -ErrorAction SilentlyContinue)
+          Write-Host "Terminal executable exists: $(Test-Path $env:MT5_TERMINAL_PATH)"
+          Write-Host "Terminal process count: $($processes.Count)"
+          foreach ($process in $processes) { Write-Host "Terminal responding: $($process.Responding)" }
+
       - name: Upload probe log
         if: always()
         uses: actions/upload-artifact@v7
