@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import os
+from datetime import datetime, timedelta
 
 from .. import CURRENCY, MARKET, SYMBOLS, TIMEZONE
 from .us_symbols import configured_symbols
 from ..market_data.feed_policy import hybrid_enabled
-from ..prediction.prediction_schedule import HORIZONS, PRIMARY_SYMBOLS, RELEASES, TASKS,load_round_policy
+from ..prediction.batch_e_adapters import build_batch_e_registry
+from ..prediction.prediction_schedule import HORIZONS, PRIMARY_SYMBOLS, RELEASES, TASKS, THAI, load_round_policy, round_slots_for_date
+from ..prediction.trading_calendar import load_calendar
 
 # Task 3 v5 information-source peers from configs/task3_v5_peer_symbols.yaml.
 # They inform research coverage only: they are not live quote subscriptions or
@@ -23,6 +26,24 @@ LIVE_SOURCE = "settrade_web"
 def dashboard_capabilities() -> dict[str, object]:
     """Describe configured symbols, roles, and releases without asserting data."""
     round_policy=load_round_policy()
+    calendar = load_calendar(version=round_policy.calendar_version)
+    reference_day = datetime.now(THAI).date()
+    if not calendar.is_trading_day(reference_day):
+        reference_day = calendar.next_trading_day(reference_day - timedelta(days=1))
+    registry = build_batch_e_registry(round_policy)
+    round_releases = []
+    for slot in round_slots_for_date(reference_day, policy=round_policy, calendar=calendar):
+        ready = registry.resolve(slot, round_policy)
+        round_releases.append({
+            "symbol": slot.symbol,
+            "task": slot.task,
+            "round": slot.round,
+            "release_id": ready.release.release_id if ready.release else None,
+            "release_state": ready.state.value,
+            "release_reason": ready.reason,
+        })
+    states = {item["release_state"] for item in round_releases}
+    aggregate_release_readiness = states.pop() if len(states) == 1 else "MIXED" if states else "UNKNOWN"
     symbols = []
     targets = set(PRIMARY_SYMBOLS)
     for symbol in SYMBOLS:
@@ -92,7 +113,9 @@ def dashboard_capabilities() -> dict[str, object]:
             "targets": [{"task":task,"round":round_name,"target_definition_id":target.id,
                 "definition":target.definition,"output_unit":target.output_unit}
                 for task,round_name,target in round_policy.targets],
-            "release_readiness": "PENDING_HANDOFF", "prediction_horizons": ["morning","afternoon"]},
+            "release_readiness": aggregate_release_readiness,
+            "release_readiness_by_slot": round_releases,
+            "prediction_horizons": ["morning","afternoon"]},
         "us_market": {
             "provider": "alpaca",
             "feed": "iex",

@@ -11,9 +11,12 @@ from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
 import json
+import logging
 import math
 from typing import Any, Callable, Mapping, Protocol
 from uuid import uuid4
+
+LOG = logging.getLogger(__name__)
 
 from .. import SOURCE
 from ..market_data.contracts import DataKind, DataQuality, LogicalSlotIdentity, RuntimeDataContract, worst_quality
@@ -902,6 +905,7 @@ class RoundRunState:
     """Process-local snapshots and uncertain writes, reconciled with the durable ledger."""
 
     snapshots: dict = field(default_factory=dict)
+    prepared: dict = field(default_factory=dict)
     successes: dict = field(default_factory=dict)
     attempts: list[RoundAttempt] = field(default_factory=list)
     execution_mode: str | None = None
@@ -939,6 +943,9 @@ def _round_success_is_on_time(row: dict, slot: Any) -> bool:
 
 def _stored_round_row(row: dict, slot: Any) -> dict:
     eligible = _round_success_is_on_time(row, slot)
+    audit = row.get("audit") if isinstance(row.get("audit"), dict) else {}
+    warning = audit.get("input_reason")
+    degraded = isinstance(warning, str) and warning.startswith("authorized_incomplete_inputs:")
     prediction = None
     if eligible:
         prediction = ({"label": row["prediction_label"], "probability_up": row.get("probability_up")}
@@ -949,14 +956,15 @@ def _stored_round_row(row: dict, slot: Any) -> dict:
             "execution_status": row.get("execution_status"), "execution_mode": row.get("execution_mode"),
             "issued_at": row.get("issued_at"), "created_at": row.get("created_at"),
             "prediction": prediction, "persisted": True,
+            "input_quality": "DEGRADED" if degraded else "READY" if row.get("input_state") == "READY" else None,
+            "input_warning": warning if degraded else None,
             "result_availability": "PERSISTED_ON_TIME" if eligible else
                 "LATE_OR_UNVERIFIED" if row.get("execution_status") == "SUCCEEDED" else "NONE",
-            "real_model_accuracy_eligible": eligible}
+            "real_model_accuracy_eligible": eligible and not degraded}
 
 
-def _round_write_request(attempt: RoundAttempt, state: RoundRunState) -> dict:
-    from uuid import uuid4
-
+def _round_write_request(attempt: RoundAttempt, state: RoundRunState, *, queued_at: str,
+                         request_key: str, attempt_id: str) -> dict:
     slot = attempt.slot
     saved = state.snapshots.get(slot.identity)
     snapshot = saved[1] if saved else None
@@ -977,15 +985,39 @@ def _round_write_request(attempt: RoundAttempt, state: RoundRunState) -> dict:
         "issued_at": attempt.observed_at.isoformat(), "input_snapshot_id": attempt.snapshot_id,
         "audit": {"snapshot_id": attempt.snapshot_id, "coverage": coverage,
                   "source_provenance": provenance, "execution_mode": attempt.execution_mode,
-                  "reason": attempt.reason, "input_reason": attempt.input_reason},
+                  "reason": attempt.reason, "input_reason": attempt.input_reason,
+                  "recovery": {"generated_at": attempt.observed_at.isoformat(),
+                               "outbox_queued_at": queued_at,
+                               "request_key_is_stable": True}},
         "prediction_label": getattr(prediction, "label", None),
         "probability_up": getattr(prediction, "probability_up", None),
         "predicted_close": getattr(prediction, "predicted_close", None),
     }
     slot_payload = {**slot.as_dict(), "readiness_state": attempt.release_state,
                     "readiness_reason": attempt.release_reason}
-    return {"request_key": str(uuid4()), "attempt_id": str(uuid4()),
+    return {"request_key": request_key, "attempt_id": attempt_id,
             "slot": slot_payload, "attempt": attempt_payload}
+
+
+def _attempt_from_request(request: dict, slot: Any) -> RoundAttempt:
+    """Rebuild the original local result from its durable RPC envelope."""
+    from .model_adapters import Task2Result, Task3Result
+
+    values = request["attempt"]
+    audit = values.get("audit") or {}
+    prediction = None
+    if values.get("prediction_label") is not None:
+        prediction = Task2Result(values["prediction_label"], values.get("probability_up"))
+    elif values.get("predicted_close") is not None:
+        prediction = Task3Result(float(values["predicted_close"]))
+    observed = _round_moment(values.get("issued_at"))
+    if observed is None:
+        raise PredictionRunError("durable attempt has no valid original generated timestamp")
+    return RoundAttempt(slot, values["release_state"], values.get("release_id"),
+        values.get("release_reason"), audit.get("input_reason"), audit.get("reason"),
+        values.get("input_state", "UNKNOWN"), values["execution_status"], prediction,
+        observed, values.get("input_snapshot_id"), values["execution_mode"],
+        _round_moment(values.get("event_cutoff_at")), _round_moment(values.get("receipt_cutoff_at")))
 
 
 def _public_round_attempt(attempt: RoundAttempt, *, persistence_unknown: bool = False) -> dict:
@@ -996,9 +1028,33 @@ def _public_round_attempt(attempt: RoundAttempt, *, persistence_unknown: bool = 
     return row
 
 
+def record_round_request(storage, request):
+    """Read back exact results before acknowledging; a timeout never triggers inference."""
+    reader = getattr(storage, "find_prediction_round_attempt", None)
+    if callable(reader):
+        existing = reader(request)
+        if existing is not None:
+            return existing
+    try:
+        saved = storage.record_prediction_round_attempt(request)
+    except StorageError:
+        if callable(reader):
+            existing = reader(request)
+            if existing is not None:
+                return existing
+        raise
+    if callable(reader):
+        saved = reader(request)
+        if saved is None:
+            raise StorageError("prediction acknowledgement has no database readback")
+    return saved
+
+
 def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None = None, storage=None,
+                    outbox=None,
                     policy=None, trade_date: date | None = None, rounds: tuple[str, ...] | None = None,
-                    execution_mode: str = "LIVE", now: datetime | None = None) -> dict:
+                    execution_mode: str = "LIVE", now: datetime | None = None,
+                    slot_keys: tuple[tuple, ...] | None = None, on_slot=None) -> dict:
     """Run readiness-first and durably append every live attempt before exposing results.
 
     A supplied clock/date is exclusively an offline replay facility. In LIVE, the
@@ -1006,6 +1062,7 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
     Replay remains local and never reads or writes the production ledger.
     """
     from .input_snapshot import SnapshotError, build_snapshot
+    from .durable_outbox import DurablePredictionOutbox
     from .model_adapters import ReleaseRegistry, ReleaseState
     from .prediction_adapter import validate_round_result
     from .prediction_schedule import load_round_policy, round_slots_for_date
@@ -1028,41 +1085,90 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
     if state.execution_mode is not None and state.execution_mode != execution_mode:
         raise PredictionRunError("round retry state cannot mix LIVE and REPLAY")
     state.execution_mode = execution_mode
+    if execution_mode == "LIVE" and (not isinstance(outbox, DurablePredictionOutbox) or not outbox.verified):
+        raise PredictionRunError("live round execution requires a verified persistent prediction outbox")
     day = trade_date or clock().date()
     if rounds is not None and (not rounds or len(set(rounds)) != len(rounds)
                               or not set(rounds) <= {timing.name for timing in policy.timings}):
         raise PredictionRunError("unsupported round selection")
     slots = tuple(slot for slot in round_slots_for_date(day, policy=policy)
                   if rounds is None or slot.round in rounds)
+    if slot_keys is not None:
+        if not slot_keys or not set(slot_keys) <= {slot.identity for slot in slots}:
+            raise PredictionRunError("invalid slot selection")
+        slots = tuple(slot for slot in slots if slot.identity in slot_keys)
     rows: list[dict] = []
     reused = 0
     rows_created = 0
     rows_reconciled = 0
     latest_by_identity = {}
+    ledger_read_failed = False
     if execution_mode == "LIVE":
-        existing = storage.complete_prediction_round_read(
-            storage.prediction_round_attempts, identity=lambda row: row.get("attempt_id"),
-            contract_version=policy.contract_version, trade_from=day.isoformat(),
-            trade_to=day.isoformat(), symbol=None, task=None, round_name=None)
-        for saved in existing:
-            identity = tuple(saved.get(key) for key in
-                             ("contract_version", "trade_date", "symbol", "task", "round"))
-            current = latest_by_identity.get(identity)
-            if current is None or int(saved.get("revision_no", -1)) > int(current.get("revision_no", -1)):
-                latest_by_identity[identity] = saved
+        try:
+            existing = storage.complete_prediction_round_read(
+                storage.prediction_round_attempts, identity=lambda row: row.get("attempt_id"),
+                contract_version=policy.contract_version, trade_from=day.isoformat(),
+                trade_to=day.isoformat(), symbol=None, task=None, round_name=None)
+            for saved in existing:
+                identity = tuple(saved.get(key) for key in
+                                 ("contract_version", "trade_date", "symbol", "task", "round"))
+                current = latest_by_identity.get(identity)
+                if current is None or int(saved.get("revision_no", -1)) > int(current.get("revision_no", -1)):
+                    latest_by_identity[identity] = saved
+        except StorageError:
+            # A read outage must not block independent slots; the outbox remains authoritative.
+            ledger_read_failed = True
+    reported = 0
+    def report_new_rows():
+        nonlocal reported
+        while reported < len(rows):
+            row = rows[reported]
+            reported += 1
+            if on_slot is not None:
+                try:
+                    on_slot(row)
+                except Exception:
+                    LOG.exception("Per-slot reporting failed")
+
     for slot in slots:
+        report_new_rows()
         moment = clock()
+        try:
+            durable_request = outbox.get_pending(slot.identity) if execution_mode == "LIVE" else None
+        except Exception as error:
+            rows.append({**slot.as_dict(), "execution_status": "UNRESOLVED",
+                "persistence_status": "OUTBOX_UNAVAILABLE", "result_availability": "PERSISTENCE_UNKNOWN",
+                "reason": f"outbox_read_failed:{type(error).__name__}", "prediction": None,
+                "persisted": False, "real_model_accuracy_eligible": False})
+            continue
         staged = state.pending_writes.get(slot.identity)
+        if durable_request is not None:
+            attempt = _attempt_from_request(durable_request, slot)
+            staged = (durable_request, attempt, True)
+        elif staged is None:
+            staged = None
         if staged is not None:
             request, attempt, submitted = staged
+            if durable_request is None:
+                try:
+                    outbox.enqueue(slot.identity, request, queued_at=clock().isoformat())
+                except Exception as error:
+                    rows.append(_public_round_attempt(attempt, persistence_unknown=True))
+                    rows[-1].update({"persistence_status": "OUTBOX_UNAVAILABLE",
+                                     "reason": f"outbox_write_failed:{type(error).__name__}"})
+                    continue
             state.pending_writes[slot.identity] = (request, attempt, True)
             try:
-                saved = storage.record_prediction_round_attempt(request)
+                saved = record_round_request(storage, request)
                 if (saved.get("attempt_id") != request["attempt_id"]
                         or _round_moment(saved.get("created_at")) is None):
                     raise StorageError("round attempt RPC returned incomplete persistence evidence")
-            except StorageError:
+                outbox.acknowledge(request["request_key"], acknowledged_at=clock().isoformat(),
+                                   persisted_row=saved)
+            except Exception as error:
                 rows.append(_public_round_attempt(attempt, persistence_unknown=True))
+                rows[-1].update({"persistence_status": "UNRESOLVED",
+                                 "reason": f"persistence_failed:{type(error).__name__}"})
                 continue
             state.pending_writes.pop(slot.identity, None)
             stored = _stored_round_row(saved, slot)
@@ -1088,10 +1194,40 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
                 rows.append(stored)
                 reused += 1
                 continue
+        if execution_mode == "LIVE" and slot.identity not in latest_by_identity:
+            confirmed = outbox.latest_confirmed(slot.identity)
+            if confirmed is not None:
+                request, evidence = confirmed
+                saved = {**request["slot"], **request["attempt"], **evidence,
+                         "attempt_id": request["attempt_id"], "request_key": request["request_key"]}
+                stored = _stored_round_row(saved, slot)
+                latest_by_identity[slot.identity] = saved
+                if stored["result_availability"] == "PERSISTED_ON_TIME":
+                    state.persisted_successes[slot.identity] = stored
+                rows.append(stored)
+                reused += 1
+                continue
         if slot.identity in state.successes:
             rows.append(state.successes[slot.identity].as_dict())
             reused += 1
             continue
+        claim = None
+        if execution_mode == "LIVE":
+            try:
+                claim = outbox.reserve(slot.identity, claimed_at=clock().isoformat())
+            except Exception as error:
+                rows.append({**slot.as_dict(), "execution_status": "UNRESOLVED",
+                    "persistence_status": "OUTBOX_UNAVAILABLE", "result_availability": "PERSISTENCE_UNKNOWN",
+                    "reason": f"outbox_claim_failed:{type(error).__name__}", "prediction": None,
+                    "persisted": False, "real_model_accuracy_eligible": False})
+                continue
+            if claim is None:
+                rows.append({**slot.as_dict(), "execution_status": "UNRESOLVED",
+                    "persistence_status": "INFERENCE_CLAIM_UNRESOLVED",
+                    "result_availability": "PERSISTENCE_UNKNOWN",
+                    "reason": "inference_claim_exists_without_durable_result", "prediction": None,
+                    "persisted": False, "real_model_accuracy_eligible": False})
+                continue
         readiness = registry.resolve(slot, policy)
         prior = latest_by_identity.get(slot.identity) if execution_mode == "LIVE" else None
         if (prior and readiness.state.value in {"PENDING_HANDOFF", "BLOCKED"}
@@ -1139,12 +1275,17 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
                     execution, reason = "DEADLINE_MISSED", "deadline_expired"
                 elif input_state == "READY" and moment >= slot.inference_start_at:
                     try:
-                        prepared = adapter.prepare(snapshot, release)
+                        cached = state.prepared.get(slot.identity)
+                        prepared = cached[1] if cached and cached[0] == snapshot.snapshot_id else adapter.prepare(snapshot, release)
                         if clock() >= slot.deadline_at:
                             execution, reason = "DEADLINE_MISSED", "preparation_exceeded_deadline"
                         else:
                             output = validate_round_result(slot.task, adapter.predict(prepared, slot))
                             input_reason = getattr(output, "input_warning", None)
+                            if snapshot is not None and any(r.quality != "healthy" for r in snapshot.records):
+                                sources = ",".join(sorted({r.source for r in snapshot.records if r.quality != "healthy"}))
+                                warning = f"authorized_incomplete_inputs: degraded source evidence ({sources})"
+                                input_reason = f"{input_reason}; {warning}" if input_reason else warning
                             execution = "SUCCEEDED"
                             if clock() >= slot.deadline_at:
                                 execution, reason, output = "LATE", "inference_exceeded_deadline", None
@@ -1168,16 +1309,30 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
                 state.successes[slot.identity] = attempt
             rows.append(attempt.as_dict())
             continue
-        request = _round_write_request(attempt, state)
+        queued_at = clock().isoformat()
+        request = _round_write_request(attempt, state, queued_at=queued_at,
+            request_key=claim["request_key"], attempt_id=claim["attempt_id"])
         state.pending_writes[slot.identity] = (request, attempt, False)
+        try:
+            outbox.enqueue(slot.identity, request, queued_at=queued_at)
+        except Exception as error:
+            rows.append({**attempt.as_dict(), "persistence_status": "OUTBOX_UNAVAILABLE",
+                "result_availability": "PERSISTENCE_UNKNOWN", "prediction": None,
+                "persisted": False, "real_model_accuracy_eligible": False,
+                "reason": f"outbox_write_failed:{type(error).__name__}"})
+            continue
         state.pending_writes[slot.identity] = (request, attempt, True)
         try:
-            saved = storage.record_prediction_round_attempt(request)
+            saved = record_round_request(storage, request)
             if (saved.get("attempt_id") != request["attempt_id"]
                     or _round_moment(saved.get("created_at")) is None):
                 raise StorageError("round attempt RPC returned incomplete persistence evidence")
-        except StorageError:
+            outbox.acknowledge(request["request_key"], acknowledged_at=clock().isoformat(),
+                               persisted_row=saved)
+        except Exception as error:
             rows.append(_public_round_attempt(attempt, persistence_unknown=True))
+            rows[-1].update({"persistence_status": "UNRESOLVED",
+                             "reason": f"persistence_failed:{type(error).__name__}"})
             continue
         state.pending_writes.pop(slot.identity, None)
         stored = _stored_round_row(saved, slot)
@@ -1186,9 +1341,14 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
         rows_created += 1
         if stored["result_availability"] == "PERSISTED_ON_TIME":
             state.persisted_successes[slot.identity] = stored
-    return {"status": "market_closed" if not slots else "ok",
+    report_new_rows()
+    unresolved = execution_mode == "LIVE" and any(
+        not (row.get("execution_status") == "SUCCEEDED" and row.get("persisted") is True
+             and row.get("result_availability") == "PERSISTED_ON_TIME") for row in rows)
+    return {"status": "market_closed" if not slots else "PARTIAL_FAILURE" if unresolved else "ok",
             "contract_version": policy.contract_version, "trade_date": day.isoformat(),
             "expected_slots": len(slots), "slots": rows,
             "outputs_produced": sum(row["prediction"] is not None for row in rows),
             "outputs_reused": reused, "rows_created": rows_created, "rows_reconciled": rows_reconciled,
-            "persistence": "LOCAL_REPLAY" if execution_mode == "REPLAY" else "DURABLE_RPC"}
+            "persistence": "LOCAL_REPLAY" if execution_mode == "REPLAY" else "DURABLE_OUTBOX_RPC",
+            "ledger_read_failed": ledger_read_failed}

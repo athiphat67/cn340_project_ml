@@ -152,7 +152,8 @@ def _prediction_value(row: dict) -> Any:
             or row.get("execution_mode") != "LIVE"
             or not isinstance(row.get("release_id"), str) or not row["release_id"].strip()):
         return None
-    if str(row.get("input_reason") or "").startswith("authorized_incomplete_inputs:"):
+    audit = row.get("audit") if isinstance(row.get("audit"), dict) else {}
+    if str(audit.get("input_reason") or row.get("input_reason") or "").startswith("authorized_incomplete_inputs:"):
         return None
     if row.get("task") == "task2":
         return row.get("prediction_label") if row.get("prediction_label") in CLASS_LABELS else None

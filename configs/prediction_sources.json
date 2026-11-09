@@ -1,0 +1,136 @@
+{
+  "version": 1,
+  "slots": {
+    "task2/morning/ADVANC": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task2-signed-stft-shadow-v1",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    },
+    "task2/morning/KBANK": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task2-signed-stft-shadow-v1",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    },
+    "task3/morning/ADVANC": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    },
+    "task3/morning/KBANK": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    },
+    "task2/afternoon/ADVANC": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    },
+    "task2/afternoon/KBANK": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    },
+    "task3/afternoon/ADVANC": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    },
+    "task3/afternoon/KBANK": {
+      "source": "pi_securities_mt5",
+      "approved": true,
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
+      "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
+      "volume_unit": "shares",
+      "same_source_history_evidence": "user confirmed VOL shares and separate TICKVOL; runtime requires pinned target history >=21 trading days",
+      "ttb_alignment_evidence": "TTB 138/139 overlapping OHLC within 0.00001 THB; no time shift; one latest revision differs; preserve MT5 source"
+    }
+  },
+  "fallback_slots": {
+    "task2/morning/ADVANC": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task2-signed-stft-shadow-v1",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    },
+    "task2/morning/KBANK": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task2-signed-stft-shadow-v1",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    },
+    "task3/morning/ADVANC": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    },
+    "task3/morning/KBANK": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    },
+    "task2/afternoon/ADVANC": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    },
+    "task2/afternoon/KBANK": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    },
+    "task3/afternoon/ADVANC": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    },
+    "task3/afternoon/KBANK": {
+      "source": "yahoo_chart_1m",
+      "release_id": "task3-v9-prereg-2026-11-09",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+    }
+  },
+  "supabase_project_ref": "rnarovfalprbrnbjfgbo"
+}

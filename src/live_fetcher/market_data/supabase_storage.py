@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import json
+import logging
 import math
 import re
+import time as monotonic_time
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -17,6 +19,9 @@ from .. import SOURCE, SYMBOLS
 
 class StorageError(RuntimeError):
     """A sanitized database access failure."""
+
+
+LOG = logging.getLogger(__name__)
 
 
 class IncompleteStorageRead(StorageError):
@@ -34,6 +39,8 @@ class SupabaseStorage:
         *,
         timeout_seconds: float = 10,
         opener: Opener = urlopen,
+        mt5_dataset_id: str | None = None,
+        mt5_volume_unit: str = "source_units",
     ) -> None:
         if not url:
             raise StorageError("SUPABASE_URL is missing")
@@ -43,6 +50,8 @@ class SupabaseStorage:
         self.service_role_key = service_role_key
         self.timeout_seconds = timeout_seconds
         self.opener = opener
+        self.mt5_dataset_id = mt5_dataset_id
+        self.mt5_volume_unit = mt5_volume_unit
         # Counts submitted to successful source-scoped upserts during one worker
         # cycle. These are operational evidence, not counts of newly inserted
         # rows when PostgREST resolves an idempotent conflict.
@@ -92,6 +101,8 @@ class SupabaseStorage:
                             (key.lower(), value) for key, value in headers_obj.items()
                         )
                 response_body = response.read()
+                if response_headers is not None:
+                    response_headers["codex-response-bytes"] = str(len(response_body))
         except HTTPError as error:
             raise StorageError(f"Supabase request failed with HTTP {error.code}") from error
         except (TimeoutError, URLError) as error:
@@ -332,7 +343,25 @@ class SupabaseStorage:
             UUID(request["request_key"]); UUID(request["attempt_id"])
         except ValueError as error:
             raise ValueError("round request and attempt IDs must be UUIDs") from error
-        result = self._request("POST", "rpc/record_prediction_round_attempt", rows={"p_request": request})
+        envelope = {"p_request": request}
+        payload_bytes = len(json.dumps(envelope, separators=(",", ":")).encode("utf-8"))
+        response_headers: dict[str, str] = {}
+        started = monotonic_time.perf_counter()
+        try:
+            result = self._request("POST", "rpc/record_prediction_round_attempt", rows=envelope,
+                                   response_headers=response_headers)
+        except StorageError as error:
+            LOG.warning("round_attempt_rpc outcome=unknown slot=%s request_bytes=%d latency_ms=%.1f failure=%s",
+                        "/".join(str(request["slot"].get(key, "")) for key in
+                                 ("trade_date", "symbol", "task", "round")), payload_bytes,
+                        (monotonic_time.perf_counter() - started) * 1000, str(error))
+            raise
+        elapsed_ms = (monotonic_time.perf_counter() - started) * 1000
+        server_timing = response_headers.get("server-timing", "")
+        LOG.info("round_attempt_rpc outcome=response slot=%s request_bytes=%d response_bytes=%s latency_ms=%.1f server_timing=%s",
+                 "/".join(str(request["slot"].get(key, "")) for key in
+                          ("trade_date", "symbol", "task", "round")), payload_bytes,
+                 response_headers.get("codex-response-bytes", "unknown"), elapsed_ms, server_timing[:160])
         if not isinstance(result, dict) or result.get("request_key") != request["request_key"]:
             raise StorageError("round attempt RPC returned no matching acknowledgement")
         return result
@@ -407,6 +436,8 @@ class SupabaseStorage:
     def read_bars(self, symbols, interval, event_range, received_by, *, source="yahoo_chart_1m"):
         """Read cutoff-safe Yahoo minute bars for the model target and peer universe."""
         from ..prediction.input_snapshot import InputRead
+        if source == "pi_securities_mt5":
+            return self._read_mt5_inputs(symbols, interval, event_range, received_by)
         allowed = {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"}
         if source != "yahoo_chart_1m" or interval != "1m" or not symbols or any(s not in allowed for s in symbols):
             raise ValueError("unapproved round input source or interval")
@@ -437,6 +468,53 @@ class SupabaseStorage:
             revision_no=counts[key]-index,complete=row["is_complete"],session=session,quality=row["quality"],
             reference_kind=None,is_imputed=False))
         return InputRead(tuple(records), "market_bars_1m:yahoo_chart_1m", True)
+
+    def _read_mt5_inputs(self, symbols, interval, event_range, received_by):
+        """Admit only one explicitly pinned immutable MT5 dataset; never join Yahoo."""
+        from ..prediction.input_snapshot import InputRead, SnapshotError, instant
+        import hashlib
+
+        if not self.mt5_dataset_id or interval != "1m":
+            raise SnapshotError("mt5_dataset_not_pinned")
+        start, end = event_range
+        rows = self.batch_e_mt5_bars(self.mt5_dataset_id, tuple(symbols),
+            start.date().isoformat(), end.date().isoformat(), intervals=("1m",), include_imputed=False)
+        records = []
+        for row in rows:
+            if (row["source"] != "pi_securities_mt5" or row["source_timezone"] != "Asia/Bangkok"
+                    or not row["is_complete"] or row["is_imputed"]
+                    or row["session"] not in {"morning", "afternoon"}
+                    or not start <= instant(row["bar_end"]) <= end
+                    or instant(row["received_at"]) > received_by
+                    or instant(row["recorded_at"]) > received_by):
+                continue
+            from ..prediction.source_policy import mt5_input_record
+            records.append(mt5_input_record(row, self.mt5_dataset_id, volume_unit=self.mt5_volume_unit))
+        return InputRead(tuple(records), f"mt5_batch_e_bars:pi_securities_mt5:{self.mt5_dataset_id}", True)
+
+    def find_prediction_round_attempt(self, request):
+        """Small request-key readback, avoiding a second multi-megabyte audit transfer."""
+        fields = ("attempt_id,request_key,created_at,revision_no,supersedes_attempt_id,"
+                  "issued_at,execution_status,prediction_label,probability_up,predicted_close")
+        rows = self._request("GET", "prediction_round_attempts", query=[("select", fields),
+            ("request_key", "eq." + request["request_key"]), ("limit", "2")]) or []
+        if not rows:
+            return None
+        if (len(rows) != 1 or rows[0].get("attempt_id") != request["attempt_id"]
+                or rows[0].get("request_key") != request["request_key"]):
+            raise StorageError("prediction readback identity mismatch")
+        row = rows[0]
+        for name in ("issued_at", "execution_status", "prediction_label", "probability_up", "predicted_close"):
+            expected = request["attempt"].get(name)
+            actual = row.get(name)
+            if name == "issued_at" and expected and actual:
+                if datetime.fromisoformat(expected) == datetime.fromisoformat(actual):
+                    continue
+            if actual != expected:
+                raise StorageError("prediction readback result mismatch")
+        if not row.get("created_at"):
+            raise StorageError("prediction readback timestamp missing")
+        return {**request["slot"], **request["attempt"], **row}
 
     def read_daily_references(self, symbols, date_range, received_by, *, source="set_web_daily"):
         from ..prediction.input_snapshot import InputRead

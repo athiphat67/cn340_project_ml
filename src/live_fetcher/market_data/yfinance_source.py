@@ -9,6 +9,7 @@ import logging
 import math
 import os
 from threading import get_ident
+from time import sleep as _sleep
 from typing import Callable
 from zoneinfo import ZoneInfo
 
@@ -131,8 +132,14 @@ class YahooSource:
     source_id = SOURCE
 
     def __init__(self, *, history: Callable = _history, timeout: float = 10,
-                 clock: Callable = lambda: datetime.now(UTC)):
+                 clock: Callable = lambda: datetime.now(UTC), max_attempts: int = 2,
+                 backoff_seconds: float = 0.5, sleeper: Callable = _sleep):
+        if type(max_attempts) is not int or not 1 <= max_attempts <= 3:
+            raise ValueError("Yahoo fetch max_attempts must be between 1 and 3")
+        if not math.isfinite(backoff_seconds) or backoff_seconds < 0:
+            raise ValueError("Yahoo fetch backoff_seconds must be finite and nonnegative")
         self.history, self.timeout, self.clock = history, timeout, clock
+        self.max_attempts, self.backoff_seconds, self.sleeper = max_attempts, backoff_seconds, sleeper
         self._last_bar_at: dict[str, datetime] = {}
         self._session = None
 
@@ -155,40 +162,54 @@ class YahooSource:
         cursor_updates = {}
         batch_error = None
         for symbol in symbols:
-            crumb_rate_limited = False
-            category = None
+            rows, invalid, category = [], 0, None
+            for attempt in range(self.max_attempts):
+                crumb_rate_limited = False
 
-            class CrumbRateLimitHandler(logging.Handler):
-                def emit(self, record):
-                    nonlocal crumb_rate_limited
-                    message = record.getMessage().lower()
-                    if (get_ident() == request_thread and "crumb" in message
-                            and ("429" in message or "rate-limit" in message or "rate limited" in message)):
-                        crumb_rate_limited = True
-                        from yfinance.exceptions import YFRateLimitError
+                class CrumbRateLimitHandler(logging.Handler):
+                    def emit(self, record):
+                        nonlocal crumb_rate_limited
+                        message = record.getMessage().lower()
+                        if (get_ident() == request_thread and "crumb" in message
+                                and ("429" in message or "rate-limit" in message or "rate limited" in message)):
+                            crumb_rate_limited = True
+                            from yfinance.exceptions import YFRateLimitError
 
-                        raise YFRateLimitError()
+                            raise YFRateLimitError()
 
-            logger = logging.getLogger("yfinance")
-            request_thread = get_ident()
-            handler = CrumbRateLimitHandler()
-            logger.addHandler(handler)
-            try:
-                history_options = self._history_since(symbol)
-                if self.history is _history:
-                    if self._session is None:
-                        self._session = _new_rate_limit_session()
-                    frame = self.history(symbol + ".BK", session=self._session, **history_options)
-                else:
-                    frame = self.history(symbol + ".BK", **history_options)
-                rows, invalid = normalize_bars(frame, symbol, received_at=self.clock())
-            except Exception as error:
-                rows, invalid = [], 0
-                category = "rate_limit" if _is_rate_limit_error(error) else "provider_error"
-            finally:
-                logger.removeHandler(handler)
+                logger = logging.getLogger("yfinance")
+                request_thread = get_ident()
+                handler = CrumbRateLimitHandler()
+                logger.addHandler(handler)
+                try:
+                    history_options = self._history_since(symbol)
+                    if self.history is _history:
+                        if self._session is None:
+                            self._session = _new_rate_limit_session()
+                        frame = self.history(symbol + ".BK", session=self._session, **history_options)
+                    else:
+                        frame = self.history(symbol + ".BK", **history_options)
+                    rows, invalid = normalize_bars(frame, symbol, received_at=self.clock())
+                    category = None
+                except Exception as error:
+                    rows, invalid = [], 0
+                    category = "rate_limit" if _is_rate_limit_error(error) else "provider_error"
+                finally:
+                    logger.removeHandler(handler)
 
-            if crumb_rate_limited or category == "rate_limit":
+                if crumb_rate_limited or category == "rate_limit":
+                    # A 429 must stop the batch; retrying can worsen the provider limit.
+                    category = "rate_limit"
+                    break
+                if rows:
+                    break
+                if category and attempt + 1 < self.max_attempts:
+                    self.sleeper(min(self.backoff_seconds * (2 ** attempt), 2.0))
+                elif category is None and attempt + 1 < self.max_attempts:
+                    # An empty delayed response can become available on one bounded retry.
+                    self.sleeper(min(self.backoff_seconds * (2 ** attempt), 2.0))
+
+            if category == "rate_limit":
                 # yfinance may continue with a crumb-less request after its crumb
                 # endpoint returned 429; discard that request's potentially stale data.
                 errors[symbol] = "rate_limit"

@@ -106,14 +106,6 @@ prediction:
     end_date: "2026-10-25"
 
 targets:
-  task1:
-    type: "binary_classification"
-    name: "close_tick_parity"
-    price_basis: "raw_close"
-    unit: "official_set_tick"
-    classes:
-      even: 0
-      odd: 1
   task2:
     type: "binary_classification"
     name: "same_day_close_direction"

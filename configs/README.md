@@ -8,7 +8,12 @@
 - `master_prices_v1_2.yaml` — immutable daily raw-close refresh ถึง `2026-09-04` สำหรับ Task 3 v5
 - `symbols.yaml` — รายชื่อหุ้นและข้อมูลเฉพาะของแต่ละหุ้น
 - `set_trading_calendar.json` — reviewed SET closure dates used to find the next trading session
+- `prediction_rounds.json` — `cn340-two-round-v1` morning/afternoon timings, four targets and reviewed calendar pin; see the [two-round contract](../docs/LIVE_PREDICTION_CONTRACT.md#two-round-contract-v1--batch-a)
 - `live_market_data.json` — Yahoo polling, per-symbol failover/recovery thresholds, cooldowns and SET collection/drain windows for the hybrid collector
+
+The two-round policy pins `set-reviewed-2026-11-08` (March 3 closed, July 30 open).
+Top-level `set-legacy-2026-v1` dates remain unchanged for legacy callers. The timing examples
+below describe earlier experiment/legacy configurations, not the new round policy.
 
 Hybrid defaults poll every 60 seconds, accept up to 20 minutes of Yahoo bar age,
 and require two failed reads to start browser fallback and two successful reads

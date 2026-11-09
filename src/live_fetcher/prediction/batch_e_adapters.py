@@ -9,9 +9,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
+from decimal import Decimal, ROUND_HALF_UP
 import importlib
 import importlib.util
 import json
+import math
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -30,6 +32,21 @@ BUNDLES = ROOT / "src/live_fetcher/model_bundles/batch_e"
 TASK3_EXTERNAL = ("^GSPC", "THD", "THB=X", "^N225", "^HSI")
 TASK2_EXTERNAL = ("^GSPC", "^IXIC", "^VIX")
 EXTERNAL_NAMES = {"^GSPC": "spx", "THD": "thd", "THB=X": "thb", "^N225": "n225", "^HSI": "hsi"}
+_SET_PRICE_TICKS = (
+    (Decimal("2"), Decimal("0.01")), (Decimal("5"), Decimal("0.02")),
+    (Decimal("10"), Decimal("0.05")), (Decimal("25"), Decimal("0.10")),
+    (Decimal("100"), Decimal("0.25")), (Decimal("200"), Decimal("0.50")),
+    (Decimal("400"), Decimal("1.00")), (None, Decimal("2.00")),
+)
+
+
+def _set_tick_price(price: float) -> float:
+    """Round a Task 3 close forecast to the nearest tradable SET price tick."""
+    if not math.isfinite(price) or price <= 0:
+        raise ModelAdapterError("Task 3 v9 returned a nonpositive or non-finite close")
+    value = Decimal(repr(price))
+    tick = next(tick for upper, tick in _SET_PRICE_TICKS if upper is None or value < upper)
+    return float((value / tick).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * tick)
 
 
 def _bars(symbols: tuple[str, ...], lookback_days: int, *, optional: bool = False) -> InputRequirement:
@@ -111,7 +128,7 @@ def _calendar_dates(target: date, *, count: int = 90) -> list[str]:
     return list(reversed(days))
 
 
-def _bar_frame(snapshot: InputSnapshot, symbols: tuple[str, ...] | None = None):
+def _bar_frame(snapshot: InputSnapshot, symbols: tuple[str, ...] | None = None, *, include_imputed=True):
     import pandas as pd
     from .missing_bars import prepare_session_bars
 
@@ -124,6 +141,9 @@ def _bar_frame(snapshot: InputSnapshot, symbols: tuple[str, ...] | None = None):
             "bar_end": record.event_end.isoformat(), "available_at": record.received_at.isoformat(),
             **values, "is_complete": record.complete, "is_imputed": record.is_imputed})
     groups = {}
+    columns = ("symbol", "timestamp", "bar_end", "available_at", "open", "high", "low", "close", "volume", "is_complete", "is_imputed")
+    if not include_imputed:
+        return pd.DataFrame(rows, columns=columns)
     for record in records:
         if record.session in {"morning", "afternoon"}:
             groups.setdefault((record.symbol, record.source, record.trade_date, record.session), []).append(record)
@@ -170,7 +190,7 @@ class Task2MorningAdapter:
 
     def prepare(self, snapshot: InputSnapshot, _release: RoundRelease) -> dict[str, Any]:
         import pandas as pd
-        rows = _bar_frame(snapshot)
+        rows = _bar_frame(snapshot, include_imputed=False)
         if rows.empty or rows.is_imputed.any():
             # Synthetic rows are not observations; the handoff applies its own bounded gap policy.
             rows = rows.loc[~rows.is_imputed].copy()
@@ -203,8 +223,10 @@ class Task2AfternoonAdapter:
     def prepare(self, snapshot: InputSnapshot, _release: RoundRelease) -> dict[str, Any]:
         import pandas as pd
         module = importlib.import_module("src.live_fetcher.model_bundles.batch_e.task2_afternoon_v37_v40.predict")
-        bars = _bar_frame(snapshot)
+        bars = _bar_frame(snapshot, include_imputed=False)
         _, external = _daily_frames(snapshot)
+        for field in ("timestamp", "bar_end", "available_at"):
+            bars[field] = pd.to_datetime(bars[field], utc=True).dt.tz_convert("Asia/Bangkok")
         names = {"^GSPC": "SP500", "^IXIC": "NASDAQCOM", "^VIX": "VIX"}
         markets = {}
         for source_symbol, name in names.items():
@@ -222,12 +244,35 @@ class Task2AfternoonAdapter:
                 "symbol": symbol, "day": day}
 
     def predict(self, prepared: dict[str, Any], context: RoundSlot) -> Task2Result:
-        result = prepared["module"].predict(prepared["symbol"], prepared["bars"], prepared["markets"],
-            prepared["day"], context.inference_start_at.isoformat(), prepared["calendar"], package=self.package)
-        if result.get("status") != "forecast" or result.get("prediction") not in {"Up", "NotUp"}:
-            raise ModelAdapterError("Task 2 Afternoon handoff returned no signal")
-        return Task2Result("Not Up" if result["prediction"] == "NotUp" else "Up",
-                           float(result["probability_up"]))
+        # Owner-approved on 2026-11-09: retain actual receipts and separate them
+        # from event completion. All numerical transformations remain vendored.
+        import numpy as np
+        import pandas as pd
+        import torch
+        module, symbol = prepared["module"], prepared["symbol"]
+        day = pd.Timestamp(prepared["day"])
+        model = module.load_model(symbol, self.package)
+        if day <= pd.Timestamp(model["train_end"]):
+            raise ModelAdapterError("prediction date must follow final training")
+        bars = prepared["bars"]
+        bars = bars.loc[bars.bar_end.le(context.event_cutoff_at)]
+        needed = [symbol] + (module.PEERS if symbol == "KBANK" else [])
+        admitted = module.admit_bars(bars, day, needed, pd.Timestamp(context.receipt_cutoff_at))
+        own = admitted.loc[admitted.symbol.eq(symbol)]
+        if own.empty:
+            raise SnapshotError("input_coverage_missing:task2_target_before_receipt_cutoff")
+        x, mask = module.partial_signals(own)
+        public, _ = module.market_features(prepared["markets"], day,
+            "market_close" if symbol == "ADVANC" else "conservative",
+            pd.Timestamp(context.receipt_cutoff_at), symbol == "KBANK")
+        if symbol == "KBANK":
+            peer = np.concatenate([module.peer_features(admitted.loc[admitted.symbol.eq(s)]) for s in module.PEERS])
+            features = np.r_[peer, public]
+        else:
+            features = public
+        torch.set_num_threads(2)
+        probability = float(module.probability(model, x[None], mask[None], features[None])[0])
+        return Task2Result("Up" if probability >= float(model["threshold"]) else "Not Up", probability)
 
 
 @dataclass
@@ -236,11 +281,18 @@ class Task3V9Adapter:
 
     def prepare(self, snapshot: InputSnapshot, _release: RoundRelease) -> dict[str, Any]:
         import pandas as pd
-        bars = _bar_frame(snapshot)
+        bars = _bar_frame(snapshot, include_imputed=False)
         # v9 was fit on observed source bars; never pass synthetic fills as observed rows.
         bars = bars.loc[~bars.is_imputed].copy()
         daily, external = _daily_frames(snapshot)
         day, symbol = snapshot.slot_identity[1], snapshot.slot_identity[2]
+        target = [r for r in snapshot.records if r.kind == "bars" and r.symbol == symbol]
+        if len({r.source for r in target}) > 1:
+            raise SnapshotError("task3_mixed_m1_volume_sources")
+        if target and target[0].source == "pi_securities_mt5" and len({r.trade_date for r in target}) < 21:
+            raise SnapshotError("input_coverage_missing:mt5_target_21_trading_days")
+        if snapshot.slot_identity[-1] == "afternoon" and not any(r.trade_date == day for r in target):
+            raise SnapshotError("input_coverage_missing:task3_current_morning")
         yahoo = external.copy()
         yahoo["name"] = yahoo["symbol"].map(EXTERNAL_NAMES)
         prior_dates = yahoo.loc[yahoo.trade_date.lt(day)]
@@ -297,13 +349,11 @@ class Task3V9Adapter:
                 raise SnapshotError("input_coverage_missing:task3_anchor")
             result = model_module.predict({"round": context.round, "symbol": prepared["symbol"],
                 "date": prepared["day"], **anchors, "features": features})
-        value = float(result["prediction"])
-        if not (value > 0):
-            raise ModelAdapterError("Task 3 v9 returned a nonpositive close")
+        value = _set_tick_price(float(result["prediction"]))
         missing = []
         if not prepared["xd_verified"]:
             missing.append("XD ledger unverified (v9's locked feature builder uses its missing-ledger default)")
-        same_day = set(prepared["yahoo"].loc[prepared["yahoo"].trade_date.eq(day), "symbol"])
+        same_day = set(prepared["yahoo"].loc[prepared["yahoo"].trade_date.eq(day.isoformat()), "symbol"])
         missing.extend(f"same-day {symbol} unavailable" for symbol in ("^N225", "^HSI") if symbol not in same_day)
         fallback = result.get("missing_for_primary", [])
         if fallback:
@@ -361,7 +411,8 @@ def build_batch_e_registry(policy: RoundPolicy | None = None, *, bundle_root: Pa
             release=_release(policy, "task2", "afternoon", symbol,
                              "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1",
                              _requirements("task2", "afternoon", symbol)),
-            adapter=Task2AfternoonAdapter(bundle_root / "task2_afternoon_v37_v40"))
+            adapter=Task2AfternoonAdapter(bundle_root / "task2_afternoon_v37_v40"),
+            reason="owner_approved_2026-11-09:event_1230_receipt_1250; pinned_features_and_weights")
         registry.register("task3", "morning", symbol,
             release=_release(policy, "task3", "morning", symbol, "task3-v9-prereg-2026-11-09",
                              _requirements("task3", "morning", symbol)),
