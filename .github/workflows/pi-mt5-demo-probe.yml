@@ -107,7 +107,10 @@ jobs:
             $args = "/auto /path:`"$(Split-Path -Parent $terminal)`""
           }
           $process = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "MetaTrader installer failed with code $($process.ExitCode)." }
+          Write-Host "Installer launcher exited with code $($process.ExitCode); checking terminal installation."
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $terminal); $i++) {
+            Start-Sleep -Seconds 2
+          }
           if (-not (Test-Path $terminal)) { throw "MT5 terminal not found at configured path." }
           "MT5_TERMINAL_PATH=$terminal" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
