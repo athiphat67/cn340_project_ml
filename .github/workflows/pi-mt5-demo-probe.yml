@@ -93,7 +93,7 @@ jobs:
         run: |
           $url = $env:MT5_TERMINAL_URL
           if ([string]::IsNullOrWhiteSpace($url)) {
-            $url = "https://download.mql5.com/cdn/web/metaquotes.software.corp/mt5/mt5setup.exe"
+            $url = "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe"
           }
           if (-not $url.StartsWith("https://")) { throw "MT5_TERMINAL_URL must use HTTPS." }
           $installer = Join-Path $env:TEMP "mt5setup.exe"
