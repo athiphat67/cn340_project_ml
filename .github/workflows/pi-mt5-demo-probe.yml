@@ -31,6 +31,15 @@ on:
         options:
           - utc
           - broker-wall-bangkok
+      init_timeout:
+        description: Maximum wait for the MT5 connection, in seconds
+        required: true
+        type: choice
+        default: "60"
+        options:
+          - "30"
+          - "60"
+          - "180"
 
 permissions:
   contents: read
@@ -127,7 +136,8 @@ jobs:
         env:
           PROBE_MINUTES: ${{ inputs.minutes }}
           PROBE_CLOCK_MODE: ${{ inputs.clock_mode }}
-        run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES --clock-mode $env:PROBE_CLOCK_MODE --portable --timeout-seconds 180
+          PROBE_TIMEOUT: ${{ inputs.init_timeout }}
+        run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES --clock-mode $env:PROBE_CLOCK_MODE --portable --timeout-seconds $env:PROBE_TIMEOUT
 
       - name: Diagnose terminal startup
         if: failure()
