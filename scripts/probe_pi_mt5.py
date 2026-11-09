@@ -121,9 +121,11 @@ def main() -> int:
     parser.add_argument("--clock-mode", choices=("utc", "broker-wall-bangkok"), default="utc",
                         help="explicit interpretation of broker clock; preserve raw MT5 epoch")
     parser.add_argument("--existing-session", action="store_true", help="use the terminal's currently connected demo session")
+    parser.add_argument("--portable", action="store_true", help="start MT5 using the terminal's portable data directory")
+    parser.add_argument("--timeout-seconds", type=int, default=60, help="MT5 initialization timeout")
     args = parser.parse_args()
-    if args.max_age_seconds <= 0 or not 2 <= args.window_bars <= 10_000:
-        parser.error("positive max age and window-bars between 2 and 10000 required")
+    if args.max_age_seconds <= 0 or not 2 <= args.window_bars <= 10_000 or not 1 <= args.timeout_seconds <= 300:
+        parser.error("positive max age, window-bars 2–10000 and timeout 1–300 seconds required")
 
     login, password, server = (os.environ.get(name, "") for name in
                                ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"))
@@ -140,7 +142,9 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     import MetaTrader5 as mt5
 
-    options = {"path": str(terminal), "timeout": 60_000}
+    options = {"path": str(terminal), "timeout": args.timeout_seconds * 1000}
+    if args.portable:
+        options["portable"] = True
     if not args.existing_session:
         options.update(login=int(login), password=password, server=server)
     if not mt5.initialize(**options):

@@ -127,7 +127,7 @@ jobs:
         env:
           PROBE_MINUTES: ${{ inputs.minutes }}
           PROBE_CLOCK_MODE: ${{ inputs.clock_mode }}
-        run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES --clock-mode $env:PROBE_CLOCK_MODE
+        run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES --clock-mode $env:PROBE_CLOCK_MODE --portable --timeout-seconds 180
 
       - name: Upload probe log
         if: always()
