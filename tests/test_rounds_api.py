@@ -1,0 +1,159 @@
+from datetime import date
+import json
+from urllib.parse import parse_qs,urlparse
+from unittest.mock import patch
+
+import pytest
+
+from api.rounds import read_rounds
+from src.live_fetcher.market_data.supabase_storage import IncompleteStorageRead,StorageError,SupabaseStorage
+from src.live_fetcher.prediction.prediction_schedule import load_round_policy,round_slots_for_date
+
+
+def fixture_storage():
+    class Store:
+        def __init__(self): self.slots=[];self.attempts=[];self.outcomes=[]
+        def prediction_round_slots(self,**kwargs): return self.slots
+        def prediction_round_attempts(self,**kwargs): return self.attempts
+        def prediction_round_outcomes(self,**kwargs): return self.outcomes
+        def complete_prediction_round_read(self,method,*,identity,**kwargs):
+            rows={"prediction_round_slots":self.slots,"prediction_round_attempts":self.attempts,
+                  "prediction_round_outcomes":self.outcomes}.get(method.__name__,[])
+            return [row for row in rows if all(row.get(key)==value for key,value in {
+                "contract_version":kwargs["contract_version"],"trade_date":kwargs["trade_from"],
+                "symbol":kwargs["symbol"],"task":kwargs["task"],"round":kwargs["round_name"]}.items() if value is not None)]
+    return Store()
+
+
+def test_capabilities_lists_versioned_targets_and_boundaries():
+    status,payload=read_rounds(None,{"view":["capabilities"]})
+    assert status==200 and payload["contract_version"]==load_round_policy().contract_version
+    assert len(payload["targets"])==4 and len(payload["rounds"])==2
+
+
+@pytest.mark.parametrize("query",[{"contract_version":["legacy"]},{"round":["evening"]},
+    {"task":["task1"]},{"symbol":["BBL"]},{"page_size":["501"]},{"date":["bad"]}])
+def test_invalid_round_filters_rejected(query):
+    status,_=read_rounds(fixture_storage(),query)
+    assert status==400
+
+
+def test_readiness_exposes_registered_adapters_without_claiming_input_readiness():
+    status,payload=read_rounds(fixture_storage(),{"date":["2026-11-09"],"view":["readiness"]})
+    assert status==200 and len(payload["readiness"])==8
+    assert all(row["release_state"]=="READY" and row["input_state"]=="NOT_CHECKED"
+               and row["prediction"] is None for row in payload["readiness"])
+
+
+def test_slots_merge_attempts_and_actuals_by_full_contract_identity():
+    store=fixture_storage();policy=load_round_policy();slot=next(item for item in round_slots_for_date(date(2026,11,9))
+        if item.task=="task2" and item.round=="morning" and item.symbol=="ADVANC")
+    row=slot.as_dict();key={"contract_version":row["contract_version"],"trade_date":row["trade_date"],
+       "symbol":row["symbol"],"task":row["task"],"round":row["round"]}
+    store.slots=[{**key,"target_definition_id":row["target_definition_id"],"readiness_state":"READY","readiness_reason":None}]
+    successful={**key,"attempt_id":"a","revision_no":0,"execution_status":"SUCCEEDED",
+        "release_state":"READY","release_id":"release-v1","input_state":"READY","execution_mode":"LIVE",
+        "prediction_label":"Up","probability_up":None,"predicted_close":None,
+        "issued_at":"2026-11-09T09:25:00+07:00","created_at":"2026-11-09T09:25:01+07:00",
+        "deadline_at":slot.deadline_at.isoformat()}
+    store.attempts=[successful,
+        {**key,"attempt_id":"b","revision_no":1,"execution_status":"FAILED",
+         "prediction_label":None,"probability_up":None,"predicted_close":None}]
+    store.outcomes=[{**key,"value_label":"Up"}]
+    status,payload=read_rounds(store,{"date":["2026-11-09"],"symbol":[slot.symbol],"task":[slot.task],"round":[slot.round]})
+    assert status==200 and len(payload["slots"])==1
+    assert payload["slots"][0]["latest_attempt"]["attempt_id"]=="b"
+    assert payload["slots"][0]["prediction_attempt"]["attempt_id"]=="a"
+    assert payload["slots"][0]["prediction"]=={"label":"Up","probability_up":None}
+    assert payload["slots"][0]["outcome"]==store.outcomes[0]
+    assert payload["slots"][0]["readiness_state"]=="READY"
+
+
+def test_slot_result_requires_ready_live_persistence_before_deadline():
+    store=fixture_storage();slot=next(item for item in round_slots_for_date(date(2026,11,9))
+        if item.task=="task2" and item.round=="morning" and item.symbol=="ADVANC")
+    key=dict(zip(("contract_version","trade_date","symbol","task","round"),slot.identity))
+    base={**key,"attempt_id":"attempt","revision_no":0,"execution_status":"SUCCEEDED",
+        "release_state":"READY","release_id":"release-v1","input_state":"READY","execution_mode":"LIVE",
+        "prediction_label":"Up","probability_up":.7,"predicted_close":None,
+        "issued_at":"2026-11-09T09:25:00+07:00","created_at":"2026-11-09T09:25:01+07:00",
+        "deadline_at":slot.deadline_at.isoformat()}
+    store.attempts=[base]
+    query={"date":["2026-11-09"],"symbol":[slot.symbol],"task":[slot.task],"round":[slot.round]}
+    status,payload=read_rounds(store,query)
+    assert status==200 and payload["slots"][0]["prediction"]=={"label":"Up","probability_up":.7}
+    store.attempts=[{**base,"created_at":"2026-11-09T09:30:00+07:00"}]
+    status,payload=read_rounds(store,query)
+    assert status==200 and payload["slots"][0]["prediction"] is None
+
+
+def test_authorized_degraded_task3_output_is_visible_but_excluded_from_metrics():
+    from src.live_fetcher.dashboard.round_evaluation import canonical_round_attempts
+    store=fixture_storage();slot=next(item for item in round_slots_for_date(date(2026,11,9))
+        if item.task=="task3" and item.round=="morning" and item.symbol=="ADVANC")
+    key=dict(zip(("contract_version","trade_date","symbol","task","round"),slot.identity))
+    row={**key,"attempt_id":"degraded-t3","revision_no":0,"execution_status":"SUCCEEDED",
+        "release_state":"READY","release_id":"task3-v9-prereg-2026-11-09","input_state":"READY",
+        "execution_mode":"LIVE","prediction_label":None,"probability_up":None,"predicted_close":338.67,
+        "input_reason":"authorized_incomplete_inputs: XD ledger unverified",
+        "issued_at":"2026-11-09T09:22:20+07:00","created_at":"2026-11-09T09:22:21+07:00",
+        "deadline_at":slot.deadline_at.isoformat()}
+    store.attempts=[row]
+    query={"date":["2026-11-09"],"symbol":[slot.symbol],"task":[slot.task],"round":[slot.round]}
+    status,payload=read_rounds(store,query);entry=payload["slots"][0]
+    assert status==200 and entry["prediction"]=={"predicted_close":338.67}
+    assert entry["prediction_attempt"] is None and entry["input_quality"]=="DEGRADED"
+    assert entry["evaluation_eligibility"]=="degraded_input_excluded"
+    assert not canonical_round_attempts([row])[0]
+
+
+def test_api_failure_on_incomplete_pagination_is_unavailable():
+    class Store(fixture_storage().__class__):
+        def complete_prediction_round_read(self,*args,**kwargs): raise IncompleteStorageRead("partial")
+    status,payload=read_rounds(Store(),{"date":["2026-11-09"]})
+    assert status==503 and payload["status"]=="error"
+
+
+def storage(opener): return SupabaseStorage("https://example.supabase.co","test-key",opener=opener)
+
+
+def test_rpc_uses_one_endpoint_and_exact_request_envelope():
+    from tests.test_prediction_contract import Response
+    requests=[]
+    def opener(request,**kwargs):
+        requests.append(request);return Response(json.dumps({"request_key":"00000000-0000-0000-0000-000000000001"}).encode())
+    request={"request_key":"00000000-0000-0000-0000-000000000001","attempt_id":"00000000-0000-0000-0000-000000000002","slot":{},"attempt":{}}
+    assert storage(opener).record_prediction_round_attempt(request)["request_key"]==request["request_key"]
+    assert urlparse(requests[0].full_url).path.endswith("/rpc/record_prediction_round_attempt")
+    assert json.loads(requests[0].data)=={"p_request":request}
+    assert requests[0].method=="POST"
+
+
+@pytest.mark.parametrize("name,value",[("prediction_round_slots",[]),("prediction_round_attempts",[]),("prediction_round_outcomes",[])])
+def test_round_storage_reads_are_contract_and_dimension_scoped(name,value):
+    calls=[]
+    def opener(request,**kwargs): calls.append(request);from tests.test_prediction_contract import Response;return Response(b"[]")
+    store=storage(opener)
+    method=getattr(store,name)
+    assert method(trade_from="2026-11-09",trade_to="2026-11-09",symbol="ADVANC",task="task2",round_name="morning")==value
+    query=parse_qs(urlparse(calls[0].full_url).query)
+    assert query["contract_version"]==["eq."+load_round_policy().contract_version]
+    assert query["symbol"]==["eq.ADVANC"] and query["task"]==["eq.task2"] and query["round"]==["eq.morning"]
+    with pytest.raises(ValueError):method(contract_version="legacy")
+
+
+@pytest.mark.parametrize('mode,status', [('LIVE','ELIGIBLE'), ('REPLAY','prediction_missing'), (None,'prediction_missing')])
+def test_evaluation_requires_valid_actual_and_eligible_prediction(mode, status):
+    from tests.test_round_metrics_api import fixture_data
+    store=fixture_storage()
+    store.attempts,store.outcomes=fixture_data()
+    if mode is None:
+        store.attempts=[]
+    else:
+        store.attempts[0]['execution_mode']=mode
+    code,payload=read_rounds(store,{'date':['2026-11-09'],'symbol':['ADVANC'],'task':['task2'],'round':['morning']})
+    assert code==200
+    assert payload['slots'][0]['evaluation_eligibility']==status
+    store.outcomes[0]['provenance']['finality']='provisional'
+    _,payload=read_rounds(store,{'date':['2026-11-09'],'symbol':['ADVANC'],'task':['task2'],'round':['morning']})
+    assert payload['slots'][0]['evaluation_eligibility']=='outcome_not_final'
