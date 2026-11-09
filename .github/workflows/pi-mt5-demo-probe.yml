@@ -90,12 +90,16 @@ jobs:
           if (-not $url.StartsWith("https://")) { throw "MT5_TERMINAL_URL must use HTTPS." }
           $installer = Join-Path $env:TEMP "mt5setup.exe"
           Invoke-WebRequest -Uri $url -OutFile $installer
-          $process = Start-Process -FilePath $installer -ArgumentList "/auto" -Wait -PassThru
-          if ($process.ExitCode -ne 0) { throw "MetaTrader installer failed with code $($process.ExitCode)." }
           $terminal = $env:MT5_TERMINAL_PATH
           if ([string]::IsNullOrWhiteSpace($terminal)) {
-            $terminal = Join-Path $env:ProgramFiles "MetaTrader 5\terminal64.exe"
+            $installDir = Join-Path $env:RUNNER_TEMP "MetaTrader5"
+            $terminal = Join-Path $installDir "terminal64.exe"
+            $args = "/auto /path:`"$installDir`""
+          } else {
+            $args = "/auto /path:`"$(Split-Path -Parent $terminal)`""
           }
+          $process = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
+          if ($process.ExitCode -ne 0) { throw "MetaTrader installer failed with code $($process.ExitCode)." }
           if (-not (Test-Path $terminal)) { throw "MT5 terminal not found at configured path." }
           "MT5_TERMINAL_PATH=$terminal" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
