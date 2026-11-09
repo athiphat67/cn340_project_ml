@@ -1,0 +1,23 @@
+{
+  "release": "master-1m-20261106",
+  "partial_date": "2026-11-06",
+  "symbols": ["ADVANC", "KBANK"],
+  "target_kind": "observed_m1_bar_proxy",
+  "sessions": {
+    "morning": {"cutoff": "09:29", "submit_before": "09:30", "entry": "10:00", "exit": "12:30"},
+    "afternoon": {"cutoff": "12:59", "submit_before": "13:00", "entry": "14:30", "exit": "16:30"}
+  },
+  "spectrogram": {"lookback": 96, "window": 32, "hop": 8, "max_gap": 2, "min_observed": 0.9},
+  "split_percent": [70, 75, 80, 85],
+  "training": {
+    "width": 12,
+    "dropout": 0.2,
+    "seeds": [42, 43],
+    "epochs": 8,
+    "batch_size": 128,
+    "learning_rate": 0.001,
+    "weight_decay": 0.01,
+    "normalization_floor": 0.000001,
+    "threshold": 0.5
+  }
+}
