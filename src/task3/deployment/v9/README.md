@@ -20,7 +20,7 @@ python live.py --inputs INPUT_DIR --round morning   --date 2026-11-10 --log pred
 python live.py --inputs INPUT_DIR --round afternoon --date 2026-11-10 --log predictions.jsonl   # หลัง 12:30 ก่อน 13:00
 ```
 
-แต่ละรอบได้ 1 บรรทัดต่อหุ้นใน `predictions.jsonl` มี `prediction` (ราคาทาย), `model` (หลักหรือสำรอง), `created_at`, `cutoff`, `on_time`,
+แต่ละรอบได้ 1 บรรทัดต่อหุ้นใน `predictions.jsonl` มี `prediction` (ราคาทาย ปัดเป็นช่องราคา tick ของ SET แล้ว เช่น 200–400 บาท ช่องละ 1.00 · ใช้ค่านี้ส่ง), `prediction_raw` (ค่าดิบจากโมเดลก่อนปัด), `model` (หลักหรือสำรอง), `created_at`, `cutoff`, `on_time`,
 `bundle_sha256`, `missing_for_primary` และ feature ทุกตัว ถ้าหุ้นตัวไหนข้อมูลไม่พอจะได้ `error` แทน แต่อีกตัวยังรันต่อ
 
 ### ข้อมูลที่ต้องวางใน `INPUT_DIR` (ตัวอย่างจริงอยู่ใน `inputs_example/` ของวันที่ 2026-08-31)

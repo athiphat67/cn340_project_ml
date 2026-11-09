@@ -107,7 +107,7 @@ def main(start: dt.date, example: dt.date) -> dict:
     expected = []
     for rnd in ("morning", "afternoon"):
         for r in LV.run(ex, rnd, example, None):
-            expected.append({k: r[k] for k in ("round", "symbol", "date", "model", "prediction", "features")})
+            expected.append({**{k: r[k] for k in ("round", "symbol", "date", "model", "features")}, "prediction": r["prediction_raw"]})
     (ex / "expected.json").write_text(json.dumps(expected, indent=1))
     out = {"days": len(days), "first": str(days[0]), "last": str(days[-1]), "runs": n, "max_abs_diff": worst,
            "models_used": models, "session_label_mismatches": len(src["session_mismatch"]),

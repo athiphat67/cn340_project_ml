@@ -149,7 +149,7 @@ def run(inputs: Path, rnd: str, day: dt.date, log: Path | None) -> list[dict]:
             if None in anchors.values():
                 raise ValueError(f"missing anchor {anchors}: need yesterday's official close (morning) or today's morning bars (afternoon)")
             res = P.predict({"round": rnd, "symbol": sym, "date": str(day), **anchors, "features": feats})
-            line.update(prediction=res["prediction"], model=res["model"], yhat=res["yhat"], anchor=res["anchor"],
+            line.update(prediction=res["prediction"], prediction_raw=res["prediction_raw"], model=res["model"], yhat=res["yhat"], anchor=res["anchor"],
                         target=res["target"], missing_for_primary=res.get("missing_for_primary", []), features=feats)
         except Exception as e:  # noqa: BLE001  one stock failing must not stop the other
             line.update(error=f"{type(e).__name__}: {e}")
@@ -178,7 +178,8 @@ def selftest() -> None:
         got = {r["symbol"]: r for r in run(HERE / "inputs_example", e["round"], dt.date.fromisoformat(e["date"]), None)}[e["symbol"]]
         assert "error" not in got, got
         assert got["model"] == e["model"], (e, got["model"])
-        assert abs(got["prediction"] - e["prediction"]) < 1e-9, (e, got["prediction"])
+        assert abs(got["prediction_raw"] - e["prediction"]) < 1e-9, (e, got["prediction_raw"])   # expected.json holds the raw value
+        assert got["prediction"] == P.to_tick(e["prediction"]), (e, got["prediction"])
         for k, v in e["features"].items():
             g = got["features"][k]
             assert (v is None and g is None) or (v is not None and g is not None and abs(g - v) < 1e-12), (e["round"], e["symbol"], k, v, g)
