@@ -95,6 +95,20 @@ class ProbeTests(unittest.TestCase):
         self.assertEqual(row['clock_mode'], 'broker-wall-bangkok')
         self.assertTrue(quality['fresh'])
 
+    def test_existing_session_still_refuses_non_demo_before_reading(self):
+        mt5 = Mock(ACCOUNT_TRADE_MODE_DEMO=0)
+        mt5.initialize.return_value = True
+        mt5.terminal_info.return_value = SimpleNamespace(connected=True)
+        mt5.account_info.return_value = SimpleNamespace(trade_mode=2)
+        with (patch.dict('sys.modules', {'MetaTrader5': mt5}),
+              patch.dict('os.environ', {}, clear=True),
+              patch('sys.argv', ['probe', '--existing-session']),
+              patch('builtins.print')):
+            self.assertEqual(main(), 1)
+        self.assertNotIn('login', mt5.initialize.call_args.kwargs)
+        mt5.copy_rates_from_pos.assert_not_called()
+        mt5.shutdown.assert_called_once()
+
     def test_demo_gate_and_unproven_collection_exit_unsuccessfully(self):
         for mode in (0, 2):
             with self.subTest(mode=mode), TemporaryDirectory() as directory:
