@@ -47,6 +47,8 @@ def read_predictions(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
                 if value:
                     if not re.fullmatch(r"[A-Za-z0-9_.-]{1,64}", value):
                         return 400, {"status": "error", "error": f"Invalid {key} filter"}
+                    if key == "task" and value not in {"task2", "task3"}:
+                        return 400, {"status": "error", "error": "Unsupported active task"}
                     history_filters[key] = value
             for key in ("issued_from", "issued_to"):
                 value = query.get(key, [""])[0]
@@ -72,6 +74,7 @@ def read_predictions(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
                 target_trade_date=selected, origin_trade_date=origin_date,
                 source=source, limit=500, include_audit=True,
             )
+            rows = [row for row in rows if row.get("task") in {"task2", "task3"}]
             has_more = False
     except (ValueError, TypeError):
         return 400, {"status": "error", "error": "Invalid prediction date"}
@@ -153,5 +156,11 @@ def read_predictions(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        status, payload = read_predictions(None, parse_qs(urlsplit(self.path).query))
+        query=parse_qs(urlsplit(self.path).query)
+        if any(key in query for key in ("contract_version","round")):
+            from api.rounds import read_rounds
+            view=query.get("view",["predictions"])[0]
+            status,payload=read_rounds(None,{**query,"view":[view]})
+        else:
+            status, payload = read_predictions(None, query)
         send_json(self, status, payload)

@@ -10,4 +10,5 @@ from src.live_fetcher.dashboard.catalog import dashboard_capabilities
 
 class handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
-        send_json(self, 200, dashboard_capabilities())
+        payload=dashboard_capabilities()
+        send_json(self, 200, payload)

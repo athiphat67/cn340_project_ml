@@ -250,7 +250,7 @@ class M5PredictionFlowTests(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertEqual(result["status_counts"], {"BLOCKED": 2})
 
-    def test_task1_and_task2_remain_blocked_without_release_features(self) -> None:
+    def test_task2_and_task3_remain_blocked_without_release_features(self) -> None:
         calls = []
         result = run_prediction_batch(
             FlowStorage(),
@@ -258,12 +258,12 @@ class M5PredictionFlowTests(unittest.TestCase):
             origin_trade_date=ORIGIN,
             calendar=self.calendar,
             providers={
-                ("task1", "intraday"): lambda context: calls.append(context),
+                ("task3", "intraday"): lambda context: calls.append(context),
                 ("task2", "next_day"): lambda context: calls.append(context),
             },
             dry_run=True,
             horizons=("intraday", "next_day"),
-            tasks=("task1", "task2"),
+            tasks=("task2", "task3"),
         )
         self.assertEqual(calls, [])
         self.assertEqual(result["status_counts"], {"BLOCKED": 8})
@@ -285,9 +285,9 @@ class M5PredictionFlowTests(unittest.TestCase):
                     dry_run=True,
                     input_source=source,
                 )
-                self.assertEqual(result["expected_slots"], 12)
-                self.assertEqual(result["rows_created"], 12)
-                self.assertEqual(result["status_counts"], {"BLOCKED": 12})
+                self.assertEqual(result["expected_slots"], 8)
+                self.assertEqual(result["rows_created"], 8)
+                self.assertEqual(result["status_counts"], {"BLOCKED": 8})
                 for row in result["predictions"]:
                     self.assertEqual(row["status"], "BLOCKED")
                     self.assertIsNone(row["prediction_value"])

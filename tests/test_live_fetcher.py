@@ -20,15 +20,16 @@ from src.live_fetcher.market_data.oanor_client import (
 )
 from src.live_fetcher.operations.server import Application, build_health, main
 from src.live_fetcher.market_data.source_adapters import OanorSourceAdapter, SourceBatch, SourceError, SourceObservation
-from src.live_fetcher.market_data.supabase_storage import StorageError, SupabaseStorage
+from src.live_fetcher.market_data.supabase_storage import IncompleteStorageRead, StorageError, SupabaseStorage
 
 
 THAI = ZoneInfo("Asia/Bangkok")
 
 
 class FakeResponse:
-    def __init__(self, payload: dict | bytes) -> None:
+    def __init__(self, payload: dict | bytes, headers: dict[str, str] | None = None) -> None:
         self.body = payload if isinstance(payload, bytes) else json.dumps(payload).encode()
+        self.headers = headers or {}
 
     def __enter__(self) -> "FakeResponse":
         return self
@@ -317,6 +318,53 @@ class OanorTests(unittest.TestCase):
 
 
 class SupabaseStorageTests(unittest.TestCase):
+    def test_batch_e_mt5_read_is_dataset_scoped_and_requires_complete_pagination(self) -> None:
+        requests = []
+        dataset = "a" * 64
+        row = {"dataset_id": dataset, "symbol": "ADVANC", "interval": "1m", "timestamp": "2026-11-06T03:00:00Z"}
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            query = parse_qs(urlparse(request.full_url).query)
+            offset = int(query["offset"][0])
+            return FakeResponse([row] if offset == 0 else [], {"Content-Range": "0-0/1" if offset == 0 else "*/0"})
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        result = storage.batch_e_mt5_bars(dataset, ("ADVANC",), "2026-11-06", "2026-11-06",
+                                          intervals=("1m",), include_imputed=False)
+        self.assertEqual(result, [row])
+        query = parse_qs(urlparse(requests[0].full_url).query)
+        self.assertEqual(query["dataset_id"], [f"eq.{dataset}"])
+        self.assertEqual(query["symbol"], ["in.(ADVANC)"])
+        self.assertEqual(query["interval"], ["in.(1m)"])
+        self.assertEqual(query["is_imputed"], ["eq.false"])
+        self.assertEqual(requests[0].get_header("Prefer"), "count=exact")
+        with self.assertRaises(ValueError):
+            storage.batch_e_mt5_bars("latest", ("ADVANC",), "2026-11-06", "2026-11-06")
+
+    def test_batch_e_mt5_rejects_unverifiable_pagination(self) -> None:
+        row = {"dataset_id": "a" * 64, "symbol": "ADVANC", "interval": "1m", "timestamp": "2026-11-06T03:00:00Z"}
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret",
+                                  opener=lambda *_args, **_kwargs: FakeResponse([row]))
+        with self.assertRaises(IncompleteStorageRead):
+            storage.batch_e_mt5_bars("a" * 64, ("ADVANC",), "2026-11-06", "2026-11-06", intervals=("1m",))
+
+    def test_yahoo_external_daily_read_is_explicit_and_date_bounded(self) -> None:
+        requests = []
+
+        def opener(request, **_kwargs):
+            requests.append(request)
+            return FakeResponse(b"[]", {"Content-Range": "*/0"})
+
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret", opener=opener)
+        self.assertEqual(storage.yahoo_external_daily_rows(("^GSPC", "THB=X"), "2026-10-01", "2026-11-06"), [])
+        query = parse_qs(urlparse(requests[0].full_url).query)
+        self.assertEqual(query["symbol"], ["in.(^GSPC,THB=X)"])
+        self.assertEqual(query["trade_date"], ["gte.2026-10-01", "lte.2026-11-06"])
+        self.assertEqual(query["order"], ["symbol.asc,trade_date.asc"])
+        with self.assertRaises(ValueError):
+            storage.yahoo_external_daily_rows(("^GSPC", "BAD"), "2026-10-01", "2026-11-06")
+
     def test_daily_market_history_is_source_isolated_and_range_bounded(self) -> None:
         requests = []
 

@@ -16,6 +16,16 @@ from src.live_fetcher.prediction.prediction_schedule import load_round_policy, r
 from src.live_fetcher.prediction.trading_calendar import CalendarError
 
 
+def _instant(value):
+    if not isinstance(value, str):
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo is not None and parsed.utcoffset() is not None else None
+
+
 def read_rounds(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
     policy=load_round_policy()
     contract=query.get("contract_version",[policy.contract_version])[0]
@@ -78,10 +88,13 @@ def read_rounds(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
         outcomes=storage.complete_prediction_round_read(storage.prediction_round_outcomes,
             identity=lambda row:(row.get("contract_version"),row.get("trade_date"),row.get("symbol"),row.get("task"),row.get("round")),**filters)
         keys={(r["contract_version"],r["trade_date"],r["symbol"],r["task"],r["round"]):r for r in rows}
+        registry=build_batch_e_registry(policy)
         for slot in slots:
             key=(contract,selected,slot.symbol,slot.task,slot.round)
             if (symbol and slot.symbol!=symbol) or (task and slot.task!=task) or (round_name and slot.round!=round_name): continue
-            keys.setdefault(key,{**slot.as_dict(),"readiness_state":"PENDING_HANDOFF","readiness_reason":"model_handoff_missing"})
+            if key not in keys:
+                ready=registry.resolve(slot,policy)
+                keys[key]={**slot.as_dict(),"readiness_state":ready.state.value,"readiness_reason":ready.reason}
         latest={}
         for attempt in attempts:
             key=tuple(attempt[name] for name in ("contract_version","trade_date","symbol","task","round"))
@@ -93,19 +106,50 @@ def read_rounds(storage, query: dict[str, list[str]]) -> tuple[int, dict]:
         for key,row in keys.items():
             if symbol and key[2]!=symbol or task and key[3]!=task or round_name and key[4]!=round_name: continue
             attempt=latest.get(key); prediction_attempt=canonical.get(key); outcome=actual.get(key)
+            audit=attempt.get("audit") if attempt and isinstance(attempt.get("audit"),dict) else {}
+            warning=(audit.get("input_reason") or attempt.get("input_reason")) if attempt else None
             degraded = bool(attempt and attempt.get("execution_status") == "SUCCEEDED"
-                and str(attempt.get("input_reason") or "").startswith("authorized_incomplete_inputs:"))
-            display_attempt = prediction_attempt or (attempt if degraded else None)
+                and str(warning or "").startswith("authorized_incomplete_inputs:"))
+            deadline=_instant(attempt.get("deadline_at")) if attempt else _instant(row.get("deadline_at"))
+            issued=_instant(attempt.get("issued_at")) if attempt else None
+            saved_at=_instant(attempt.get("created_at")) if attempt else None
+            has_output=bool(attempt and attempt.get("execution_status")=="SUCCEEDED"
+                and ((key[3]=="task2" and attempt.get("prediction_label") in {"Up","Not Up"})
+                     or (key[3]=="task3" and attempt.get("predicted_close") is not None)))
+            is_late=bool(has_output and deadline and saved_at and (saved_at>=deadline or issued is None or issued>=deadline))
+            is_recovered=bool(attempt and attempt.get("execution_mode")=="MANUAL_RECOVERY")
+            display_attempt = prediction_attempt or (attempt if has_output and (degraded or is_late or is_recovered) else None)
             prediction=None
             if display_attempt:
                 prediction=({"label":display_attempt["prediction_label"],"probability_up":display_attempt.get("probability_up")}
                     if key[3]=="task2" else {"predicted_close":display_attempt["predicted_close"]})
+            now=datetime.now(ZoneInfo("Asia/Bangkok"))
+            inference_start=_instant(row.get("inference_start_at"))
+            persistence_status=("NOT_DUE" if attempt is None and inference_start and now<inference_start else
+                "UNCONFIRMED" if attempt is None else
+                "CONFIRMED_LATE" if is_late else "CONFIRMED" if saved_at is not None else "UNKNOWN")
+            deadline_status=("LATE" if is_late else "ON_TIME" if has_output and saved_at is not None else
+                "MISSED" if now>=deadline else "OPEN") if deadline else "UNKNOWN"
             _,outcome_reason=validate_round_outcome(outcome,policy=policy) if outcome else (None,"actual_missing")
+            if degraded:
+                eligibility="degraded_input_excluded"
+            elif is_late:
+                eligibility="late_prediction_excluded"
+            elif outcome_reason:
+                eligibility=outcome_reason
+            else:
+                eligibility="ELIGIBLE" if prediction_attempt else "prediction_missing"
             records.append({**row,"latest_attempt":attempt,"prediction_attempt":prediction_attempt,"prediction":
-                prediction,"input_quality":"DEGRADED" if degraded else "READY" if prediction_attempt else None,
-                "input_warning":attempt.get("input_reason") if degraded else None,
-                "outcome":outcome,"evaluation_eligibility":("degraded_input_excluded" if degraded else
-                outcome_reason or ("ELIGIBLE" if prediction_attempt else "prediction_missing"))})
+                prediction,"model_readiness":row.get("readiness_state"),
+                "input_state":attempt.get("input_state") if attempt else "NOT_CHECKED" if persistence_status=="NOT_DUE" else "UNKNOWN",
+                "inference_status":attempt.get("execution_status") if attempt else "NOT_DUE" if persistence_status=="NOT_DUE" else "UNKNOWN",
+                "persistence_status":persistence_status,"deadline_status":deadline_status,
+                "result_status":"RECOVERED_LATE" if is_recovered and is_late else
+                    "RECOVERED" if is_recovered else "LATE" if is_late else
+                    "DEGRADED" if degraded else "ON_TIME" if prediction_attempt else "UNCONFIRMED" if attempt is None else "UNRESOLVED",
+                "input_quality":"DEGRADED" if degraded else "READY" if prediction_attempt else None,
+                "input_warning":warning if degraded else None,
+                "outcome":outcome,"evaluation_eligibility":eligibility})
         records.sort(key=lambda row:(row["round"],row["task"],row["symbol"]))
         start=(page-1)*size
         return 200,{"status":"ok","contract_version":contract,"date":selected,"slots":records[start:start+size],

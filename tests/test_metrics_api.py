@@ -16,7 +16,7 @@ from src.live_fetcher.market_data.supabase_storage import (
 )
 
 
-def prediction(task, value, *, revision=1, model="model-v1", revision_no=None, source="settrade_web", target="2026-10-16", origin="2026-10-16", horizon="intraday", created=None, status="PREDICTED", quality="healthy", method="peer_model", fallback=False, audit_status="PASS", execution="LIVE"):
+def prediction(task, value, *, revision=1, model="model-v1", revision_no=None, source="settrade_web", target="2026-10-15", origin="2026-10-15", horizon="intraday", created=None, status="PREDICTED", quality="healthy", method="peer_model", fallback=False, audit_status="PASS", execution="LIVE"):
     slot = slot_for(source=source, task=task, horizon=horizon, symbol="ADVANC", origin=date.fromisoformat(origin), calendar=load_calendar())
     issued = slot.scheduled_at + timedelta(seconds=revision % 20)
     created_at = issued + timedelta(seconds=20)
@@ -28,7 +28,7 @@ def prediction(task, value, *, revision=1, model="model-v1", revision_no=None, s
         "created_at": created or created_at.isoformat(),
         "model_version": model, "prediction_source": method, "status": status,
         "input_quality": quality, "input_quality_details": {"execution_mode": execution},
-        "prediction_label": value if task in {"task1", "task2"} else None,
+        "prediction_label": value if task == "task2" else None,
         "prediction_value": value if task == "task3" else None,
         "fallback_reason": None,
         "prediction_audit": {"quality_status": audit_status, "fallback_used": fallback, "deadline_met": True},
@@ -64,28 +64,27 @@ class Storage:
 class MetricsApiTests(unittest.TestCase):
     def setUp(self):
         self.outcomes = [{
-            "symbol": "ADVANC", "trade_date": "2026-10-16", "close": "10.10",
+            "symbol": "ADVANC", "trade_date": "2026-10-15", "close": "10.10",
             "previous_close": "10.00", "source": "set_web_daily",
         }]
-        self.predictions = [prediction("task1", "Odd"), prediction("task2", "Up"), prediction("task3", 9.5)]
+        self.predictions = [prediction("task2", "Up"), prediction("task3", 9.5)]
 
     def test_metrics_match_verified_outcomes_and_report_task_specific_metrics(self):
         storage = Storage(self.outcomes, self.predictions)
         status, payload = read_metrics(storage, {"days": ["30"]}, today=date(2026, 10, 17))
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "available")
-        self.assertEqual(payload["matched_slots"], 3)
+        self.assertEqual(payload["matched_slots"], 2)
         self.assertEqual(storage.query, {"target_from": None, "target_to": None})
         self.assertEqual(payload["window"]["days"], 30)
         self.assertTrue(payload["complete"])
         by_task = {row["task"]: row for row in payload["groups"]}
-        self.assertEqual(by_task["task1"]["accuracy"], 1.0)
         self.assertEqual(by_task["task2"]["accuracy"], 1.0)
-        self.assertIsNone(by_task["task1"]["f1_macro"])
-        self.assertEqual(by_task["task1"]["f1_by_class"], {"Even": None, "Odd": 1.0})
-        self.assertEqual(by_task["task1"]["support_by_class"], {"Even": 0, "Odd": 1})
-        self.assertEqual(by_task["task1"]["confusion_matrix"], {
-            "labels": ["Even", "Odd"], "rows_are": "actual", "columns_are": "predicted", "values": [[0, 0], [0, 1]],
+        self.assertIsNone(by_task["task2"]["f1_macro"])
+        self.assertEqual(by_task["task2"]["f1_by_class"], {"Not Up": None, "Up": 1.0})
+        self.assertEqual(by_task["task2"]["support_by_class"], {"Not Up": 0, "Up": 1})
+        self.assertEqual(by_task["task2"]["confusion_matrix"], {
+            "labels": ["Not Up", "Up"], "rows_are": "actual", "columns_are": "predicted", "values": [[0, 0], [0, 1]],
         })
         self.assertAlmostEqual(by_task["task3"]["mae"], 0.6)
         self.assertAlmostEqual(by_task["task3"]["rmse"], 0.6)
@@ -95,32 +94,32 @@ class MetricsApiTests(unittest.TestCase):
         json.dumps(payload, allow_nan=False)
 
     def test_original_recorded_revision_counts_once(self):
-        old = prediction("task1", "Even", revision=1)
-        latest = prediction("task1", "Odd", revision=2)
+        old = prediction("task2", "Up", revision=1)
+        latest = prediction("task2", "Not Up", revision=2)
         status, payload = read_metrics(Storage(self.outcomes, [old, latest]), {"days": ["30"]}, today=date(2026, 10, 17))
         self.assertEqual(status, 200)
         self.assertEqual(payload["matched_slots"], 1)
-        self.assertEqual(payload["groups"][0]["accuracy"], 0.0)
+        self.assertEqual(payload["groups"][0]["accuracy"], 1.0)
 
     def test_healthy_later_revision_cannot_rescue_ineligible_original(self):
-        old = prediction("task1", "Odd", revision=1, status="PREDICTED_DEGRADED", quality="degraded", audit_status="DEGRADED")
-        latest = prediction("task1", "Odd", revision=2)
+        old = prediction("task2", "Up", revision=1, status="PREDICTED_DEGRADED", quality="degraded", audit_status="DEGRADED")
+        latest = prediction("task2", "Up", revision=2)
         status, payload = read_metrics(Storage(self.outcomes, [old, latest]), {"days": ["30"]}, today=date(2026, 10, 17))
         self.assertEqual(status, 200)
         self.assertEqual(payload["status"], "unavailable")
         self.assertEqual(payload["groups"], [])
 
     def test_origin_date_is_part_of_prediction_revision_identity(self):
-        first = prediction("task1", "Odd", target="2026-10-15", origin="2026-10-15")
-        second = prediction("task1", "Odd", target="2026-10-16", origin="2026-10-16")
-        outcomes = [*self.outcomes, {**self.outcomes[0], "trade_date": "2026-10-15"}]
+        first = prediction("task2", "Up", target="2026-10-14", origin="2026-10-14")
+        second = prediction("task2", "Up", target="2026-10-15", origin="2026-10-15")
+        outcomes = [*self.outcomes, {**self.outcomes[0], "trade_date": "2026-10-14"}]
         status, payload = read_metrics(Storage(outcomes, [first, second]), {"days": ["30"]}, today=date(2026, 10, 17))
         self.assertEqual(status, 200)
         self.assertEqual(payload["matched_slots"], 2)
 
     def test_custom_range_cannot_hide_original_with_wrong_stored_target(self):
-        original = prediction("task1", "Odd", revision=1, target="2026-10-15")
-        correction = prediction("task1", "Odd", revision=2, target="2026-10-16",
+        original = prediction("task2", "Up", revision=1, target="2026-10-14", origin="2026-10-14")
+        correction = prediction("task2", "Up", revision=2, target="2026-10-15", origin="2026-10-15",
                                 created="2026-10-16T15:50:00+07:00", model="different-model")
         status, payload = read_metrics(
             Storage(self.outcomes, [correction, original]),
@@ -141,7 +140,7 @@ class MetricsApiTests(unittest.TestCase):
         self.assertEqual(payload["matched_slots"], 0)
 
     def test_missing_actuals_and_ineligible_predictions_stay_unavailable(self):
-        blocked = prediction("task1", "Odd")
+        blocked = prediction("task2", "Up")
         blocked["status"] = "BLOCKED"
         status, payload = read_metrics(Storage(self.outcomes, [blocked]), {"days": ["30"]}, today=date(2026, 10, 17))
         self.assertEqual(status, 200)
@@ -156,25 +155,25 @@ class MetricsApiTests(unittest.TestCase):
             Storage([outcome], self.predictions), {"days": ["30"]}, today=date(2026, 10, 17),
         )
         self.assertEqual(status, 200)
-        self.assertEqual(payload["matched_slots"], 2)
-        self.assertEqual({group["task"] for group in payload["groups"]}, {"task1", "task3"})
+        self.assertEqual(payload["matched_slots"], 1)
+        self.assertEqual({group["task"] for group in payload["groups"]}, {"task3"})
 
     def test_paged_canonical_detail_is_stable_and_reconciles_with_aggregates(self):
-        rows = [prediction("task1", "Odd"), prediction("task2", "Up"), prediction("task3", 9.5)]
+        rows = [prediction("task2", "Up"), prediction("task3", 9.5)]
         storage = Storage(self.outcomes, rows)
-        _, first = read_metrics(storage, {"page_size": ["2"]}, today=date(2026, 10, 17))
-        _, second = read_metrics(storage, {"page": ["2"], "page_size": ["2"]}, today=date(2026, 10, 17))
-        self.assertEqual(first["detail_ledger_total"], 3)
+        _, first = read_metrics(storage, {"page_size": ["1"]}, today=date(2026, 10, 17))
+        _, second = read_metrics(storage, {"page": ["2"], "page_size": ["1"]}, today=date(2026, 10, 17))
+        self.assertEqual(first["detail_ledger_total"], 2)
         self.assertEqual(first["detail_scored_total"], first["matched_slots"])
         self.assertEqual(sum(group["n"] for group in first["groups"]), first["matched_slots"])
         first_ids = [row.get("prediction_id") for row in first["detail_pagination"]["rows"]]
         second_ids = [row.get("prediction_id") for row in second["detail_pagination"]["rows"]]
-        self.assertEqual(len(first_ids), 2)
+        self.assertEqual(len(first_ids), 1)
         self.assertEqual(len(second_ids), 1)
         self.assertFalse(set(first_ids) & set(second_ids))
         self.assertTrue(first["delivery_verified"] is False)
         self.assertEqual(first["persistence_evidence"], "on_time_persisted_record_only")
-        self.assertEqual(first["read_counts"], {"prediction_rows": 3, "outcome_rows": 1})
+        self.assertEqual(first["read_counts"], {"prediction_rows": 2, "outcome_rows": 1})
         self.assertEqual(len(first["groups"][0]["scored_samples"]), first["groups"][0]["n"])
         self.assertEqual(first["groups"][0]["series"][-1]["n"], first["groups"][0]["n"])
         self.assertIn("model-v1", first["filter_options"]["models"])
@@ -344,7 +343,7 @@ class SupabasePaginationTests(unittest.TestCase):
         first_day = today - timedelta(days=1)
         calendar = load_calendar()
         trading_dates = []
-        while len(trading_dates) < 102:
+        while len(trading_dates) < 151:
             if calendar.is_trading_day(first_day):
                 trading_dates.append(first_day)
             first_day -= timedelta(days=1)
@@ -352,9 +351,9 @@ class SupabasePaginationTests(unittest.TestCase):
         actuals, predictions = [], []
         unique_actuals = set()
         for index in range(601):
-            origin_day = trading_dates[index // 6]
-            task = ("task1", "task2", "task3")[(index % 6) // 2]
-            horizon = ("intraday", "next_day")[index % 2]
+            origin_day = trading_dates[index // 4]
+            task = ("task2", "task2", "task3", "task3")[index % 4]
+            horizon = ("intraday", "next_day")[(index % 4) % 2]
             slot = slot_for(source="settrade_web", task=task, horizon=horizon, symbol="ADVANC",
                             origin=origin_day, calendar=calendar)
             trade_date = slot.target_trade_date.isoformat()
@@ -362,7 +361,7 @@ class SupabasePaginationTests(unittest.TestCase):
                 actuals.append({"symbol": "ADVANC", "trade_date": trade_date, "close": "10.10",
                                 "previous_close": "10.00", "source": "set_web_daily"})
                 unique_actuals.add(trade_date)
-            predictions.append(prediction(task, "Odd" if task == "task1" else "Up" if task == "task2" else 9.5,
+            predictions.append(prediction(task, "Up" if task == "task2" else 9.5,
                                           revision=index, target=trade_date, origin=origin_day.isoformat(),
                                           horizon=horizon))
         storage, _ = self._storage({"predictions": predictions, "daily_outcomes": actuals}, cap=97)

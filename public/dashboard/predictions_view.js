@@ -2,12 +2,12 @@ import { text, num, sourceThai, predictionSourceThai, taskThai, horizonThai, pre
 import { symbolIdentity } from './symbol_identity.js';
 
 const HORIZONS = ['intraday', 'next_day'];
-const TASK_ORDER = { task1: 1, task2: 2, task3: 3 };
+const TASK_ORDER = { task2: 2, task3: 3 };
 
 function predictionOutcomeClass(task, label){
   const outcome = String(label || '').trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
-  if (task === 'task1' && outcome === 'even' || task === 'task2' && outcome === 'up') return 'outcome-positive';
-  if (task === 'task1' && outcome === 'odd' || task === 'task2' && outcome === 'not up') return 'outcome-negative';
+  if (task === 'task2' && outcome === 'up') return 'outcome-positive';
+  if (task === 'task2' && outcome === 'not up') return 'outcome-negative';
   return 'outcome-neutral';
 }
 
@@ -24,6 +24,7 @@ function issueDateKey(row){
 function groupPredictionHistoryBySymbolDate(records, sort='desc'){
   const groups = new Map();
   for (const row of records) {
+    if (!Object.hasOwn(TASK_ORDER, row.task)) continue;
     const symbol = row.symbol || 'Unknown symbol';
     const date = issueDateKey(row);
     const key = `${symbol}\u0000${date}`;

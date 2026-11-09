@@ -27,19 +27,9 @@ class PredictionAdapterTests(unittest.TestCase):
         self.assertTrue(release.strict_before_1600)
         self.assertEqual(release.model_version, "task3-v5.3-next-day-b0")
 
-    def test_task1_uses_probability_odd(self) -> None:
-        row, audit = prediction_and_audit(
-            "task1", "intraday",
-            {"symbol": "KBANK", "predicted_label": "Odd", "probability_odd": 0.6},
-            **TIMING,
-        )
-        self.assertEqual(row["prediction_label"], "Odd")
-        self.assertEqual(row["prediction_probability"], 0.6)
-        self.assertIsNone(row["prediction_value"])
-        self.assertEqual(row["status"], "PREDICTED")
-        self.assertEqual(row["prediction_source"], "peer_model")
-        self.assertEqual(row["input_quality"], "healthy")
-        self.assertEqual(audit["quality_status"], "PASS")
+    def test_retired_task1_is_rejected(self) -> None:
+        with self.assertRaisesRegex(PredictionAdapterError, "unsupported task horizon"):
+            prediction_and_audit("task1", "intraday", {}, **TIMING)
 
     def test_task2_pre_deadline_is_explicitly_degraded(self) -> None:
         with self.assertRaisesRegex(PredictionAdapterError, "artifact is unavailable"):
@@ -71,17 +61,6 @@ class PredictionAdapterTests(unittest.TestCase):
                 {"symbol": "KBANK", "predicted_close": 170.5},
                 **TIMING,
             )
-
-    def test_missing_task1_next_day_artifact_is_blocked(self) -> None:
-        row, audit = blocked_prediction_and_audit(
-            "task1", "next_day", "KBANK",
-            **TIMING,
-            error_message="Frozen Task 1 next-day artifact was not supplied",
-        )
-        self.assertEqual(row["status"], "BLOCKED")
-        self.assertNotIn("prediction_label", row)
-        self.assertEqual(audit["quality_status"], "FAILED")
-
 
 if __name__ == "__main__":
     unittest.main()

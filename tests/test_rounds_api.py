@@ -45,6 +45,16 @@ def test_readiness_exposes_registered_adapters_without_claiming_input_readiness(
                and row["prediction"] is None for row in payload["readiness"])
 
 
+def test_unstarted_slots_are_ready_but_not_pending_handoff_or_persisted():
+    status,payload=read_rounds(fixture_storage(),{"date":["2026-11-09"]})
+    assert status==200 and len(payload["slots"])==8
+    assert all(row["model_readiness"]=="READY" and row["input_state"] in {"NOT_CHECKED","UNKNOWN"}
+               and row["inference_status"] in {"NOT_DUE","UNKNOWN"}
+               and row["persistence_status"] in {"NOT_DUE","UNCONFIRMED"}
+               for row in payload["slots"])
+    assert all(row["readiness_state"]!="PENDING_HANDOFF" for row in payload["slots"])
+
+
 def test_slots_merge_attempts_and_actuals_by_full_contract_identity():
     store=fixture_storage();policy=load_round_policy();slot=next(item for item in round_slots_for_date(date(2026,11,9))
         if item.task=="task2" and item.round=="morning" and item.symbol=="ADVANC")
@@ -84,7 +94,9 @@ def test_slot_result_requires_ready_live_persistence_before_deadline():
     assert status==200 and payload["slots"][0]["prediction"]=={"label":"Up","probability_up":.7}
     store.attempts=[{**base,"created_at":"2026-11-09T09:30:00+07:00"}]
     status,payload=read_rounds(store,query)
-    assert status==200 and payload["slots"][0]["prediction"] is None
+    assert status==200 and payload["slots"][0]["prediction"]=={"label":"Up","probability_up":.7}
+    assert payload["slots"][0]["persistence_status"]=="CONFIRMED_LATE"
+    assert payload["slots"][0]["evaluation_eligibility"]=="late_prediction_excluded"
 
 
 def test_authorized_degraded_task3_output_is_visible_but_excluded_from_metrics():
@@ -95,7 +107,8 @@ def test_authorized_degraded_task3_output_is_visible_but_excluded_from_metrics()
     row={**key,"attempt_id":"degraded-t3","revision_no":0,"execution_status":"SUCCEEDED",
         "release_state":"READY","release_id":"task3-v9-prereg-2026-11-09","input_state":"READY",
         "execution_mode":"LIVE","prediction_label":None,"probability_up":None,"predicted_close":338.67,
-        "input_reason":"authorized_incomplete_inputs: XD ledger unverified",
+        "audit":{"input_reason":"authorized_incomplete_inputs: XD ledger unverified",
+                 "coverage":[],"source_provenance":[]},
         "issued_at":"2026-11-09T09:22:20+07:00","created_at":"2026-11-09T09:22:21+07:00",
         "deadline_at":slot.deadline_at.isoformat()}
     store.attempts=[row]
@@ -104,7 +117,27 @@ def test_authorized_degraded_task3_output_is_visible_but_excluded_from_metrics()
     assert status==200 and entry["prediction"]=={"predicted_close":338.67}
     assert entry["prediction_attempt"] is None and entry["input_quality"]=="DEGRADED"
     assert entry["evaluation_eligibility"]=="degraded_input_excluded"
+    assert entry["deadline_status"]=="ON_TIME"
+    assert entry["result_status"]=="DEGRADED"
+    assert entry["input_warning"]=="authorized_incomplete_inputs: XD ledger unverified"
     assert not canonical_round_attempts([row])[0]
+
+
+def test_recovered_prediction_keeps_generated_and_late_persistence_times():
+    store=fixture_storage();slot=next(item for item in round_slots_for_date(date(2026,11,9))
+        if item.task=="task3" and item.round=="morning" and item.symbol=="KBANK")
+    key=dict(zip(("contract_version","trade_date","symbol","task","round"),slot.identity))
+    store.attempts=[{**key,"attempt_id":"recovered","revision_no":0,"execution_status":"SUCCEEDED",
+        "release_state":"READY","release_id":"task3-v9","input_state":"READY",
+        "execution_mode":"MANUAL_RECOVERY","predicted_close":241.6373930864285,
+        "issued_at":"2026-11-09T09:29:05+07:00","created_at":"2026-11-09T09:30:37+07:00",
+        "deadline_at":slot.deadline_at.isoformat(),"audit":{}}]
+    code,payload=read_rounds(store,{"date":["2026-11-09"],"symbol":["KBANK"],"task":["task3"],"round":["morning"]})
+    row=payload["slots"][0]
+    assert code==200 and row["prediction"]=={"predicted_close":241.6373930864285}
+    assert row["result_status"]=="RECOVERED_LATE"
+    assert row["persistence_status"]=="CONFIRMED_LATE" and row["deadline_status"]=="LATE"
+    assert row["evaluation_eligibility"]=="late_prediction_excluded"
 
 
 def test_api_failure_on_incomplete_pagination_is_unavailable():
@@ -127,6 +160,43 @@ def test_rpc_uses_one_endpoint_and_exact_request_envelope():
     assert urlparse(requests[0].full_url).path.endswith("/rpc/record_prediction_round_attempt")
     assert json.loads(requests[0].data)=={"p_request":request}
     assert requests[0].method=="POST"
+
+
+def test_kbank_scale_audit_rpc_logs_serialized_bytes_and_response_timing(caplog):
+    from tests.test_prediction_contract import Response
+    from uuid import uuid4
+
+    request={"request_key":str(uuid4()),"attempt_id":str(uuid4()),
+        "slot":{"contract_version":"cn340-two-round-v1","trade_date":"2026-11-09",
+            "symbol":"KBANK","task":"task3","round":"morning"},
+        "attempt":{"audit":{"coverage":[],"source_provenance":[{
+            "source":"synthetic-test","symbol":"KBANK","received_at":"2026-11-09T09:00:00+07:00",
+            "ingested_at":"2026-11-09T09:00:01+07:00","content_hash":"a"*64,
+            "revision_id":"synthetic-test","revision_no":0} for _ in range(37827)]}}}
+    sent=[]
+    def opener(req,**kwargs):
+        sent.append(req.data)
+        response=Response(json.dumps({"request_key":request["request_key"]}).encode())
+        response.headers={"Server-Timing":"postgres;dur=12.4"}
+        return response
+    with caplog.at_level("INFO"):
+        storage(opener).record_prediction_round_attempt(request)
+    assert len(sent[0])>5_000_000
+    assert f"request_bytes={len(sent[0])}" in caplog.text
+    assert "response_bytes=" in caplog.text
+    assert "server_timing=postgres;dur=12.4" in caplog.text
+
+
+def test_rpc_timeout_log_identifies_uncertain_network_failure(caplog):
+    request={"request_key":"00000000-0000-0000-0000-000000000001",
+        "attempt_id":"00000000-0000-0000-0000-000000000002",
+        "slot":{"trade_date":"2026-11-09","symbol":"KBANK","task":"task3","round":"morning"},
+        "attempt":{"issued_at":"2026-11-09T09:29:05+07:00"}}
+    def timeout(*_args,**_kwargs): raise TimeoutError("fixture")
+    with caplog.at_level("WARNING"),pytest.raises(StorageError):
+        storage(timeout).record_prediction_round_attempt(request)
+    assert "outcome=unknown" in caplog.text
+    assert "failure=Supabase network error: TimeoutError" in caplog.text
 
 
 @pytest.mark.parametrize("name,value",[("prediction_round_slots",[]),("prediction_round_attempts",[]),("prediction_round_outcomes",[])])

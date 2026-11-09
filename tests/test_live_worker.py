@@ -3,13 +3,14 @@ from __future__ import annotations
 from datetime import datetime
 import os
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from zoneinfo import ZoneInfo
 
 from src.live_fetcher.operations.runtime import missing_environment
 from src.live_fetcher.prediction.prediction_runner import observe_prediction_slots
 from src.live_fetcher.prediction.trading_calendar import load_calendar
 from src.live_fetcher.operations.worker import tick
+from src.live_fetcher.operations.server import Application
 
 
 THAI = ZoneInfo("Asia/Bangkok")
@@ -23,6 +24,43 @@ class WorkerTests(unittest.TestCase):
         }):
             self.assertEqual(missing_environment(require_endpoint_secret=False), [])
             self.assertIn("FETCH_ENDPOINT_SECRET is missing", missing_environment())
+
+    def test_http_prediction_endpoints_cannot_dispatch_two_round_runtime(self) -> None:
+        from api.predict import handler
+
+        request = object.__new__(handler)
+        request.headers = {"x-fetch-secret": "fixture-secret"}
+        action = Mock()
+        with patch.dict(os.environ, {"FETCH_ENDPOINT_SECRET": "fixture-secret"}), \
+                patch("api.predict.two_round_runtime_enabled", return_value=True), \
+                patch("api.predict.run_predict", action), patch("api.predict.send_json") as response:
+            request.do_POST()
+        action.assert_not_called()
+        self.assertEqual(response.call_args.args[1:3], (503, {
+            "status": "disabled",
+            "error": "Two-round predictions require the persistent worker",
+        }))
+
+        application = Application(object(), None, "fixture-secret", predict_action=action)
+        with patch("src.live_fetcher.operations.runtime.two_round_runtime_enabled", return_value=True):
+            status, _, body = application.handle("POST", "/predict", {"x-fetch-secret": "fixture-secret"})
+        self.assertEqual(status, 503)
+        self.assertIn(b"persistent worker", body)
+        action.assert_not_called()
+
+    def test_http_clock_cannot_dispatch_two_round_runtime(self) -> None:
+        from api.clock import handler
+
+        request = object.__new__(handler)
+        request.headers = {"x-fetch-secret": "fixture-secret"}
+        action = Mock()
+        with patch.dict(os.environ, {"FETCH_ENDPOINT_SECRET": "fixture-secret"}), \
+                patch("api.clock.two_round_runtime_enabled", return_value=True), \
+                patch("api.clock.tick", action), patch("api.clock.send_json") as response:
+            request.do_POST()
+        action.assert_not_called()
+        self.assertEqual(response.call_args.args[1], 503)
+        self.assertIn("persistent worker", response.call_args.args[2]["error"])
 
     def test_market_day_prediction_jobs(self) -> None:
         completed: set[str] = set()
@@ -38,14 +76,13 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(report["status"], "ok")
         tick(datetime(2026, 9, 28, 15, 56, 5, tzinfo=THAI), completed,
              predict=predict)
-        self.assertEqual(predicted, [(("intraday",), ("task1",)),
-                                     (("intraday",), ("task2",))])
+        self.assertEqual(predicted, [(("intraday",), ("task2",))])
         tick(datetime(2026, 9, 28, 15, 59, tzinfo=THAI), completed,
              predict=predict)
         tick(datetime(2026, 9, 28, 17, 0, tzinfo=THAI), completed,
              predict=predict)
         self.assertEqual(predicted[-2:], [(("intraday",), ("task3",)),
-                                          (("next_day",), ("task1", "task2", "task3"))])
+                                          (("next_day",), ("task2", "task3"))])
 
     def test_closed_day_does_not_predict(self) -> None:
         calls: list[str] = []
@@ -57,7 +94,7 @@ class WorkerTests(unittest.TestCase):
     def test_worker_exposes_missed_slots_from_later_manifest_without_writing_rows(self) -> None:
         manifest = {
             "target_trade_date": "2026-09-28",
-            "expected_slots": 12,
+            "expected_slots": 8,
             "observation_only": True,
             "slots": [{"state": "MISSED", "task": "task3", "symbol": "KBANK"}],
         }
@@ -75,7 +112,7 @@ class WorkerTests(unittest.TestCase):
             datetime(2026, 9, 28, 17, 0, tzinfo=THAI), set(),
             predict=predict,
         )
-        self.assertEqual(calls, [(("next_day",), ("task1", "task2", "task3"))])
+        self.assertEqual(calls, [(("next_day",), ("task2", "task3"))])
         self.assertEqual(report["slot_manifest"], [manifest])
         self.assertEqual(report["missed_slots"], manifest["slots"])
 
@@ -113,7 +150,7 @@ class WorkerTests(unittest.TestCase):
         self.assertEqual(third["slot_manifest"][0]["slot_manifest_observed_at"], "2026-09-28T17:01:00+07:00")
 
     def test_fresh_observation_replaces_stale_dates_at_day_rollover(self) -> None:
-        stale = {"target_trade_date": "2026-09-22", "expected_slots": 12,
+        stale = {"target_trade_date": "2026-09-22", "expected_slots": 8,
                  "slots": [{"state": "MISSED"}],
                  "slot_manifest_observed_at": "2026-09-22T17:00:00+07:00"}
         cache = {"2026-09-22": stale}
@@ -122,7 +159,7 @@ class WorkerTests(unittest.TestCase):
 
         def observe(*, now):
             return {"slot_manifest": [
-                {"target_trade_date": target, "expected_slots": 12,
+                {"target_trade_date": target, "expected_slots": 8,
                  "slots": [], "slot_manifest_observed_at": now.isoformat()}
                 for target in fresh_dates
             ]}

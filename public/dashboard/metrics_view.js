@@ -90,7 +90,7 @@ function renderTrend(group, mount) {
   const classification = group.task !== 'task3';
   const lines = classification
     ? [['Accuracy', 'accuracy', 'var(--chart-up)'], ['Balanced accuracy', 'balanced_accuracy', 'var(--chart-down)'],
-      [group.task === 'task1' ? 'F1 Odd' : 'F1 Up', 'f1_positive', 'var(--accent)']]
+      ['F1 Up', 'f1_positive', 'var(--accent)']]
     : [['RMSE', 'rmse', 'var(--chart-down)'], ['MAE', 'mae', 'var(--chart-up)']];
   const values = series.flatMap(point => lines.map(([, key]) => point[key]).filter(Number.isFinite));
   if (!values.length) return;
@@ -219,7 +219,7 @@ function renderGroup(group, mount) {
   const kpis = el('div', 'metrics-kpis');
   if (group.task !== 'task3') {
     kpis.append(metricBox('Accuracy', percent(group.accuracy)), metricBox('Balanced accuracy', percent(group.balanced_accuracy)),
-      metricBox(group.task === 'task1' ? 'F1 Odd' : 'F1 Up', percent(group.f1_positive)), metricBox('Macro F1', percent(group.f1_macro)));
+      metricBox('F1 Up', percent(group.f1_positive)), metricBox('Macro F1', percent(group.f1_macro)));
   } else {
     const oosr2Reason = group.oosr2_reason === 'matching_b0_anchor_unavailable'
       ? 'Matching recorded B0 cutoff anchor is unavailable' : (group.oosr2_reason || '');

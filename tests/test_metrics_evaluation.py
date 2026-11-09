@@ -9,11 +9,11 @@ from src.live_fetcher.prediction.prediction_schedule import slot_for
 from src.live_fetcher.prediction.trading_calendar import SetTradingCalendar, load_calendar
 
 
-DAY = date(2026, 10, 16)
+DAY = date(2026, 10, 15)
 CALENDAR = load_calendar()
 
 
-def prediction(task="task1", value="Odd", *, origin=DAY, horizon="intraday", source="settrade_web",
+def prediction(task="task2", value="Up", *, origin=DAY, horizon="intraday", source="settrade_web",
                symbol="ADVANC", model="model-v1", method="peer_model", execution="LIVE", quality="healthy",
                created_at=None, revision_no=1, prediction_id=None, **changes):
     slot = slot_for(source=source, task=task, horizon=horizon, symbol=symbol,
@@ -29,7 +29,7 @@ def prediction(task="task1", value="Odd", *, origin=DAY, horizon="intraday", sou
         "created_at": created_at or created.isoformat(), "revision_no": revision_no, "model_version": model,
         "prediction_source": method, "status": "PREDICTED", "input_quality": quality,
         "input_quality_details": {"execution_mode": execution},
-        "prediction_label": value if task in {"task1", "task2"} else None,
+        "prediction_label": value if task == "task2" else None,
         "prediction_value": value if task == "task3" else None,
         "prediction_audit": {"quality_status": "PASS", "fallback_used": False, "deadline_met": True},
     }
@@ -66,19 +66,19 @@ class MetricsEvaluationTests(unittest.TestCase):
 
     def test_feature_cutoff_is_required_bounded_and_may_be_earlier(self):
         first = prediction()
-        valid_earlier = {**first, "feature_cutoff_at": "2026-10-16T15:40:00+07:00"}
+        valid_earlier = {**first, "feature_cutoff_at": "2026-10-15T15:40:00+07:00"}
         self.assertEqual(run([valid_earlier], [outcome()])["matched_slots"], 1)
         for invalid in (
             {**first, "feature_cutoff_at": None},
-            {**first, "feature_cutoff_at": "2026-10-16T15:45:00"},
-            {**first, "feature_cutoff_at": "2026-10-16T15:46:02+07:00"},
+            {**first, "feature_cutoff_at": "2026-10-15T15:45:00"},
+            {**first, "feature_cutoff_at": "2026-10-15T15:50:01+07:00"},
         ):
             with self.subTest(cutoff=invalid["feature_cutoff_at"]):
                 self.assertEqual(run([invalid], [outcome()])["matched_slots"], 0)
 
     def test_backdated_issue_correction_uses_earliest_record_creation(self):
-        original = prediction(value="Even")
-        correction = prediction(value="Odd", created_at="2026-10-16T15:50:00+07:00", revision_no=2,
+        original = prediction(value="Not Up")
+        correction = prediction(value="Up", created_at="2026-10-16T15:50:00+07:00", revision_no=2,
                                 prediction_id="later-correction")
         correction["issued_at"] = "2026-10-16T15:46:01+07:00"
         self.assertEqual(run([original, correction], [outcome()])["groups"][0]["accuracy"], 0.0)
@@ -114,7 +114,7 @@ class MetricsEvaluationTests(unittest.TestCase):
             **CALENDAR.holidays_by_year, 2026: frozenset({holiday}),
         })
         weekend = prediction(origin=date(2026, 10, 17))
-        wrong_target = {**prediction(), "target_trade_date": "2026-10-15"}
+        wrong_target = {**prediction(), "target_trade_date": "2026-10-14"}
         cases = [
             prediction(execution="REPLAY"),
             prediction(input_quality_details={}),
@@ -127,7 +127,7 @@ class MetricsEvaluationTests(unittest.TestCase):
         for row in cases:
             with self.subTest(row=row):
                 self.assertEqual(run([row], [outcome()])["matched_slots"], 0)
-        wrong_first = {**prediction(), "target_trade_date": "2026-10-15", "prediction_id": "wrong-first"}
+        wrong_first = {**prediction(), "target_trade_date": "2026-10-14", "prediction_id": "wrong-first"}
         later_good = prediction(created_at="2026-10-16T15:50:00+07:00", revision_no=2,
                                 prediction_id="later-good")
         self.assertEqual(run([wrong_first, later_good], [outcome()])["matched_slots"], 0)
@@ -137,7 +137,7 @@ class MetricsEvaluationTests(unittest.TestCase):
 
     def test_all_four_fallback_and_degraded_switch_cells_are_independent(self):
         rows = [
-            prediction(),
+            prediction(origin=date(2026, 10, 19)),
             prediction(origin=date(2026, 10, 15), status="PREDICTED_DEGRADED", quality="degraded",
                        prediction_audit={"quality_status": "DEGRADED", "fallback_used": False, "deadline_met": True}),
             prediction(origin=date(2026, 10, 14), quality="healthy", method="fallback", status="PREDICTED_DEGRADED",
@@ -167,14 +167,14 @@ class MetricsEvaluationTests(unittest.TestCase):
             "fallback": 2, "degraded": 2, "fallback_and_degraded_overlap": 1,
         })
 
-    def test_task_targets_use_decimal_tick_parity_prior_close_and_target_date(self):
-        decimal_task = prediction(value="Odd")
+    def test_task_targets_use_direction_prior_close_and_target_date(self):
+        decimal_task = prediction(value="Up")
         off_grid = outcome(close="10.11")
-        self.assertEqual(run([decimal_task], [off_grid])["matched_slots"], 0)
+        self.assertEqual(run([decimal_task], [off_grid])["groups"][0]["accuracy"], 1.0)
         task2 = prediction(task="task2", value="Not Up")
         self.assertEqual(run([task2], [outcome(close="10.00", previous="10.00")])["groups"][0]["accuracy"], 1.0)
         self.assertEqual(run([task2], [outcome(previous=None)])["matched_slots"], 0)
-        next_origin = date(2026, 10, 16)
+        next_origin = date(2026, 10, 15)
         task3 = prediction(task="task3", value="10.0", origin=next_origin, horizon="next_day")
         target = date.fromisoformat(task3["target_trade_date"])
         self.assertEqual(run([task3], [outcome(target, close="10.0")])["matched_slots"], 1)
@@ -185,8 +185,8 @@ class MetricsEvaluationTests(unittest.TestCase):
         self.assertEqual(pending["matched_slots"], 0)
 
     def test_filters_are_applied_after_canonicalization_and_scope_controls_baselines(self):
-        earlier = prediction(value="Even", model="model-old")
-        later = prediction(value="Odd", model="model-new", created_at="2026-10-16T15:50:00+07:00",
+        earlier = prediction(value="Not Up", model="model-old")
+        later = prediction(value="Up", model="model-new", created_at="2026-10-16T15:50:00+07:00",
                            revision_no=2, prediction_id="later-new-model")
         self.assertEqual(run([earlier, later], [outcome()], model="model-new")["matched_slots"], 0)
         baseline = prediction(method="baseline", model="previous-close")
@@ -232,28 +232,28 @@ class MetricsEvaluationTests(unittest.TestCase):
         days = [date(2026, 10, 9), date(2026, 10, 12), date(2026, 10, 14), date(2026, 10, 15)]
         rows, actuals = [], []
         for index, origin in enumerate(days):
-            actual_label = "Even" if index < 3 else "Odd"
-            row = prediction(value="Even", origin=origin)
+            actual_label = "Up" if index < 3 else "Not Up"
+            row = prediction(value="Up", origin=origin)
             rows.append(row)
             actuals.append(outcome(date.fromisoformat(row["target_trade_date"]),
-                                   close="10.00" if actual_label == "Even" else "10.10"))
+                                   close="10.10" if actual_label == "Up" else "10.00"))
         result = run(rows, actuals)
         group = result["groups"][0]
         self.assertEqual(group["accuracy"], 0.75)
         self.assertEqual(group["balanced_accuracy"], 0.5)
-        self.assertEqual(group["recall_by_class"], {"Even": 1.0, "Odd": 0.0})
-        self.assertEqual(group["f1_by_class"], {"Even": 6 / 7, "Odd": 0.0})
-        self.assertEqual(group["f1_positive"], 0.0)
+        self.assertEqual(group["recall_by_class"], {"Not Up": 0.0, "Up": 1.0})
+        self.assertEqual(group["f1_by_class"], {"Not Up": 0.0, "Up": 6 / 7})
+        self.assertEqual(group["f1_positive"], 6 / 7)
         self.assertEqual(group["f1_macro"], 3 / 7)
         self.assertEqual(group["series"][-1]["n"], group["n"])
         self.assertEqual([point["n"] for point in group["series"]], [1, 2, 3, 4])
         self.assertEqual(len(group["scored_samples"]), group["n"])
 
-        one_class = run([prediction(value="Odd")], [outcome()])["groups"][0]
+        one_class = run([prediction(value="Up")], [outcome()])["groups"][0]
         self.assertIsNone(one_class["balanced_accuracy"])
-        self.assertIsNone(one_class["f1_by_class"]["Even"])
+        self.assertIsNone(one_class["f1_by_class"]["Not Up"])
         self.assertIsNone(one_class["f1_macro"])
-        self.assertEqual(one_class["support_by_class"], {"Even": 0, "Odd": 1})
+        self.assertEqual(one_class["support_by_class"], {"Not Up": 0, "Up": 1})
         self.assertIsNone(_oosr2(Decimal(4), None)[0])
         self.assertEqual(_oosr2(Decimal(4), None)[1], "matching_b0_anchor_unavailable")
         self.assertEqual(_oosr2(Decimal(4), Decimal(8)), (0.5, None))
@@ -297,11 +297,18 @@ class MetricsEvaluationTests(unittest.TestCase):
         self.assertEqual(sum(group["n"] for group in compared["groups"]), compared["matched_slots"])
 
     def test_unresolved_identity_diagnostics_are_outside_slot_denominator(self):
-        result = run([{"task": "unknown", "origin_trade_date": "bad"}, prediction()], [outcome()])
+        unresolved = {**prediction(), "origin_trade_date": "bad"}
+        result = run([unresolved, prediction()], [outcome()])
         self.assertEqual(result["unresolved_record_count"], 1)
         self.assertFalse(result["coverage_identity_complete"])
         self.assertEqual(result["closed_recorded_slots"], 1)
         self.assertEqual(len(result["canonical_slots"]), 1)
+
+    def test_retired_task1_rows_are_excluded_from_active_evaluation(self):
+        retired = {**prediction(), "task": "task1", "prediction_label": "Odd"}
+        result = run([retired, prediction()], [outcome()])
+        self.assertEqual(result["matched_slots"], 1)
+        self.assertEqual({group["task"] for group in result["groups"]}, {"task2"})
 
 
 if __name__ == "__main__":

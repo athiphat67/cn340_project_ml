@@ -1,7 +1,5 @@
-# Vercel cannot parse the parent -r include; tests enforce equality with root pins.
+# API-only subset of root pins. Collection/Parquet dependencies stay on the worker.
 numpy==2.4.6
-pandas==3.0.1
 scikit-learn==1.9.0
 joblib==1.5.3
-pyarrow==23.0.1
 PyYAML==6.0.3

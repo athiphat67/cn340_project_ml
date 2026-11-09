@@ -6,7 +6,7 @@ function statusThai(status){return ({HEALTHY:'Healthy',DELAYED:'Delayed',FALLBAC
 const sourceThai=source=>({hybrid:'Yahoo Finance + Settrade',yahoo_chart_1m:'Yahoo Finance · yfinance OHLCV',settrade_web:'Settrade snapshot',set_web_daily:'SET published daily history',oanor_set:'Legacy Oanor',mt5_manual:'MT5 manual entry',alpaca_iex:'Alpaca IEX'}[source]||source||'Unknown source');
 const sourceClass=source=>({yahoo_chart_1m:'source-yahoo',settrade_web:'source-settrade',hybrid:'source-mixed'}[source]||'source-neutral');
 const predictionSourceThai=source=>({peer_model:'Model',baseline:'Baseline',fallback:'Fallback',legacy_unknown:'Legacy result · source unknown'}[source]||source||'Unknown result source');
-const taskThai=task=>({task1:'Task 1 · Even or odd',task2:'Task 2 · Price direction',task3:'Task 3 · Closing price'}[task]||task||'Unknown task');
+const taskThai=task=>({task2:'Task 2 · Up / Not Up',task3:'Task 3 · Closing price'}[task]||task||'Unknown task');
 const horizonThai=horizon=>horizon==='next_day'?'Next session':horizon==='intraday'?'Same day':horizon||'Unknown horizon';
 const predictionStatusThai=status=>({PREDICTED:'Predicted',PREDICTED_DEGRADED:'Predicted · degraded input',FAILED:'Failed',BLOCKED:'Blocked',LATE:'Late',PRESENT:'Record saved',PENDING:'Pending',READY:'Ready by schedule',MISSED:'No record observed after deadline',NO_RECORD:'No record',STALE:'Status stale',UNKNOWN:'Unknown'}[status]||status||'Unknown');
 const predictionStatusClass=status=>({PREDICTED:'status-good',PREDICTED_DEGRADED:'status-warn',FAILED:'status-error',BLOCKED:'status-warn',LATE:'status-warn',MISSED:'status-warn',STALE:'status-warn'}[status]||'status-neutral');

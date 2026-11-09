@@ -208,7 +208,7 @@ dd { margin: 0; overflow-wrap: anywhere; text-align: right; }
 .history-filter-panel > summary small { margin-top: 3px; color: var(--muted); font-size: .72rem; font-weight: 400; }
 .history-filter-panel > .prediction-filters { padding-bottom: 16px; }
 .compact-filter-card { margin: 12px 0 18px; }
-.compact-filter-card .filter-card-heading { align-items: end; }
+.compact-filter-card .filter-card-heading { align-items: center; }
 .compact-filter-card .filter-control { width: min(100%, 270px); }
 .prediction-heading { margin: 0 0 14px; }
 .prediction-actions { display: flex; gap: 8px; }
@@ -405,6 +405,7 @@ footer strong { color: var(--text); }
   .system-banner { gap: 9px 16px; }
   .filter-card { padding: 14px; }
   .filter-card-heading { align-items: flex-start; flex-direction: column; gap: 10px; }
+  .compact-filter-card .filter-card-heading { align-items: flex-start; }
   .filter-card-summary { white-space: normal; }
   .toolbar .control-group { grid-template-columns: minmax(0, 1fr); }
   .toolbar .date-range-control { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -434,7 +435,13 @@ footer strong { color: var(--text); }
   .interval-quality-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 
-@media (max-width: 480px) { .interval-quality-grid { grid-template-columns: 1fr; } }
+@media (max-width: 480px) {
+  .interval-quality-grid { grid-template-columns: 1fr; }
+  .diagnostic-card-head:has(> .symbol-identity) { flex-wrap: wrap; }
+  .diagnostic-card-head > .symbol-identity { flex: 0 0 auto; }
+  .diagnostic-card-head > .symbol-identity .symbol-identity-label { white-space: nowrap; overflow-wrap: normal; }
+  .diagnostic-card-head > .muted { flex-basis: 100%; text-align: left; }
+}
 
 .prediction-history { margin-top: 28px; padding-top: 22px; border-top: 1px solid var(--border); }
 .schedule-coverage { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border); }
@@ -546,3 +553,34 @@ footer strong { color: var(--text); }
 }
 
 .badge.DELAYED, .badge.FALLBACK { color: var(--warning); border-color: var(--warning); }
+
+#round-slots { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
+#round-slots > .note { margin: 0; }
+.round-prediction-group { border-top: 3px solid var(--accent); }
+.round-afternoon { border-top-color: var(--warning); }
+.round-prediction-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
+.round-prediction-heading h4 { margin: 0; font-size: 1rem; }
+.round-slot-table { min-width: 830px; font-size: .82rem; }
+.round-slot-table thead th:nth-child(1) { width: 110px; }
+.round-slot-table thead th:nth-child(2) { width: 130px; }
+.round-slot-table thead th:nth-child(3) { width: 160px; }
+.round-slot-table thead th:nth-child(4) { width: 125px; }
+.round-slot-table thead th:nth-child(5) { width: 130px; }
+.round-slot-table thead th:nth-child(6) { width: 230px; }
+.round-slot-table th, .round-slot-table td { padding: 14px 12px; }
+.round-slot-table .round-symbol { background: var(--surface-soft); font-weight: 800; letter-spacing: .025em; }
+.round-slot-table .task-sheet-result { font-size: 1.08rem; font-variant-numeric: tabular-nums; }
+.round-slot-table tbody tr:hover > * { background: var(--surface-raised); }
+.round-cell-meta { display: block; margin-top: 5px; color: var(--muted); font-size: .72rem; }
+.round-timestamp { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.round-result-details { max-width: 100%; overflow-wrap: anywhere; }
+.round-result-details dl { display: grid; gap: 4px; font-size: .74rem; }
+.round-result-details dt { color: var(--muted); margin-top: 6px; }
+.round-result-details dd { margin: 0; }
+.round-result-details .note { font-size: .72rem; line-height: 1.5; }
+.round-metrics-card { margin-top: 16px; }
+.round-metrics-card .metrics-group { margin: 10px 0; }
+.replay-card { margin-top: 20px; }
+.replay-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px; margin: 12px 0; }
+.replay-metrics .metrics-group { margin: 0; }
+.replay-slots { overflow-x: auto; }

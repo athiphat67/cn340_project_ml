@@ -57,6 +57,21 @@ function renderReadiness(releases){
   }
 }
 
+function renderRoundReadiness(payload,date){
+  const root=document.querySelector('#round-readiness-cards');root.replaceChildren();
+  if(payload?.status==='loading'){root.textContent=`Loading readiness for ${date}…`;return;}
+  if(payload?.status!=='ok'||payload.contract_version!=='cn340-two-round-v1'||!Array.isArray(payload.readiness)){
+    root.textContent='Round readiness unavailable.';return;
+  }
+  if(!payload.readiness.length){root.textContent=`No scheduled slots for ${date}. Choose a reviewed trading date.`;return;}
+  for(const item of payload.readiness){
+    const card=document.createElement('article');card.className='card readiness-card';
+    const title=document.createElement('h3');title.textContent=`${item.symbol} · ${taskThai(item.task)} · ${item.round==='morning'?'Morning':'Afternoon'}`;
+    card.append(title,detailList([['Session date',date],['Release readiness',item.release_state||'Unknown'],
+      ['Reason',item.release_reason||'—'],['Execution','Unknown until observed']]));root.append(card);
+  }
+}
+
 function clearHealthStatus(reason='Unable to refresh status'){
   document.querySelector('#overall').textContent=`Feed data status: unavailable`;
   document.querySelector('#overall').dataset.status='unknown';
@@ -78,4 +93,4 @@ function clearHealthStatus(reason='Unable to refresh status'){
   document.querySelector('#data-cards').replaceChildren();
 }
 
-export { renderHealthRows, renderReadiness, clearHealthStatus };
+export { renderHealthRows, renderReadiness, renderRoundReadiness, clearHealthStatus };

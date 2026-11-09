@@ -13,6 +13,8 @@ from src.live_fetcher.operations.runtime import make_storage
 from src.live_fetcher.market_data.supabase_storage import IncompleteStorageRead, StorageError
 from src.live_fetcher.prediction.prediction_schedule import PRIMARY_SYMBOLS
 from src.live_fetcher.dashboard.evaluation import ACTUAL_SOURCE, evaluate
+from src.live_fetcher.dashboard.round_evaluation import evaluate_rounds
+from src.live_fetcher.prediction.prediction_schedule import load_round_policy
 
 SUPPORTED_WINDOWS = {"7", "30", "90"}
 DETAIL_PAGE_SIZE_DEFAULT = 100
@@ -53,6 +55,12 @@ def _window(query: dict[str, list[str]], today: date) -> tuple[date | None, date
 def read_metrics(storage, query: dict[str, list[str]], *, today: date | None = None) -> tuple[int, dict]:
     """Return metrics only after all prediction and actual pages have been verified complete."""
     as_of = today or datetime.now(ZoneInfo("Asia/Bangkok")).date()
+    contract_values = query.get("contract_version", [])
+    if contract_values:
+        policy = load_round_policy()
+        if len(contract_values) != 1 or contract_values[0] != policy.contract_version:
+            return 400, {"status": "error", "error": "Unsupported contract version"}
+        return _read_round_metrics(storage, query, today=as_of)
     selected_window = _window(query, as_of)
     if selected_window is None:
         return 400, {"status": "error", "error": "Invalid metrics window"}
@@ -105,7 +113,7 @@ def read_metrics(storage, query: dict[str, list[str]], *, today: date | None = N
                    "pages": page_count, "has_more": start_index + page_size < detail_total,
                    "rows": detail_rows}
     filter_options = {
-        "tasks": ["task1", "task2", "task3"], "symbols": list(PRIMARY_SYMBOLS),
+        "tasks": ["task2", "task3"], "symbols": list(PRIMARY_SYMBOLS),
         "horizons": ["intraday", "next_day"], "scopes": ["model", "system"],
         **evaluation["available_filters"],
     }
@@ -143,6 +151,56 @@ def read_metrics(storage, query: dict[str, list[str]], *, today: date | None = N
                  "persistence_evidence": "on_time_persisted_record_only",
                  "delivery_verified": False,
                  "filter_options": filter_options}
+
+
+def _read_round_metrics(storage, query: dict[str, list[str]], *, today: date) -> tuple[int, dict]:
+    """Round-specific metrics never join against legacy daily outcomes."""
+    selected_window = _window(query, today)
+    if selected_window is None:
+        return 400, {"status": "error", "error": "Invalid metrics window"}
+    start, end, window = selected_window
+    def one(name: str):
+        values = query.get(name, [])
+        if len(values) > 1:
+            raise ValueError
+        return values[0] if values else None
+    try:
+        symbol, task, round_name = one("symbol"), one("task"), one("round")
+        if symbol not in (None, "ADVANC", "KBANK") or task not in (None, "task2", "task3") or round_name not in (None, "morning", "afternoon"):
+            raise ValueError
+        storage = storage or make_storage()
+        policy = load_round_policy()
+        filters = dict(contract_version=policy.contract_version,
+                       trade_from=start.isoformat() if start else None,
+                       trade_to=end.isoformat(), symbol=symbol, task=task, round_name=round_name)
+        attempts = storage.complete_prediction_round_read(storage.prediction_round_attempts,
+            identity=lambda row: row.get("attempt_id"), **filters)
+        outcomes = storage.complete_prediction_round_read(storage.prediction_round_outcomes,
+            identity=lambda row: (row.get("contract_version"), row.get("trade_date"), row.get("symbol"), row.get("task"), row.get("round")),
+            **filters)
+        evaluation = evaluate_rounds(attempts, outcomes, start=start, end=end,
+                                     symbol=symbol, task=task, round_name=round_name, policy=policy)
+    except ValueError:
+        return 400, {"status": "error", "error": "Invalid round metrics filter"}
+    except IncompleteStorageRead:
+        return 200, {"status": "incomplete", "reason": "history_read_incomplete", "complete": False,
+                     "contract_version": load_round_policy().contract_version, "window": window,
+                     "groups": [], "coverage": []}
+    except StorageError:
+        return 503, {"status": "unavailable", "reason": "database_unavailable", "complete": False,
+                     "contract_version": load_round_policy().contract_version, "window": window,
+                     "groups": [], "coverage": []}
+    has_rows = bool(attempts or outcomes)
+    return 200, {"status": "available" if evaluation["groups"] else "unavailable",
+                 "reason": None if evaluation["groups"] else
+                    ("no_final_round_outcomes" if not outcomes else "no_matched_round_predictions"),
+                 "complete": True, "contract_version": evaluation["contract_version"],
+                 "window": window, "round_aware": True,
+                 "persistence_evidence": "on_time_recorded_output_and_final_outcome",
+                 "groups": evaluation["groups"], "coverage": evaluation["coverage"],
+                 "excluded": evaluation["excluded"], "invalid_outcomes": evaluation["invalid_outcomes"],
+                 "attempt_count": len(attempts), "outcome_count": len(outcomes),
+                 "data_present": has_rows}
 
 
 def _single_int(query: dict[str, list[str]], key: str, default: int, *, minimum: int) -> int:

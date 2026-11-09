@@ -19,7 +19,7 @@ def _write(path: Path, symbol: str, times: list[str]) -> None:
 
 
 class Mt5ReplayTests(unittest.TestCase):
-    def test_seven_native_exports_make_twelve_pending_or_blocked_slots_without_predictions(self) -> None:
+    def test_seven_native_exports_make_eight_pending_or_blocked_slots_without_predictions(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             folder = Path(temp) / "mt5"
             folder.mkdir()
@@ -28,10 +28,10 @@ class Mt5ReplayTests(unittest.TestCase):
             report = load_mt5_directory(folder, date(2026, 9, 28))
             records = build_run_a_records(Path.cwd(), date(2026, 9, 28), report,
                                           generated_at=datetime(2026, 9, 28, 15, 32, tzinfo=THAI))
-            self.assertEqual(len(records), 12)
+            self.assertEqual(len(records), 8)
             self.assertTrue(all(row["prediction"] is None for row in records))
-            self.assertEqual(sum(row["status"] == "BLOCKED" for row in records), 4)
-            self.assertEqual(sum(row["status"] == "PENDING_CUTOFF" for row in records), 8)
+            self.assertEqual(sum(row["status"] == "BLOCKED" for row in records), 2)
+            self.assertEqual(sum(row["status"] == "PENDING_CUTOFF" for row in records), 6)
             self.assertEqual(report["quality_by_symbol"]["ADVANC"]["missing_m1_minutes_observed_grid_only_count"], 208)
             self.assertEqual(report["quality_by_symbol"]["ADVANC"]["m30"]["complete_bars"], 0)
 

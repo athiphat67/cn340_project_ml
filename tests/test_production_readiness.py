@@ -31,6 +31,19 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class ProductionReadinessTests(unittest.TestCase):
+    def test_task1_retirement_migration_is_draft_and_preserves_historical_records(self):
+        migration = (ROOT / "supabase/migrations/012_retire_task1.sql").read_text().lower()
+        self.assertIn("draft only", migration)
+        self.assertIn("check (task in ('task2', 'task3')) not valid", migration)
+        self.assertIn("before insert or update on public.prediction_audit", migration)
+        self.assertIn("parent_task not in ('task2', 'task3')", migration)
+        self.assertIn("check (task1_label is null) not valid", migration)
+        self.assertNotIn("delete from", migration)
+        self.assertNotIn("truncate", migration)
+        self.assertNotIn("drop table", migration)
+        self.assertNotIn("daily_market_history", migration)
+        self.assertNotIn("observations", migration)
+
     def test_daily_market_history_is_private_and_source_isolated(self):
         migration = (ROOT / "supabase/migrations/009_daily_market_history.sql").read_text()
         importer = (ROOT / "src/live_fetcher/market_data/set_daily_history.py").read_text()
@@ -79,7 +92,7 @@ class ProductionReadinessTests(unittest.TestCase):
             requests.append(request) or FakeResponse(b"[]")))
         cutoff, issued = "2026-09-28T15:45:00+07:00", "2026-09-28T15:55:00+07:00"
         storage.latest_observation("ADVANC", cutoff_at=cutoff, received_before=issued)
-        storage.latest_prediction("ADVANC", "task1", "intraday", issued_before=issued)
+        storage.latest_prediction("ADVANC", "task2", "intraday", issued_before=issued)
         storage.outcome_rows("ADVANC", before_date="2026-09-28", retrieved_before=issued)
         storage.candle_rows("ADVANC", "1m", trade_date="2026-09-28", received_before=issued)
         queries = [parse_qs(urlparse(request.full_url).query) for request in requests]
@@ -100,7 +113,7 @@ class ProductionReadinessTests(unittest.TestCase):
         storage = MemoryPredictionStorage()
         with patch.object(storage, "latest_observation", wraps=storage.latest_observation) as lookup:
             run_prediction_batch(storage, now=datetime(2026, 9, 28, 15, 56, tzinfo=THAI), dry_run=True)
-        self.assertEqual(lookup.call_args_list[0].kwargs["received_before"], "2026-09-28T15:45:00+07:00")
+        self.assertEqual(lookup.call_args_list[0].kwargs["received_before"], "2026-09-28T15:50:00+07:00")
 
     def test_task3_does_not_spoof_asof_or_require_unused_next_day_features(self):
         context = SimpleNamespace(symbol="ADVANC", horizon="next_day", features={},
@@ -122,8 +135,8 @@ class ProductionReadinessTests(unittest.TestCase):
             return {"symbol": "KBANK" if context.symbol == "ADVANC" else "ADVANC",
                     "predicted_label": "Odd", "probability_odd": 0.9}
         result = run_prediction_batch(MemoryPredictionStorage(), now=datetime(2026, 9, 28, 15, 56, tzinfo=THAI),
-                                      providers={("task1", "intraday"): wrong_symbol}, dry_run=True)
-        rows = [row for row in result["predictions"] if row["task"] == "task1"]
+                                      providers={("task2", "intraday"): wrong_symbol}, dry_run=True)
+        rows = [row for row in result["predictions"] if row["task"] == "task2"]
         self.assertTrue(all(row["model_version"].startswith("fallback-") for row in rows))
 
     def test_missing_anchor_still_records_each_slot_without_inventing_a_price(self):
@@ -131,10 +144,10 @@ class ProductionReadinessTests(unittest.TestCase):
         storage.observations.clear()
         result = run_prediction_batch(storage, now=datetime(2026, 9, 28, 15, 56, tzinfo=THAI), dry_run=True)
         self.assertEqual(result["status"], "degraded")
-        self.assertEqual(result["rows_created"], 12)
+        self.assertEqual(result["rows_created"], 8)
         self.assertEqual(result["errors"], [])
         blocked = [row for row in result["predictions"] if row["status"] == "BLOCKED"]
-        self.assertEqual(len(blocked), 12)
+        self.assertEqual(len(blocked), 8)
         self.assertTrue(all(row["prediction_value"] is None for row in blocked))
         self.assertTrue(all(row["prediction_source"] == "fallback" for row in blocked))
         self.assertEqual(sum(audit["fallback_used"] for audit in result["audits"]), 0)
@@ -145,7 +158,7 @@ class ProductionReadinessTests(unittest.TestCase):
         with patch("src.live_fetcher.prediction.prediction_runner.datetime", wraps=datetime) as clock:
             clock.now.side_effect = [before, before] + [late] * 40
             result = run_prediction_batch(MemoryPredictionStorage(), dry_run=True, providers={
-                ("task1", "intraday"): lambda ctx: {"symbol": ctx.symbol, "predicted_label": "Odd", "probability_odd": 0.7},
+                ("task2", "intraday"): lambda ctx: {"symbol": ctx.symbol, "label": "Up", "probability_up": 0.7},
             })
         self.assertEqual(result["predictions"][0]["status"], "BLOCKED")
         self.assertFalse(result["audits"][0]["deadline_met"])
@@ -158,7 +171,7 @@ class ProductionReadinessTests(unittest.TestCase):
         self.assertEqual(build_health(storage, now=now)["symbols"]["ADVANC"]["status"], "STALE")
 
     def test_empty_path_variables_do_not_turn_directories_into_bundles(self):
-        with patch.dict("os.environ", {"TASK1_BUNDLE_PATH": "", "TASK1_SOURCE_ROOT": "", "TASK3_SOURCE_ROOT": ""}):
+        with patch.dict("os.environ", {"TASK2_BUNDLE_PATH": "", "TASK3_SOURCE_ROOT": ""}):
             providers = build_default_providers(ROOT / "tests")
         self.assertNotIn(("task1", "intraday"), providers)
 
@@ -166,11 +179,17 @@ class ProductionReadinessTests(unittest.TestCase):
         docker = (ROOT / "Dockerfile").read_text()
         self.assertIn("FROM python:3.11-slim", docker)
         self.assertIn("COPY configs/set_trading_calendar.json", docker)
+        self.assertIn("COPY configs/prediction_rounds.json", docker)
         self.assertIn("COPY public /app/public", docker)
         self.assertIn("COPY src/task3/deployment", docker)
+        self.assertNotIn("COPY src/task1", docker)
         config = json.loads((ROOT / "vercel.json").read_text())
         exclusions = config["functions"]["api/**/*.py"]["excludeFiles"]
         self.assertNotIn("src/task3/**", exclusions)
+        self.assertIn("src/task1/**", exclusions)
+        self.assertIn("src/live_fetcher/model_bundles/task1/**", exclusions)
+        self.assertIn("src/live_fetcher/model_bundles/task2/next_session/**", config["functions"]["api/**/*.py"]["includeFiles"])
+        self.assertIn("configs/prediction_rounds.json", config["functions"]["api/**/*.py"]["includeFiles"])
 
     def test_vercel_python_pin_is_local_to_api_dependency_project(self):
         self.assertEqual((ROOT / ".python-version").read_text().strip(), "3.11")
@@ -178,26 +197,27 @@ class ProductionReadinessTests(unittest.TestCase):
         def requirements(path):
             return [line.strip() for line in (ROOT / path).read_text().splitlines()
                     if line.strip() and not line.lstrip().startswith("#")]
-        self.assertEqual(requirements("api/requirements.txt"), requirements("requirements.txt"))
+        api_requirements = set(requirements("api/requirements.txt"))
+        self.assertEqual(api_requirements, {
+            "numpy==2.4.6", "scikit-learn==1.9.0", "joblib==1.5.3", "PyYAML==6.0.3",
+        })
+        self.assertLessEqual(api_requirements, set(requirements("requirements.txt")))
 
     @unittest.skipUnless(shutil.which("git"), "Git is required to check ignore rules")
     def test_vercel_allowlist_exports_only_an_importable_runtime(self):
         required = {
             "vercel.json", "requirements.txt", "api/.python-version", "api/requirements.txt",
-            "api/metrics.py", "api/us_market.py", "public/index.html",
-            "public/dashboard/app.js", "public/dashboard/styles.css",
+            "api/metrics.py", "api/us_market.py", "api/rounds.py", "public/index.html",
+            "public/dashboard/app.js", "public/dashboard/api.js",
+            "public/dashboard/dev_fixtures.js", "public/dashboard/round_view.js", "public/dashboard/styles.css",
             "public/dashboard/symbol_identity.js",
             *(f"public/dashboard/logos/{symbol}.svg" for symbol in
               ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB")),
-            "configs/set_trading_calendar.json",
+            "configs/set_trading_calendar.json", "configs/prediction_rounds.json",
             "configs/live_market_data.json",
             "src/live_fetcher/dashboard/us_symbols.py",
-            "src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib",
-            "src/live_fetcher/model_bundles/task1/coursework-v1/manifest.json",
-            "src/live_fetcher/model_bundles/task1/coursework-v1/feature_schema.json",
             "src/live_fetcher/model_bundles/task2/next_session/ADVANC_logreg_all_history.joblib",
             "src/live_fetcher/model_bundles/task2/next_session/KBANK_logreg_all_history.joblib",
-            "src/task1/submission/predict.py", "src/task1/submission/snapshot.py",
             "src/task3/deployment/predict.py", "src/task3/deployment/v5_same_day_model.json",
             "src/task3/deployment/v53_next_day_baseline.json",
         }
@@ -210,7 +230,10 @@ class ProductionReadinessTests(unittest.TestCase):
             "public/private.html", "public/dashboard/.env", "public/dashboard/private.json",
             "src/live_fetcher/test_contracts.py", "src/live_fetcher/market_data/.env",
             "src/live_fetcher/market_data/private.json",
-            "src/live_fetcher/model_bundles/task1/coursework-v1/extra.joblib",
+            "src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib",
+            "src/live_fetcher/model_bundles/task1/coursework-v1/manifest.json",
+            "src/live_fetcher/model_bundles/task1/coursework-v1/feature_schema.json",
+            "src/task1/submission/predict.py", "src/task1/submission/snapshot.py",
             "src/task1/submission/train.py", "src/task1/submission/selection.json",
             "src/task2/models.py", "src/task3/versions3/records/private.jsonl",
             "src/task3/deployment/private.json", "configs/default.yaml",
@@ -274,20 +297,17 @@ for path in sorted((root / 'api').glob('*.py')):
     assert Path(module.__file__).is_relative_to(root)
 from src.live_fetcher.operations.server import Application
 from src.live_fetcher.prediction.model_adapters import build_default_providers
+from src.live_fetcher.prediction.prediction_schedule import load_round_policy, round_slots_for_date
 from src.live_fetcher.prediction.trading_calendar import load_calendar
 assert load_calendar().is_trading_day(date(2026, 10, 15))
-assert set(build_default_providers(root)) == {('task1','intraday'), ('task2','next_day'), ('task3','intraday'), ('task3','next_day')}
+assert len(round_slots_for_date(date(2026, 11, 9), policy=load_round_policy())) == 8
+assert set(build_default_providers(root)) == {('task2','next_day'), ('task3','intraday'), ('task3','next_day')}
 app = Application(object(), lambda: {}, 'fixture-only')
 for path in (root / 'public').rglob('*'):
     if path.is_file():
         route = '/' if path.name == 'index.html' else '/' + path.relative_to(root / 'public').as_posix()
         status, _, body = app.handle('GET', route, {})
         assert status == 200 and body == path.read_bytes(), route
-sys.path.insert(0, str(root / 'src'))
-predict = importlib.import_module('task1.submission.predict')
-importlib.import_module('task1.submission.snapshot')
-bundle = predict.load_bundle(root / 'src/live_fetcher/model_bundles/task1/coursework-v1')
-assert set(bundle['models']) == {'ADVANC', 'KBANK'}
 import joblib
 for path in (root / 'src/live_fetcher/model_bundles/task2/next_session').glob('*.joblib'):
     assert joblib.load(path)['metadata']['symbol'] in {'ADVANC', 'KBANK'}
@@ -360,9 +380,11 @@ for path in (deployment.BUNDLE, deployment.BASELINE):
                 sys.executable, "-S", "-c",
                 "from pathlib import Path; from src.live_fetcher.operations.server import Application; "
                 "from src.live_fetcher.prediction.model_adapters import build_default_providers; "
+                "from src.live_fetcher.prediction.prediction_schedule import load_round_policy, round_slots_for_date; "
                 "assert Application(object(), lambda: {}, 'secret').handle('GET', '/', {})[2] == Path('public/index.html').read_bytes(); "
                 "assert Application(object(), lambda: {}, 'secret').handle('GET', '/dashboard/app.js', {})[2] == Path('public/dashboard/app.js').read_bytes(); "
-                "assert set(build_default_providers()) == {('task1','intraday'),('task2','next_day'),('task3','intraday'),('task3','next_day')}",
+                "assert len(round_slots_for_date(__import__('datetime').date(2026, 11, 9), policy=load_round_policy())) == 8; "
+                "assert set(build_default_providers()) == {('task2','next_day'),('task3','intraday'),('task3','next_day')}",
             ], cwd=root, capture_output=True, text=True, check=False)
             self.assertEqual(completed.returncode, 0, completed.stderr)
 

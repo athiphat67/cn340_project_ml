@@ -41,8 +41,7 @@ class DashboardTests(unittest.TestCase):
         app = (ROOT / "public" / "dashboard" / "app.js").read_text()
         charts = (ROOT / "public" / "dashboard" / "charts.js").read_text()
         system = (ROOT / "public" / "dashboard" / "system_view.js").read_text()
-        api_source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(api_source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         self.assertIn('<option value="15m">15 minutes · Yahoo bars</option>', page)
         self.assertIn("interval==='15m'?'15 minutes'", app)
         self.assertIn("['5m','10m','15m','30m']", app)
@@ -186,6 +185,26 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('id="readiness-cards"', page)
         self.assertIn("Unknown until observed", frontend)
         self.assertIn("Collector and scheduler process status are not observable", page)
+        self.assertIn('id="round-readiness-cards"', page)
+        self.assertIn('<summary>Legacy archive · Same day / Next session releases</summary>',page)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for readiness rendering")
+    def test_round_readiness_shows_session_states_and_handles_missing_data(self) -> None:
+        module = (ROOT / "public/dashboard/system_view.js").as_uri()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{renderRoundReadiness}} from {module!r};
+          class Element {{constructor(){{this.children=[];this.textContent='';}} append(...items){{this.children.push(...items);}} replaceChildren(){{this.children=[];this.textContent='';}}}}
+          const root=new Element();globalThis.document={{querySelector:()=>root,createElement:()=>new Element()}};
+          const entries=[{{symbol:'ADVANC',task:'task2',round:'morning',release_state:'PENDING_HANDOFF',release_reason:'model_handoff_missing'}},{{symbol:'KBANK',task:'task3',round:'afternoon',release_state:'BLOCKED',release_reason:'input review'}}];
+          renderRoundReadiness({{status:'ok',contract_version:'cn340-two-round-v1',readiness:entries}},'2026-11-09');
+          assert.equal(root.children.length,2);assert.match(root.children[0].children[0].textContent,/ADVANC.*Morning/);
+          assert.equal(root.children[1].children[1].children[3].textContent,'BLOCKED');
+          renderRoundReadiness({{status:'ok',contract_version:'cn340-two-round-v1',readiness:[]}},'2026-11-08');assert.match(root.textContent,/No scheduled slots/);
+          renderRoundReadiness(null,'2026-11-09');assert.match(root.textContent,/unavailable/);
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
     def test_company_logos_render_with_ticker_fallback_when_asset_fails(self) -> None:
@@ -254,8 +273,7 @@ class DashboardTests(unittest.TestCase):
     def test_daily_chart_uses_bounded_official_history_range(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ getCandles, validHistoryRange }} from {module!r};
@@ -287,8 +305,7 @@ class DashboardTests(unittest.TestCase):
     def test_minute_snapshots_remain_sampled_prices_not_synthetic_ohlc(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ getCandles }} from {module!r};
@@ -323,8 +340,7 @@ class DashboardTests(unittest.TestCase):
     def test_fetch_timeout_aborts_the_underlying_request(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ fetchJson }} from {module!r};
@@ -341,17 +357,16 @@ class DashboardTests(unittest.TestCase):
     def test_prediction_history_query_is_opt_in_and_server_filtered(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ loadPredictionHistory }} from {module!r};
           let requested='';
-          const data=await loadPredictionHistory({{page:3,sort:'asc',source:'oanor_set',symbol:'ADVANC',task:'task1',prediction_type:'intraday',model_version:'m1',prediction_source:'baseline',status:'PREDICTED',issued_from:'2026-10-01T00:00:00+07:00'}},async url=>{{requested=url;return {{ok:true,json:async()=>({{history:true}})}};}});
+          const data=await loadPredictionHistory({{page:3,sort:'asc',source:'oanor_set',symbol:'ADVANC',task:'task2',prediction_type:'intraday',model_version:'m1',prediction_source:'baseline',status:'PREDICTED',issued_from:'2026-10-01T00:00:00+07:00'}},async url=>{{requested=url;return {{ok:true,json:async()=>({{history:true}})}};}});
           assert.deepEqual(data,{{history:true}});
           const query=new URL(requested,'https://dashboard.invalid').searchParams;
           assert.equal(query.get('view'),'history');assert.equal(query.get('page'),'3');assert.equal(query.get('sort'),'asc');
-          assert.equal(query.get('symbol'),'ADVANC');assert.equal(query.get('task'),'task1');
+          assert.equal(query.get('symbol'),'ADVANC');assert.equal(query.get('task'),'task2');
           assert.equal(query.get('prediction_type'),'intraday');assert.equal(query.get('model_version'),'m1');
           assert.equal(query.get('prediction_source'),'baseline');assert.equal(query.get('status'),'PREDICTED');
           assert.equal(query.get('issued_from'),'2026-10-01T00:00:00+07:00');
@@ -443,8 +458,7 @@ class DashboardTests(unittest.TestCase):
     def test_api_failures_are_independent_and_invalid_dates_are_rejected(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ fetchJson, settleApis, validTradeDate, isCurrentRefresh }} from {module!r};
@@ -472,13 +486,12 @@ class DashboardTests(unittest.TestCase):
     def test_prediction_slot_filters_combine_fields_and_keep_supported_statuses(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ filterPredictionSlots }} from {module!r};
           const slots = [
-            {{symbol: 'ADVANC', task: 'task1', horizon: 'intraday', states: ['READY', 'PRESENT'], sources: ['oanor_set']}},
+            {{symbol: 'ADVANC', task: 'task2', horizon: 'intraday', states: ['READY', 'PRESENT'], sources: ['oanor_set']}},
             {{symbol: 'KBANK', task: 'task3', horizon: 'next_day', states: ['MISSED', 'NO_RECORD'], sources: ['mt5_manual']}},
           ];
           assert.deepEqual(filterPredictionSlots(slots, {{symbol: 'ADVANC'}}), [slots[0]]);
@@ -497,17 +510,16 @@ class DashboardTests(unittest.TestCase):
     def test_prediction_status_filter_survives_option_rebuild_when_status_disappears(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ filterPredictionSlots, predictionStateOptions }} from {module!r};
-          const refreshOne = [{{symbol: 'ADVANC', task: 'task1', horizon: 'intraday', states: ['MISSED', 'NO_RECORD'], sources: []}}];
+          const refreshOne = [{{symbol: 'ADVANC', task: 'task2', horizon: 'intraday', states: ['MISSED', 'NO_RECORD'], sources: []}}];
           const selected = 'MISSED';
           const firstOptions = predictionStateOptions(refreshOne.flatMap(slot => slot.states), selected);
           assert.ok(firstOptions.includes(selected));
           assert.deepEqual(filterPredictionSlots(refreshOne, {{state: selected}}), refreshOne);
-          const refreshTwo = [{{symbol: 'ADVANC', task: 'task1', horizon: 'intraday', states: ['READY', 'PRESENT'], sources: []}}];
+          const refreshTwo = [{{symbol: 'ADVANC', task: 'task2', horizon: 'intraday', states: ['READY', 'PRESENT'], sources: []}}];
           const rebuiltOptions = predictionStateOptions(refreshTwo.flatMap(slot => slot.states), selected);
           assert.ok(rebuiltOptions.includes(selected), 'selected status remains a valid option after options rebuild');
           assert.equal(selected, 'MISSED');
@@ -523,8 +535,7 @@ class DashboardTests(unittest.TestCase):
     def test_health_status_rows_preserve_existing_fields_and_unknown_vs_zero(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ healthStatusRows }} from {module!r};
@@ -632,10 +643,26 @@ class DashboardTests(unittest.TestCase):
             configured_peers,
         )
         releases = {(row["task"], row["horizon"]): row for row in payload["prediction_releases"]}
-        self.assertFalse(releases[("task1", "next_day")]["release_available"])
+        self.assertEqual({task for task, _horizon in releases}, {"task2", "task3"})
         self.assertFalse(releases[("task2", "intraday")]["release_available"])
         self.assertTrue(releases[("task3", "next_day")]["baseline"])
         self.assertEqual(releases[("task3", "next_day")]["execution_status"], "unknown_until_observed")
+        round_contract = payload["round_prediction_contract"]
+        self.assertEqual(round_contract["release_readiness"], "READY")
+        round_releases = round_contract["release_readiness_by_slot"]
+        self.assertEqual(len(round_releases), 8)
+        self.assertEqual(
+            {(item["task"], item["round"], item["symbol"]) for item in round_releases},
+            {(task, round_name, symbol)
+             for task in ("task2", "task3")
+             for round_name in ("morning", "afternoon")
+             for symbol in ("ADVANC", "KBANK")},
+        )
+        self.assertTrue(all(item["release_state"] == "READY" and item["release_id"]
+                            and (item["release_reason"] is None or
+                                 (item["task"] == "task2" and item["round"] == "afternoon"
+                                  and item["release_reason"].startswith("owner_approved_2026-11-09")))
+                            for item in round_releases))
         self.assertEqual(payload["us_market"]["status"], "credentials_required")
         self.assertEqual(dashboard_capabilities(), payload)
 
@@ -656,8 +683,9 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("openDetails.has(recordKey)", page)
         self.assertIn("focusedKey", page)
 
-    def test_dashboard_renders_two_market_symbols_twelve_slots_and_unknown_outcomes(self) -> None:
+    def test_dashboard_renders_two_market_symbols_eight_slots_and_unknown_outcomes(self) -> None:
         page = dashboard_source()
+        fixtures = (ROOT / "public/dashboard/dev_fixtures.js").read_text()
 
         self.assertIn("symbols=(catalog.symbols||[]).filter(item=>item.quote_configured).map(item=>item.symbol)", page)
         self.assertIn("predictionSymbols=catalog.prediction_targets||[]", page)
@@ -667,11 +695,15 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("for(const symbol of predictionSymbols)for(const task of tasks)for(const horizon of horizons)", page)
         self.assertIn("slots.find(item=>matches(item)&&item.schedule_applicable)||slots.find(matches)", page)
         self.assertIn("saved.length?'PRESENT':'NO_RECORD'", page)
-        self.assertIn("showing ${visibleSlots.length} of 12 slots", page)
+        self.assertIn("showing ${visibleSlots.length} of 8 slots", page)
+        self.assertNotIn("task1", page.lower())
+        self.assertNotIn("task1", fixtures.lower())
+        self.assertNotIn("even", fixtures.lower())
+        self.assertNotIn("odd", fixtures.lower())
         self.assertIn("['Saved at',text(row.persisted_at||row.created_at,true)]", page)
         self.assertIn("View evaluation metrics", page)
         self.assertIn("predictionSourceThai(row.prediction_source)", page)
-        self.assertIn("task==='task1'?'Probability of odd':'Probability of price increase'", page)
+        self.assertIn("task==='task2'", page)
 
     def test_stock_refresh_preserves_same_scope_chart_and_empty_data_state(self) -> None:
         app = (ROOT / "public" / "dashboard" / "app.js").read_text()
@@ -745,11 +777,41 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("function showPredictionHistory(data,{page=1,onData=()=>{},view='table'}={})", page)
         self.assertIn("loadPredictionHistory(historyFiltersFromControls())", page)
         self.assertIn("No attempt in current results", page)
-        self.assertIn("Promise.allSettled([loadPredictions(tradeDate),loadPredictionHistory(historyFiltersFromControls())])", page)
+        self.assertIn("loadRoundSlots(tradeDate,roundSlotsFiltersFromControls())", page)
+        self.assertIn("loadPredictionHistory(historyFiltersFromControls())", page)
         self.assertIn("openDetails.has(recordKey)", page)
         self.assertIn("node.querySelector(`[data-focus-key=\"${CSS.escape(focusedKey)}\"]`)?.focus()", page)
         self.assertIn("['Error', row.error_message]", page)
         self.assertIn("Exact model version<input id=\"history-model\"", (ROOT / "public/index.html").read_text())
+
+    def test_two_round_slots_and_metrics_have_dedicated_dashboard_views(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        view = (ROOT / "public/dashboard/round_view.js").read_text()
+        self.assertIn('id="round-slots"', page)
+        self.assertIn('id="round-metrics-round"', page)
+        self.assertIn('id="round-metrics-results"', page)
+        for control in ('round-slot-symbol','round-slot-task','round-slot-round','round-metrics-window',
+                        'round-metrics-from','round-metrics-to','round-metrics-symbol','round-metrics-task'):
+            self.assertIn(f'id="{control}"',page)
+        self.assertIn("roundMetricsFiltersFromControls()",app)
+        self.assertIn("renderRoundSlots(roundResult?.status==='fulfilled'?roundResult.value:null,tradeDate,roundSlotsFiltersFromControls())", app)
+        self.assertIn("first on-time outputs", page)
+        self.assertIn("No final outcome matched an on-time prediction", view)
+        self.assertIn("Confusion matrix", view)
+
+    def test_two_round_views_are_primary_and_legacy_views_are_archived(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
+        prediction_archive = page.index('<details class="legacy-archive">')
+        round_metrics = page.index('id="round-metrics-results"')
+        evaluation_archive = page.index('<details class="legacy-archive">', prediction_archive + 1)
+
+        self.assertIn('</details>\n          </details>\n          <section class="schedule-coverage" aria-labelledby="round-slots-title">', page)
+        self.assertLess(round_metrics, evaluation_archive)
+        self.assertEqual(page.count('<summary>Legacy archive · intraday / next_day'), 2)
+        self.assertNotIn('<details class="legacy-archive" open>', page)
+        self.assertIn('id="round-slots-title">Current predictions · Morning / Afternoon', page)
+        self.assertIn('id="round-metrics-title">Current contract metrics · Morning / Afternoon', page)
 
     def test_filter_controls_use_consistent_cards_across_dashboard_pages(self) -> None:
         page = (ROOT / "public/index.html").read_text()
@@ -809,7 +871,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("document.querySelector('#prediction-filter-title').hidden=!predictionPage", app)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
-    def test_prediction_history_groups_three_tasks_and_two_horizons_by_symbol_and_issue_date(self) -> None:
+    def test_prediction_history_excludes_retired_task_and_groups_active_tasks(self) -> None:
         import base64
 
         format_source = (ROOT / "public/dashboard/format.js").read_bytes()
@@ -823,34 +885,28 @@ class DashboardTests(unittest.TestCase):
           import {{ groupPredictionHistoryBySymbolDate, groupPredictionHistoryByDate, predictionOutcomeClass }} from {module!r};
           const records=[
             {{ symbol: 'ADVANC', task: 'task2', prediction_type: 'intraday', issued_at: '2026-10-16T03:00:00Z', prediction_id: '2i' }},
-            {{ symbol: 'ADVANC', task: 'task1', prediction_type: 'next_day', issued_at: '2026-10-16T09:00:00Z', prediction_id: '1n' }},
-            {{ symbol: 'ADVANC', task: 'task1', prediction_type: 'intraday', issued_at: '2026-10-16T03:00:00Z', prediction_id: '1i' }},
-            {{ symbol: 'ADVANC', task: 'task1', prediction_type: 'intraday', issued_at: '2026-10-16T02:00:00Z', prediction_id: '1i-revision' }},
+            {{ symbol: 'ADVANC', task: 'task2', prediction_type: 'intraday', issued_at: '2026-10-16T02:00:00Z', prediction_id: '2i-revision' }},
             {{ symbol: 'ADVANC', task: 'task3', prediction_type: 'unexpected', issued_at: '2026-10-16T09:00:00Z', prediction_id: '3u' }},
-            {{ symbol: 'KBANK', task: 'task1', prediction_type: 'intraday', issued_at: '2026-10-16T03:00:00Z', prediction_id: 'k1i' }},
+            {{ symbol: 'KBANK', task: 'task1', prediction_type: 'intraday', issued_at: '2026-10-16T03:00:00Z', prediction_id: 'legacy-task1' }},
           ];
           const result = groupPredictionHistoryBySymbolDate(records);
-          assert.equal(result.length, 2);
+          assert.equal(result.length, 1);
           assert.equal(result[0].symbol, 'ADVANC');
           assert.equal(result[0].date, '2026-10-16');
-          assert.deepEqual(result[0].tasks.map(task => task.task), ['task1', 'task2', 'task3']);
-          assert.deepEqual(result[0].tasks[0].intraday.map(row => row.prediction_id), ['1i', '1i-revision']);
-          assert.deepEqual(result[0].tasks[0].next_day.map(row => row.prediction_id), ['1n']);
+          assert.deepEqual(result[0].tasks.map(task => task.task), ['task2', 'task3']);
+          assert.deepEqual(result[0].tasks[0].intraday.map(row => row.prediction_id), ['2i', '2i-revision']);
           assert.deepEqual(result[0].otherHorizon.map(row => row.prediction_id), ['3u']);
-          assert.equal(result[1].symbol, 'KBANK');
           const sheets=groupPredictionHistoryByDate(records);
           assert.equal(sheets.length,1);
           assert.equal(sheets[0].date,'2026-10-16');
-          assert.equal(sheets[0].attempts,6);
-          assert.deepEqual(sheets[0].symbols.map(symbol=>symbol.symbol),['ADVANC','KBANK']);
-          assert.deepEqual(sheets[0].symbols[0].tasks[0].intraday.map(row=>row.prediction_id),['1i','1i-revision']);
-          assert.equal(predictionOutcomeClass('task1','Even'),'outcome-positive');
-          assert.equal(predictionOutcomeClass('task1','Odd'),'outcome-negative');
+          assert.equal(sheets[0].attempts,3);
+          assert.deepEqual(sheets[0].symbols.map(symbol=>symbol.symbol),['ADVANC']);
+          assert.deepEqual(sheets[0].symbols[0].tasks[0].intraday.map(row=>row.prediction_id),['2i','2i-revision']);
           assert.equal(predictionOutcomeClass('task2','Up'),'outcome-positive');
           assert.equal(predictionOutcomeClass('task2','Not Up'),'outcome-negative');
           assert.equal(predictionOutcomeClass('task2','not_up'),'outcome-negative');
           assert.equal(predictionOutcomeClass('task3','344.00'),'outcome-neutral');
-          assert.equal(predictionOutcomeClass('task1','Unknown'),'outcome-neutral');
+          assert.equal(predictionOutcomeClass('task1','Even'),'outcome-neutral');
         """
         result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -859,8 +915,7 @@ class DashboardTests(unittest.TestCase):
     def test_stock_health_payload_transitions_from_healthy_to_unknown(self) -> None:
         import base64
 
-        source = (ROOT / "public" / "dashboard" / "api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public" / "dashboard" / "api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ healthStatusRows }} from {module!r};
@@ -875,15 +930,14 @@ class DashboardTests(unittest.TestCase):
 
     def test_failed_refreshes_clear_prediction_and_health_views(self) -> None:
         page = dashboard_source()
-        self.assertIn("if(pageResult.status==='rejected'){clearPredictionView('Data connection unavailable');displayedPredictionScope=null;}", page)
+        self.assertIn("renderRoundSlots(roundResult?.status==='fulfilled'?roundResult.value:null,tradeDate,roundSlotsFiltersFromControls())", page)
         self.assertIn("document.querySelector('#predictions').replaceChildren()", page)
         self.assertIn("document.querySelector('#slot-state').textContent='Schedule status could not be checked.'", page)
         self.assertIn("document.querySelector('#cards').replaceChildren()", page)
         self.assertIn("clearHealthStatus()", page)
         self.assertIn("document.querySelector('#health-cards').replaceChildren()", page)
         self.assertIn("document.querySelector('#data-cards').replaceChildren()", page)
-        self.assertIn("if(needsPredictionLoading(displayedPredictionScope,predictionScope,document.querySelector('#predictions').children.length>0))", page)
-        self.assertIn("Refreshing · showing latest results", page)
+        self.assertIn("roundSlotsFiltersFromControls()", page)
         self.assertIn("function refresh(){return refreshCoordinator.run(performRefresh);}", page)
 
     def test_health_and_data_views_label_status_provenance_and_recorded_errors(self) -> None:
@@ -897,7 +951,7 @@ class DashboardTests(unittest.TestCase):
         app = dashboard_source()
         shell = (ROOT / "public/index.html").read_text()
         self.assertIn("healthResult.status==='fulfilled'?healthResult.value.status:'unavailable'", app)
-        self.assertIn("Feed data status: ${healthStatusThai(pageStatus)}", app)
+        self.assertIn("Data: ${healthStatusThai(pageStatus)}", app)
         self.assertIn('id="page-api-status" aria-live="polite">Feed data status: waiting', shell)
         self.assertNotIn("Data status: Available", app)
         self.assertIn("settrade_web:'Settrade snapshot'", dashboard_source())
@@ -952,7 +1006,7 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("addEventListener('resize'", app)
         self.assertIn("redrawMetrics()", app)
         self.assertIn("selected>Same day (intraday)", page)
-        self.assertIn('aria-selected="true" aria-controls="metrics-results" tabindex="0" data-metrics-task="task1"', page)
+        self.assertIn('aria-selected="true" aria-controls="metrics-results" tabindex="0" data-metrics-task="task2"', page)
         self.assertIn("@media (max-width: 650px)", styles)
         self.assertIn(".metrics-groups { display: grid;", styles)
         self.assertNotIn("min-width: 920px", styles)
@@ -974,11 +1028,10 @@ class DashboardTests(unittest.TestCase):
     def test_metrics_query_serializes_period_scope_and_independent_switches(self) -> None:
         import base64
 
-        source = (ROOT / "public/dashboard/api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public/dashboard/api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
-          import {{ metricsQuery, loadMetrics }} from {module!r};
+          import {{ metricsQuery, loadMetrics, loadRoundSlots }} from {module!r};
           const query=metricsQuery({{period:'custom',from:'2026-10-01',to:'2026-10-17',task:'task3',symbol:'ADVANC',horizon:'next_day',scope:'system',model:'baseline-v1',source:'settrade_web',include_fallback:true,include_degraded:false,page:2,page_size:50}});
           assert.equal(query.get('from'),'2026-10-01');
           assert.equal(query.get('to'),'2026-10-17');
@@ -1005,6 +1058,14 @@ class DashboardTests(unittest.TestCase):
             assert.equal(toggles.get('include_fallback'),String(fallback));
             assert.equal(toggles.get('include_degraded'),String(degraded));
           }}
+          const rounds=metricsQuery({{period:'30',contract_version:'cn340-two-round-v1',round:'morning',task:'task2',symbol:'KBANK',horizon:'next_day',scope:'system'}});
+          assert.equal(rounds.get('contract_version'),'cn340-two-round-v1');
+          assert.equal(rounds.get('round'),'morning');
+          assert.equal(rounds.get('task'),'task2');assert.equal(rounds.get('symbol'),'KBANK');
+          assert.equal(rounds.has('horizon'),false);assert.equal(rounds.has('scope'),false);
+          await loadRoundSlots('2026-11-09',{{round:'afternoon',task:'task3',symbol:'ADVANC'}},async url=>{{requested=url;return {{ok:true,json:async()=>({{status:'ok'}})}};}});
+          assert.match(requested,/contract_version=cn340-two-round-v1/);
+          assert.match(requested,/view=slots/);assert.match(requested,/round=afternoon/);
         """
         result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -1018,10 +1079,10 @@ class DashboardTests(unittest.TestCase):
         current_result = app[app.index("function renderCurrentMetricsResult"):app.index("\nasync function performRefresh")]
         script = """
           import assert from 'node:assert/strict';
-          const tabs=['task1','task2','task3'].map((task,index)=>({id:task,dataset:{metricsTask:task},tabIndex:index===0?0:-1,attrs:{},setAttribute(key,value){this.attrs[key]=value;},focus(){document.activeElement=this;}}));
+          const tabs=['','task2','task3'].map((task,index)=>({id:task||'all',dataset:{metricsTask:task},tabIndex:index===1?0:-1,attrs:{},setAttribute(key,value){this.attrs[key]=value;},focus(){document.activeElement=this;}}));
           const results={setAttribute(key,value){this[key]=value;}};
           const windowControl={value:'custom'};let currentPage={name:'analysis'},customMetricsRangeReady=false,refreshRequest=1,invalidations=0;
-          const rendered=[];let rangePrompts=0,metricRequest='';const error={textContent:''};const document={activeElement:null,querySelector(key){return key==='#metrics-window'?windowControl:results;},querySelectorAll(){return tabs;}};
+          const rendered=[];let rangePrompts=0,metricRequest='';const error={textContent:''},legacyArchive={open:true};const document={activeElement:null,querySelector(key){return key==='#metrics-window'?windowControl:key==='#view-analysis .legacy-archive'?legacyArchive:results;},querySelectorAll(){return tabs;}};
           function invalidateMetricsFilters(){invalidations++;}
           function renderMetricsRangeNeeded(){rangePrompts++;}
           function isCurrentRefresh(request,current){return request===current;}
@@ -1088,7 +1149,7 @@ class DashboardTests(unittest.TestCase):
           globalThis.window={{innerWidth:768}};
           globalThis.Option=class extends Node{{constructor(text,value){{super('option');this.textContent=text;this.value=value;}}}};
           const fixture={{status:'available',complete:true,window:{{from:null,to:'2026-10-17'}},population_label:'Genuine ML',scope:'model',closed_recorded_slots:2,actual_closed_slots:2,actual_coverage:1,evaluation_coverage:1,matched_slots:2,scored_slots:2,scored_counts:{{peer_healthy:2}},diagnostic_cells:{{peer_healthy:2}},diagnostic_marginals:{{fallback:0,degraded:0,fallback_and_degraded_overlap:0}},excluded:{{}},unresolved_record_count:168,unresolved_record_scope:'all_complete_raw_prediction_history',groups:[{{group_id:'g1',task:'task3',symbol:'ADVANC',horizon:'intraday',model_version:'v1',prediction_method:'peer_model',input_source:'settrade_web',n:2,mae:1,rmse:1.4,oosr2:null,oosr2_reason:'matching_b0_anchor_unavailable',regression_sample_count:2,series:[{{target_trade_date:'2026-10-16',n:1,mae:1,rmse:1}},{target_trade_date:'2026-10-17',n:2,mae:1,rmse:1.4}],scored_samples:[{{target_trade_date:'2026-10-16',prediction_id:'p1',prediction:11,actual:10,error:1}},{{target_trade_date:'2026-10-17',prediction_id:'p2',prediction:12,actual:10,error:2}}],error_histogram:{{bins:[{{from:'1',to:'1',count:1}},{{from:'2',to:'2',count:1}}]}}}}],comparisons:[],detail_scored_total:2,detail_ledger_total:2,detail_pagination:{{page:1,pages:1,has_more:false,rows:[{{eligible:true,symbol:'ADVANC',task:'task3',horizon:'intraday',target_trade_date:'2026-10-16',prediction_id:'p1',prediction_value:11,actual_value:10,prediction_evidence:{{created_at:'2026-10-16T15:50:00+07:00',execution_mode:'LIVE'}}}}]}},filter_options:{{models:['v1'],sources:['settrade_web']}}}};
-          fixture.groups.push({{group_id:'task1-zero-support',task:'task1',symbol:'KBANK',horizon:'intraday',model_version:'v1',prediction_method:'peer_model',input_source:'settrade_web',n:1,accuracy:0,balanced_accuracy:null,f1_positive:0,f1_macro:null,support_by_class:{{Even:0,Odd:1}},predicted_distribution:{{Even:1,Odd:0}},recall_by_class:{{Even:null,Odd:0}},f1_by_class:{{Even:0,Odd:0}},confusion_matrix:{{labels:['Even','Odd'],values:[[0,0],[1,0]]}},series:[],scored_samples:[{{target_trade_date:'2026-10-16',prediction_id:'c1',prediction:'Even',actual:'Odd',error:1}}]}});
+          fixture.groups.push({{group_id:'task2-zero-support',task:'task2',symbol:'KBANK',horizon:'intraday',model_version:'v1',prediction_method:'peer_model',input_source:'settrade_web',n:1,accuracy:0,balanced_accuracy:null,f1_positive:0,f1_macro:null,support_by_class:{{'Not Up':0,Up:1}},predicted_distribution:{{'Not Up':1,Up:0}},recall_by_class:{{'Not Up':null,Up:0}},f1_by_class:{{'Not Up':0,Up:0}},confusion_matrix:{{labels:['Not Up','Up'],values:[[0,0],[1,0]]}},series:[],scored_samples:[{{target_trade_date:'2026-10-16',prediction_id:'c1',prediction:'Not Up',actual:'Up',error:1}}]}});
           renderMetrics(fixture);
           const output=nodes.get('#metrics-results');
           assert.match(nodes.get('#metrics-status').textContent,/Across all recorded prediction history, 168 records have unresolved slot identity/);
@@ -1154,7 +1215,7 @@ class DashboardTests(unittest.TestCase):
           assert.equal(predictionSourceThai('baseline'),'Baseline');
           assert.equal(predictionSourceThai('legacy_unknown'),'Legacy result · source unknown');
           assert.equal(predictionSourceThai(null),'Unknown result source');
-          assert.equal(taskThai('task1'),'Task 1 · Even or odd');
+          assert.equal(taskThai('task1'),'task1');
           assert.equal(horizonThai('next_day'),'Next session');
           assert.equal(predictionStatusThai('MISSED'),'No record observed after deadline');
           assert.equal(predictionStatusThai('PREDICTED_DEGRADED'),'Predicted · degraded input');
@@ -1244,15 +1305,14 @@ class DashboardTests(unittest.TestCase):
         identity_module = "data:text/javascript;base64," + base64.b64encode(identity_source).decode()
         render = app[app.index("function showPredictions(data,tradeDate){"):app.index("\nfunction showPredictionLoading", app.index("function showPredictions(data,tradeDate){"))]
         format_source = (ROOT / "public/dashboard/format.js").read_bytes()
-        api_source = (ROOT / "public/dashboard/api.js").read_bytes()
+        api_module = (ROOT / "public/dashboard/api.js").as_uri()
         format_module = "data:text/javascript;base64," + base64.b64encode(format_source).decode()
-        api_module = "data:text/javascript;base64," + base64.b64encode(api_source).decode()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ text, num, sourceThai, predictionSourceThai, taskThai, horizonThai, predictionStatusThai, predictionStatusClass, qualityThai, predictionDetailKey, showPredictionLoading }} from {format_module!r};
           import {{ symbolIdentity }} from {identity_module!r};
           import {{ filterPredictionSlots, predictionStateOptions }} from {api_module!r};
-          const predictionSymbols=['ADVANC','KBANK'],tasks=['task1','task2','task3'],horizons=['intraday','next_day'];
+          const predictionSymbols=['ADVANC','KBANK'],tasks=['task2','task3'],horizons=['intraday','next_day'];
           class FakeNode{{constructor(tag='div'){{this.tagName=tag;this.children=[];this.dataset={{}};this.value='';this.open=false;this._text='';this._className='';this.classList={{add:name=>this._className=[...new Set([...this._className.split(' '),name])].filter(Boolean).join(' '),remove:name=>this._className=this._className.split(' ').filter(item=>item!==name).join(' ')}};}}set className(value){{this._className=value;}}get className(){{return this._className;}}setAttribute(){{}}addEventListener(){{}}append(...nodes){{for(const node of nodes)if(node){{node.parent=this;this.children.push(node);}}}}appendChild(node){{this.append(node);return node;}}remove(){{this.parent.children=this.parent.children.filter(node=>node!==this);}}replaceChildren(...nodes){{this.children=[...nodes];}}set textContent(value){{this._text=String(value);this.children=[];}}get textContent(){{return this._text;}}querySelectorAll(selector){{const nodes=[];const visit=node=>{{for(const child of node.children){{if(selector==='details[open]'&&child.tagName==='details'&&child.open)nodes.push(child);if(selector==='[data-focus-key]'&&child.dataset.focusKey)nodes.push(child);visit(child);}}}};visit(this);return nodes;}}focus(){{document.activeElement=this;}}}}
           const ids=['#prediction-source','#predictions','#prediction-state','#slot-state','#prediction-state-filter','#prediction-symbol-filter','#prediction-task-filter','#prediction-horizon-filter','#outcome-state'];
           const nodes=new Map(ids.map(id=>[id,new FakeNode(id==='#predictions'?'section':'div')]));
@@ -1262,7 +1322,7 @@ class DashboardTests(unittest.TestCase):
           globalThis.Option=class FakeOption extends FakeNode{{constructor(label,value){{super('option');this.textContent=label;this.value=value;}}}};
           globalThis.symbolIdentity=symbolIdentity;globalThis.text=text;globalThis.num=num;globalThis.sourceThai=sourceThai;globalThis.predictionSourceThai=predictionSourceThai;globalThis.taskThai=taskThai;globalThis.horizonThai=horizonThai;globalThis.predictionStatusThai=predictionStatusThai;globalThis.predictionStatusClass=predictionStatusClass;globalThis.predictionStateThai=predictionStatusThai;globalThis.qualityThai=qualityThai;globalThis.predictionDetailKey=predictionDetailKey;globalThis.showPredictionLoading=showPredictionLoading;globalThis.filterPredictionSlots=filterPredictionSlots;globalThis.predictionStateOptions=predictionStateOptions;
           {render}
-          const row=(source,id)=>({{source,symbol:'ADVANC',task:'task1',prediction_horizon:'intraday',origin_trade_date:'2026-10-16',target_trade_date:'2026-10-16',prediction_id:id,revision_no:0,prediction_label:'Odd',prediction_source:source==='oanor_set'?'peer_model':'fallback',input_quality:'healthy',status:'PREDICTED',issued_at:'2026-10-16T08:00:00Z',generated_at:'2026-10-16T08:00:01Z',deadline_at:'2026-10-16T09:00:00Z',created_at:'2026-10-16T08:00:02Z',persisted_before_deadline:true,real_model_accuracy_eligible:source==='oanor_set',input_quality_details:{{run_id:'run-1'}},prediction_audit:{{quality_status:'PASS',fallback_used:source!=='oanor_set',fallback_reason:source==='mt5_manual'?'manual replay':'',}}}});
+          const row=(source,id)=>({{source,symbol:'ADVANC',task:'task2',prediction_horizon:'intraday',origin_trade_date:'2026-10-16',target_trade_date:'2026-10-16',prediction_id:id,revision_no:0,prediction_label:'Up',prediction_source:source==='oanor_set'?'peer_model':'fallback',input_quality:'healthy',status:'PREDICTED',issued_at:'2026-10-16T08:00:00Z',generated_at:'2026-10-16T08:00:01Z',deadline_at:'2026-10-16T09:00:00Z',created_at:'2026-10-16T08:00:02Z',persisted_before_deadline:true,real_model_accuracy_eligible:source==='oanor_set',input_quality_details:{{run_id:'run-1'}},prediction_audit:{{quality_status:'PASS',fallback_used:source!=='oanor_set',fallback_reason:source==='mt5_manual'?'manual replay':'',}}}});
           const data={{predictions:[row('oanor_set','prediction-a'),row('mt5_manual','prediction-b')],slot_manifest:[],slot_manifest_observed_at:new Date().toISOString()}};
           showPredictions(data,'2026-10-16');
           const root=nodes.get('#predictions'),sameScopeChildren=root.children;
@@ -1358,8 +1418,8 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('link.href=`#/stock/${symbol}`', app)
         self.assertIn("window.addEventListener('hashchange'", app)
         self.assertIn("history.replaceState(null,'','#/overview')", app)
-        self.assertIn("60000-Date.now()%60000+1500", app)
-        self.assertIn("if(!document.hidden)refresh()", app)
+        self.assertNotIn("scheduleRefresh", app)
+        self.assertNotIn("visibilitychange", app)
         self.assertIn('id="refresh-button"', page)
         self.assertNotIn('id="prediction-refresh"', page)
         self.assertIn("const refreshCoordinator=createRefreshCoordinator", app)
@@ -1373,12 +1433,24 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('id="us-symbol"', page)
         self.assertNotIn('data-nav="demo"', page)
 
+    def test_batch_e_replay_is_explicitly_separate_from_live_metrics(self):
+        page = (ROOT / "public/index.html").read_text()
+        replay = (ROOT / "public/dashboard/replay_view.js").read_text()
+        api = (ROOT / "api/batch_e_replay.py").read_text()
+        app = (ROOT / "public/dashboard/app.js").read_text()
+        self.assertIn('id="batch-e-replay"', page)
+        self.assertIn("REPLAY_EVENT_TIME_ONLY", replay)
+        self.assertIn("historical receipt-before-cutoff was not established", replay)
+        self.assertIn("These results are excluded from LIVE metrics", replay)
+        self.assertIn("group.fallback ? ' fallback'", replay)
+        self.assertIn("loadBatchEReplay()", app)
+        self.assertIn("def read_latest_replay", api)
+
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
     def test_us_market_api_coalesces_and_caches_provider_requests_per_symbol(self):
         import base64
 
-        source = (ROOT / "public/dashboard/api.js").read_bytes()
-        module = "data:text/javascript;base64," + base64.b64encode(source).decode()
+        module = (ROOT / "public/dashboard/api.js").as_uri()
         script = f"""
           import assert from 'node:assert/strict';
           import {{ loadUSMarket }} from {module!r};

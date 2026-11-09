@@ -12,7 +12,7 @@ class PredictionsApiTests(unittest.TestCase):
         class Storage:
             def prediction_rows(self, **_kwargs):
                 base = {
-                    "symbol": "ADVANC", "task": "task1", "source": "oanor_set",
+                    "symbol": "ADVANC", "task": "task2", "source": "oanor_set",
                     "origin_trade_date": "2026-09-28", "target_trade_date": "2026-09-28",
                     "prediction_horizon": "intraday",
                     "issued_at": "2026-09-28T15:59:00+07:00",
@@ -22,6 +22,8 @@ class PredictionsApiTests(unittest.TestCase):
                 return [
                     {**base, "revision_no": 0, "created_at": "2026-09-28T15:59:20+07:00"},
                     {**base, "revision_no": 1, "created_at": "2026-09-28T16:00:02+07:00"},
+                    {**base, "task": "task1", "revision_no": 2,
+                     "created_at": "2026-09-28T15:59:30+07:00"},
                 ]
 
         request = object.__new__(handler)
@@ -34,6 +36,7 @@ class PredictionsApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual(len(payload["predictions"]), 1)
         self.assertEqual(payload["predictions"][0]["revision_no"], 1)
+        self.assertEqual(payload["predictions"][0]["task"], "task2")
         self.assertFalse(payload["predictions"][0]["persisted_before_deadline"])
         self.assertEqual(payload["predictions"][0]["prediction_type"], "intraday")
         self.assertIsNone(payload["slot_manifest_observed_at"])
@@ -127,7 +130,7 @@ class PredictionsApiTests(unittest.TestCase):
         ):
             rows.append({
                 "source": source, "origin_trade_date": origin, "target_trade_date": "2026-09-29",
-                "symbol": "ADVANC", "task": "task1", "prediction_horizon": "next_day",
+                "symbol": "ADVANC", "task": "task2", "prediction_horizon": "next_day",
                 "revision_no": revision, "prediction_source": "baseline", "status": "PREDICTED",
                 "issued_at": f"2026-09-28T15:{revision:02d}:00+07:00",
                 "feature_cutoff_at": "2026-09-28T15:45:00+07:00",
@@ -157,7 +160,7 @@ class PredictionsApiTests(unittest.TestCase):
     def test_display_kind_and_strict_eligibility_use_runner_predicate(self) -> None:
         base = {
             "source": "oanor_set", "origin_trade_date": "2026-09-28", "target_trade_date": "2026-09-28",
-            "symbol": "ADVANC", "task": "task1", "prediction_horizon": "intraday", "revision_no": 0,
+            "symbol": "ADVANC", "task": "task2", "prediction_horizon": "intraday", "revision_no": 0,
             "issued_at": "2026-09-28T15:59:00+07:00", "feature_cutoff_at": "2026-09-28T15:45:00+07:00",
             "deadline_at": "2026-09-28T16:00:00+07:00", "created_at": "2026-09-28T15:59:20+07:00",
             "input_quality": "healthy", "input_quality_details": {"execution_mode": "LIVE", "run_id": "r1"},
@@ -199,7 +202,7 @@ class PredictionsApiTests(unittest.TestCase):
             def prediction_rows(self, **kwargs):
                 self.kwargs = kwargs
                 rows = [
-                    {"source": "oanor_set", "symbol": "ADVANC", "task": "task1",
+                    {"source": "oanor_set", "symbol": "ADVANC", "task": "task2",
                      "origin_trade_date": "2026-10-01", "target_trade_date": "2026-10-01",
                      "prediction_horizon": "intraday", "revision_no": index,
                      "issued_at": f"2026-10-01T10:0{index}:00+07:00", "feature_cutoff_at": None,
@@ -211,7 +214,7 @@ class PredictionsApiTests(unittest.TestCase):
 
         storage = Storage()
         request = object.__new__(handler)
-        request.path = "/api/predictions?view=history&page=2&page_size=2&sort=asc&symbol=ADVANC&task=task1&prediction_type=intraday&model_version=model-a&issued_from=2026-10-01T00%3A00%3A00%2B07%3A00"
+        request.path = "/api/predictions?view=history&page=2&page_size=2&sort=asc&symbol=ADVANC&task=task2&prediction_type=intraday&model_version=model-a&issued_from=2026-10-01T00%3A00%3A00%2B07%3A00"
         with patch("api.predictions.make_storage", return_value=storage), \
                 patch("api.predictions.observe_prediction_slots") as observe, \
                 patch("api.predictions.send_json") as send:
@@ -238,12 +241,20 @@ class PredictionsApiTests(unittest.TestCase):
         self.assertEqual(send.call_args.args[1], 400)
         make_storage.assert_not_called()
 
+    def test_history_rejects_retired_task1_filter(self) -> None:
+        request = object.__new__(handler)
+        request.path = "/api/predictions?view=history&task=task1"
+        with patch("api.predictions.make_storage") as make_storage, patch("api.predictions.send_json") as send:
+            request.do_GET()
+        self.assertEqual(send.call_args.args[1], 400)
+        make_storage.assert_not_called()
+
     def test_storage_history_filters_precede_bounded_stable_page(self) -> None:
         storage = SupabaseStorage("https://example.invalid", "secret")
         with patch.object(storage, "_request", return_value=[]) as request:
             storage.prediction_rows(
                 limit=51, offset=100, filters={
-                    "symbol": "ADVANC", "task": "task1", "prediction_type": "intraday",
+                    "symbol": "ADVANC", "task": "task2", "prediction_type": "intraday",
                     "model_version": "model-a", "prediction_source": "baseline",
                     "status": "PREDICTED", "issued_from": "2026-10-01T00:00:00+07:00",
                     "issued_to": "2026-10-01T23:59:59+07:00",
@@ -253,13 +264,14 @@ class PredictionsApiTests(unittest.TestCase):
         query = dict(args["query"])
         self.assertEqual(request.call_args.args[1], "predictions")
         self.assertEqual(query["symbol"], "eq.ADVANC")
-        self.assertEqual(query["task"], "eq.task1")
+        self.assertEqual(query["task"], "eq.task2")
         self.assertEqual(query["prediction_horizon"], "eq.intraday")
         self.assertEqual(query["model_version"], "eq.model-a")
         self.assertEqual(query["and"], "(issued_at.gte.2026-10-01T00:00:00+07:00,issued_at.lte.2026-10-01T23:59:59+07:00)")
         self.assertEqual(query["order"], "issued_at.desc,prediction_id.desc")
         self.assertEqual(query["limit"], "51")
         self.assertEqual(query["offset"], "100")
+        self.assertIn(("task", "in.(task2,task3)"), args["query"])
 
     def test_storage_history_uses_ascending_order_before_pagination(self) -> None:
         storage = SupabaseStorage("https://example.invalid", "secret")

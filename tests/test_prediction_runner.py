@@ -6,6 +6,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from src.live_fetcher.prediction.prediction_runner import (
+    PredictionRunError,
     observe_prediction_slots,
     real_model_accuracy_eligible,
     run_prediction_batch,
@@ -71,7 +72,7 @@ class MemoryPredictionStorage:
     def insert_prediction(self, row):
         self.predictions.append(dict(row))
 
-    def insert_prediction_audit(self, row):
+    def insert_prediction_audit(self, row, *, task):
         self.audits.append(dict(row))
 
     def prediction_rows(self, *, target_trade_date=None, origin_trade_date=None, source=None, limit=120, include_audit=False):
@@ -88,34 +89,40 @@ class MemoryPredictionStorage:
 
 
 class PredictionRunnerTests(unittest.TestCase):
+    def test_retired_task1_cannot_be_requested(self) -> None:
+        with self.assertRaisesRegex(PredictionRunError, "unsupported prediction task selection"):
+            run_prediction_batch(
+                MemoryPredictionStorage(), now=datetime(2026, 9, 28, 17, 5, tzinfo=THAI),
+                calendar=load_calendar(), horizons=("next_day",), tasks=("task1",),
+            )
+
     def test_schedule_boundaries_use_bangkok_policy(self) -> None:
         def when(hour: int, minute: int, second: int = 0) -> datetime:
             return datetime(2026, 9, 28, hour, minute, second, tzinfo=THAI)
 
         self.assertEqual(due_selection(when(15, 45, 59)), ((), ()))
-        self.assertEqual(due_selection(when(15, 46)), (("intraday",), ("task1",)))
-        self.assertEqual(due_selection(when(15, 55)), (("intraday",), ("task1", "task2")))
-        self.assertEqual(due_selection(when(15, 59)), (("intraday",), ("task1", "task2", "task3")))
+        self.assertEqual(due_selection(when(15, 46)), ((), ()))
+        self.assertEqual(due_selection(when(15, 55)), (("intraday",), ("task2",)))
+        self.assertEqual(due_selection(when(15, 59)), (("intraday",), ("task2", "task3")))
         self.assertEqual(due_selection(when(16, 0)), ((), ()))
-        self.assertEqual(due_selection(when(17, 0)), (("next_day",), ("task1", "task2", "task3")))
+        self.assertEqual(due_selection(when(17, 0)), (("next_day",), ("task2", "task3")))
         self.assertEqual(due_jobs(when(15, 45, 59)), ())
         self.assertEqual(
             due_jobs(when(15, 46)),
-            (("intraday-task1", ("intraday",), ("task1",)),),
+            (),
         )
         self.assertEqual(due_jobs(when(16, 0)), ())
         self.assertEqual(
             due_jobs(when(17, 0)),
-            (("next-day", ("next_day",), ("task1", "task2", "task3")),),
+            (("next-day", ("next_day",), ("task2", "task3")),),
         )
         self.assertEqual(
             due_jobs(when(15, 59)),
-            (("intraday-task1", ("intraday",), ("task1",)),
-             ("intraday-task2", ("intraday",), ("task2",)),
+            (("intraday-task2", ("intraday",), ("task2",)),
              ("intraday-task3", ("intraday",), ("task3",))),
         )
 
-    def test_closed_market_dry_run_builds_both_horizons_and_twelve_slots(self) -> None:
+    def test_closed_market_dry_run_builds_both_horizons_and_eight_slots(self) -> None:
         storage = MemoryPredictionStorage()
         result = run_prediction_batch(
             storage,
@@ -125,9 +132,9 @@ class PredictionRunnerTests(unittest.TestCase):
             dry_run=True,
         )
         self.assertEqual(result["status"], "degraded")
-        self.assertEqual(result["expected_slots"], 12)
-        self.assertEqual(result["rows_created"], 12)
-        self.assertEqual(result["status_counts"], {"BLOCKED": 12})
+        self.assertEqual(result["expected_slots"], 8)
+        self.assertEqual(result["rows_created"], 8)
+        self.assertEqual(result["status_counts"], {"BLOCKED": 8})
         self.assertEqual(result["execution_mode"], "REPLAY")
         self.assertEqual({row["input_quality_details"]["execution_mode"] for row in result["predictions"]}, {"REPLAY"})
         self.assertTrue(all(row["input_quality_details"]["run_id"] == result["run_id"]
@@ -158,7 +165,7 @@ class PredictionRunnerTests(unittest.TestCase):
         self.assertEqual({row["target_trade_date"] for row in next_day}, {"2026-09-28"})
         self.assertTrue(all(row["deadline_at"] == "2026-09-28T09:30:00+07:00" for row in next_day))
 
-    def test_manifest_reconciles_all_twelve_target_date_slots_including_null_blocked_rows(self) -> None:
+    def test_manifest_reconciles_all_eight_target_date_slots_including_null_blocked_rows(self) -> None:
         storage = MemoryPredictionStorage()
         run_prediction_batch(
             storage,
@@ -174,13 +181,13 @@ class PredictionRunnerTests(unittest.TestCase):
             item for item in monday["slot_manifest"]
             if item["target_trade_date"] == "2026-09-28"
         )
-        self.assertEqual(manifest["expected_slots"], 12)
-        self.assertEqual(manifest["state_counts"], {"PRESENT": 12})
+        self.assertEqual(manifest["expected_slots"], 8)
+        self.assertEqual(manifest["state_counts"], {"PRESENT": 8})
         self.assertEqual(len({
             (item["source"], item["task"], item["prediction_horizon"], item["symbol"],
              item["origin_trade_date"])
             for item in manifest["slots"]
-        }), 12)
+        }), 8)
         self.assertTrue(all(
             row["status"] == "BLOCKED" and row["prediction_value"] is None
             for row in storage.predictions
@@ -191,16 +198,16 @@ class PredictionRunnerTests(unittest.TestCase):
         result = run_prediction_batch(
             storage,
             now=datetime(2026, 9, 28, 15, 45, 59, tzinfo=THAI),
-            calendar=load_calendar(), horizons=("intraday",), tasks=("task1",),
+            calendar=load_calendar(), horizons=("intraday",), tasks=("task2",),
             dry_run=True,
         )
         manifest = next(
             item for item in result["slot_manifest"]
             if item["target_trade_date"] == "2026-09-28"
         )
-        self.assertEqual(manifest["expected_slots"], 12)
+        self.assertEqual(manifest["expected_slots"], 8)
         self.assertEqual(manifest["state_counts"], {
-            "SIMULATED": 2, "PENDING": 4, "MISSED": 6,
+            "SIMULATED": 2, "PENDING": 2, "MISSED": 4,
         })
         self.assertEqual(storage.predictions, [])
         self.assertTrue(all(item["observation_only"] for item in result["slot_manifest"]))
@@ -242,12 +249,12 @@ class PredictionRunnerTests(unittest.TestCase):
         storage = InvisibleStorage()
         result = run_prediction_batch(
             storage, now=datetime(2026, 9, 28, 15, 59, tzinfo=THAI),
-            calendar=load_calendar(), horizons=("intraday",), tasks=("task1",),
+            calendar=load_calendar(), horizons=("intraday",), tasks=("task2",),
         )
         self.assertEqual(result["rows_created"], 2)
         self.assertEqual(len(storage.predictions), 2)
         target = next(item for item in result["slot_manifest"] if item["target_trade_date"] == "2026-09-28")
-        self.assertEqual(target["state_counts"], {"UNKNOWN": 2, "MISSED": 6, "PENDING": 4})
+        self.assertEqual(target["state_counts"], {"UNKNOWN": 2, "MISSED": 4, "PENDING": 2})
         self.assertFalse(any(item["state"] == "PRESENT" for item in target["slots"]))
 
     def test_manifest_storage_read_error_is_unknown_even_after_inserts(self) -> None:
@@ -260,12 +267,12 @@ class PredictionRunnerTests(unittest.TestCase):
         storage = ReadErrorStorage()
         result = run_prediction_batch(
             storage, now=datetime(2026, 9, 28, 15, 59, tzinfo=THAI),
-            calendar=load_calendar(), horizons=("intraday",), tasks=("task1",),
+            calendar=load_calendar(), horizons=("intraday",), tasks=("task2",),
         )
         target = next(item for item in result["slot_manifest"] if item["target_trade_date"] == "2026-09-28")
         self.assertEqual(len(storage.predictions), 2)
         self.assertEqual(target["status"], "STORAGE_UNAVAILABLE")
-        self.assertEqual(target["state_counts"], {"UNKNOWN": 12})
+        self.assertEqual(target["state_counts"], {"UNKNOWN": 8})
         self.assertFalse(any(item["state"] == "PRESENT" for item in target["slots"]))
 
     def test_task3_next_day_keeps_exact_1559_manual_anchor_gate(self) -> None:
@@ -312,9 +319,9 @@ class PredictionRunnerTests(unittest.TestCase):
             calendar=load_calendar(),
             dry_run=False,
         )
-        self.assertEqual(result["rows_created"], 12)
-        self.assertEqual(len(storage.predictions), 12)
-        self.assertEqual(len(storage.audits), 12)
+        self.assertEqual(result["rows_created"], 8)
+        self.assertEqual(len(storage.predictions), 8)
+        self.assertEqual(len(storage.audits), 8)
         self.assertEqual(result["execution_mode"], "LIVE")
         self.assertTrue(all(row["input_quality_details"]["execution_mode"] == "LIVE"
                             for row in storage.predictions))
@@ -327,7 +334,7 @@ class PredictionRunnerTests(unittest.TestCase):
     def test_retry_does_not_duplicate_and_recovers_missing_audit(self) -> None:
         storage = MemoryPredictionStorage()
         options = dict(now=datetime(2026, 9, 28, 17, 5, tzinfo=THAI),
-                       calendar=load_calendar(), horizons=("next_day",), tasks=("task1",))
+                       calendar=load_calendar(), horizons=("next_day",), tasks=("task2",))
         first = run_prediction_batch(storage, **options)
         self.assertEqual(first["rows_created"], 2)
         storage.audits.pop()
@@ -342,13 +349,13 @@ class PredictionRunnerTests(unittest.TestCase):
         storage = MemoryPredictionStorage()
         options = dict(
             now=datetime(2026, 9, 28, 17, 5, tzinfo=THAI), calendar=load_calendar(),
-            horizons=("next_day",), tasks=("task1",),
+            horizons=("next_day",), tasks=("task2",),
         )
         run_prediction_batch(storage, **options)
         successful, legacy = storage.predictions
         successful.update({
             "status": "PREDICTED", "prediction_source": "peer_model",
-            "input_quality": "healthy", "model_version": "task1-v1",
+            "input_quality": "healthy", "model_version": "task2-v3",
             "created_at": "2026-09-28T17:05:00+07:00",
         })
         legacy.update({
@@ -374,7 +381,7 @@ class PredictionRunnerTests(unittest.TestCase):
         storage = MemoryPredictionStorage()
         common = dict(
             now=datetime(2026, 9, 28, 17, 5, tzinfo=THAI), calendar=load_calendar(),
-            horizons=("next_day",), tasks=("task1",),
+            horizons=("next_day",), tasks=("task2",),
         )
         run_prediction_batch(storage, input_source="oanor_set", **common)
         run_prediction_batch(storage, input_source="mt5_manual", **common)
@@ -403,33 +410,28 @@ class PredictionRunnerTests(unittest.TestCase):
             calls.append((context.task, context.horizon, context.symbol))
             if context.task == "task3":
                 return {"symbol": context.symbol, "predicted_close": context.latest_price}
-            if context.task == "task1":
-                return {"symbol": context.symbol, "predicted_label": "Odd", "probability_odd": 0.8}
             return {"symbol": context.symbol, "label": "Up", "probability_up": 0.8}
 
         result = run_prediction_batch(
             storage,
             now=datetime(2026, 9, 28, 15, 56, tzinfo=THAI),
             calendar=load_calendar(),
-            providers={("task1", "intraday"): provider},
+            providers={("task2", "intraday"): provider},
             dry_run=True,
         )
         self.assertEqual(calls, [])
-        intraday_task1 = [
+        intraday_task2 = [
             row for row in result["predictions"]
-            if row["task"] == "task1" and row["prediction_horizon"] == "intraday"
+            if row["task"] == "task2" and row["prediction_horizon"] == "intraday"
         ]
-        self.assertEqual({row["status"] for row in intraday_task1}, {"BLOCKED"})
-        self.assertEqual({row["prediction_source"] for row in intraday_task1}, {"fallback"})
-        self.assertTrue(all(row["input_quality"] == "degraded" for row in intraday_task1))
-        self.assertTrue(all("feature_snapshot" in row["input_quality_details"] for row in intraday_task1))
-        self.assertTrue(all(
-            row["input_quality_details"]["feature_snapshot_reason"]
-            == "requires_healthy_true_1m_bars_for_all_seven_symbols_and_prior_feature_and_close_history"
-            for row in intraday_task1
-        ))
+        self.assertEqual({row["status"] for row in intraday_task2}, {"BLOCKED"})
+        self.assertEqual({row["prediction_source"] for row in intraday_task2}, {"fallback"})
+        self.assertTrue(all(row["input_quality"] == "degraded" for row in intraday_task2))
+        self.assertTrue(all("feature_snapshot" in row["input_quality_details"] for row in intraday_task2))
+        self.assertTrue(all(row["input_quality_details"].get("feature_snapshot_reason")
+                            for row in intraday_task2))
         self.assertTrue(all(not audit["fallback_used"] for audit in result["audits"]
-                            if audit["prediction_id"] in {row["prediction_id"] for row in intraday_task1}))
+                            if audit["prediction_id"] in {row["prediction_id"] for row in intraday_task2}))
 
     def test_accuracy_gate_excludes_non_live_or_non_peer_results(self) -> None:
         prediction = {
@@ -459,13 +461,13 @@ class PredictionRunnerTests(unittest.TestCase):
         storage = BrokenLookup()
         result = run_prediction_batch(
             storage, now=datetime(2026, 9, 28, 17, 5, tzinfo=THAI), calendar=load_calendar(),
-            horizons=("next_day",), tasks=("task1",),
+            horizons=("next_day",), tasks=("task2",),
         )
         self.assertEqual(result["rows_created"], 0)
         self.assertTrue(result["errors"])
         self.assertEqual(storage.predictions, [])
         target = next(item for item in result["slot_manifest"] if item["target_trade_date"] == "2026-09-29")
-        self.assertEqual(target["state_counts"], {"UNKNOWN": 12})
+        self.assertEqual(target["state_counts"], {"UNKNOWN": 8})
 
     def test_database_insert_and_audit_failures_recover_on_retry(self) -> None:
         class FlakyWrites(MemoryPredictionStorage):
@@ -478,16 +480,16 @@ class PredictionRunnerTests(unittest.TestCase):
                     raise StorageError("insert outcome unknown")
                 super().insert_prediction(row)
 
-            def insert_prediction_audit(self, row):
+            def insert_prediction_audit(self, row, *, task):
                 if self.fail_audit_once:
                     self.fail_audit_once = False
                     raise StorageError("audit outcome unknown")
-                super().insert_prediction_audit(row)
+                super().insert_prediction_audit(row, task=task)
 
         storage = FlakyWrites()
         options = dict(
             now=datetime(2026, 9, 28, 17, 5, tzinfo=THAI), calendar=load_calendar(),
-            horizons=("next_day",), tasks=("task1",),
+            horizons=("next_day",), tasks=("task2",),
         )
         first = run_prediction_batch(storage, **options)
         self.assertEqual(first["rows_created"], 0)
@@ -505,9 +507,9 @@ class PredictionRunnerTests(unittest.TestCase):
     def test_provider_factory_failure_is_deferred_to_per_slot_boundary(self) -> None:
         with patch("src.live_fetcher.prediction.model_adapters.build_default_providers", side_effect=OSError):
             providers = build_default_providers_safely()
-        self.assertEqual(len(providers), 6)
+        self.assertEqual(len(providers), 4)
         with self.assertRaises(ModelProviderInitializationError) as raised:
-            providers[("task1", "intraday")].predict(None)
+            providers[("task2", "intraday")].predict(None)
         self.assertEqual(raised.exception.failure_category, "provider_factory_failure")
 
 

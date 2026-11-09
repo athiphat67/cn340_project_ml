@@ -8,6 +8,9 @@ from src.live_fetcher.market_data.supabase_storage import SupabaseStorage
 
 
 class Response:
+    def __init__(self, body: bytes = b"") -> None:
+        self.body = body
+
     def __enter__(self) -> "Response":
         return self
 
@@ -15,7 +18,7 @@ class Response:
         return None
 
     def read(self) -> bytes:
-        return b""
+        return self.body
 
 
 class PredictionStorageTests(unittest.TestCase):
@@ -24,6 +27,8 @@ class PredictionStorageTests(unittest.TestCase):
 
         def opener(request, **_kwargs):
             self.requests.append(request)
+            if request.method == "GET" and urlparse(request.full_url).path.endswith("/predictions"):
+                return Response(b'[{"task":"task2"}]')
             return Response()
 
         self.storage = SupabaseStorage(
@@ -58,6 +63,14 @@ class PredictionStorageTests(unittest.TestCase):
         self.assertEqual(json.loads(request.data), [row])
         self.assertEqual(parse_qs(urlparse(request.full_url).query), {})
 
+    def test_retired_task1_prediction_cannot_be_inserted(self) -> None:
+        with self.assertRaisesRegex(ValueError, "unsupported active prediction task"):
+            self.storage.insert_prediction({"task": "task1"})
+
+    def test_retired_task1_outcome_label_cannot_be_inserted(self) -> None:
+        with self.assertRaisesRegex(ValueError, "Task 1 outcome labels are retired"):
+            self.storage.insert_outcome({"task1_label": "Odd"})
+
     def test_audit_and_outcome_use_dedicated_tables(self) -> None:
         self.storage.insert_prediction_audit({
             "prediction_id": "00000000-0000-0000-0000-000000000001",
@@ -66,7 +79,7 @@ class PredictionStorageTests(unittest.TestCase):
             "fallback_reason": "stale candle",
             "attempt_no": 2,
             "deadline_met": True,
-        })
+        }, task="task2")
         self.storage.insert_outcome({
             "symbol": "KBANK",
             "trade_date": "2026-09-28",
@@ -77,6 +90,14 @@ class PredictionStorageTests(unittest.TestCase):
         })
         self.assertTrue(self.requests[0].full_url.endswith("/rest/v1/prediction_audit"))
         self.assertTrue(self.requests[1].full_url.endswith("/rest/v1/daily_outcomes"))
+
+    def test_audit_cannot_be_added_to_retired_prediction(self) -> None:
+        from unittest.mock import patch
+
+        with patch.object(self.storage, "_request") as request:
+            with self.assertRaisesRegex(ValueError, "unsupported active prediction audit task"):
+                self.storage.insert_prediction_audit({"prediction_id": "retired"}, task="task1")
+        request.assert_not_called()
 
     def test_daily_outcome_conflict_preflight_is_bounded_and_insert_is_append_only(self) -> None:
         self.storage.daily_outcomes_in_range(
@@ -103,10 +124,10 @@ class PredictionStorageTests(unittest.TestCase):
         self.assertEqual(query["limit"], ["500"])
         self.assertEqual(query["order"], ["issued_at.desc,prediction_id.desc"])
 
-    def test_twelve_slots_per_target_date_can_include_blocked_artifacts(self) -> None:
+    def test_eight_active_slots_per_target_date_can_include_blocked_artifacts(self) -> None:
         requests = []
         for symbol in ("ADVANC", "KBANK"):
-            for task in ("task1", "task2", "task3"):
+            for task in ("task2", "task3"):
                 for horizon in ("intraday", "next_day"):
                     is_next_day = horizon == "next_day"
                     row = {
@@ -135,31 +156,21 @@ class PredictionStorageTests(unittest.TestCase):
                         ),
                         "model_version": f"{task}-v1",
                         "input_interval": "10m",
-                        "prediction_label": (
-                            None if task == "task1" and is_next_day
-                            else "Up" if task == "task2" else None
-                        ),
+                        "prediction_label": "Up" if task == "task2" else None,
                         "prediction_value": 200.0 if task == "task3" else None,
-                        "prediction_probability": (
-                            None if task == "task1" and is_next_day
-                            else 0.6 if task in {"task1", "task2"} else None
-                        ),
-                        "status": (
-                            "BLOCKED" if task == "task1" and is_next_day
-                            else "PREDICTED_DEGRADED" if task == "task2"
-                            else "PREDICTED"
-                        ),
+                        "prediction_probability": 0.6 if task == "task2" else None,
+                        "status": "PREDICTED_DEGRADED" if task == "task2" else "PREDICTED",
                     }
                     self.storage.insert_prediction(row)
                     requests.append(row)
 
-        self.assertEqual(len(self.requests), 12)
+        self.assertEqual(len(self.requests), 8)
         self.assertEqual(
             {(row["symbol"], row["task"], row["prediction_horizon"]) for row in requests},
             {
                 (symbol, task, horizon)
                 for symbol in ("ADVANC", "KBANK")
-                for task in ("task1", "task2", "task3")
+                for task in ("task2", "task3")
                 for horizon in ("intraday", "next_day")
             },
         )
@@ -168,7 +179,7 @@ class PredictionStorageTests(unittest.TestCase):
                 horizon: sum(row["prediction_horizon"] == horizon for row in requests)
                 for horizon in ("intraday", "next_day")
             },
-            {"intraday": 6, "next_day": 6},
+            {"intraday": 4, "next_day": 4},
         )
 
         revision = dict(requests[0])
@@ -179,7 +190,7 @@ class PredictionStorageTests(unittest.TestCase):
             "issued_at": "2026-09-28T21:00:00+07:00",
         })
         self.storage.insert_prediction(revision)
-        self.assertEqual(len(self.requests), 13)
+        self.assertEqual(len(self.requests), 9)
         self.assertEqual(json.loads(self.requests[-1].data)[0]["revision_no"], 1)
 
     def test_prediction_query_supports_target_date(self) -> None:

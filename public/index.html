@@ -67,14 +67,11 @@
       </div>
 
       <section class="filter-card toolbar" aria-label="Page filters">
-        <div class="filter-card-heading"><div><h2 id="view-controls-title">View controls</h2><h2 id="prediction-filter-title" hidden>Prediction filters</h2></div><span id="prediction-filter-summary" class="filter-card-summary" hidden>All tasks · grouped by task</span></div>
+        <div class="filter-card-heading"><div><h2 id="view-controls-title">View controls</h2><h2 id="prediction-filter-title" hidden>Prediction date</h2></div><span id="prediction-filter-summary" class="filter-card-summary" hidden>All tasks · grouped by task</span></div>
         <div class="filter-card-controls">
           <div id="trade-date-control" class="control-group">
             <label for="trade-date">Date</label>
             <input id="trade-date" type="date" aria-describedby="date-error"><span id="date-error" class="field-error" role="alert"></span>
-          </div>
-          <div id="prediction-symbol-control" class="control-group" hidden>
-            <label for="prediction-symbol-filter">Symbol<select id="prediction-symbol-filter"><option value="">All symbols</option></select></label>
           </div>
           <div id="history-range-control" class="control-group date-range-control" hidden>
             <label for="history-from">Date range</label>
@@ -96,15 +93,6 @@
             <select id="stock-symbol"></select>
           </div>
         </div>
-        <details id="prediction-advanced-filters" class="prediction-filter-panel" hidden>
-          <summary>More filters</summary>
-          <div class="prediction-filters" aria-label="Additional prediction filters">
-            <label for="prediction-source">Source<select id="prediction-source"><option value="">All sources</option><option value="oanor_set">Legacy Oanor</option><option value="mt5_manual">MT5 manual entry</option></select></label>
-            <label for="prediction-task-filter">Task<select id="prediction-task-filter"><option value="">All tasks</option><option>task1</option><option>task2</option><option>task3</option></select></label>
-            <label for="prediction-horizon-filter">Horizon<select id="prediction-horizon-filter"><option value="">All horizons</option><option value="intraday">Same day</option><option value="next_day">Next session</option></select></label>
-            <label for="prediction-state-filter">Status<select id="prediction-state-filter"><option value="">All statuses</option></select></label>
-          </div>
-        </details>
       </section>
 
       <section class="page-view" id="view-overview" data-view="overview" aria-labelledby="overview-title">
@@ -114,13 +102,29 @@
       </section>
 
       <section class="page-view" id="view-stock" data-view="stock" aria-labelledby="stock-title" hidden>
-        <div class="section-heading"><div><h2 id="stock-title">Symbol details</h2></div></div>
+        <div class="section-heading"><div><h2 id="stock-title">Price history</h2></div></div>
         <div id="stock-card"></div>
       </section>
 
       <section class="page-view" id="view-predictions" data-view="predictions" aria-labelledby="predictions-title" hidden>
         <section class="card" aria-labelledby="predictions-title">
           <div class="section-heading prediction-heading"><div><h2 id="predictions-title">Prediction log</h2></div><div class="prediction-actions"><button class="button-secondary" id="prediction-clear" type="button">Reset filters</button></div></div>
+          <details class="legacy-archive">
+            <summary>Legacy archive · intraday / next_day predictions</summary>
+          <section class="filter-card" aria-label="Legacy prediction filters">
+          <div id="prediction-symbol-control" class="control-group" hidden>
+            <label for="prediction-symbol-filter">Symbol<select id="prediction-symbol-filter"><option value="">All symbols</option></select></label>
+          </div>
+        <details id="prediction-advanced-filters" class="prediction-filter-panel" hidden>
+          <summary>More filters</summary>
+          <div class="prediction-filters" aria-label="Additional prediction filters">
+            <label for="prediction-source">Source<select id="prediction-source"><option value="">All sources</option><option value="oanor_set">Legacy Oanor</option><option value="mt5_manual">MT5 manual entry</option></select></label>
+            <label for="prediction-task-filter">Task<select id="prediction-task-filter"><option value="">All tasks</option><option>task2</option><option>task3</option></select></label>
+            <label for="prediction-horizon-filter">Horizon<select id="prediction-horizon-filter"><option value="">All horizons</option><option value="intraday">Same day</option><option value="next_day">Next session</option></select></label>
+            <label for="prediction-state-filter">Status<select id="prediction-state-filter"><option value="">All statuses</option></select></label>
+          </div>
+        </details>
+          </section>
           <section class="prediction-history" aria-labelledby="prediction-history-title">
             <div class="section-heading prediction-history-heading"><div><h3 id="prediction-history-title">Saved attempts</h3></div><div class="prediction-history-actions"><span id="history-state" class="note" role="status">Loading history…</span><div class="prediction-view-toggle" role="group" aria-label="Prediction log display"><button class="button-secondary prediction-view-button" type="button" data-history-view="table" aria-label="Table view" aria-pressed="true" title="Table view"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="3" width="15" height="14" rx="1.5"/><path d="M2.5 7.5h15M2.5 12h15M7.5 3v14M12.5 3v14"/></svg></button><button class="button-secondary prediction-view-button" type="button" data-history-view="tasks" aria-label="Task detail view" aria-pressed="false" title="Task detail view"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 4h10M7.5 10h10M7.5 16h10"/><rect x="2.5" y="2.5" width="3" height="3" rx=".5"/><rect x="2.5" y="8.5" width="3" height="3" rx=".5"/><rect x="2.5" y="14.5" width="3" height="3" rx=".5"/></svg></button></div></div></div>
             <details class="filter-card prediction-filter-panel history-filter-panel">
@@ -143,11 +147,43 @@
             <div class="prediction-overview"><p id="prediction-state" class="note" role="status">Loading schedule coverage…</p><p id="slot-state" class="note prediction-summary"></p><p id="outcome-state" class="note">Verified closing prices are not available for evaluation.</p></div>
             <div id="predictions" class="prediction-grid"></div>
           </details>
+          </details>
+          <section class="schedule-coverage" aria-labelledby="round-slots-title">
+            <h3 id="round-slots-title">Current predictions · Morning / Afternoon</h3>
+            <p class="note">Task 2 direction and Task 3 price predictions, grouped by round. Times are shown in ICT. Updates load when you press Refresh or change filters.</p>
+            <div class="metrics-controls round-slot-filters" aria-label="Current prediction filters">
+              <label for="round-slot-symbol">Symbol<select id="round-slot-symbol"><option value="">All symbols</option><option>ADVANC</option><option>KBANK</option></select></label>
+              <label for="round-slot-task">Task<select id="round-slot-task"><option value="">All tasks</option><option value="task2">Task 2 · Up / Not Up</option><option value="task3">Task 3 · Price</option></select></label>
+              <label for="round-slot-round">Round<select id="round-slot-round"><option value="">Both rounds</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select></label>
+            </div>
+            <div id="round-slots" class="prediction-grid" aria-live="polite"><p class="note">Loading two-round slots…</p></div>
+          </section>
+          <section class="schedule-coverage replay-card" aria-labelledby="batch-e-replay-title">
+            <h3 id="batch-e-replay-title">Batch E historical replay · diagnostic</h3>
+            <div id="batch-e-replay" aria-live="polite"><p class="note">Loading local retrospective replay…</p></div>
+          </section>
         </section>
       </section>
 
       <section class="page-view" id="view-analysis" data-view="analysis" aria-labelledby="analysis-title" hidden>
         <div class="section-heading sr-only"><h2 id="analysis-title">Evaluation metrics</h2></div>
+        <section class="card round-metrics-card" aria-labelledby="round-metrics-title">
+          <div class="section-heading"><div><h2 id="round-metrics-title">Current contract metrics · Morning / Afternoon</h2></div>
+          </div>
+          <div class="metrics-controls round-metrics-filters" aria-label="Current contract metrics filters">
+            <label for="round-metrics-window">Period<select id="round-metrics-window"><option value="all_time" selected>All history</option><option value="7">Rolling 7 days</option><option value="30">Rolling 30 days</option><option value="90">Rolling 90 days</option><option value="custom">Custom dates</option></select></label>
+            <label for="round-metrics-from">From<input id="round-metrics-from" type="date"></label>
+            <label for="round-metrics-to">Through<input id="round-metrics-to" type="date"></label>
+            <label for="round-metrics-symbol">Symbol<select id="round-metrics-symbol"><option value="">All symbols</option><option>ADVANC</option><option>KBANK</option></select></label>
+            <label for="round-metrics-task">Task<select id="round-metrics-task"><option value="">All tasks</option><option value="task2">Task 2 · Up / Not Up</option><option value="task3">Task 3 · Price</option></select></label>
+            <label for="round-metrics-round">Round<select id="round-metrics-round"><option value="">Both rounds</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select></label>
+            <span id="round-metrics-range-error" class="field-error" role="alert"></span>
+          </div>
+          <p class="note">Scores are separated by contract, task, round, symbol, and model release. Only first on-time outputs with final, target-matched outcomes are scored.</p>
+          <div id="round-metrics-results" aria-live="polite"><p class="note">Loading two-round metrics…</p></div>
+        </section>
+        <details class="legacy-archive">
+          <summary>Legacy archive · intraday / next_day evaluation</summary>
         <section class="filter-card metrics-filter-card" aria-label="Metrics filters">
           <div class="filter-card-heading"><div><h2>Evaluation population</h2></div><span class="filter-card-summary" id="metrics-filter-summary">All history · Genuine ML</span></div>
           <div class="metrics-controls">
@@ -175,17 +211,17 @@
           </details>
           <div class="metrics-tabs" role="tablist" aria-label="Task metrics">
             <button class="metrics-tab" id="metrics-tab-all" type="button" role="tab" aria-selected="false" aria-controls="metrics-results" tabindex="-1" data-metrics-task="">All tasks</button>
-            <button class="metrics-tab" id="metrics-tab-task1" type="button" role="tab" aria-selected="true" aria-controls="metrics-results" tabindex="0" data-metrics-task="task1">Task 1 · Even or odd</button>
-            <button class="metrics-tab" id="metrics-tab-task2" type="button" role="tab" aria-selected="false" aria-controls="metrics-results" tabindex="-1" data-metrics-task="task2">Task 2 · Direction</button>
+            <button class="metrics-tab" id="metrics-tab-task2" type="button" role="tab" aria-selected="true" aria-controls="metrics-results" tabindex="0" data-metrics-task="task2">Task 2 · Up / Not Up</button>
             <button class="metrics-tab" id="metrics-tab-task3" type="button" role="tab" aria-selected="false" aria-controls="metrics-results" tabindex="-1" data-metrics-task="task3">Task 3 · Closing price</button>
           </div>
         </section>
         <div class="metric-readiness card"><span id="metrics-status-badge" class="status-pill status-neutral">Checking verified outcomes</span><p id="metrics-status" role="status">Metrics are calculated from matched records only.</p></div>
-        <div class="card metrics-results" id="metrics-results" role="tabpanel" tabindex="0" aria-labelledby="metrics-tab-task1"></div>
+        <div class="card metrics-results" id="metrics-results" role="tabpanel" tabindex="0" aria-labelledby="metrics-tab-task2"></div>
+        </details>
       </section>
 
       <section class="page-view" id="view-health" data-view="health" aria-labelledby="health-title" hidden>
-        <div class="section-heading"><div><h2 id="health-title">System health</h2></div></div>
+        <div class="section-heading"><div><h2 id="health-title">Feed overview</h2></div></div>
         <div class="metric-readiness card"><span class="status-pill status-neutral">Snapshot feed</span><p>Check source timestamps and delay by symbol. Stored quotes are not a tick stream.</p></div>
         <p class="note health-source">Source: <strong id="health-source">—</strong> · Checked: <strong id="health-checked-at">—</strong></p>
         <div class="health-summary-grid">
@@ -198,20 +234,25 @@
       </section>
 
       <section class="page-view" id="view-data" data-view="data" aria-labelledby="data-title" hidden>
-        <div class="section-heading"><div><h2 id="data-title">Data quality</h2><p class="note">Source: <strong id="data-source">—</strong></p></div></div>
+        <div class="section-heading"><div><h2 id="data-title">Coverage overview</h2><p class="note">Source: <strong id="data-source">—</strong></p></div></div>
         <div class="section-heading"><div><h2>Bar coverage</h2></div></div>
         <div class="diagnostic-grid" id="data-cards"></div>
         <p class="note data-footnote">Intraday bars are aggregated from periodic quote snapshots, not official OHLCV. Daily history uses SET-published closing prices.</p>
       </section>
 
       <section class="page-view" id="view-readiness" data-view="readiness" aria-labelledby="readiness-title" hidden>
-        <div class="section-heading"><div><h2 id="readiness-title">Model readiness</h2></div></div>
+        <div class="section-heading"><div><h2 id="readiness-title">Model releases</h2></div></div>
         <div class="metric-readiness card"><span class="status-pill status-neutral">Execution unknown</span><p>Release availability does not prove a prediction ran. Collector and scheduler process status are not observable from this dashboard.</p></div>
+        <h3>Morning / Afternoon · session readiness</h3>
+        <p class="note">Readiness is for the selected trading date. It may be a recorded slot state; it does not prove the current worker is active.</p>
+        <div class="readiness-grid" id="round-readiness-cards" aria-live="polite"></div>
+        <details class="legacy-archive"><summary>Legacy archive · Same day / Next session releases</summary>
         <div class="readiness-grid" id="readiness-cards"></div>
+        </details>
       </section>
 
       <section class="page-view" id="view-us-market" data-view="us-market" aria-labelledby="us-market-title" hidden>
-        <div class="section-heading"><div><h2 id="us-market-title">US market</h2></div></div>
+        <div class="section-heading"><div><h2 id="us-market-title">IEX market data</h2></div></div>
         <section class="filter-card compact-filter-card" aria-label="US market filters"><div class="filter-card-heading"><div><h2>Choose symbol</h2></div><label class="filter-control" for="us-symbol">Symbol<select id="us-symbol"><option value="">Loading configured symbols…</option></select></label></div></section>
         <article class="card">
           <div class="quote"><strong class="price" id="us-price">—</strong><span class="quote-time" id="us-time">Waiting for provider data</span></div>
