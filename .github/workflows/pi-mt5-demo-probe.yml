@@ -57,7 +57,7 @@ jobs:
   probe:
     if: github.event_name == 'workflow_dispatch'
     name: Read-only MT5 demo probe
-    runs-on: windows-2025
+    runs-on: windows-2022
     timeout-minutes: 90
     env:
       MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
