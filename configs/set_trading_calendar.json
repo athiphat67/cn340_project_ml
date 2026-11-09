@@ -28,5 +28,40 @@
         "2026-12-31"
       ]
     }
+  },
+  "version": "set-legacy-2026-v1",
+  "versions": {
+    "set-reviewed-2026-11-08": {
+      "reviewed_on": "2026-11-08",
+      "evidence_url": "https://www.set.or.th/en/about/event-calendar/holiday",
+      "notes": "SET 2026 list (amended 16 June 2026): March 3 closed; July 30 open; October 16 closed. Legacy top-level years retained unchanged.",
+      "years": {
+        "2026": {
+          "source_url": "https://www.set.or.th/en/about/event-calendar/holiday",
+          "closed_dates": [
+            "2026-01-01",
+            "2026-01-02",
+            "2026-03-03",
+            "2026-04-06",
+            "2026-04-13",
+            "2026-04-14",
+            "2026-04-15",
+            "2026-05-01",
+            "2026-05-04",
+            "2026-06-01",
+            "2026-06-03",
+            "2026-07-28",
+            "2026-07-29",
+            "2026-08-12",
+            "2026-10-13",
+            "2026-10-16",
+            "2026-10-23",
+            "2026-12-07",
+            "2026-12-10",
+            "2026-12-31"
+          ]
+        }
+      }
+    }
   }
 }

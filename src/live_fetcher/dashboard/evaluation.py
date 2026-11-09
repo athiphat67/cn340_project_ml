@@ -13,10 +13,8 @@ from src.live_fetcher.prediction.prediction_schedule import PRIMARY_SYMBOLS, slo
 from src.live_fetcher.prediction.prediction_runner import real_model_accuracy_eligible
 from src.live_fetcher.prediction.trading_calendar import CalendarError, SetTradingCalendar, load_calendar
 from src.live_fetcher.manual.mt5_import import MT5_SOURCE
-from src.task1.target import close_tick_parity
 
 ACTUAL_SOURCE = "set_web_daily"
-TASK1_LABELS = {0: "Even", 1: "Odd"}
 THAI = ZoneInfo("Asia/Bangkok")
 
 
@@ -64,7 +62,7 @@ def _slot(row: dict, calendar: SetTradingCalendar, *, validate_target: bool = Tr
                                      ("source", "task", "prediction_horizon", "symbol"))
     origin = _date(row.get("origin_trade_date"))
     if (not all(isinstance(value, str) and value.strip() for value in (source, task, horizon, symbol))
-            or symbol not in PRIMARY_SYMBOLS or task not in {"task1", "task2", "task3"}
+            or symbol not in PRIMARY_SYMBOLS or task not in {"task2", "task3"}
             or horizon not in {"intraday", "next_day"} or origin is None):
         return None
     try:
@@ -80,7 +78,7 @@ def _slot(row: dict, calendar: SetTradingCalendar, *, validate_target: bool = Tr
 
 
 def _has_output(row: dict) -> bool:
-    if row.get("task") in {"task1", "task2"}:
+    if row.get("task") == "task2":
         return row.get("prediction_label") is not None
     if row.get("task") == "task3":
         return row.get("prediction_value") is not None
@@ -181,11 +179,6 @@ def _actual(row: dict, task: str):
     close = _decimal(row.get("close"))
     if close is None or close <= 0:
         return None
-    if task == "task1":
-        try:
-            return TASK1_LABELS[close_tick_parity(close, trade_date=row.get("trade_date"))]
-        except (InvalidOperation, TypeError, ValueError):
-            return None
     if task == "task2":
         previous = _decimal(row.get("previous_close"))
         if previous is None or previous <= 0:
@@ -231,7 +224,7 @@ def _classification_summary(matrix: list[list[int]], labels: list[str], task: st
         support = tp + fn
         recall[label] = tp / support if support else None
     total = sum(sum(row) for row in matrix)
-    required = ["Odd", "Up"][task == "task2"]
+    required = "Up"
     return {
         "accuracy": sum(matrix[i][i] for i in range(len(labels))) / total if total else None,
         "balanced_accuracy": sum(recall.values()) / len(labels) if all(value is not None for value in recall.values()) else None,
@@ -247,8 +240,8 @@ def _classification_summary(matrix: list[list[int]], labels: list[str], task: st
 
 
 def _summary(task: str, samples: list[dict]) -> dict:
-    if task in {"task1", "task2"}:
-        labels = ["Even", "Odd"] if task == "task1" else ["Not Up", "Up"]
+    if task == "task2":
+        labels = ["Not Up", "Up"]
         matrix = [[sum(s["actual_value"] == a and s["prediction_value"] == p for s in samples)
                    for p in labels] for a in labels]
         return _classification_summary(matrix, labels, task)
@@ -265,8 +258,8 @@ def _series(task: str, samples: list[dict]) -> list[dict]:
     for sample in samples:
         by_day.setdefault(sample["target_trade_date"], []).append(sample)
     result, n = [], 0
-    if task in {"task1", "task2"}:
-        labels = ["Even", "Odd"] if task == "task1" else ["Not Up", "Up"]
+    if task == "task2":
+        labels = ["Not Up", "Up"]
         matrix = [[0, 0], [0, 0]]
         label_index = {label: index for index, label in enumerate(labels)}
         for day, records in sorted(by_day.items()):
@@ -319,7 +312,7 @@ def _identity_failure(row: Any, calendar: SetTradingCalendar) -> str | None:
     origin = _date(row.get("origin_trade_date"))
     if not all(isinstance(value, str) and value.strip() for value in (source, task, horizon, symbol)) or origin is None:
         return "missing_or_invalid_identity"
-    if symbol not in PRIMARY_SYMBOLS or task not in {"task1", "task2", "task3"} or horizon not in {"intraday", "next_day"}:
+    if symbol not in PRIMARY_SYMBOLS or task not in {"task2", "task3"} or horizon not in {"intraday", "next_day"}:
         return "unsupported_identity"
     try:
         if not calendar.is_trading_day(origin):
@@ -340,6 +333,8 @@ def evaluate(predictions: list[dict], outcomes: list[dict], *, start: date | Non
     """Return canonical, eligible, actual-matched groups and diagnostic metadata."""
     cal = calendar or load_calendar()
     closed_through = as_of or datetime.now(THAI).date()
+    # Retired rows remain in storage for historical retention, outside every active population.
+    predictions = [row for row in predictions if isinstance(row, dict) and row.get("task") in {"task2", "task3"}]
     canonical, unknown = _canonical(predictions, cal)
     available_filters = {
         "models": sorted({row.get("model_version") for row in canonical.values()
@@ -487,10 +482,8 @@ def evaluate(predictions: list[dict], outcomes: list[dict], *, start: date | Non
             excluded["missing_actual"] += 1
             continue
         actual = _actual(actual_row, row["task"])
-        predicted = row.get("prediction_label") if row["task"] in {"task1", "task2"} else _decimal(row.get("prediction_value"))
-        if row["task"] == "task1" and predicted not in {"Even", "Odd"}:
-            actual = None
-        elif row["task"] == "task2" and predicted not in {"Up", "Not Up"}:
+        predicted = row.get("prediction_label") if row["task"] == "task2" else _decimal(row.get("prediction_value"))
+        if row["task"] == "task2" and predicted not in {"Up", "Not Up"}:
             actual = None
         elif row["task"] == "task3" and (not isinstance(predicted, Decimal) or predicted <= 0 or _float(predicted) is None):
             actual = None

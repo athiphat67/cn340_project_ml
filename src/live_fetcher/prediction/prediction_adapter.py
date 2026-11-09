@@ -1,4 +1,4 @@
-"""Map frozen Task 1--3 release outputs into the live prediction ledger."""
+"""Map active Task 2/3 release outputs into the live prediction ledger."""
 
 from __future__ import annotations
 
@@ -17,6 +17,23 @@ from .prediction_schedule import (
 
 class PredictionAdapterError(ValueError):
     """A release output cannot be represented by the live contract."""
+
+
+def validate_round_result(task: str, result):
+    """Validate owner outputs without deriving labels, thresholds, or substitute prices."""
+    from .model_adapters import Task2Result, Task3Result
+
+    def finite(value):
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+    if task == "task2" and isinstance(result, Task2Result):
+        if result.label in {"Up", "Not Up"} and (result.probability_up is None or (
+                finite(result.probability_up) and 0 <= result.probability_up <= 1)):
+            return result
+    if task == "task3" and isinstance(result, Task3Result):
+        if finite(result.predicted_close) and result.predicted_close > 0:
+            return result
+    raise PredictionAdapterError("invalid_round_output")
 
 
 def release_for(task: str, horizon: str) -> ModelRelease:
@@ -54,11 +71,6 @@ def _feature_cutoff(value: str, release: ModelRelease) -> None:
 
 
 def _fields(task: str, output: Mapping[str, Any]) -> tuple[str | None, float | None, float | None]:
-    if task == "task1":
-        label = output["predicted_label"]
-        if not isinstance(label, str) or label not in {"Even", "Odd"}:
-            raise PredictionAdapterError("invalid Task 1 label")
-        return label, None, _number(output["probability_odd"], "probability_odd", probability=True)
     if task == "task2":
         label = output["label"]
         if not isinstance(label, str) or label not in {"Up", "Not Up"}:
@@ -185,7 +197,7 @@ def degraded_prediction_and_audit(
     used for the approved operational fallback/bootstrap policy and never
     pretends that an unavailable peer artifact produced a valid model signal.
     """
-    if task not in {"task1", "task2", "task3"} or horizon not in {"intraday", "next_day"}:
+    if task not in {"task2", "task3"} or horizon not in {"intraday", "next_day"}:
         raise PredictionAdapterError("unsupported task horizon")
     if input_interval not in {"1m", "5m", "10m", "30m"}:
         raise PredictionAdapterError("unsupported input interval")
@@ -272,7 +284,7 @@ def blocked_fallback_and_audit(
     BLOCKED is permitted by the existing predictions contract without a
     fabricated label/value, and the fallback source keeps it out of accuracy.
     """
-    if task not in {"task1", "task2", "task3"} or horizon not in {"intraday", "next_day"}:
+    if task not in {"task2", "task3"} or horizon not in {"intraday", "next_day"}:
         raise PredictionAdapterError("unsupported blocked fallback slot")
     if symbol not in {"ADVANC", "KBANK"} or input_interval not in {"1m", "5m", "10m", "30m"}:
         raise PredictionAdapterError("invalid blocked fallback identity")

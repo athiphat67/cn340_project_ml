@@ -1,0 +1,329 @@
+{
+  "package_id": "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1",
+  "format_version": 1,
+  "stage": "FINAL_REFIT",
+  "sessions": [
+    "afternoon"
+  ],
+  "morning": "Not included; supplied by friend",
+  "timezone": "Asia/Bangkok",
+  "cutoff": "12:30",
+  "decision_window": "12:30 <= as_of < 13:00 Bangkok",
+  "target": "Official raw close same day > Open of first observed afternoon M1 bar; equality=NotUp; not previous close",
+  "target_open_schedule": "First observed M1 at/after13:55 since2024-03-25;14:25 before; exact selected research label definition",
+  "class_mapping": {
+    "0": "NotUp",
+    "1": "Up"
+  },
+  "probability_semantics": "Model sigmoid score, not independently calibrated",
+  "input_contract_id": "partial-M5-31-right-periodicHann8-hop2-v37-v40",
+  "input": {
+    "thai_ohlc": "Observed finalized current-day M1 OHLC10:00..12:29,bar_end AND actual available_at<=12:30",
+    "target_symbols": [
+      "ADVANC",
+      "KBANK"
+    ],
+    "KBANK_peers": [
+      "BBL",
+      "KKP",
+      "KTB",
+      "TISCO"
+    ],
+    "ADVANC_public": [
+      "SP500",
+      "NASDAQCOM"
+    ],
+    "KBANK_public": [
+      "SP500",
+      "NASDAQCOM",
+      "VIX"
+    ],
+    "public_lookback": "At least21 valid source observations for full rolling context; supply40 recommended; no backfill",
+    "uses_volume": false,
+    "uses_thai_daily_history_at_inference": false,
+    "peer_feature_order": [
+      "BBL_open_to_last_log_return",
+      "BBL_high_low_log_range",
+      "BBL_close_position",
+      "BBL_realized_volatility",
+      "BBL_observed_fraction",
+      "BBL_imputed_fraction",
+      "BBL_available",
+      "BBL_log_return_1000",
+      "BBL_coverage_1000",
+      "BBL_log_return_1030",
+      "BBL_coverage_1030",
+      "BBL_log_return_1100",
+      "BBL_coverage_1100",
+      "BBL_log_return_1130",
+      "BBL_coverage_1130",
+      "BBL_log_return_1200",
+      "BBL_coverage_1200",
+      "KKP_open_to_last_log_return",
+      "KKP_high_low_log_range",
+      "KKP_close_position",
+      "KKP_realized_volatility",
+      "KKP_observed_fraction",
+      "KKP_imputed_fraction",
+      "KKP_available",
+      "KKP_log_return_1000",
+      "KKP_coverage_1000",
+      "KKP_log_return_1030",
+      "KKP_coverage_1030",
+      "KKP_log_return_1100",
+      "KKP_coverage_1100",
+      "KKP_log_return_1130",
+      "KKP_coverage_1130",
+      "KKP_log_return_1200",
+      "KKP_coverage_1200",
+      "KTB_open_to_last_log_return",
+      "KTB_high_low_log_range",
+      "KTB_close_position",
+      "KTB_realized_volatility",
+      "KTB_observed_fraction",
+      "KTB_imputed_fraction",
+      "KTB_available",
+      "KTB_log_return_1000",
+      "KTB_coverage_1000",
+      "KTB_log_return_1030",
+      "KTB_coverage_1030",
+      "KTB_log_return_1100",
+      "KTB_coverage_1100",
+      "KTB_log_return_1130",
+      "KTB_coverage_1130",
+      "KTB_log_return_1200",
+      "KTB_coverage_1200",
+      "TISCO_open_to_last_log_return",
+      "TISCO_high_low_log_range",
+      "TISCO_close_position",
+      "TISCO_realized_volatility",
+      "TISCO_observed_fraction",
+      "TISCO_imputed_fraction",
+      "TISCO_available",
+      "TISCO_log_return_1000",
+      "TISCO_coverage_1000",
+      "TISCO_log_return_1030",
+      "TISCO_coverage_1030",
+      "TISCO_log_return_1100",
+      "TISCO_coverage_1100",
+      "TISCO_log_return_1130",
+      "TISCO_coverage_1130",
+      "TISCO_log_return_1200",
+      "TISCO_coverage_1200"
+    ],
+    "public_feature_order": [
+      "SP500_return1",
+      "SP500_return5",
+      "SP500_return20",
+      "SP500_vol20",
+      "SP500_age_days",
+      "SP500_missing",
+      "NASDAQCOM_return1",
+      "NASDAQCOM_return5",
+      "NASDAQCOM_return20",
+      "NASDAQCOM_vol20",
+      "NASDAQCOM_age_days",
+      "NASDAQCOM_missing",
+      "VIX_level",
+      "VIX_return1",
+      "VIX_return5",
+      "VIX_range",
+      "VIX_relative20",
+      "VIX_vol20",
+      "VIX_age_days",
+      "VIX_missing"
+    ],
+    "signals": [
+      "adjacent_observed_M5_close_log_return_bps",
+      "partial_observed_M5_high_low_log_range_bps"
+    ],
+    "native_shape": [
+      2,
+      31
+    ],
+    "spectral_shape": [
+      7,
+      5,
+      12
+    ],
+    "CNN_shape_KBANK": [
+      9,
+      5,
+      12
+    ],
+    "array_order": "channels,frequency,time; power(return,range),real(return,range),imag(return,range),support",
+    "unavailable": "Canonical150-slot metadata; no fabricated price interpolation; peer missing=zero17features; zero target observations=no_signal"
+  },
+  "models": {
+    "ADVANC": {
+      "symbol": "ADVANC",
+      "candidate": "B_USdirection_closed_C10",
+      "threshold": 0.5,
+      "train_start": "2021-01-04",
+      "train_end": "2025-02-25",
+      "training_rows": 994,
+      "decision_validation_start": "2024-09-02",
+      "decision_validation_end": "2025-02-25",
+      "decision_validation": {
+        "threshold": 1.01,
+        "inner_metrics": {
+          "n": 120,
+          "accuracy": 0.5666666666666667,
+          "balanced_accuracy": 0.5,
+          "f1_up": 0.0,
+          "predicted_up_share": 0.0,
+          "actual_up_share": 0.43333333333333335,
+          "brier": 0.2632117418009595,
+          "log_loss": 0.723880579290892,
+          "confusion_matrix": [
+            [
+              68,
+              0
+            ],
+            [
+              52,
+              0
+            ]
+          ],
+          "baseline_accuracy": 0.5666666666666667,
+          "delta_accuracy": 0.0,
+          "up_precision": 0.0,
+          "up_recall": 0.0
+        },
+        "inner_fold_gains": [
+          0.0,
+          0.0
+        ]
+      },
+      "portable_probability_max_delta": 0.0,
+      "final_fit": true,
+      "files": [
+        "models/ADVANC_afternoon.json",
+        "models/ADVANC_afternoon.npz"
+      ],
+      "historical_fixed_candidate_development": {
+        "n": 363,
+        "correct": 252,
+        "accuracy": 0.6942148760330579,
+        "balanced_accuracy": 0.5136991150442478,
+        "independent_test": false,
+        "applies_to_final_bundle": false
+      },
+      "threshold_policy": {
+        "source": "explicit_user_request",
+        "approved_local_date": "2026-11-08",
+        "previous_threshold": 1.01,
+        "deployed_threshold": 0.5,
+        "rule": "Up when score_up >= 0.50; otherwise NotUp",
+        "validation_selected": false,
+        "new_accuracy_evaluation": false,
+        "weights_refitted": false,
+        "note": "Historical decision_validation remains the original threshold1.01 record; its metrics do not describe the user-overridden threshold0.50"
+      }
+    },
+    "KBANK": {
+      "symbol": "KBANK",
+      "candidate": "C_joint_rbf_C10",
+      "threshold": 0.45,
+      "train_start": "2021-01-04",
+      "train_end": "2025-02-25",
+      "training_rows": 1002,
+      "decision_validation_start": "2024-09-02",
+      "decision_validation_end": "2025-02-25",
+      "decision_validation": {
+        "threshold": 0.45,
+        "inner_metrics": {
+          "n": 120,
+          "accuracy": 0.6666666666666666,
+          "balanced_accuracy": 0.581668625146886,
+          "f1_up": 0.3333333333333333,
+          "predicted_up_share": 0.11666666666666667,
+          "actual_up_share": 0.38333333333333336,
+          "brier": 0.24088720634179664,
+          "log_loss": 0.6776842020575365,
+          "confusion_matrix": [
+            [
+              70,
+              4
+            ],
+            [
+              36,
+              10
+            ]
+          ],
+          "baseline_accuracy": 0.6166666666666667,
+          "delta_accuracy": 0.05,
+          "up_precision": 0.7142857142857143,
+          "up_recall": 0.21739130434782608
+        },
+        "inner_fold_gains": [
+          0.06666666666666667,
+          0.03333333333333333
+        ]
+      },
+      "portable_probability_max_delta": 3.136037207696063e-08,
+      "final_fit": true,
+      "files": [
+        "models/KBANK_afternoon.json",
+        "models/KBANK_afternoon.npz"
+      ],
+      "historical_fixed_candidate_development": {
+        "n": 363,
+        "correct": 252,
+        "accuracy": 0.6942148760330579,
+        "balanced_accuracy": 0.5355221238938053,
+        "independent_test": false,
+        "applies_to_final_bundle": false
+      }
+    }
+  },
+  "final_training_source": "Historical admitted rows only through2025-02-25; no new protected rows opened",
+  "integration_ready": true,
+  "forward_confirmed": false,
+  "live_accuracy_claim": false,
+  "known_limitations": [
+    "Original selected-version missing-support/Hann rule retained; not reset R03 input",
+    "V40 uses fixed Train PCA8/8/6 and frozen auxiliary proxy encoders",
+    "V37 U.S.completed-close+60min clock is a research availability assumption; require actual feed available_at at inference",
+    "Historical snapshots are current vintage, not revision archives",
+    "ADVANC threshold0.50 is user-specified, not validation-selected; no accuracy claim for this final model/threshold; historical69.42% does not apply"
+  ],
+  "source_refit_run": "outputs\\task2\\final-v37-v40\\20261108T155302797404Z",
+  "source_refit_registration_sha256": "d3d5a2ce7f063f25be8ada27684a27feefc738e53c359145c0b9733ac64b760b",
+  "file_sha256": {
+    ".gitattributes": "9d9275736affba0de2d8b8cb6dcd80edca74b4fcdd305e9fa092b1c242720848",
+    "export.py": "713325035ce7a22bc943d4ba3bc289b0068994f30e999096aef7c9ab4943ae0a",
+    "features.py": "dd5bf1a46cdb9c9f0f3fdc82ec7720d98fa9a200b3c343cb2c3a3da2d5d083cd",
+    "GIT_SCOPE.txt": "d4e7d1c6959bcc0c347c2dea6bce5770b7af4176aff6f46cd34420d439aa8963",
+    "models.py": "75c3458a89e91937d4dfbf6767f6f089d2a8155738e653de6b7171c0f9306795",
+    "predict.py": "5198957b1d340be8296c835261112e5fa70f17abe4ea3a4aeafafc9a05347f30",
+    "README.md": "3856749f067e155a0b899cce4598e5c183029dfc502d23dbe811d7590fea1b4d",
+    "requirements.txt": "763a609a06976cac07da0a011630568e71c53e922e842599ec032eca662ef876",
+    "verify.py": "e3aa476fc40a99095801326765b7627be90ceba6796e9b69c4020cc3ade5994a",
+    "__init__.py": "09a08c5b4779eb6e8a09c397173dd9571a9141d9eaf302982ad0e99ba89ae67c",
+    "examples/bars.csv": "23bbe6caa4fdce5572b9c28b0bfbb6cd3a650268c361b58dfb1890884d340c2f",
+    "examples/calendar.csv": "35470e7f52733bc4b47422ee725d293ada204f6d3d82c41c5972d6c72c5e9110",
+    "examples/NASDAQCOM.csv": "5d998f484363902c60cddd07f8fcb43f981063403f3217ed82c5ed9abf510b1f",
+    "examples/SP500.csv": "465ab7b94d8046c6f4d0a134d4bf3fde9a404a58e21941bf18c7cee356a9aedc",
+    "examples/VIX.csv": "b441be3bdeb6d4020534799c336d03bc460c67b69152974f2729e0d909f5edc3",
+    "models/ADVANC_afternoon.json": "63709e8b5cbaccbf6832dbbe87c8db98ce7fbbe2c5e2c739b9f045df097bfda8",
+    "models/ADVANC_afternoon.npz": "c83a2eb466d00feb26e6c6223592ff7557f9202d1f65aef23d12fda3e2e1b6aa",
+    "models/KBANK_afternoon.json": "3b5573de5ea334642337a22c3a77e86891fc7a7929263989a3274f7cbdfe107f",
+    "models/KBANK_afternoon.npz": "d40de5323048e0125f5157280ebf5862d5f79aa5bdcf6086cc587926d36f8bf7",
+    "preprocessing/README.md": "f20f6c7650c5f6a279deced9f0da19b589420380c3a16b8902060c3648b590d1",
+    "provenance/models_manifest.json": "e43fbe148e8a9fe933e55d54f35a31ff4088c14355cc538faa1c7369275e37f9",
+    "provenance/raw_adapter_verification.json": "9b6b743d881ac8d69ac3a20085fc9d95887c5a23e96893466098194508719f42",
+    "provenance/training_registration.json": "c948389662a16cf87ff40b513d159e89d81fe53ff39329ac8b0f87e933250d10",
+    "provenance/verification.json": "24cd8897bdc9e2d4e0eac4bdce0f41c7b7eac6db10639bf626e8f507ea64962b",
+    "tests/golden_cases.json": "8efef1841629f137411383f17506909dd89a38bfb72dce5c4632aabe904870db"
+  },
+  "file_hash_policy": "SHA256: NPZ/binary raw bytes; py/json/csv/md/txt and .gitattributes normalize CRLF to LF",
+  "task": 2,
+  "release_version": "1.0.1",
+  "built_at_utc": "2026-11-08T16:13:51.882233+00:00",
+  "validation_record": "provenance/verification.json",
+  "golden_cases": "tests/golden_cases.json",
+  "requirements": "requirements.txt",
+  "inference_module": "predict.py",
+  "updated_at_utc": "2026-11-08T16:39:55.746225+00:00"
+}

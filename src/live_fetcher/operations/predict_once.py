@@ -6,10 +6,11 @@ import argparse
 from datetime import UTC, date, datetime
 import json
 
-from ..prediction.prediction_runner import run_prediction_batch
+from ..prediction.prediction_runner import run_prediction_batch, run_round_batch
 from ..prediction.model_adapters import build_default_providers_safely
+from ..prediction.batch_e_adapters import build_batch_e_registry
 from ..manual.mt5_import import MT5_SOURCE
-from .runtime import make_storage
+from .runtime import make_storage, two_round_runtime_enabled
 
 
 def main() -> int:
@@ -18,9 +19,31 @@ def main() -> int:
     parser.add_argument("--as-of", help="timezone-aware ISO timestamp; defaults to now")
     parser.add_argument("--dry-run", action="store_true", help="build all rows without writing Supabase")
     parser.add_argument("--input-source", choices=("oanor_set", MT5_SOURCE), default="oanor_set")
+    parser.add_argument("--contract", choices=("legacy", "two-round"),
+                        default="two-round" if two_round_runtime_enabled() else "legacy")
+    parser.add_argument("--round", choices=("morning", "afternoon"))
     args = parser.parse_args()
     if args.as_of and not args.dry_run:
         parser.error("--as-of is allowed only with --dry-run; live writes must use the real clock")
+    if args.contract == "two-round":
+        if args.origin_date and not args.dry_run:
+            parser.error("--origin-date is allowed only for offline two-round replay")
+        if args.input_source != "oanor_set":
+            parser.error("two-round inputs are supplied through the snapshot interface")
+        storage = None if args.dry_run else make_storage()
+        result = run_round_batch(
+            registry=build_batch_e_registry(),
+            provider=storage,
+            rounds=(args.round,) if args.round else None,
+            trade_date=args.origin_date,
+            execution_mode="REPLAY" if args.dry_run else "LIVE",
+            now=datetime.fromisoformat(args.as_of.replace("Z", "+00:00")) if args.as_of else None,
+            storage=storage,
+        )
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return 0
+    if args.round:
+        parser.error("--round requires --contract two-round")
     as_of = datetime.fromisoformat(args.as_of.replace("Z", "+00:00")) if args.as_of else datetime.now(UTC)
     result = run_prediction_batch(
         make_storage(),

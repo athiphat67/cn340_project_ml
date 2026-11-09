@@ -1,5 +1,16 @@
 # Live Fetcher
 
+Batch A adds an opt-in local Morning/Afternoon core runtime for Tasks 2/3 and ADVANC/KBANK.
+See the [versioned two-round contract](../../docs/LIVE_PREDICTION_CONTRACT.md#two-round-contract-v1--batch-a)
+for timing, targets, snapshot/release interfaces and the credential-free November 9 replay command.
+`CN340_TWO_ROUND_RUNTIME=1` selects durable round worker/runtime dispatch; it remains disabled until
+the Batch D rollout gates are separately approved and met. [`/api/rounds`](../../api/rounds.py) serves contract slots, attempts,
+readiness and capabilities. `/api/predictions` accepts explicit round filters while retaining its
+legacy behavior without them. `/api/metrics` supports the separate round-aware evaluator. Migration
+013 adds the ledger and outcome RPC; it is verified on a disposable local database but remains unapplied
+to the project database. Model
+handoffs remain pending with null outputs; legacy rows and Task 1 retirement are unchanged.
+
 The dashboard defaults to the compatible `settrade_web` source. Set
 `LIVE_MARKET_DATA_MODE=hybrid` on the API/dashboard host after migration 010 to
 read Yahoo minute bars with the existing Settrade browser collector as fallback.
@@ -237,9 +248,37 @@ updates. Supabase Realtime would only forward database changes to the dashboard.
 
 Persistence uses migration 008's source-aware observation and candle keys. Re-reading the same source/symbol/minute is an idempotent upsert; the source timestamp for each symbol determines its own candle rebuild window. Failure rows are stored using the existing observations contract. No new migration or collection-run table is required for this worker: its per-cycle heartbeat is emitted to process logs, while persisted source observations provide the durable market-data record.
 
-Displayed volume is retained in the page's displayed units without conversion. The adapter does not assert official volume units, produce `True1mBar`, or alter Task 1/2/3 feature or release contracts. Confirm data-use rights and selector behavior for the intended deployment environment before enabling collection.
+Displayed volume is retained in the page's displayed units without conversion. The adapter does not assert official volume units, produce `True1mBar`, or alter active Task 2/3 feature or release contracts. Confirm data-use rights and selector behavior for the intended deployment environment before enabling collection.
 
 Do not configure this worker as a Vercel function or API route. The dashboard server can run separately with `scripts/run_live_fetcher_local.sh`. The repository includes a manual GitHub Actions workflow, `Settrade market-session collector`, that runs one selected session in the cloud. It requires repository secrets `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, plus migrations 001–008 in the target database. It is not scheduled automatically; private-repository free runner minutes are not enough for continuous collection throughout a full month. Applying migrations, writing to a production Supabase project, creating recurring cloud jobs, or deploying the dashboard remains a separate operation.
+
+## Two-round outcome evidence
+
+Batch C validates outcomes against the versioned target definitions before storage. The evidence
+file is a JSON array containing the fields returned by `build_round_outcome`, including numeric
+`actual_value`, optional reference fields, and provenance (`source`, timezone-aware `received_at`,
+`content_hash`, `finality: "final"`, `actual_approved: true`, and the matching `policy_version`).
+Task 2 also carries a separately approved reference source, receipt timestamp, and SHA-256 hash
+inside provenance. Its label is derived from the actual/reference pair; Task 3's numeric outcome must
+equal its actual. Evidence received
+before the session close, provisional evidence, wrong target IDs, or unapproved opening references
+are rejected.
+
+Validate a reviewed evidence export without writing:
+
+```bash
+python3.11 -m src.live_fetcher.operations.import_round_outcomes /path/to/round-outcomes.json
+```
+
+After review, `--apply` writes each record through the append-only outcome RPC. Exact retries are
+idempotent; a conflicting value for a logical slot fails. The importer does not fetch or infer
+actuals from charts. The revised migration 013 and outcome RPC were applied and exercised against a
+disposable local PostgreSQL 18 database on 2026-11-08. They have not been applied to project or cloud
+infrastructure.
+
+`GET /api/metrics?contract_version=cn340-two-round-v1` uses exact contract/date/symbol/task/round
+joins, first on-time outputs, and final outcomes. Its round-aware dashboard cards remain separate
+from the legacy daily-outcome metrics below.
 
 ## Verified daily outcomes
 
@@ -256,8 +295,8 @@ previous SET session. It fetches that predecessor separately when it falls
 before the selected window. It accepts a close only when the fresh page fetch
 occurred on a later Bangkok date than the session; the current date is never
 scored. If the prior-session close is unavailable, the official close is still
-stored with `previous_close = NULL`: Task 1 and Task 3 can use the close, while
-Task 2 remains unscored for that date.
+stored with `previous_close = NULL`: Task 3 can use the close, while Task 2
+remains unscored for that date.
 When the first target session's predecessor is outside the fetched window, a
 failure to fetch that predecessor aborts the import; later missing predecessors
 are retained as `NULL` and reported.
@@ -291,7 +330,7 @@ dashboard is configured to read that Supabase project.
 
 ## Prediction input readiness
 
-Task 1 feature preparation reuses the frozen coursework 47-feature snapshot code. It accepts only healthy, complete `True1mBar` rows for all seven symbols at the exact 15:45 Bangkok cutoff, plus explicitly sourced prior feature history and daily closes. The current live storage path provides quote snapshots, not that complete input set, so Task 1 remains blocked and falls back until a verified bar/history source is available. Its next-day release is unavailable. Task 2 remains fail-closed because the frozen live feature formulas are not available. This milestone does not change prediction input sources or the historical prediction/outcome records; Settrade snapshots are not yet eligible inputs for those workflows.
+The active runtime supports Task 2 (Up/Not Up) and Task 3 (price regression). Task 1 is retired from scheduling, model discovery, storage writes, API evaluation, and the dashboard; historical Task 1 prediction and audit rows remain stored but are excluded from active reads and evaluation. Task 2 remains fail-closed when its contract-matching live features are unavailable. Task 3 requires its configured current-session features or uses the explicitly recorded fallback. Settrade snapshots remain shared market data and are not made eligible model inputs by this documentation change.
 
 ## Persistent collection attempts
 

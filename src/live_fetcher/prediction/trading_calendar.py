@@ -23,6 +23,7 @@ class SetTradingCalendar:
     timezone: str
     source: str
     holidays_by_year: dict[int, frozenset[date]]
+    version: str = "set-legacy-2026-v1"
 
     def _holidays(self, year: int) -> frozenset[date]:
         try:
@@ -33,7 +34,8 @@ class SetTradingCalendar:
     def is_trading_day(self, day: date) -> bool:
         if not isinstance(day, date):
             raise CalendarError("day must be a date")
-        return day.weekday() < 5 and day not in self._holidays(day.year)
+        holidays = self._holidays(day.year)
+        return day.weekday() < 5 and day not in holidays
 
     def next_trading_day(self, origin: date) -> date:
         if not isinstance(origin, date):
@@ -69,7 +71,7 @@ def _parse_year(raw_year: str, raw: Any) -> tuple[int, frozenset[date]]:
     return year, frozenset(holidays)
 
 
-def load_calendar(path: str | Path | None = None) -> SetTradingCalendar:
+def load_calendar(path: str | Path | None = None, *, version: str | None = None) -> SetTradingCalendar:
     calendar_path = Path(path) if path else default_calendar_path()
     try:
         payload = json.loads(calendar_path.read_text(encoding="utf-8"))
@@ -79,7 +81,14 @@ def load_calendar(path: str | Path | None = None) -> SetTradingCalendar:
         raise CalendarError("SET calendar must be a JSON object")
     if payload.get("market") != "SET" or not payload.get("timezone") or not payload.get("source"):
         raise CalendarError("SET calendar metadata is incomplete")
-    years = payload.get("years")
+    selected_version = payload.get("version", "set-legacy-2026-v1")
+    selected = payload
+    if version is not None and version != selected_version:
+        selected = payload.get("versions", {}).get(version)
+        if not isinstance(selected, dict):
+            raise CalendarUnavailable(f"SET calendar version is unavailable: {version}")
+        selected_version = version
+    years = selected.get("years")
     if not isinstance(years, dict) or not years:
         raise CalendarError("SET calendar has no year entries")
     parsed = dict(_parse_year(raw_year, raw) for raw_year, raw in years.items())
@@ -88,6 +97,7 @@ def load_calendar(path: str | Path | None = None) -> SetTradingCalendar:
         timezone=str(payload["timezone"]),
         source=str(payload["source"]),
         holidays_by_year=parsed,
+        version=selected_version,
     )
 
 

@@ -1,4 +1,4 @@
-"""Build and persist the twelve daily prediction slots.
+"""Build and persist the active daily prediction slots.
 
 The runner is intentionally independent from any one peer model.  A configured
 model adapter may return a real output; an unavailable adapter follows the
@@ -7,7 +7,7 @@ approved, explicitly-audited last-good/bootstrap fallback policy instead.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, date, datetime, time, timedelta
 import hashlib
 import json
@@ -46,7 +46,7 @@ from .trading_calendar import SetTradingCalendar, load_calendar
 
 
 class PredictionRunError(RuntimeError):
-    """The twelve-slot run cannot be represented safely."""
+    """The active prediction run cannot be represented safely."""
 
 
 class ModelInputRejected(ModelAdapterError):
@@ -274,15 +274,6 @@ def observe_prediction_slots(
 
 def _fallback_output(context: PredictionContext) -> tuple[dict[str, Any], str]:
     prior = context.previous_prediction or {}
-    if context.task == "task1":
-        if prior.get("prediction_label") not in {"Even", "Odd"}:
-            raise PredictionRunError("Task 1 has no valid prior prediction for fallback")
-        label = prior["prediction_label"]
-        probability = prior.get("prediction_probability")
-        if not isinstance(probability, (int, float)) or not 0 <= probability <= 1:
-            raise PredictionRunError("Task 1 prior prediction has no valid probability")
-        reason = "model_or_feature_unavailable; last_valid_prediction"
-        return {"symbol": context.symbol, "predicted_label": label, "probability_odd": probability}, reason
     if context.task == "task2":
         if prior.get("prediction_label") not in {"Up", "Not Up"}:
             raise PredictionRunError("Task 2 has no valid prior prediction for fallback")
@@ -399,11 +390,6 @@ def _context_for(
     input_quality = "unknown"
     input_quality_details: Mapping[str, Any] = {}
     feature_reason = {
-        "task1": (
-            "next_day_release_unavailable"
-            if horizon == "next_day"
-            else "requires_healthy_true_1m_bars_for_all_seven_symbols_and_prior_feature_and_close_history"
-        ),
         "task2": "requires_frozen_30m_feature_snapshot_and_official_close_history",
         "task3": "requires_verified_complete_1m_ohlc_and_history",
     }[task]
@@ -546,6 +532,8 @@ def run_prediction_batch(
         raise PredictionRunError(f"origin date is not a known SET trading day: {origin}")
     if input_source not in {SOURCE, MT5_SOURCE}:
         raise PredictionRunError("unsupported prediction input source")
+    if set(tasks) - set(TASKS):
+        raise PredictionRunError("unsupported prediction task selection")
     mode = execution_mode or _execution_mode(input_source, dry_run)
     if mode not in {"LIVE", "REPLAY", "MANUAL_RECOVERY"}:
         raise PredictionRunError("unsupported prediction execution mode")
@@ -579,7 +567,7 @@ def run_prediction_batch(
             return True
         try:
             storage.insert_prediction(row)
-            storage.insert_prediction_audit(audit)
+            storage.insert_prediction_audit(audit, task=slot.task)
         except Exception as error:
             errors.append(
                 f"{slot.source}/{slot.task}/{slot.horizon}/{slot.symbol}: "
@@ -669,7 +657,7 @@ def run_prediction_batch(
                             "deadline_met": deadline_met,
                             "feature_schema_version": "audit-recovery-v1",
                             "error_message": recovery_error,
-                            })
+                            }, task=slot.task)
                         except Exception as error:
                             generated_slots.add(_slot_key(slot))
                             errors.append(
@@ -878,3 +866,329 @@ def run_prediction_batch(
         "predictions": rows if dry_run else None,
         "audits": audits if dry_run else None,
     }
+
+
+@dataclass(frozen=True)
+class RoundAttempt:
+    slot: Any
+    release_state: str
+    release_id: str | None
+    release_reason: str | None
+    input_reason: str | None
+    reason: str | None
+    input_state: str
+    execution_status: str
+    prediction: Any
+    observed_at: datetime
+    snapshot_id: str | None
+    execution_mode: str
+    event_cutoff_at: datetime | None = None
+    receipt_cutoff_at: datetime | None = None
+
+    def as_dict(self) -> dict:
+        return {**self.slot.as_dict(), "release_state": self.release_state,
+                "release_id": self.release_id, "release_reason": self.release_reason,
+                "input_reason": self.input_reason, "reason": self.reason,
+                "input_state": self.input_state, "execution_status": self.execution_status,
+                "prediction": asdict(self.prediction) if self.prediction is not None else None,
+                "observed_at": self.observed_at.isoformat(), "snapshot_id": self.snapshot_id,
+                "execution_mode": self.execution_mode,
+                "result_availability": "LOCAL_ONLY" if self.prediction is not None else "NONE",
+                "persisted": False, "real_model_accuracy_eligible": False}
+
+
+@dataclass
+class RoundRunState:
+    """Process-local snapshots and uncertain writes, reconciled with the durable ledger."""
+
+    snapshots: dict = field(default_factory=dict)
+    successes: dict = field(default_factory=dict)
+    attempts: list[RoundAttempt] = field(default_factory=list)
+    execution_mode: str | None = None
+    pending_writes: dict = field(default_factory=dict)
+    persisted_successes: dict = field(default_factory=dict)
+
+
+def _round_moment(value: Any) -> datetime | None:
+    if not isinstance(value, str):
+        return None
+    try:
+        result = datetime.fromisoformat(value.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    return result if result.tzinfo is not None and result.utcoffset() is not None else None
+
+
+def _round_success_is_on_time(row: dict, slot: Any) -> bool:
+    created, issued, deadline = (_round_moment(row.get(key)) for key in ("created_at", "issued_at", "deadline_at"))
+    return bool(
+        row.get("contract_version") == slot.contract_version
+        and row.get("trade_date") == slot.trade_date.isoformat()
+        and row.get("symbol") == slot.symbol and row.get("task") == slot.task
+        and row.get("round") == slot.round
+        and row.get("execution_status") == "SUCCEEDED"
+        and row.get("release_state") == "READY" and row.get("input_state") == "READY"
+        and row.get("execution_mode") == "LIVE" and isinstance(row.get("release_id"), str)
+        and bool(row["release_id"].strip()) and created is not None and issued is not None
+        and deadline == slot.deadline_at and issued <= created
+        and issued.astimezone(THAI) < slot.deadline_at and created.astimezone(THAI) < slot.deadline_at
+        and ((slot.task == "task2" and row.get("prediction_label") in {"Up", "Not Up"})
+             or (slot.task == "task3" and _numeric(row.get("predicted_close")) is not None))
+    )
+
+
+def _stored_round_row(row: dict, slot: Any) -> dict:
+    eligible = _round_success_is_on_time(row, slot)
+    prediction = None
+    if eligible:
+        prediction = ({"label": row["prediction_label"], "probability_up": row.get("probability_up")}
+                      if slot.task == "task2" else {"predicted_close": row["predicted_close"]})
+    return {**slot.as_dict(), "attempt_id": row.get("attempt_id"), "revision_no": row.get("revision_no"),
+            "release_state": row.get("release_state"), "release_id": row.get("release_id"),
+            "release_reason": row.get("release_reason"), "input_state": row.get("input_state"),
+            "execution_status": row.get("execution_status"), "execution_mode": row.get("execution_mode"),
+            "issued_at": row.get("issued_at"), "created_at": row.get("created_at"),
+            "prediction": prediction, "persisted": True,
+            "result_availability": "PERSISTED_ON_TIME" if eligible else
+                "LATE_OR_UNVERIFIED" if row.get("execution_status") == "SUCCEEDED" else "NONE",
+            "real_model_accuracy_eligible": eligible}
+
+
+def _round_write_request(attempt: RoundAttempt, state: RoundRunState) -> dict:
+    from uuid import uuid4
+
+    slot = attempt.slot
+    saved = state.snapshots.get(slot.identity)
+    snapshot = saved[1] if saved else None
+    coverage = ([{"source": source, "symbol": symbol, "records": count}
+                 for source, symbol, count in snapshot.coverage] if snapshot else [])
+    provenance = ([{"source": record.source, "symbol": record.symbol,
+                    "received_at": record.received_at.isoformat(), "ingested_at": record.ingested_at.isoformat(),
+                    "content_hash": record.content_hash, "revision_id": record.revision_id,
+                    "revision_no": record.revision_no} for record in snapshot.records] if snapshot else [])
+    prediction = attempt.prediction
+    attempt_payload = {
+        "release_id": attempt.release_id, "release_state": attempt.release_state,
+        "release_reason": attempt.release_reason, "input_state": attempt.input_state,
+        "execution_status": attempt.execution_status, "execution_mode": attempt.execution_mode,
+        "event_cutoff_at": (attempt.event_cutoff_at or slot.event_cutoff_at).isoformat(),
+        "receipt_cutoff_at": (attempt.receipt_cutoff_at or slot.receipt_cutoff_at).isoformat(),
+        "inference_start_at": slot.inference_start_at.isoformat(), "deadline_at": slot.deadline_at.isoformat(),
+        "issued_at": attempt.observed_at.isoformat(), "input_snapshot_id": attempt.snapshot_id,
+        "audit": {"snapshot_id": attempt.snapshot_id, "coverage": coverage,
+                  "source_provenance": provenance, "execution_mode": attempt.execution_mode,
+                  "reason": attempt.reason, "input_reason": attempt.input_reason},
+        "prediction_label": getattr(prediction, "label", None),
+        "probability_up": getattr(prediction, "probability_up", None),
+        "predicted_close": getattr(prediction, "predicted_close", None),
+    }
+    slot_payload = {**slot.as_dict(), "readiness_state": attempt.release_state,
+                    "readiness_reason": attempt.release_reason}
+    return {"request_key": str(uuid4()), "attempt_id": str(uuid4()),
+            "slot": slot_payload, "attempt": attempt_payload}
+
+
+def _public_round_attempt(attempt: RoundAttempt, *, persistence_unknown: bool = False) -> dict:
+    row = attempt.as_dict()
+    if persistence_unknown:
+        row.update({"prediction": None, "persisted": False,
+                    "result_availability": "PERSISTENCE_UNKNOWN", "real_model_accuracy_eligible": False})
+    return row
+
+
+def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None = None, storage=None,
+                    policy=None, trade_date: date | None = None, rounds: tuple[str, ...] | None = None,
+                    execution_mode: str = "LIVE", now: datetime | None = None) -> dict:
+    """Run readiness-first and durably append every live attempt before exposing results.
+
+    A supplied clock/date is exclusively an offline replay facility. In LIVE, the
+    clock is sampled for each slot and after preparation, inference, and persistence.
+    Replay remains local and never reads or writes the production ledger.
+    """
+    from .input_snapshot import SnapshotError, build_snapshot
+    from .model_adapters import ReleaseRegistry, ReleaseState
+    from .prediction_adapter import validate_round_result
+    from .prediction_schedule import load_round_policy, round_slots_for_date
+
+    if execution_mode not in {"LIVE", "REPLAY"}:
+        raise PredictionRunError("unsupported round execution mode")
+    if execution_mode == "LIVE" and (now is not None or trade_date is not None):
+        raise PredictionRunError("live round execution requires the real clock and date")
+    if execution_mode == "LIVE" and storage is None:
+        raise PredictionRunError("live round execution requires durable storage")
+    if now is not None:
+        now = _aware(now)
+
+    def clock():
+        return now if now is not None else datetime.now(UTC).astimezone(THAI)
+
+    policy = policy or load_round_policy()
+    registry = registry if registry is not None else ReleaseRegistry()
+    state = state if state is not None else RoundRunState()
+    if state.execution_mode is not None and state.execution_mode != execution_mode:
+        raise PredictionRunError("round retry state cannot mix LIVE and REPLAY")
+    state.execution_mode = execution_mode
+    day = trade_date or clock().date()
+    if rounds is not None and (not rounds or len(set(rounds)) != len(rounds)
+                              or not set(rounds) <= {timing.name for timing in policy.timings}):
+        raise PredictionRunError("unsupported round selection")
+    slots = tuple(slot for slot in round_slots_for_date(day, policy=policy)
+                  if rounds is None or slot.round in rounds)
+    rows: list[dict] = []
+    reused = 0
+    rows_created = 0
+    rows_reconciled = 0
+    latest_by_identity = {}
+    if execution_mode == "LIVE":
+        existing = storage.complete_prediction_round_read(
+            storage.prediction_round_attempts, identity=lambda row: row.get("attempt_id"),
+            contract_version=policy.contract_version, trade_from=day.isoformat(),
+            trade_to=day.isoformat(), symbol=None, task=None, round_name=None)
+        for saved in existing:
+            identity = tuple(saved.get(key) for key in
+                             ("contract_version", "trade_date", "symbol", "task", "round"))
+            current = latest_by_identity.get(identity)
+            if current is None or int(saved.get("revision_no", -1)) > int(current.get("revision_no", -1)):
+                latest_by_identity[identity] = saved
+    for slot in slots:
+        moment = clock()
+        staged = state.pending_writes.get(slot.identity)
+        if staged is not None:
+            request, attempt, submitted = staged
+            state.pending_writes[slot.identity] = (request, attempt, True)
+            try:
+                saved = storage.record_prediction_round_attempt(request)
+                if (saved.get("attempt_id") != request["attempt_id"]
+                        or _round_moment(saved.get("created_at")) is None):
+                    raise StorageError("round attempt RPC returned incomplete persistence evidence")
+            except StorageError:
+                rows.append(_public_round_attempt(attempt, persistence_unknown=True))
+                continue
+            state.pending_writes.pop(slot.identity, None)
+            stored = _stored_round_row(saved, slot)
+            rows.append(stored)
+            latest_by_identity[slot.identity] = saved
+            if not submitted:
+                rows_created += 1
+            else:
+                rows_reconciled += 1
+            if stored["result_availability"] == "PERSISTED_ON_TIME":
+                state.persisted_successes[slot.identity] = stored
+            reused += 1
+            continue
+        if slot.identity in state.persisted_successes:
+            rows.append(state.persisted_successes[slot.identity])
+            reused += 1
+            continue
+        if execution_mode == "LIVE":
+            saved = latest_by_identity.get(slot.identity)
+            if saved and _round_success_is_on_time(saved, slot):
+                stored = _stored_round_row(saved, slot)
+                state.persisted_successes[slot.identity] = stored
+                rows.append(stored)
+                reused += 1
+                continue
+        if slot.identity in state.successes:
+            rows.append(state.successes[slot.identity].as_dict())
+            reused += 1
+            continue
+        readiness = registry.resolve(slot, policy)
+        prior = latest_by_identity.get(slot.identity) if execution_mode == "LIVE" else None
+        if (prior and readiness.state.value in {"PENDING_HANDOFF", "BLOCKED"}
+                and prior.get("release_state") == readiness.state.value
+                and prior.get("release_reason") == readiness.reason
+                and prior.get("execution_status") == "SCHEDULED"
+                and prior.get("input_state") == "UNKNOWN"):
+            rows.append(_stored_round_row(prior, slot))
+            reused += 1
+            continue
+        release, adapter = readiness.release, readiness.adapter
+        reason = readiness.reason
+        input_reason = None
+        input_state, execution, output, snapshot = "UNKNOWN", "SCHEDULED", None, None
+        event_cutoff_at = slot.event_cutoff_at
+        receipt_cutoff_at = slot.receipt_cutoff_at
+        if moment >= slot.deadline_at:
+            execution, reason = "DEADLINE_MISSED", "deadline_expired"
+        elif readiness.state == ReleaseState.READY and moment >= slot.preparation_at:
+            event_cutoff_at = datetime.combine(day, release.event_cutoff, tzinfo=THAI)
+            receipt_cutoff_at = datetime.combine(day, release.receipt_cutoff, tzinfo=THAI)
+            if moment < slot.receipt_cutoff_at:
+                reason = "awaiting_receipt_cutoff"
+            else:
+                try:
+                    saved = state.snapshots.get(slot.identity)
+                    if saved is not None:
+                        saved_release, snapshot = saved
+                        if saved_release != release:
+                            raise SnapshotError("frozen_snapshot_release_changed")
+                    else:
+                        if provider is None:
+                            raise SnapshotError("input_provider_missing")
+                        snapshot = build_snapshot(provider, slot, release.inputs,
+                            event_cutoff_at=datetime.combine(day, release.event_cutoff, tzinfo=THAI),
+                            receipt_cutoff_at=datetime.combine(day, release.receipt_cutoff, tzinfo=THAI))
+                        state.snapshots[slot.identity] = (release, snapshot)
+                    input_state, reason = "READY", None
+                except Exception as error:
+                    input_state = "BLOCKED"
+                    reason = str(error) if isinstance(error, SnapshotError) else f"input_read_failed:{type(error).__name__}"
+                    input_reason = reason
+                moment = clock()
+                if moment >= slot.deadline_at:
+                    execution, reason = "DEADLINE_MISSED", "deadline_expired"
+                elif input_state == "READY" and moment >= slot.inference_start_at:
+                    try:
+                        prepared = adapter.prepare(snapshot, release)
+                        if clock() >= slot.deadline_at:
+                            execution, reason = "DEADLINE_MISSED", "preparation_exceeded_deadline"
+                        else:
+                            output = validate_round_result(slot.task, adapter.predict(prepared, slot))
+                            input_reason = getattr(output, "input_warning", None)
+                            execution = "SUCCEEDED"
+                            if clock() >= slot.deadline_at:
+                                execution, reason, output = "LATE", "inference_exceeded_deadline", None
+                    except SnapshotError as error:
+                        input_state, execution, output = "BLOCKED", "FAILED", None
+                        reason = input_reason = str(error)
+                    except Exception as error:
+                        execution, output, reason = "FAILED", None, f"adapter_failed:{type(error).__name__}"
+                elif input_state == "READY":
+                    reason = "awaiting_inference_start"
+        observed_at = clock()
+        if execution == "SUCCEEDED" and observed_at >= slot.deadline_at:
+            execution, reason, output = "LATE", "inference_exceeded_deadline", None
+        attempt = RoundAttempt(slot, readiness.state.value,
+            getattr(release, "release_id", None), readiness.reason, input_reason, reason, input_state, execution,
+            output, observed_at, snapshot.snapshot_id if snapshot is not None else None, execution_mode,
+            event_cutoff_at, receipt_cutoff_at)
+        state.attempts.append(attempt)
+        if execution_mode == "REPLAY":
+            if execution == "SUCCEEDED":
+                state.successes[slot.identity] = attempt
+            rows.append(attempt.as_dict())
+            continue
+        request = _round_write_request(attempt, state)
+        state.pending_writes[slot.identity] = (request, attempt, False)
+        state.pending_writes[slot.identity] = (request, attempt, True)
+        try:
+            saved = storage.record_prediction_round_attempt(request)
+            if (saved.get("attempt_id") != request["attempt_id"]
+                    or _round_moment(saved.get("created_at")) is None):
+                raise StorageError("round attempt RPC returned incomplete persistence evidence")
+        except StorageError:
+            rows.append(_public_round_attempt(attempt, persistence_unknown=True))
+            continue
+        state.pending_writes.pop(slot.identity, None)
+        stored = _stored_round_row(saved, slot)
+        rows.append(stored)
+        latest_by_identity[slot.identity] = saved
+        rows_created += 1
+        if stored["result_availability"] == "PERSISTED_ON_TIME":
+            state.persisted_successes[slot.identity] = stored
+    return {"status": "market_closed" if not slots else "ok",
+            "contract_version": policy.contract_version, "trade_date": day.isoformat(),
+            "expected_slots": len(slots), "slots": rows,
+            "outputs_produced": sum(row["prediction"] is not None for row in rows),
+            "outputs_reused": reused, "rows_created": rows_created, "rows_reconciled": rows_reconciled,
+            "persistence": "LOCAL_REPLAY" if execution_mode == "REPLAY" else "DURABLE_RPC"}

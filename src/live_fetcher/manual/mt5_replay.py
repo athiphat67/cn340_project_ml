@@ -18,27 +18,22 @@ from ..prediction.prediction_adapter import release_for
 SYMBOLS = ("ADVANC", "KBANK", "BBL", "KTB", "SCB", "TRUE", "TTB")
 OUTPUT_SYMBOLS = ("ADVANC", "KBANK")
 THAI = ZoneInfo("Asia/Bangkok")
-TASKS = ("task1", "task2", "task3")
+TASKS = ("task2", "task3")
 TIMINGS = ("intraday", "next_day")
 _FILE_RE = re.compile(r"^(ADVANC|KBANK|BBL|KTB|SCB|TRUE|TTB)_M1_.+\.csv$", re.IGNORECASE)
 _CUTOFF = {
-    ("task1", "intraday"): time(15, 45),
-    ("task1", "next_day"): time(15, 45),
     ("task2", "intraday"): time(15, 50),
     ("task2", "next_day"): time(16, 0),
     ("task3", "intraday"): time(15, 59),
     ("task3", "next_day"): time(15, 59),
 }
 _MODEL_PATHS = {
-    ("task1", "intraday"): ("src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib",),
-    ("task1", "next_day"): ("src/task1/preopen_v2/bundle",),
     ("task2", "intraday"): (),
     ("task2", "next_day"): ("src/live_fetcher/model_bundles/task2/next_session/{symbol}_logreg_all_history.joblib",),
     ("task3", "intraday"): ("src/task3/deployment/v5_same_day_model.json",),
     ("task3", "next_day"): ("src/task3/deployment/v53_next_day_baseline.json",),
 }
 _MODEL_NAMES = {
-    "task1": "Even/Odd classifier",
     "task2": "Up/Not Up classifier",
     "task3": "raw-close regression / B0 baseline",
 }
@@ -327,7 +322,7 @@ def build_run_a_records(
         for symbol in OUTPUT_SYMBOLS:
             for timing in TIMINGS:
                 release = release_for(task, timing)
-                required_symbols = SYMBOLS if task == "task1" else OUTPUT_SYMBOLS if task == "task2" else (symbol,)
+                required_symbols = OUTPUT_SYMBOLS if task == "task2" else (symbol,)
                 ends = [report["max_end_by_symbol"].get(required) for required in required_symbols]
                 data_max = min(ends) if ends and all(ends) else None
                 cutoff = datetime.combine(trading_date, _CUTOFF[(task, timing)], tzinfo=THAI)
@@ -345,8 +340,6 @@ def build_run_a_records(
                     status, reason = "BLOCKED", "required_input_missing_or_invalid"
                 elif datetime.fromisoformat(data_max) < cutoff:
                     status, reason = "PENDING_CUTOFF", "data_max_timestamp_before_required_cutoff"
-                elif task == "task1":
-                    status, reason = "BLOCKED", "missing_official_close_and_prior_feature_history"
                 elif task == "task2":
                     status, reason = "BLOCKED", "task2_bundle_feature_schema_release_interval_mismatch_and_official_history_missing"
                 elif task == "task3" and timing == "intraday":
@@ -367,8 +360,6 @@ def build_run_a_records(
                     if quality["error"]:
                         quality_flags.append(f"{required}:input_error")
                 dependencies = {
-                    ("task1", "intraday"): ["250-session Task 1 feature history and official closes not present locally"],
-                    ("task1", "next_day"): ["preopen-v2 release is DEVELOPMENT_ONLY"],
                     ("task2", "intraday"): ["production-refit same-day artifact is unavailable"],
                     ("task2", "next_day"): ["official-close history missing", "handoff feature builder absent", "bundle features conflict with declared 30m input interval"],
                     ("task3", "intraday"): ["20 prior official closes missing locally"],
@@ -389,8 +380,8 @@ def build_run_a_records(
                     "quality_flags": quality_flags, "reason": reason,
                     "unresolved_dependencies": dependencies,
                 })
-    if len(records) != 12:
-        raise AssertionError(f"Run A ledger must contain 12 slots, got {len(records)}")
+    if len(records) != 8:
+        raise AssertionError(f"Run A ledger must contain 8 active slots, got {len(records)}")
     return records
 
 
@@ -400,14 +391,6 @@ def run_a_manifest(trading_date: date, generated_at: datetime, report: dict[str,
     for record in records:
         counts[record["status"]] = counts.get(record["status"], 0) + 1
     contracts = {
-        "task1_intraday": {
-            "artifact_present": (repo / "src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib").is_file(),
-            "feature_schema_present": (repo / "src/live_fetcher/model_bundles/task1/coursework-v1/feature_schema.json").is_file(),
-            "history_source_present": (repo / "data/processed/task1-pooled-flip-v3/features.parquet").is_file(),
-            "feature_builder": "src/task1/submission/snapshot.py:build_snapshot",
-            "status": "waiting_for_250_session_feature_and_official_close_history",
-        },
-        "task1_next_day": {"status": "BLOCKED_DEVELOPMENT_ONLY"},
         "task2_intraday": {"status": "BLOCKED_PRODUCTION_REFIT_REQUIRED"},
         "task2_next_day": {
             "artifact_present": all((repo / f"src/live_fetcher/model_bundles/task2/next_session/{symbol}_logreg_all_history.joblib").is_file()
@@ -448,7 +431,7 @@ def run_a_manifest(trading_date: date, generated_at: datetime, report: dict[str,
         "quality_by_symbol": report["quality_by_symbol"],
         "model_contract_audit": contracts,
         "official_close_history_available": (Path("data/reference/official_close/official_close_7symbols.csv").is_file()),
-        "expected_slots": 12, "status_counts": counts,
+        "expected_slots": 8, "status_counts": counts,
         "m30_aggregation": {symbol: report["quality_by_symbol"][symbol]["m30"] for symbol in SYMBOLS},
         "predictions_written_to_supabase": False,
     }

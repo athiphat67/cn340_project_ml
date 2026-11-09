@@ -1,5 +1,5 @@
 # Runtime dependencies for model-backed API functions.
-# Task 1's serialized estimator requires this exact scikit-learn version.
+# Task 2's serialized estimators require this exact scikit-learn version.
 numpy==2.4.6
 pandas==3.0.1
 scikit-learn==1.9.0

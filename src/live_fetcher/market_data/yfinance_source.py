@@ -18,6 +18,7 @@ from ..prediction.trading_calendar import load_calendar
 SOURCE = "yahoo_chart_1m"
 THAI = ZoneInfo("Asia/Bangkok")
 INCREMENTAL_OVERLAP = timedelta(minutes=5)
+YAHOO_MODEL_SYMBOLS = tuple(dict.fromkeys((*SYMBOLS, "KKP", "TISCO")))
 
 
 def in_bar_window(stamp: datetime) -> bool:
@@ -29,7 +30,7 @@ def normalize_bars(frame, symbol: str, *, received_at: datetime) -> tuple[list[d
     """Reject ambiguous/invalid bars; completeness means an elapsed provider interval only."""
     import pandas as pd
 
-    if symbol not in SYMBOLS or received_at.tzinfo is None:
+    if symbol not in YAHOO_MODEL_SYMBOLS or received_at.tzinfo is None:
         raise ValueError("invalid symbol or receipt timezone")
     if frame.empty:
         return [], 0
@@ -148,7 +149,7 @@ class YahooSource:
                 "keepna": True, "timeout": self.timeout}
 
     def fetch(self, symbols: tuple[str, ...]) -> dict:
-        if not symbols or len(set(symbols)) != len(symbols) or any(s not in SYMBOLS for s in symbols):
+        if not symbols or len(set(symbols)) != len(symbols) or any(s not in YAHOO_MODEL_SYMBOLS for s in symbols):
             raise ValueError("unsupported Yahoo symbol selection")
         bars, errors, invalid_rows = {}, {}, {}
         cursor_updates = {}

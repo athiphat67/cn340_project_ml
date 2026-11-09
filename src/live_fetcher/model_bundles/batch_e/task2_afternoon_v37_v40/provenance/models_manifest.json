@@ -1,0 +1,104 @@
+{
+  "status": "FINAL_REFITS_COMPLETE",
+  "models": [
+    {
+      "symbol": "ADVANC",
+      "candidate": "B_USdirection_closed_C10",
+      "threshold": 0.5,
+      "train_start": "2021-01-04",
+      "train_end": "2025-02-25",
+      "training_rows": 994,
+      "decision_validation_start": "2024-09-02",
+      "decision_validation_end": "2025-02-25",
+      "decision_validation": {
+        "threshold": 1.01,
+        "inner_metrics": {
+          "n": 120,
+          "accuracy": 0.5666666666666667,
+          "balanced_accuracy": 0.5,
+          "f1_up": 0.0,
+          "predicted_up_share": 0.0,
+          "actual_up_share": 0.43333333333333335,
+          "brier": 0.2632117418009595,
+          "log_loss": 0.723880579290892,
+          "confusion_matrix": [
+            [
+              68,
+              0
+            ],
+            [
+              52,
+              0
+            ]
+          ],
+          "baseline_accuracy": 0.5666666666666667,
+          "delta_accuracy": 0.0,
+          "up_precision": 0.0,
+          "up_recall": 0.0
+        },
+        "inner_fold_gains": [
+          0.0,
+          0.0
+        ]
+      },
+      "portable_probability_max_delta": 0.0,
+      "final_fit": true,
+      "threshold_policy": {
+        "source": "explicit_user_request",
+        "approved_local_date": "2026-11-08",
+        "previous_threshold": 1.01,
+        "deployed_threshold": 0.5,
+        "rule": "Up when score_up >= 0.50; otherwise NotUp",
+        "validation_selected": false,
+        "new_accuracy_evaluation": false,
+        "weights_refitted": false,
+        "note": "Historical decision_validation remains the original threshold1.01 record; its metrics do not describe the user-overridden threshold0.50"
+      }
+    },
+    {
+      "symbol": "KBANK",
+      "candidate": "C_joint_rbf_C10",
+      "threshold": 0.45,
+      "train_start": "2021-01-04",
+      "train_end": "2025-02-25",
+      "training_rows": 1002,
+      "decision_validation_start": "2024-09-02",
+      "decision_validation_end": "2025-02-25",
+      "decision_validation": {
+        "threshold": 0.45,
+        "inner_metrics": {
+          "n": 120,
+          "accuracy": 0.6666666666666666,
+          "balanced_accuracy": 0.581668625146886,
+          "f1_up": 0.3333333333333333,
+          "predicted_up_share": 0.11666666666666667,
+          "actual_up_share": 0.38333333333333336,
+          "brier": 0.24088720634179664,
+          "log_loss": 0.6776842020575365,
+          "confusion_matrix": [
+            [
+              70,
+              4
+            ],
+            [
+              36,
+              10
+            ]
+          ],
+          "baseline_accuracy": 0.6166666666666667,
+          "delta_accuracy": 0.05,
+          "up_precision": 0.7142857142857143,
+          "up_recall": 0.21739130434782608
+        },
+        "inner_fold_gains": [
+          0.06666666666666667,
+          0.03333333333333333
+        ]
+      },
+      "portable_probability_max_delta": 3.136037207696063e-08,
+      "final_fit": true
+    }
+  ],
+  "protected_stock_rows": 0,
+  "new_test_evaluation": false
+}

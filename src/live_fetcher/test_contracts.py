@@ -108,7 +108,7 @@ class RuntimeContractTests(unittest.TestCase):
         with self.assertRaisesRegex(ModelAdapterError, "true_1m_bar required"):
             _validate_model_input(context)
 
-    def test_snapshot_hash_keeps_legacy_payload(self) -> None:
+    def test_snapshot_hash_keeps_task2_payload(self) -> None:
         class QuoteStorage:
             def latest_observation(self, *_args, **_kwargs):
                 return None
@@ -117,7 +117,7 @@ class RuntimeContractTests(unittest.TestCase):
                 return None
 
         context = _context_for(
-            QuoteStorage(), task="task1", horizon="intraday", symbol="ADVANC",
+            QuoteStorage(), task="task2", horizon="intraday", symbol="ADVANC",
             origin=date(2026, 9, 28), target=date(2026, 9, 28),
             issued=datetime(2026, 9, 28, 15, 56, tzinfo=ZoneInfo("Asia/Bangkok")),
             calendar=load_calendar(), input_source=SOURCE,

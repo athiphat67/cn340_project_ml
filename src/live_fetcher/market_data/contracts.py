@@ -81,3 +81,41 @@ class LogicalSlotIdentity:
         if self.source is not None:
             fields["source"] = self.source
         return fields
+
+
+@dataclass(frozen=True)
+class SnapshotRecord:
+    """Normalized immutable input; event_end is completion, never bar-open time.
+
+    Fields retain owner-declared values/units without constructing model features.
+    Daily references use event_start == event_end and a non-empty reference_kind.
+    """
+
+    kind: str
+    data_kind: str
+    symbol: str
+    provider_symbol: str
+    source: str
+    interval: str
+    trade_date: str
+    event_start: datetime
+    event_end: datetime
+    received_at: datetime
+    ingested_at: datetime
+    timestamp_convention: str
+    price_basis: str
+    fields: tuple[tuple[str, float], ...]
+    units: tuple[tuple[str, str], ...]
+    content_hash: str
+    revision_id: str
+    revision_no: int
+    complete: bool
+    session: str
+    quality: str
+    reference_kind: str | None = None
+    is_imputed: bool = False
+
+    @property
+    def identity(self) -> tuple:
+        return (self.kind, self.symbol, self.provider_symbol, self.source, self.interval,
+                self.trade_date, self.event_start, self.event_end, self.price_basis, self.reference_kind)

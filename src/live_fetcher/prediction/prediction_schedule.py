@@ -6,6 +6,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from typing import Iterable
 from zoneinfo import ZoneInfo
+import json
+from pathlib import Path
 
 from .. import TIMEZONE
 from .trading_calendar import SetTradingCalendar
@@ -13,7 +15,7 @@ from .trading_calendar import SetTradingCalendar
 
 THAI = ZoneInfo(TIMEZONE)
 PRIMARY_SYMBOLS = ("ADVANC", "KBANK")
-TASKS = ("task1", "task2", "task3")
+TASKS = ("task2", "task3")
 HORIZONS = ("intraday", "next_day")
 
 
@@ -32,14 +34,6 @@ class ModelRelease:
 # Release identity and the frozen feature cutoff are declared together. The
 # scheduler consumes these cutoffs instead of maintaining another task map.
 RELEASES = {
-    ("task1", "intraday"): ModelRelease(
-        "task1", "intraday", "task1-coursework-v1", "1m",
-        "origin/task/1-Plan@0cbe938:src/task1/submission", True, True, time(15, 45),
-    ),
-    ("task1", "next_day"): ModelRelease(
-        "task1", "next_day", "task1-preopen-v2-best-per-symbol", "1m",
-        "origin/task/1-Plan@55e8ef0:src/task1/preopen_v2/bundle", False, True, time(15, 45),
-    ),
     ("task2", "intraday"): ModelRelease(
         "task2", "intraday", "task2-v3-same-day-handoff-2026-09-27", "30m",
         "origin/Task2/experimentsANN@77296e3:task2_deployment_handoff_2026-09-27.zip", False, False, time(15, 50),
@@ -59,7 +53,6 @@ RELEASES = {
 }
 
 INTRADAY_SCHEDULE = {
-    "task1": time(15, 46),
     "task2": time(15, 55),
     "task3": time(15, 59),
 }
@@ -190,7 +183,7 @@ def slots_for_target_date(
     calendar: SetTradingCalendar,
     source: str,
 ) -> tuple[PredictionSlot, ...]:
-    """Enumerate the six intraday and six next-day identities for a target date."""
+    """Enumerate the four intraday and four next-day identities for a target date."""
     if not calendar.is_trading_day(target):
         raise ScheduleError(f"target date is not a known SET trading day: {target}")
     previous = previous_trading_day(target, calendar)
@@ -220,7 +213,7 @@ def due_selection(now: datetime) -> tuple[tuple[str, ...], tuple[str, ...]]:
     """Return the legacy due horizon/task selection from the canonical schedule."""
     moment = _aware(now)
     clock = moment.time().replace(tzinfo=None)
-    if INTRADAY_SCHEDULE["task1"] <= clock < INTRADAY_DEADLINE:
+    if min(INTRADAY_SCHEDULE.values()) <= clock < INTRADAY_DEADLINE:
         return ("intraday",), tuple(
             task for task in TASKS if clock >= INTRADAY_SCHEDULE[task]
         )
@@ -241,3 +234,120 @@ def due_jobs(now: datetime) -> tuple[tuple[str, tuple[str, ...], tuple[str, ...]
     if NEXT_DAY_SCHEDULE <= clock < time(23, 59, 59):
         jobs.append(("next-day", ("next_day",), TASKS))
     return tuple(jobs)
+
+
+# The legacy schedule above remains authoritative only for legacy records.
+@dataclass(frozen=True)
+class TargetDefinition:
+    id: str
+    definition: str
+    actual_kind: str
+    reference_kind: str | None
+    output_unit: str
+    price_basis: str
+
+
+@dataclass(frozen=True)
+class RoundTiming:
+    name: str
+    preparation: time
+    event_cutoff: time
+    receipt_cutoff: time
+    inference_start: time
+    deadline_exclusive: time
+
+
+@dataclass(frozen=True)
+class RoundPolicy:
+    contract_version: str
+    calendar_version: str
+    symbols: tuple[str, ...]
+    timings: tuple[RoundTiming, ...]
+    targets: tuple[tuple[str, str, TargetDefinition], ...]
+
+    def target(self, task: str, round_name: str) -> TargetDefinition:
+        for selected_task, selected_round, target in self.targets:
+            if (task, round_name) == (selected_task, selected_round):
+                return target
+        raise ScheduleError("unsupported task/round")
+
+
+@dataclass(frozen=True)
+class RoundSlot:
+    contract_version: str
+    trade_date: date
+    symbol: str
+    task: str
+    round: str
+    target_definition_id: str
+    calendar_version: str
+    preparation_at: datetime
+    event_cutoff_at: datetime
+    receipt_cutoff_at: datetime
+    inference_start_at: datetime
+    deadline_at: datetime
+
+    @property
+    def identity(self) -> tuple[str, str, str, str, str]:
+        return (self.contract_version, self.trade_date.isoformat(), self.symbol, self.task, self.round)
+
+    def as_dict(self) -> dict:
+        from dataclasses import asdict
+
+        return {key: value.isoformat() if isinstance(value, (date, datetime)) else value
+                for key, value in asdict(self).items()}
+
+
+def load_round_policy(path: str | Path | None = None) -> RoundPolicy:
+    """Load the versioned, model-independent round and target contract."""
+    selected = Path(path) if path else Path(__file__).resolve().parents[3] / "configs/prediction_rounds.json"
+    try:
+        raw = json.loads(selected.read_text(encoding="utf-8"))
+        if (raw["timezone"] != TIMEZONE or not raw["contract_version"]
+                or not raw["calendar_version"] or tuple(raw["symbols"]) != PRIMARY_SYMBOLS
+                or set(raw["rounds"]) != {"morning", "afternoon"}
+                or set(raw["targets"]) != {f"{task}/{name}" for task in TASKS for name in raw["rounds"]}):
+            raise ValueError("unsupported round policy")
+        timings = tuple(RoundTiming(name, **{key: time.fromisoformat(value) for key, value in values.items()})
+                        for name, values in raw["rounds"].items())
+        for timing in timings:
+            if not (timing.preparation <= timing.receipt_cutoff < timing.inference_start < timing.deadline_exclusive
+                    and timing.event_cutoff <= timing.receipt_cutoff
+                    and all(getattr(timing, field).tzinfo is None for field in (
+                        "preparation", "event_cutoff", "receipt_cutoff", "inference_start", "deadline_exclusive"))):
+                raise ValueError("invalid round boundaries")
+        targets = tuple((task, name, TargetDefinition(**raw["targets"][f"{task}/{name}"]))
+                        for name in raw["rounds"] for task in TASKS)
+        if len({target.id for _, _, target in targets}) != 4 or any(
+            not target.id or target.price_basis != "raw" or target.output_unit != ("THB" if task == "task3" else "Up/Not Up")
+            for task, _, target in targets
+        ):
+            raise ValueError("invalid target definitions")
+        return RoundPolicy(raw["contract_version"], raw["calendar_version"], tuple(raw["symbols"]), timings, targets)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ScheduleError("invalid two-round policy") from error
+
+
+def round_slots_for_date(day: date, *, policy: RoundPolicy | None = None,
+                         calendar: SetTradingCalendar | None = None) -> tuple[RoundSlot, ...]:
+    """Eight source-independent identities on a reviewed trading day, otherwise none."""
+    from .trading_calendar import load_calendar
+
+    policy = policy or load_round_policy()
+    calendar = calendar or load_calendar(version=policy.calendar_version)
+    if calendar.version != policy.calendar_version or calendar.timezone != TIMEZONE:
+        raise ScheduleError("round policy/calendar version mismatch")
+    if not calendar.is_trading_day(day):
+        return ()
+    return tuple(RoundSlot(
+        policy.contract_version, day, symbol, task, timing.name,
+        policy.target(task, timing.name).id, calendar.version,
+        *(_at(day, getattr(timing, field)) for field in (
+            "preparation", "event_cutoff", "receipt_cutoff", "inference_start", "deadline_exclusive")),
+    ) for timing in policy.timings for task in TASKS for symbol in policy.symbols)
+
+
+def due_rounds(now: datetime, *, policy: RoundPolicy | None = None) -> tuple[str, ...]:
+    moment = _aware(now)
+    return tuple(dict.fromkeys(slot.round for slot in round_slots_for_date(moment.date(), policy=policy)
+                               if slot.preparation_at <= moment < slot.deadline_at))

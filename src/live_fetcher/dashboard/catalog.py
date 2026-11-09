@@ -7,7 +7,7 @@ import os
 from .. import CURRENCY, MARKET, SYMBOLS, TIMEZONE
 from .us_symbols import configured_symbols
 from ..market_data.feed_policy import hybrid_enabled
-from ..prediction.prediction_schedule import HORIZONS, PRIMARY_SYMBOLS, RELEASES, TASKS
+from ..prediction.prediction_schedule import HORIZONS, PRIMARY_SYMBOLS, RELEASES, TASKS,load_round_policy
 
 # Task 3 v5 information-source peers from configs/task3_v5_peer_symbols.yaml.
 # They inform research coverage only: they are not live quote subscriptions or
@@ -22,6 +22,7 @@ LIVE_SOURCE = "settrade_web"
 
 def dashboard_capabilities() -> dict[str, object]:
     """Describe configured symbols, roles, and releases without asserting data."""
+    round_policy=load_round_policy()
     symbols = []
     targets = set(PRIMARY_SYMBOLS)
     for symbol in SYMBOLS:
@@ -81,6 +82,17 @@ def dashboard_capabilities() -> dict[str, object]:
         "prediction_tasks": list(TASKS),
         "prediction_horizons": list(HORIZONS),
         "prediction_releases": releases,
+        "round_prediction_contract": {
+            "contract_version": round_policy.contract_version,
+            "calendar_version": round_policy.calendar_version,
+            "rounds": [{"round": t.name,"preparation": t.preparation.isoformat(),
+                "event_cutoff": t.event_cutoff.isoformat(),"receipt_cutoff": t.receipt_cutoff.isoformat(),
+                "inference_start": t.inference_start.isoformat(),"deadline_exclusive": t.deadline_exclusive.isoformat()}
+                for t in round_policy.timings],
+            "targets": [{"task":task,"round":round_name,"target_definition_id":target.id,
+                "definition":target.definition,"output_unit":target.output_unit}
+                for task,round_name,target in round_policy.targets],
+            "release_readiness": "PENDING_HANDOFF", "prediction_horizons": ["morning","afternoon"]},
         "us_market": {
             "provider": "alpaca",
             "feed": "iex",

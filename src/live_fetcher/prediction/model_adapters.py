@@ -1,4 +1,4 @@
-"""Lazy adapters for the three peer model release formats.
+"""Lazy adapters for the active peer model release formats.
 
 The live fetcher intentionally has no numerical dependency.  These adapters
 load a peer bundle only when its path and source package are explicitly
@@ -15,10 +15,109 @@ import os
 from pathlib import Path
 import sys
 from typing import Any, Mapping
+from datetime import time
+from enum import StrEnum
+from typing import Protocol
+
+from .input_snapshot import InputRequirement, InputSnapshot
+from .prediction_schedule import RoundPolicy, RoundSlot
 
 
 class ModelAdapterError(RuntimeError):
     """A peer artifact cannot score the supplied feature snapshot."""
+
+
+class ReleaseState(StrEnum):
+    READY = "READY"
+    PENDING_HANDOFF = "PENDING_HANDOFF"
+    BLOCKED = "BLOCKED"
+
+
+@dataclass(frozen=True)
+class RoundRelease:
+    release_id: str
+    contract_version: str
+    task: str
+    round: str
+    target_definition_id: str
+    symbols: tuple[str, ...]
+    event_cutoff: time
+    receipt_cutoff: time
+    inputs: tuple[InputRequirement, ...]
+    output_unit: str
+    price_basis: str = "raw"
+    python_version: str = "3.11"
+
+    def __post_init__(self):
+        if (not isinstance(self.event_cutoff, time) or not isinstance(self.receipt_cutoff, time)
+                or not isinstance(self.symbols, tuple) or not self.symbols
+                or len(set(self.symbols)) != len(self.symbols) or not isinstance(self.inputs, tuple)):
+            raise ModelAdapterError("invalid round release specification")
+
+
+@dataclass(frozen=True)
+class Task2Result:
+    label: str
+    probability_up: float | None = None
+
+
+@dataclass(frozen=True)
+class Task3Result:
+    predicted_close: float
+    input_warning: str | None = None
+
+
+class RoundAdapter(Protocol):
+    def prepare(self, eligible_snapshot: InputSnapshot, release_spec: RoundRelease) -> Any: ...
+
+    def predict(self, prepared_input: Any, context: RoundSlot) -> Task2Result | Task3Result: ...
+
+
+@dataclass(frozen=True)
+class ReleaseReadiness:
+    state: ReleaseState
+    reason: str | None
+    release: RoundRelease | None = None
+    adapter: RoundAdapter | None = None
+
+
+class ReleaseRegistry:
+    """Explicit per-symbol registrations; never discovers or substitutes old artifacts."""
+
+    def __init__(self):
+        self._entries = {}
+
+    def register(self, task: str, round_name: str, symbol: str, *, release=None, adapter=None,
+                 state: ReleaseState = ReleaseState.READY, reason: str | None = None) -> None:
+        if task not in {"task2", "task3"} or round_name not in {"morning", "afternoon"} or not symbol:
+            raise ModelAdapterError("unsupported release registration")
+        self._entries[(task, round_name, symbol)] = ReleaseReadiness(ReleaseState(state), reason, release, adapter)
+
+    def resolve(self, slot: RoundSlot, policy: RoundPolicy) -> ReleaseReadiness:
+        entry = self._entries.get((slot.task, slot.round, slot.symbol))
+        if entry is None:
+            return ReleaseReadiness(ReleaseState.PENDING_HANDOFF, "model_handoff_missing")
+        if entry.state != ReleaseState.READY:
+            return entry
+        release = entry.release
+        target = policy.target(slot.task, slot.round)
+        if (not isinstance(release, RoundRelease) or not release.release_id
+                or release.contract_version != slot.contract_version
+                or (release.task, release.round) != (slot.task, slot.round)
+                or release.target_definition_id != slot.target_definition_id
+                or slot.symbol not in release.symbols
+                or release.output_unit != target.output_unit or release.price_basis != target.price_basis
+                or release.python_version != "3.11"
+                or release.event_cutoff.tzinfo is not None or release.receipt_cutoff.tzinfo is not None
+                or release.event_cutoff > slot.event_cutoff_at.time().replace(tzinfo=None)
+                or release.receipt_cutoff > slot.receipt_cutoff_at.time().replace(tzinfo=None)
+                or release.event_cutoff > release.receipt_cutoff):
+            return ReleaseReadiness(ReleaseState.BLOCKED, "incompatible_contract")
+        if (not release.inputs or any(not isinstance(item, InputRequirement) for item in release.inputs)
+                or not callable(getattr(entry.adapter, "prepare", None))
+                or not callable(getattr(entry.adapter, "predict", None))):
+            return ReleaseReadiness(ReleaseState.BLOCKED, "incomplete_handoff")
+        return entry
 
 
 class ModelProviderInitializationError(ModelAdapterError):
@@ -60,43 +159,6 @@ def _with_source_root(source_root: str | Path | None):
                 sys.path.remove(self.path)
 
     return _Root()
-
-
-@dataclass
-class Task1BundleAdapter:
-    """Adapter for the Task 1 ``task1_bundle.joblib`` handoff."""
-
-    bundle_path: Path
-    source_root: Path
-
-    def predict(self, context: Any) -> dict[str, Any]:
-        features = dict(_features(context))
-        try:
-            import pandas as pd
-            with _with_source_root(self.source_root):
-                module = importlib.import_module("task1.submission.predict")
-                bundle = module.load_bundle(self.bundle_path.parent)
-                from .prediction_adapter import release_for
-                if bundle["metadata"]["release_id"] != release_for("task1", context.horizon).model_version:
-                    raise ModelAdapterError("Task 1 bundle identity differs from configured release")
-                frame = pd.DataFrame([{
-                    **features,
-                    "symbol": context.symbol,
-                    "trade_date": context.origin_trade_date,
-                    "cutoff": context.feature_cutoff_at,
-                    "max_used_end": context.feature_cutoff_at,
-                }])
-                result = module.predict_features(bundle, frame)
-        except Exception as error:
-            raise ModelAdapterError(f"Task 1 adapter failed: {type(error).__name__}: {error}") from error
-        if result.empty:
-            raise ModelAdapterError("Task 1 adapter returned no row")
-        row = result.iloc[0].to_dict()
-        return {
-            "symbol": context.symbol,
-            "predicted_label": row["predicted_label"],
-            "probability_odd": float(row["probability_odd"]),
-        }
 
 
 @dataclass
@@ -203,18 +265,11 @@ class SymbolTask2Adapter:
 def build_default_providers(repo_root: str | Path | None = None) -> dict[tuple[str, str], Any]:
     """Build only explicitly discoverable peer adapters.
 
-    Artifact paths may be overridden for rehearsal. The reviewed immutable
-    Task 1 coursework and Task 2 next-session bundles are shipped under
-    ``src/live_fetcher/model_bundles`` for the Vercel runtime.
+    Artifact paths may be overridden for rehearsal. Task 2 next-session
+    bundles are shipped under ``src/live_fetcher/model_bundles``.
     """
     root = Path(repo_root or Path(__file__).resolve().parents[3])
     providers: dict[tuple[str, str], Any] = {}
-
-    task1_bundle = Path(os.environ.get("TASK1_BUNDLE_PATH") or
-                        root / "src/live_fetcher/model_bundles/task1/coursework-v1/task1_bundle.joblib")
-    task1_source = Path(os.environ.get("TASK1_SOURCE_ROOT") or root / "src")
-    if task1_bundle.is_file() and task1_source.is_dir():
-        providers[("task1", "intraday")] = Task1BundleAdapter(task1_bundle, task1_source)
 
     # The same-day Task 2 bundles are development-only and explicitly require
     # a production refit. Never expose them as a real-model provider.
@@ -243,7 +298,7 @@ def build_default_providers_safely(repo_root: str | Path | None = None) -> dict[
         failure = FailedModelProvider(type(error).__name__)
         return {
             (task, horizon): failure
-            for task in ("task1", "task2", "task3")
+            for task in ("task2", "task3")
             for horizon in ("intraday", "next_day")
         }
 

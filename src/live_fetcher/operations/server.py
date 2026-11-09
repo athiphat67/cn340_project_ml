@@ -288,6 +288,12 @@ class Application:
             if self.predict_action is None:
                 return self._json(503, {"status": "error", "error": "Prediction runner unavailable"})
             try:
+                from .runtime import two_round_runtime_enabled
+                if two_round_runtime_enabled():
+                    return self._json(503, {
+                        "status": "disabled",
+                        "error": "Two-round predictions require the persistent worker",
+                    })
                 result = self.predict_action()
             except StorageError:
                 return self._json(503, {"status": "error", "error": "Database unavailable"})

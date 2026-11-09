@@ -170,7 +170,7 @@ class SupabaseStorage:
     def provider_bar_rows(self, symbol: str, *, trade_date: str | None = None,
                           limit: int = 500) -> list[dict[str, Any]]:
         """Read latest Yahoo revisions for a bounded day, without mixing snapshot rows."""
-        if symbol not in SYMBOLS:
+        if symbol not in (*SYMBOLS, "KKP", "TISCO"):
             raise ValueError("unsupported provider bar symbol")
         query = [("select", "*"), ("source", "eq.yahoo_chart_1m"), ("symbol", f"eq.{symbol}")]
         if trade_date:
@@ -184,7 +184,7 @@ class SupabaseStorage:
 
         groups: dict[tuple[str, str], list[dict]] = {}
         for row in rows:
-            if row.get("source") != "yahoo_chart_1m" or row.get("symbol") not in SYMBOLS:
+            if row.get("source") != "yahoo_chart_1m" or row.get("symbol") not in (*SYMBOLS, "KKP", "TISCO"):
                 raise ValueError("unsupported provider bar source")
             groups.setdefault((row["symbol"], row["trade_date"]), []).append(row)
         changes = []
@@ -287,7 +287,7 @@ class SupabaseStorage:
             "GET",
             "daily_market_history",
             query=[
-                ("select", "trade_date,symbol,source,source_symbol,open,high,low,close,volume,price_basis,retrieved_at,raw_sha256"),
+                ("select", "trade_date,symbol,source,source_symbol,open,high,low,close,volume,price_basis,retrieved_at,recorded_at,raw_sha256"),
                 ("symbol", f"eq.{symbol}"),
                 ("source", f"eq.{source}"),
                 ("trade_date", f"gte.{start.isoformat()}"),
@@ -296,6 +296,225 @@ class SupabaseStorage:
                 ("limit", str(max(1, min(int(limit), 31)))),
             ],
         ) or []
+
+    @staticmethod
+    def _round_filters(contract_version, trade_from, trade_to, symbol, task, round_name):
+        if contract_version != "cn340-two-round-v1":
+            raise ValueError("unsupported round contract")
+        if trade_from:
+            date.fromisoformat(trade_from)
+        if trade_to:
+            date.fromisoformat(trade_to)
+        if trade_from and trade_to and trade_from > trade_to:
+            raise ValueError("invalid round date range")
+        if symbol is not None and symbol not in {"ADVANC", "KBANK"}:
+            raise ValueError("unsupported round symbol")
+        if task is not None and task not in {"task2", "task3"}:
+            raise ValueError("unsupported round task")
+        if round_name is not None and round_name not in {"morning", "afternoon"}:
+            raise ValueError("unsupported prediction round")
+
+    @staticmethod
+    def _round_read(query, offset, limit, headers):
+        query.extend([("order", "trade_date.desc,symbol.asc,task.asc,round.asc"),
+                      ("limit", str(max(1, min(int(limit), 500)))),
+                      ("offset", str(max(0, int(offset))))])
+        return query
+
+    def record_prediction_round_attempt(self, request: dict[str, Any]) -> dict[str, Any]:
+        """Atomically reconcile request key, allocate revision, and append its audit/result."""
+        if not isinstance(request, dict) or set(request) != {"request_key", "attempt_id", "slot", "attempt"}:
+            raise ValueError("invalid round attempt request")
+        if not all(isinstance(request.get(key), str) for key in ("request_key", "attempt_id")):
+            raise ValueError("round request and attempt IDs must be UUIDs")
+        try:
+            from uuid import UUID
+            UUID(request["request_key"]); UUID(request["attempt_id"])
+        except ValueError as error:
+            raise ValueError("round request and attempt IDs must be UUIDs") from error
+        result = self._request("POST", "rpc/record_prediction_round_attempt", rows={"p_request": request})
+        if not isinstance(result, dict) or result.get("request_key") != request["request_key"]:
+            raise StorageError("round attempt RPC returned no matching acknowledgement")
+        return result
+
+    def prediction_round_slots(self, *, contract_version="cn340-two-round-v1", trade_from=None,
+                               trade_to=None, symbol=None, task=None, round_name=None,
+                               limit=100, offset=0, _response_headers=None):
+        self._round_filters(contract_version, trade_from, trade_to, symbol, task, round_name)
+        query = [("select", "contract_version,trade_date,symbol,task,round,target_definition_id,calendar_version,readiness_state,readiness_reason,updated_at"),
+                 ("contract_version", f"eq.{contract_version}")]
+        if trade_from: query.append(("trade_date", f"gte.{trade_from}"))
+        if trade_to: query.append(("trade_date", f"lte.{trade_to}"))
+        if symbol: query.append(("symbol", f"eq.{symbol}"))
+        if task: query.append(("task", f"eq.{task}"))
+        if round_name: query.append(("round", f"eq.{round_name}"))
+        self._round_read(query, offset, limit, _response_headers)
+        return self._request("GET", "prediction_round_slots", query=query,
+            prefer="count=exact" if _response_headers is not None else None,
+            response_headers=_response_headers) or []
+
+    def prediction_round_attempts(self, *, contract_version="cn340-two-round-v1", trade_from=None,
+                                  trade_to=None, symbol=None, task=None, round_name=None,
+                                  request_key=None, limit=100, offset=0, _response_headers=None):
+        self._round_filters(contract_version, trade_from, trade_to, symbol, task, round_name)
+        query = [("select", "attempt_id,request_key,contract_version,trade_date,symbol,task,round,revision_no,supersedes_attempt_id,release_id,release_state,release_reason,input_state,execution_status,execution_mode,event_cutoff_at,receipt_cutoff_at,inference_start_at,deadline_at,issued_at,input_snapshot_id,audit,prediction_label,probability_up,predicted_close,created_at"),
+                 ("contract_version", f"eq.{contract_version}")]
+        if trade_from: query.append(("trade_date", f"gte.{trade_from}"))
+        if trade_to: query.append(("trade_date", f"lte.{trade_to}"))
+        if symbol: query.append(("symbol", f"eq.{symbol}"))
+        if task: query.append(("task", f"eq.{task}"))
+        if round_name: query.append(("round", f"eq.{round_name}"))
+        if request_key: query.append(("request_key", f"eq.{request_key}"))
+        self._round_read(query, offset, limit, _response_headers)
+        return self._request("GET", "prediction_round_attempts", query=query,
+            prefer="count=exact" if _response_headers is not None else None,
+            response_headers=_response_headers) or []
+
+    def prediction_round_outcomes(self, *, contract_version="cn340-two-round-v1", trade_from=None,
+                                  trade_to=None, symbol=None, task=None, round_name=None,
+                                  limit=100, offset=0, _response_headers=None):
+        self._round_filters(contract_version, trade_from, trade_to, symbol, task, round_name)
+        query = [("select", "contract_version,trade_date,symbol,task,round,target_definition_id,outcome_kind,value_label,value_numeric,actual_value,reference_kind,reference_value,provenance,created_at"),
+                 ("contract_version", f"eq.{contract_version}")]
+        if trade_from: query.append(("trade_date", f"gte.{trade_from}"))
+        if trade_to: query.append(("trade_date", f"lte.{trade_to}"))
+        if symbol: query.append(("symbol", f"eq.{symbol}"))
+        if task: query.append(("task", f"eq.{task}"))
+        if round_name: query.append(("round", f"eq.{round_name}"))
+        self._round_read(query, offset, limit, _response_headers)
+        return self._request("GET", "prediction_round_outcomes", query=query,
+            prefer="count=exact" if _response_headers is not None else None,
+            response_headers=_response_headers) or []
+
+    def record_prediction_round_outcome(self, outcome: dict[str, Any]) -> dict[str, Any]:
+        """Append one validated immutable two-round outcome through its RPC."""
+        from ..dashboard.round_evaluation import validate_round_outcome
+        validated, reason = validate_round_outcome(outcome)
+        if reason:
+            raise ValueError(f"round outcome is not scoreable: {reason}")
+        result = self._request("POST", "rpc/record_prediction_round_outcome",
+                               rows={"p_outcome": validated})
+        expected = {name: validated[name] for name in
+                    ("contract_version", "trade_date", "symbol", "task", "round")}
+        if not isinstance(result, dict) or any(result.get(key) != value for key, value in expected.items()):
+            raise StorageError("round outcome RPC returned no matching acknowledgement")
+        return result
+
+    def complete_prediction_round_read(self, method, *, identity, **kwargs):
+        return self._complete_pages(lambda offset, metadata: method(offset=offset, limit=500,
+            _response_headers=metadata, **kwargs), identity)
+
+    def read_bars(self, symbols, interval, event_range, received_by, *, source="yahoo_chart_1m"):
+        """Read cutoff-safe Yahoo minute bars for the model target and peer universe."""
+        from ..prediction.input_snapshot import InputRead
+        allowed = {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"}
+        if source != "yahoo_chart_1m" or interval != "1m" or not symbols or any(s not in allowed for s in symbols):
+            raise ValueError("unapproved round input source or interval")
+        start, end = event_range
+        cutoff = received_by.isoformat()
+        def fetch_page(offset,metadata):
+            query=[("select", "symbol,source_symbol,source,trade_date,timestamp,bar_end,open,high,low,close,volume,received_at,recorded_at,content_hash,data_kind,quality,is_complete"),
+                ("symbol", f"in.({','.join(symbols)})"), ("source", "eq.yahoo_chart_1m"),
+                ("timestamp", f"gte.{start.isoformat()}"), ("bar_end", f"lte.{end.isoformat()}"),
+                ("received_at", f"lte.{cutoff}"), ("recorded_at", f"lte.{cutoff}"),
+                ("order", "symbol.asc,timestamp.asc,received_at.desc"), ("limit", "500"), ("offset",str(offset))]
+            return self._request("GET","market_bars_1m",query=query,prefer="count=exact",response_headers=metadata) or []
+        rows=self._complete_pages(fetch_page,lambda row:(row.get("source"),row.get("symbol"),row.get("timestamp"),row.get("received_at")))
+        counts={}
+        for row in rows:
+            key=(row["symbol"],row["timestamp"]);counts[key]=counts.get(key,0)+1
+        seen={};records=[]
+        for row in rows:
+            key=(row["symbol"],row["timestamp"]);index=seen.get(key,0);seen[key]=index+1
+            local_start=datetime.fromisoformat(row["timestamp"].replace("Z","+00:00")).astimezone(ZoneInfo("Asia/Bangkok"))
+            session="morning" if time(9)<=local_start.time()<time(12,31) else "afternoon"
+            records.append(dict(kind="bars",data_kind=row["data_kind"],symbol=row["symbol"],provider_symbol=row["source_symbol"],
+            source=row["source"],interval="1m",trade_date=row["trade_date"],event_start=row["timestamp"],event_end=row["bar_end"],
+            received_at=row["received_at"],ingested_at=row["recorded_at"],timestamp_convention="bar_open",price_basis="raw",
+            fields={key: row[key] for key in ("open","high","low","close","volume")},
+            units={"open":"THB","high":"THB","low":"THB","close":"THB","volume":"shares"},
+            content_hash=row["content_hash"],revision_id=f'{row["timestamp"]}:{row["received_at"]}',
+            revision_no=counts[key]-index,complete=row["is_complete"],session=session,quality=row["quality"],
+            reference_kind=None,is_imputed=False))
+        return InputRead(tuple(records), "market_bars_1m:yahoo_chart_1m", True)
+
+    def read_daily_references(self, symbols, date_range, received_by, *, source="set_web_daily"):
+        from ..prediction.input_snapshot import InputRead
+        from datetime import datetime, time
+        from zoneinfo import ZoneInfo
+        thai = ZoneInfo("Asia/Bangkok")
+        if source == "set_web_daily":
+            if any(s not in {"ADVANC", "KBANK"} for s in symbols):
+                raise ValueError("unapproved SET daily-reference symbol")
+        elif source == "yahoo_finance":
+            allowed = {"^GSPC", "^IXIC", "^VIX", "THD", "THB=X", "^N225", "^HSI"}
+            if any(s not in allowed for s in symbols):
+                raise ValueError("unapproved Yahoo daily-reference symbol")
+        else:
+            raise ValueError("unapproved round daily-reference source")
+        start,end=date_range
+        cutoff=received_by.astimezone(thai)
+        def received_before(value):
+            parsed=datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return parsed.astimezone(thai) <= cutoff
+        rows=[]
+        records=[]
+        if source == "set_web_daily":
+            for symbol in symbols:
+                cursor = start
+                while cursor <= end:
+                    chunk_end = min(end, cursor + timedelta(days=30))
+                    rows.extend(self.daily_market_rows(symbol, cursor.isoformat(), chunk_end.isoformat(),
+                                                       limit=31, source=source))
+                    cursor = chunk_end + timedelta(days=1)
+            rows = [row for row in rows if received_before(row["retrieved_at"])
+                    and received_before(row["recorded_at"])]
+            for row in rows:
+                stamp = f'{row["trade_date"]}T16:30:00+07:00'
+                fields = {name: float(row[name]) for name in ("open", "high", "low", "close", "volume")}
+                records.append(dict(kind="daily_references",data_kind="daily_reference",symbol=row["symbol"],
+                    provider_symbol=row["source_symbol"],source=source,interval="1d",trade_date=row["trade_date"],
+                    event_start=stamp,event_end=stamp,received_at=row["retrieved_at"],ingested_at=row["recorded_at"],
+                    timestamp_convention="reference_event",price_basis=row["price_basis"],fields=fields,
+                    units={name:("shares" if name=="volume" else "THB") for name in fields},
+                    content_hash=row["raw_sha256"],revision_id=row["raw_sha256"],revision_no=0,
+                    complete=True,session="official_close",quality="healthy",reference_kind="official_daily_ohlcv"))
+            provenance = "daily_market_history:set_web_daily"
+        else:
+            rows = self.yahoo_external_daily_rows(tuple(symbols), start.isoformat(), end.isoformat())
+            rows = [row for row in rows if received_before(row["retrieved_at"])]
+            zones = {"^GSPC": ("America/New_York", time(16, 0), time(9, 30)),
+                     "THD": ("America/New_York", time(16, 0), time(9, 30)),
+                     "^IXIC": ("America/New_York", time(16, 0), time(9, 30)),
+                     "^VIX": ("America/New_York", time(16, 15), time(9, 30)),
+                     "THB=X": ("Europe/London", time(23, 59), time(8, 0)),
+                     "^N225": ("Asia/Tokyo", time(15, 0), time(9, 0)),
+                     "^HSI": ("Asia/Hong_Kong", time(16, 10), time(9, 30))}
+            for row in rows:
+                symbol, day = row["symbol"], date.fromisoformat(row["trade_date"])
+                zone, close_time, open_time = zones[symbol]
+                source_zone = ZoneInfo(zone)
+                event_time = open_time if day == end and symbol in {"^N225", "^HSI"} else close_time
+                stamp = datetime.combine(day, event_time, tzinfo=source_zone).astimezone(thai).isoformat()
+                retrieved_at = datetime.fromisoformat(
+                    row["retrieved_at"].replace("Z", "+00:00")
+                ).astimezone(thai)
+                if datetime.fromisoformat(stamp) > retrieved_at:
+                    # Yahoo can return a still-forming cross-midnight FX daily row before its close.
+                    continue
+                fields = {name: float(row[name]) for name in ("open", "high", "low", "close")}
+                if row.get("volume") is not None:
+                    fields["volume"] = float(row["volume"])
+                records.append(dict(kind="daily_references",data_kind="daily_reference",symbol=symbol,
+                    provider_symbol=symbol,source=source,interval="1d",trade_date=row["trade_date"],
+                    event_start=stamp,event_end=stamp,received_at=row["retrieved_at"],ingested_at=row["retrieved_at"],
+                    timestamp_convention="reference_event",price_basis="raw",fields=fields,
+                    units={name:("source_units" if name=="volume" else "index_points") for name in fields},
+                    content_hash=row["file_sha256"],revision_id=f'{symbol}:{row["trade_date"]}:{row["retrieved_at"]}',
+                    revision_no=0,complete=True,session="external_daily",quality="degraded",
+                    reference_kind="yahoo_external_daily"))
+            provenance = "yahoo_external_daily:yahoo_finance"
+        return InputRead(tuple(records), provenance, True)
 
     def upsert_manual_mt5_bars(self, rows: list[dict[str, Any]]) -> None:
         """Idempotently stage validated MT5 bars without touching live candles."""
@@ -465,6 +684,73 @@ class SupabaseStorage:
             query.append(("bar_end", f"lte.{before}"))
         return self._request("GET", "manual_market_bars", query=query) or []
 
+    def batch_e_mt5_bars(
+        self, dataset_id: str, symbols: tuple[str, ...], start_date: str, end_date: str,
+        *, intervals: tuple[str, ...] = ("1m", "30m"), include_imputed: bool = True,
+    ) -> list[dict[str, Any]]:
+        """Read one immutable Batch E dataset with complete pagination evidence.
+
+        The dataset id is mandatory so later imports cannot silently change a
+        replay's inputs. Imported receipt times are returned as stored and must
+        not be treated as historical point-in-time availability.
+        """
+        if (not isinstance(dataset_id, str) or re.fullmatch(r"[0-9a-f]{64}", dataset_id) is None
+                or not symbols or len(set(symbols)) != len(symbols)
+                or any(symbol not in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO", "S50F27"}
+                       for symbol in symbols)
+                or not intervals or len(set(intervals)) != len(intervals)
+                or any(interval not in {"1m", "30m"} for interval in intervals)
+                or type(include_imputed) is not bool):
+            raise ValueError("invalid Batch E dataset selection")
+        start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        if start > end or (end - start).days > 120:
+            raise ValueError("Batch E read range must contain at most 121 calendar days")
+
+        def fetch_page(offset: int, metadata: dict[str, str]):
+            query = [
+                ("select", "dataset_id,source,symbol,interval,timestamp,bar_end,trade_date,open,high,low,close,volume,tick_volume,spread,session,is_imputed,is_complete,origin_timestamp,raw_file,raw_sha256,source_row_number,source_timezone,timezone_verified,received_at,recorded_at"),
+                ("dataset_id", f"eq.{dataset_id}"),
+                ("symbol", f"in.({','.join(symbols)})"),
+                ("interval", f"in.({','.join(intervals)})"),
+                ("trade_date", f"gte.{start.isoformat()}"),
+                ("trade_date", f"lte.{end.isoformat()}"),
+            ]
+            if not include_imputed:
+                query.append(("is_imputed", "eq.false"))
+            query.extend([("order", "symbol.asc,interval.asc,timestamp.asc"),
+                          ("limit", "500"), ("offset", str(offset))])
+            return self._request("GET", "mt5_batch_e_bars", query=query,
+                                 prefer="count=exact", response_headers=metadata) or []
+
+        return self._complete_pages(
+            fetch_page,
+            lambda row: (row.get("dataset_id"), row.get("symbol"), row.get("interval"), row.get("timestamp")),
+        )
+
+    def yahoo_external_daily_rows(
+        self, symbols: tuple[str, ...], start_date: str, end_date: str,
+    ) -> list[dict[str, Any]]:
+        """Read the explicitly imported Yahoo external daily series, oldest first."""
+        allowed = {"^GSPC", "^IXIC", "^VIX", "THD", "THB=X", "^N225", "^HSI"}
+        if not symbols or len(set(symbols)) != len(symbols) or any(symbol not in allowed for symbol in symbols):
+            raise ValueError("unsupported Yahoo external daily symbol")
+        start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        if start > end or (end - start).days > 180:
+            raise ValueError("external daily range must contain at most 181 calendar days")
+        def fetch_page(offset: int, metadata: dict[str, str]):
+            query = [
+                ("select", "symbol,trade_date,open,high,low,close,volume,source,retrieved_at,file_sha256"),
+                ("symbol", f"in.({','.join(symbols)})"),
+                ("trade_date", f"gte.{start.isoformat()}"),
+                ("trade_date", f"lte.{end.isoformat()}"),
+                ("order", "symbol.asc,trade_date.asc"),
+                ("limit", "500"), ("offset", str(offset)),
+            ]
+            return self._request("GET", "yahoo_external_daily", query=query,
+                                 prefer="count=exact", response_headers=metadata) or []
+
+        return self._complete_pages(fetch_page, lambda row: (row.get("symbol"), row.get("trade_date")))
+
     def latest_manual_mt5_bar(
         self, symbol: str, *, trade_date: str, cutoff_at: str,
     ) -> dict[str, Any] | None:
@@ -473,14 +759,22 @@ class SupabaseStorage:
 
     def insert_prediction(self, row: dict[str, Any]) -> None:
         """Append one immutable prediction row."""
+        if row.get("task") not in {"task2", "task3"}:
+            raise ValueError("unsupported active prediction task")
         self._request("POST", "predictions", rows=[row], prefer="return=minimal")
 
-    def insert_prediction_audit(self, row: dict[str, Any]) -> None:
+    def insert_prediction_audit(self, row: dict[str, Any], *, task: str) -> None:
         """Append the audit row associated with one prediction."""
+        if not isinstance(row.get("prediction_id"), str) or not row["prediction_id"]:
+            raise ValueError("prediction_id is required for an active prediction audit")
+        if task not in {"task2", "task3"}:
+            raise ValueError("unsupported active prediction audit task")
         self._request("POST", "prediction_audit", rows=[row], prefer="return=minimal")
 
     def insert_outcome(self, row: dict[str, Any]) -> None:
         """Append one observed outcome; callers must not overwrite predictions."""
+        if row.get("task1_label") is not None:
+            raise ValueError("Task 1 outcome labels are retired")
         self._request("POST", "daily_outcomes", rows=[row], prefer="return=minimal")
 
     def daily_outcomes_in_range(
@@ -543,7 +837,7 @@ class SupabaseStorage:
         source: str = SOURCE,
     ) -> dict[str, Any] | None:
         """Read the latest prior output used by the approved fallback policy."""
-        if symbol not in {"ADVANC", "KBANK"} or task not in {"task1", "task2", "task3"}:
+        if symbol not in {"ADVANC", "KBANK"} or task not in {"task2", "task3"}:
             raise ValueError("unsupported prediction lookup")
         if horizon not in {"intraday", "next_day"}:
             raise ValueError("unsupported prediction horizon")
@@ -569,8 +863,8 @@ class SupabaseStorage:
             # output.  Never feed such a row back into the approved fallback.
             if row.get("status") not in {"PREDICTED", "PREDICTED_DEGRADED", "LATE"}:
                 continue
-            if task in {"task1", "task2"}:
-                allowed_labels = {"Even", "Odd"} if task == "task1" else {"Up", "Not Up"}
+            if task == "task2":
+                allowed_labels = {"Up", "Not Up"}
                 if row.get("prediction_label") not in allowed_labels:
                     continue
                 try:
@@ -642,6 +936,8 @@ class SupabaseStorage:
         _response_headers: dict[str, str] | None = None,
     ) -> list[dict[str, Any]]:
         """Read recent predictions for a dashboard or evaluator."""
+        if filters and filters.get("task") not in {None, "task2", "task3"}:
+            raise ValueError("unsupported active prediction task filter")
         limit = max(1, min(int(limit), 500))
         query = [
             (
@@ -654,6 +950,7 @@ class SupabaseStorage:
                    if include_audit else ""),
             ),
         ]
+        query.append(("task", "in.(task2,task3)"))
         if target_trade_date:
             query.append(("target_trade_date", f"eq.{target_trade_date}"))
         if target_from:

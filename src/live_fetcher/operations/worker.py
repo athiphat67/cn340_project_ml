@@ -6,8 +6,8 @@ from datetime import UTC, datetime
 import logging
 import time as clock_time
 
-from .runtime import missing_environment, observe_prediction_slots, run_predict
-from ..prediction.prediction_schedule import THAI, due_jobs
+from .runtime import missing_environment, observe_prediction_slots, run_predict, two_round_runtime_enabled
+from ..prediction.prediction_schedule import THAI, due_jobs, due_rounds, load_round_policy, round_slots_for_date
 from ..prediction.trading_calendar import load_calendar
 
 
@@ -15,8 +15,13 @@ LOG = logging.getLogger(__name__)
 
 
 def tick(now: datetime, completed: set[str], *, predict=run_predict,
-         observe=None, manifest_cache: dict | None = None) -> dict:
+         observe=None, manifest_cache: dict | None = None, round_mode: bool | None = None) -> dict:
     """Attempt each due job once; storage keys make a restart safe to repeat."""
+    if now.tzinfo is None or now.utcoffset() is None:
+        raise ValueError("worker clock must be timezone-aware")
+    enabled = round_mode if round_mode is not None else two_round_runtime_enabled()
+    if enabled:
+        return _tick_rounds(now, completed, predict=predict)
     report: dict = {
         "status": "ok", "jobs": [], "slot_manifest": [], "missed_slots": [],
     }
@@ -69,6 +74,33 @@ def tick(now: datetime, completed: set[str], *, predict=run_predict,
     report["missed_slots"] = missed
     if missed:
         LOG.warning("Prediction slots absent after deadline: %s", missed)
+    return report
+
+
+def _tick_rounds(now: datetime, completed: set[str], *, predict) -> dict:
+    """Pending/blocked/failed attempts remain due; no legacy jobs run in this mode."""
+    local = now.astimezone(THAI)
+    policy = load_round_policy()
+    slots = round_slots_for_date(local.date(), policy=policy)
+    report = {"status": "ok" if slots else "market_closed", "jobs": [], "slots": []}
+    for name in due_rounds(local, policy=policy):
+        timing = next(item for item in policy.timings if item.name == name)
+        if local < datetime.combine(local.date(), timing.inference_start, tzinfo=THAI):
+            continue
+        key = f"{policy.contract_version}:{local.date()}:{name}"
+        if key in completed:
+            continue
+        result = predict(rounds=(name,))
+        report["jobs"].append({"name": name, **result})
+        report["slots"].extend(result["slots"])
+        # Do not mistake null-output readiness observations for completed work.
+        if result["slots"] and all(
+            row["execution_status"] == "SUCCEEDED"
+            and row.get("persisted") is True
+            and row.get("result_availability") == "PERSISTED_ON_TIME"
+            for row in result["slots"]
+        ):
+            completed.add(key)
     return report
 
 
