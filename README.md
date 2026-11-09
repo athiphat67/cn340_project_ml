@@ -36,10 +36,9 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.tasks.txt
 ```
 
-หากทำงานเฉพาะ task สามารถติดตั้งผ่าน requirements ของ task นั้นแทนไฟล์กลางได้ โดยไฟล์เหล่านี้จะติดตั้ง shared dependencies ให้โดยอัตโนมัติ:
+สำหรับการพัฒนาระบบที่ใช้งานอยู่ ให้ติดตั้ง dependencies กลางและ requirements ของ Task 2 หรือ Task 3 ตามงานที่ทำ:
 
 ```bash
-python -m pip install -r src/task1/requirements_task1.txt
 python -m pip install -r src/task2/requirements_task2.txt
 python -m pip install -r src/task3/requirements_task3.txt
 ```
@@ -51,7 +50,7 @@ python -m pip install -r src/task3/requirements_task3.txt
 python -m pip install --require-hashes -r requirements-lock-task3-v3.txt
 ```
 
-เลือกติดตั้งเฉพาะ task ที่รับผิดชอบ ไม่จำเป็นต้องรันทั้งสามคำสั่ง จากนั้นตรวจสอบ environment ด้วยคำสั่ง:
+เลือกเฉพาะ requirements ของ task ที่รับผิดชอบ จากนั้นตรวจสอบ environment ด้วยคำสั่ง:
 
 ```bash
 python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv import load_dotenv; print('Environment ready')"
@@ -61,11 +60,10 @@ python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv 
 
 ## 1. โจทย์ของโปรเจกต์
 
-ต้องสร้างระบบทำนายสำหรับหุ้นแต่ละตัว โดยมีงานหลัก 3 งาน:
+ระบบที่ใช้งานอยู่ทำนายหุ้นแต่ละตัวด้วย 2 งาน:
 
 | Task | ประเภทปัญหา | ผลลัพธ์ที่ต้องการ |
 |---|---|---|
-| Task 1 | Binary Classification | ราคาหุ้นเป็นเลขคู่หรือเลขคี่ |
 | Task 2 | Binary Classification | ราคาหุ้นจะสูงขึ้นหรือไม่ (`Up`/`Not Up`) |
 | Task 3 | Regression | ราคาหุ้นเป้าหมาย |
 
@@ -77,9 +75,9 @@ python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv 
 - การทำนายรอบมาตรฐานทำเวลา **15:59 น.** และต้องเสร็จก่อน **16:00 น.** ตามเวลาไทย
 - ต้องทดสอบการทำนายจริงแบบ blind deployment ในช่วง **26 กันยายน – 25 ตุลาคม 2026**
 
-ดังนั้นระบบจะมีผลลัพธ์เชิงตรรกะทั้งหมด 6 ชุด คือ 3 task สำหรับ KBANK และ 3 task สำหรับ ADVANC แต่สามารถใช้โค้ดและ pipeline ร่วมกันได้
+ดังนั้นระบบปัจจุบันมีผลลัพธ์เชิงตรรกะ 4 ชุด คือ 2 task สำหรับ KBANK และ 2 task สำหรับ ADVANC ทั้งสองงานใช้โค้ดและ pipeline ร่วมกันได้
 
-นิยาม target ที่ทีมอนุมัติใน Phase 1 คือ Task 1 จำแนกคู่/คี่จากจำนวน official SET tick ของ raw close, Task 2 จำแนก `Up` กับ `Not Up` เทียบ raw close ของวันซื้อขายก่อนหน้า และ Task 3 ทำนาย raw close หน่วยบาทของวันเดียวกัน
+Task 2 จำแนก `Up` กับ `Not Up` เทียบ raw close ของวันซื้อขายก่อนหน้า และ Task 3 ทำนาย raw close หน่วยบาทของวันเดียวกัน Task 1 เป็นงานเก่าที่เก็บไว้เป็นหลักฐาน coursework และไม่อยู่ในระบบ runtime, scheduling, API หรือ dashboard ปัจจุบัน
 
 ## 2. โครงสร้าง repository
 
@@ -122,15 +120,11 @@ cn340_project_ml/
 
 ดู data contract และกติกาการจัดการข้อมูลที่ [`data/README.md`](data/README.md)
 
-### `src/task1/`
-
-โค้ดสำหรับทำนายเลขคู่/เลขคี่ เป็น binary classification
-
-ดูรายละเอียดที่ [`src/task1/README.md`](src/task1/README.md)
+`src/task1/` ยังคงเป็นไฟล์ coursework เก่าเพื่อเก็บประวัติ แต่ไม่ใช่ส่วนหนึ่งของระบบที่ใช้งานอยู่
 
 ### `src/task2/`
 
-โค้ดสำหรับทำนายว่าราคาหุ้นจะขึ้นหรือลง เป็น binary classification
+โค้ดสำหรับจำแนกว่าราคาปิดจะสูงกว่าวันซื้อขายก่อนหน้าหรือไม่ (`Up`/`Not Up`)
 
 ดูรายละเอียดที่ [`src/task2/README.md`](src/task2/README.md)
 
@@ -226,8 +220,8 @@ rows), but evaluation data readiness is **blocked**: no verified SET closes or m
 available, and all 168 historical prediction records had missing or invalid slot identity. Those
 unresolved records are excluded from coverage; they are not zero-scoring predictions. The dashboard
 reports unavailable metrics instead of a zero score. Whole-history delivery coverage also remains
-unknown without a historical activation and schedule ledger; do not estimate it as twelve slots per
-historical day. The current importer and
+unknown without a historical activation and schedule ledger; do not estimate it from the current
+eight-slot schedule or apply that schedule retroactively to historical days. The current importer and
 workflow source do not prove that an import ran or that the workflow is deployed. The importer
 defaults to a dry run; `--apply` writes outcomes and requires separate operational approval. The
 dashboard has no independent release-event evidence, so persisted timestamps cannot verify user
@@ -268,7 +262,7 @@ TRUNCATED แล้วผลต้องเท่ากันทุกบิต 
 ## 6. Git และการทำงานร่วมกัน
 
 - `main` ต้องเป็น branch ที่ทุกคนสามารถ clone และเข้าใจได้
-- สร้าง branch ตามงาน เช่น `feature/task1-baseline` หรือ `feature/ann-model`
+- สร้าง branch ตามงาน เช่น `feature/task2-baseline` หรือ `feature/ann-model`
 - Pull Request ควรระบุสิ่งที่เปลี่ยนแปลง วิธีทดสอบ และผล metric ที่เกี่ยวข้อง
 - ห้าม commit secret, API key และข้อมูลดิบขนาดใหญ่
 - การเปลี่ยนแปลง target, data schema, feature กลาง หรือ evaluation protocol ต้องแจ้งทีมก่อน

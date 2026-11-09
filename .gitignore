@@ -76,6 +76,9 @@ experiments/
 *.log
 *.tmp
 *.swp
+*.sqlite3
+*.sqlite3-journal
+/scratch/
 
 # Local evidence and fallback state from the live-feed deployment sandbox
 deployment_test/config.local.yaml

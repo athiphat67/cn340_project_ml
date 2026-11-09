@@ -12,10 +12,7 @@
 src/*
 !src/live_fetcher/
 !src/live_fetcher/**
-!src/task1/
-!src/task1/**
-src/task1/preopen_v1/**
-src/task1/preopen_v2/**
+src/live_fetcher/model_bundles/task1/**
 !src/task3/
 src/task3/*
 !src/task3/deployment/
@@ -23,6 +20,7 @@ src/task3/*
 !configs/
 configs/*
 !configs/set_trading_calendar.json
+!configs/prediction_rounds.json
 !configs/live_market_data.json
 **/__pycache__/
 **/*.pyc

@@ -1,5 +1,10 @@
 # End-to-end production readiness audit — 2026-09-28
 
+> Historical snapshot: Task 1 has since been retired from the active repository runtime. Task 1
+> findings and schedule references below record the earlier system state and are not current
+> operational instructions. See the current [deployment guide](LIVE_FETCHER_DEPLOYMENT.md) and
+> [prediction contract](LIVE_PREDICTION_CONTRACT.md) for the active Task 2/3 architecture.
+
 ## 1. Verdict: NOT READY
 
 The deployment can serve the dashboard and read stored candles. It does not

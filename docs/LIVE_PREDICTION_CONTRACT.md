@@ -1,7 +1,259 @@
 # Live Prediction Contract
 
-This document defines the storage contract for daily intraday and next-day prediction outputs.
-It does not select a model, change a feature protocol, or apply a Supabase migration.
+## Two-round contract v1 — Batch A
+
+The approved new contract is `cn340-two-round-v1`, defined in
+[`prediction_rounds.json`](../configs/prediction_rounds.json). Batch A implements the local
+contract/core runtime. Batch B adds an additive transactional ledger and read APIs. Batch C adds
+validated outcomes, round-specific evaluation, and dashboard views. Batch D packages and verifies
+the local runtime path; external activation remains a separate rollout decision. Migrations 013–016
+were applied to the intended Supabase project outside the migration ledger; reconcile that state
+before applying them again.
+
+One reviewed trading date D has eight logical slots:
+`(contract_version, trade_date, symbol, task, round)` for ADVANC/KBANK × Task 2/3 × morning/afternoon.
+Source, release, execution mode and revisions describe attempts, never additional slots.
+Both rounds target D. Task 1 is excluded.
+
+All boundaries use Asia/Bangkok. Morning event end, receipt and ingestion must be strictly before
+09:20; 09:20:00 itself is excluded. Afternoon event and receipt cutoffs are inclusive. Prediction
+deadlines are exclusive. These rules apply to every Task 2 and Task 3 model and both symbols.
+
+| Round | Preflight | Maximum event end | Maximum receipt/ingestion | Inference start | Deadline |
+|---|---|---|---|---|---|
+| Morning | 09:15 | before 09:20 | before 09:20 | 09:22 | before 09:30 |
+| Afternoon | 12:45 | 12:30 | 12:50 | 12:52 | before 13:00 |
+
+For the data engineer: provide finalized observations with their actual event end, receipt and
+ingestion times and source provenance. A bar ending or first received at 09:20 is ineligible for
+the morning snapshot. The afternoon snapshot may include bars ending at 12:30 and received and
+ingested by 12:50. Never backdate the receipt of historical downloads. Missing inputs leave the
+slot blocked or pending; do not synthesize predictions. The Python snapshot selector enforces the
+strict morning boundary; database RPC constraints and other ingestion paths require separate
+verification before cloud activation.
+
+Task 3 v9 requires at least 21 trading days of official daily OHLCV for ADVANC and KBANK,
+and M1 OHLCV history for its volume features. Its morning primary models use the previous
+session's S50 front-month futures values; KBANK also uses BBL, KTB, SCB, TTB, KKP and TISCO
+auction prices. The models use Yahoo `^GSPC`, `THD`, `THB=X`, `^N225`, and `^HSI`, the SET
+calendar and announced XD information. The afternoon model also needs today's completed M1 bars
+through 12:30. Daily and intraday volume histories must use consistent sources. The handoff includes
+model-specific fallbacks; each requires its own inputs and must be explicitly registered and audited.
+Presence of rows in storage does not establish cutoff-time availability or complete coverage.
+
+| Target definition ID | Frozen meaning |
+|---|---|
+| `task2-morning-open-to-morning-close-v1` | Up iff close of the M1 bar ending 12:30 exceeds the open of the M1 bar starting at 10:00; otherwise Not Up |
+| `task2-afternoon-open-to-official-close-v1` | Up iff official daily close exceeds the open of the first observed afternoon M1 bar; otherwise Not Up |
+| `task3-morning-close-1230-thb-v1` | Raw THB morning close at 12:30 from approved terminal-session evidence |
+| `task3-official-daily-close-thb-v1` | Official same-day raw THB close including the closing auction |
+
+For the 2026 schedule, the morning reference is the 10:00 M1 bar, matching the Task 2
+handoff's entry and the training-session definition. The afternoon reference search begins at
+13:55, matching the V37/V40 handoff. The selected afternoon bar is the first observed M1 bar at
+or after that time and before 16:30.
+
+An outcome carries the actual numeric value, reference kind/value where required, provenance,
+finality, and policy version. It is scoreable only when its target definition and outcome kind match
+the selected slot, the actual evidence is explicitly approved, provenance is complete, `finality` is
+`final`, and the evidence receipt is later than the target session's close. Task 2 also requires an
+explicitly approved opening reference with its own source, M1 bar start, `open` field, receipt time,
+and SHA-256 content hash. The approved first observed M1 open is a proxy, not a claim about the
+exchange auction opening price. This reference is an outcome input, known after prediction; it is
+never a pre-cutoff model input. Task 2 labels are recomputed from the actual and approved reference;
+the stored label must agree. The owner must establish that the recorded bar is the first observed
+opening bar for that source; an isolated bar alone cannot establish completeness. Missing or unapproved evidence remains
+unscoreable. `import_round_outcomes` validates a JSON array before writing; `--apply` uses the
+append-only outcome RPC. The RPC accepts an exact idempotent repeat and rejects a conflicting final
+outcome for the same slot.
+
+`GET /api/metrics?contract_version=cn340-two-round-v1` evaluates only two-round attempts and
+outcomes, joined on contract version, trade date, symbol, task, and round. Its optional filters are
+`task`, `symbol`, and `round`; the existing period filters also apply. The canonical result is the
+first structurally valid on-time successful `LIVE` output with a `READY` release and input state,
+by persisted time, issuance time, revision, and attempt ID. Corrections and other releases do not replace it. Metrics remain separated by task,
+round, symbol, and release. Task 2 reports accuracy, balanced accuracy, F1 Up, and the confusion
+matrix. Task 3 reports MAE and RMSE. Missing predictions, non-final outcomes, mismatched target
+identities, and absent evidence are excluded and shown as missing/unscoreable; metrics that cannot
+be defined remain null. The Prediction Log displays the eight logical slots and release/result/
+outcome states for the selected date. Its symbol, task, and round filters apply to that view; Analysis
+has separate period, symbol, task, and round filters. Slot displays keep model readiness, input
+state, latest execution status, canonical prediction, actual availability, and evaluation eligibility
+separate. Input receipt times come from the persisted snapshot provenance; receipt time alone does not prove
+source freshness, which remains unknown without event-time evidence. Evaluation eligibility requires
+both a canonical prediction and a validated final outcome. Legacy intraday/next-day predictions and metrics remain available inside a closed
+`Legacy archive` and do not control round metrics or page status.
+
+### Calendar and policy versions
+
+The new policy pins `set-reviewed-2026-11-08` inside
+[`set_trading_calendar.json`](../configs/set_trading_calendar.json). The
+[official SET holiday list](https://www.set.or.th/en/about/event-calendar/holiday), reviewed November 8,
+lists March 3 and October 16 as closures and excludes July 30. The reviewed snapshot therefore
+adds March 3 and removes July 30. Unknown years/versions fail closed, including unknown-year
+weekends. Verified closures/weekends generate zero slots. The unchanged top-level dates remain
+`set-legacy-2026-v1`; legacy callers keep that calendar by default. Never apply the new schedule
+retrospectively to legacy records or infer historical activation from slot enumeration.
+
+### Input boundary
+
+[`InputProvider`](../src/live_fetcher/prediction/input_snapshot.py) exposes:
+
+```text
+read_bars(symbols, interval, event_range, received_by) -> InputRead
+read_daily_references(symbols, date_range, received_by) -> InputRead
+```
+
+`InputRead` includes records, read provenance and an explicit complete-read flag. Partial reads
+block execution. `RecordsInputProvider` supports validated in-memory/storage exports;
+`FileInputProvider` reads a JSON array in the same normalized schema. Batch B adds bounded as-of
+reads for already constrained Yahoo M1 and SET daily-history sources. No provider check is widened.
+
+Normalized records retain canonical/provider symbol, source, data kind, interval, trade date,
+event start/end, timestamp convention, raw price basis, numeric fields and explicit units,
+receipt and ingestion instants, source content hash, revision identity/number, completeness,
+session and quality. Fields/units are JSON objects in exports and immutable tuples in snapshots.
+Bars have kind `bars`, a genuine bar data kind, `bar_open` convention, OHLC and completed interval
+end. Daily references have kind `daily_references`, data kind `daily_reference`, interval `1d`,
+`reference_event` convention, equal start/end, and a reference kind. They must precede D.
+Receipt and ingestion must be genuine system evidence; downloaded history is never backdated.
+The source content hash is retained as provenance; the runtime independently hashes the complete
+selected snapshot, rather than claiming it can reconstruct the provider's original bytes.
+
+Each `RoundRelease` declares its sources, peers, intervals, calendar-day lookbacks, fields, units,
+minimum records, sessions, quality policy, daily reference kinds and optional contiguous coverage.
+No M1 or twenty-close requirement is imposed. No provider is approved by chart availability or
+by implementing the interface. Registration is explicit; source qualification remains a handoff gate.
+Both provider reads and snapshot selection enforce event completion and receipt/ingestion bounds.
+Filter receipt/ingestion **before** choosing the highest eligible revision number. Duplicate instants
+use normalized timezone-aware keys. Conflicting equal-ranked revisions block. Only then validate
+quality/completeness. Future malformed price fields cannot affect a snapshot. Missing minutes stay
+missing; quote snapshots and current-date daily/opening outcome references are rejected.
+
+### Missing-bar preparation policy
+
+The following is the agreed policy for Batch E/F implementation; the current runtime does not yet
+generate imputed bars. Preserve source observations unchanged and prepare any imputed series
+separately for a model that explicitly supports it. For an eligible missing interval, set open,
+high, low and close to the preceding eligible observed close and volume to zero. Mark the bar as
+imputed and retain the source, original bar identity, interval, policy version and generation time.
+The timestamp of preparation is not evidence that the price was available historically.
+
+Use only a preceding bar of the same symbol and source that was available by the applicable
+cutoff. Do not fill before the first eligible bar, across sessions or trading dates, or beyond the
+event cutoff. Missing provider data does not itself prove that no trade occurred. Record observed
+and imputed coverage; never count an imputed bar as an observed provider bar or official outcome.
+If a valid preceding close is unavailable, leave the interval missing. Consecutive gaps may use the
+last eligible observed close; any additional limit must be configured and verified for the release.
+
+Release-specific preprocessing and acceptance still apply. Task 2 Afternoon currently filters
+imputed inputs and handles gaps using its own mask; Task 2 Morning has its own bounded fill. Do not
+replace either behavior until parity is tested. Task 3 v9 requires a handoff review before adopting
+this policy. Keep prediction readiness blocked where the selected release cannot establish required
+coverage or provenance. Implement and test the policy with replay and live cutoff enforcement before
+deployment; this document does not enable it.
+
+### Readiness, adapters and retries
+
+The generic `ReleaseRegistry` is empty by default. The live Batch E runtime supplies its four
+pinned Task × Round releases for both symbols; each release must match contract, target, raw price basis,
+output unit, Python 3.11 runtime, input contract and `prepare`/`predict` adapter. Earlier owner
+cutoffs are permitted; later ones yield `BLOCKED: incompatible_contract`. Legacy releases are
+incompatible. The registry never searches task artifacts or substitutes an older model/baseline.
+An absent slot attempt is not proof of `PENDING_HANDOFF`; the API reports model readiness separately
+from whether inference or persistence has been confirmed.
+
+```text
+prepare(eligible_snapshot, release_spec) -> opaque prepared_input
+predict(prepared_input, round_slot) -> Task2Result or Task3Result
+```
+
+Adapters receive only the eligible snapshot and slot metadata. They must not fetch observations
+or outcomes independently; enforcing that behavior is part of handoff code review. Task 2 keeps
+the owner's Up/Not Up label and optional P(Up); Task 3 requires a positive finite THB value.
+
+Model readiness, input readiness, inference status, persistence status, deadline status and result
+availability are separate fields. A missing attempt does not imply a missing model handoff.
+Preflight waits for the receipt boundary before freezing a snapshot. Preparation/inference never
+start before the round inference start. Pending/blocked inputs and failed attempts remain retryable
+until the deadline; they never consume a successful slot. Once a valid snapshot exists,
+`RoundRunState` reuses it across retries, including after an adapter failure. A different release
+cannot replace that frozen snapshot. A successful local attempt is reused without invoking its
+adapter again. The worker retries on its existing five-second ticks, bounded by the round deadline.
+Retry state cannot be shared between LIVE and REPLAY.
+The real clock is sampled after reads, preparation and inference. Deadline expiry produces
+`DEADLINE_MISSED`/`LATE`, with no usable prediction. LIVE rejects supplied clocks and dates.
+
+Before inference, the runner reserves the slot and commits its stable request and attempt IDs to the
+outbox. Concurrent workers cannot claim the same slot. If a process stops before it commits the
+complete result, the reservation remains unresolved and the worker fails closed instead of running
+inference again; operator review is required to clear that ambiguous state. Before any live RPC
+write, the runner commits the exact request envelope—including the original
+prediction, stable request key, generated timestamp, release, snapshot identity and full audit
+evidence—to a SQLite outbox on a verified persistent filesystem. Configure
+`CN340_PREDICTION_OUTBOX_PATH` to an existing directory on a dedicated persistent mount. The LIVE
+runner rejects missing paths, temporary filesystems, container overlay filesystems, and mounts it
+cannot verify. SQLite uses full synchronous commits. On restart, unresolved requests are resent
+unchanged and never trigger inference again. An outbox entry is acknowledged only after a matching
+RPC response; an uncertain response is reconciled by retrying the same request key.
+
+The RPC reconciles request keys, allocates a same-slot revision, links its predecessor, and stores
+the audit and optional result atomically. Migration
+013 stores attempts through its RPC and final outcomes through a separate idempotent RPC. `GET /api/rounds` serves slots, attempts, readiness and
+capabilities; `/api/predictions` routes explicit `contract_version` or `round` filters to the new
+contract while preserving the legacy response otherwise. `/api/capabilities` lists round timing,
+calendar and target definitions. Migration 013 was applied to the intended Supabase project on
+2026-11-08. Read-only catalog inspection confirmed its columns, 34 constraints, RLS policies,
+grants and RPC signatures. A labelled pending probe passed exact retry and was read through the
+protected Preview. Remote PostgREST writes as `service_role`, concurrency, and direct role-level
+RLS denial are still unverified; see [the verification record](TWO_ROUND_VERIFICATION.md). The RPC
+client logs request and response bytes and end-to-end latency, and records `Server-Timing` when the
+server returns it. That header is the only current source for database-side duration; no remote
+latency measurement is claimed unless a real RPC run supplies it. The current client timeout remains
+10 seconds until real network and server timings justify tuning it. Full per-record provenance stays
+in the request and durable outbox because the existing contract has no remote manifest store.
+
+### Local execution and rollback
+
+The new runtime is opt-in via `CN340_TWO_ROUND_RUNTIME=1` **only in the persistent prediction
+worker**. Vercel/API and dashboard processes must keep the flag unset or `0`; they serve reads and do
+not dispatch rounds. The production Vercel project currently has no runtime flag, and no persistent
+prediction worker is deployed. The existing protected Preview was created with a deployment-scoped
+`CN340_TWO_ROUND_RUNTIME=1` override as a dispatch guard; it is not a worker and does not conform to
+the worker-only flag rule. Remove that override only through a separately approved Preview
+environment/deployment change before treating Batch D as fully conformant.
+
+With the flag enabled, `run_predict` and the worker dispatch Morning/Afternoon only and reject
+legacy horizon selections; they use the round ledger and never discover or substitute legacy
+models. Live dispatch requires Supabase credentials and the verified persistent outbox path before
+any inference can be presented as live. A generated result is durable before the RPC begins. A
+result generated before the exclusive deadline but first confirmed in Supabase at or after that
+deadline is retained as late history, not reported as an on-time submission or included in verified
+live metrics. Local `REPLAY` never reads or writes the ledger. The CLI defaults to the flag-selected
+contract; explicit `--contract legacy` remains available for legacy interpretation. Setting the
+flag to `0` in a worker restores its legacy dispatch path; no legacy record is rewritten.
+
+The pinned Batch E registry contains model handoffs, but every slot still gates on its actual input
+snapshot. `PARTIAL_FAILURE` means at least one selected slot has an unresolved outbox write; other
+slots continue independently. An attempt only counts as on-time when both its generated timestamp
+and the database persistence timestamp precede the exclusive round deadline. Late and unresolved
+results remain distinguishable in history and do not enter verified-live metrics.
+
+Demonstrate November 9 without credentials, cloud writes or models:
+
+```bash
+python3.11 -m src.live_fetcher.operations.predict_once --contract two-round --dry-run \
+  --origin-date 2026-11-09 --as-of 2026-11-09T09:22:00+07:00
+python3.11 -m pytest tests/test_two_round_runtime.py -q
+```
+
+The first command reports eight slots, eight pending handoffs, and zero prediction values.
+Supplied timestamps are offline `REPLAY`; they cannot establish historical live availability.
+
+## Legacy intraday / next-day contract
+
+The rest of this document describes the retained legacy storage, fallback and evaluation policy.
+It does not apply to `cn340-two-round-v1`.
 
 ## Output identity
 
@@ -12,7 +264,7 @@ source + task + prediction_horizon + symbol + origin_trade_date + revision_no
 ```
 
 `target_trade_date` is derived from the SET calendar and horizon. For each target session, the
-12-slot grid comprises six same-day `intraday` slots and six `next_day` slots whose origin is
+8-slot grid comprises four same-day `intraday` slots and four `next_day` slots whose origin is
 the preceding SET session.
 
 The read-only `/api/predictions` endpoint keeps `?date=` as a target-date filter and accepts
@@ -35,8 +287,8 @@ manifest remains `UNKNOWN`. A manifest older than three minutes is displayed as 
 
 The scheduler uses the reviewed SET trading calendar and the canonical live policy in
 `src/live_fetcher/prediction/prediction_schedule.py`. A Friday `next_day` run targets Monday; weekends and
-holidays do not create duplicate target dates. Each target trade date reserves 12 logical slots
-for the current scope (2 symbols × 3 tasks × 2 horizons). If a frozen artifact or its
+holidays do not create duplicate target dates. Each target trade date reserves 8 logical slots
+for the current scope (2 symbols × 2 tasks × 2 horizons). If a frozen artifact or its
 feature snapshot is unavailable, the approved operational fallback writes a
 `PREDICTED_DEGRADED` row using the latest valid output or an explicitly labelled bootstrap
 value. If even that fallback cannot produce a valid value (for example, Task 3 has no current
@@ -48,10 +300,10 @@ failed audit; never invent a numeric anchor.
 Schedule in `Asia/Bangkok`; timestamp columns use PostgreSQL `timestamptz`.
 The two horizons are separate jobs, never one batch at 15:55:
 
-| Horizon | Task 1 | Task 2 | Task 3 | Deadline |
-|---|---|---|---|---|
-| `intraday` | 15:46, cutoff 15:45 | 15:55, cutoff no later than 15:50 | 15:59, cutoff 15:59 | Same day 16:00 exclusive |
-| `next_day` | 17:00, cutoff 15:45 | 17:00, cutoff 16:00 | 17:00, cutoff 15:59 for frozen v5.3 B0 | Target trading day 09:30 exclusive |
+| Horizon | Task 2 | Task 3 | Deadline |
+|---|---|---|---|
+| `intraday` | 15:55, cutoff no later than 15:50 | 15:59, cutoff 15:59 | Same day 16:00 exclusive |
+| `next_day` | 17:00, cutoff 16:00 | 17:00, cutoff 15:59 for frozen v5.3 B0 | Target trading day 09:30 exclusive |
 
 These are scheduler start times, not proof that a model input is complete. The
 intended delivery guarantee is successful persistence before the deadline.
@@ -79,14 +331,6 @@ ran, and no later clock invocation means no new telemetry.
 
 Frozen-release timing is more specific than the common schedule:
 
-- Task 1 intraday uses its original `15:45` cutoff. Peer branch `origin/task/1-Plan@55e8ef0`
-  contains `task1-preopen-v2-best-per-symbol` for a target session after the feature session,
-  with cutoff `15:45`. The live tree does not yet contain its snapshot builder/bundle input; the
-  slot must use an audited fallback until seven-symbol, history-complete feature snapshots are
-  available. Do not relabel the same-day model as next-day.
-- Task 1's pooled feature profile requires current 1-minute context for
-  `ADVANC`, `KBANK`, `BBL`, `KTB`, `SCB`, `TRUE`, and `TTB`; only ADVANC and KBANK
-  produce prediction rows.
 - Task 2's frozen same-day 30-minute release requires the bar covering `15:30–16:00`.
   A 15:55 call cannot have that completed bar; any successfully scored shortened
   input is marked `PREDICTED_DEGRADED` and excluded from strict metrics. The
@@ -107,7 +351,7 @@ Frozen-release timing is more specific than the common schedule:
 |---|---|
 | `prediction_id` | UUID for this immutable output |
 | `symbol` | `ADVANC` or `KBANK` |
-| `task` | `task1`, `task2`, or `task3` |
+| `task` | `task2` or `task3` for new runtime rows; retained historical Task 1 rows may still be read |
 | `source` | Input data source identifier |
 | `target_trade_date` | Trading date being predicted |
 | `prediction_horizon` | `intraday` or `next_day` |
@@ -136,8 +380,7 @@ label for `prediction_source=peer_model`; it does not certify a production deplo
 separate `real_model_accuracy_eligible` API field uses the runner's strict existing eligibility
 predicate.
 
-Classification probability semantics are task-specific: Task 1 stores `P(Odd)` and Task 2
-stores `P(Up)`. Task 3 leaves the probability null and stores its numeric prediction in
+Task 2 classification stores `P(Up)`. Task 3 leaves the probability null and stores its numeric prediction in
 `prediction_value`.
 
 ## Quality and fallback
@@ -327,9 +570,6 @@ remain distinguishable.
 
 Targets retain the approved task definitions and are derived from official raw SET closes:
 
-- **Task 1:** use decimal arithmetic on the raw close and trade-date-specific official SET tick
-  size; `Even`/`Odd` is the parity of the integral tick index. The positive class and stored
-  probability are `Odd` and `P(Odd)`.
 - **Task 2:** `Up` iff today's raw close is greater than the previous SET trading day's raw close;
   otherwise `Not Up`. A missing previous close is unscoreable. The positive class and stored
   probability are `Up` and `P(Up)`.
@@ -338,8 +578,8 @@ Targets retain the approved task definitions and are derived from official raw S
 
 Classification uses the stored frozen prediction label; it does not change probability thresholds.
 Report accuracy (`correct / N`), per-class support and confusion counts, recall
-(`TP / (TP + FN)`) and F1 (`2TP / (2TP + FP + FN)`) for each class, `F1-Odd` for Task 1,
-`F1-Up` for Task 2, and Macro-F1 (the mean of required class F1 scores). Balanced Accuracy is the
+(`TP / (TP + FN)`) and F1 (`2TP / (2TP + FP + FN)`) for each class, `F1-Up` for Task 2, and
+Macro-F1 (the mean of required class F1 scores). Balanced Accuracy is the
 mean recall of both required classes. With no scored rows, metrics are null. A zero-denominator
 class F1 is null; Macro-F1 is null if any required class F1 is undefined. Balanced Accuracy is null
 when a required true class has no support. Always show class supports and confusion counts so
@@ -363,7 +603,7 @@ remains pending. Actual
 coverage is closed recorded slots with a valid task actual divided by all closed recorded slots.
 Evaluation coverage is scored outputs divided by closed recorded slots with a valid task actual.
 Display these counts and denominators. The historical expected-delivery denominator is unknown
-without an activation/schedule history; never estimate it as twelve slots per historical day.
+without an activation/schedule history; never estimate it from the current eight-slot schedule.
 Incomplete pagination, reads, or actual joins mark the result incomplete and non-definitive rather
 than presenting a partial total as final.
 

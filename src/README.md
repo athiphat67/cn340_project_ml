@@ -4,8 +4,8 @@
 
 ## โครงสร้าง
 
-- `task1/` — classification ราคาคู่หรือคี่
-- `task2/` — classification ราคาขึ้นหรือลง
+- `task1/` — archived coursework; excluded from active runtime and packaging
+- `task2/` — classification `Up`/`Not Up` เทียบราคาปิดวันซื้อขายก่อนหน้า
 - `task3/` — regression ราคาหุ้น
 
 แต่ละ task ควรมีขั้นตอนหลักที่สอดคล้องกัน:
@@ -15,6 +15,8 @@ load data → build features → build target → train → evaluate → predict
 ```
 
 ## แนวทางพัฒนา
+
+ระบบปัจจุบันรองรับเฉพาะ `task2/` และ `task3/`; `task1/` เก็บไว้เป็นหลักฐานเดิมและไม่ถูกเรียกใช้โดย scheduler หรือ API
 
 - ใช้ function หรือ class ที่รับ config แทนการ hard-code symbol
 - แยก feature engineering, model training และ evaluation ออกจากกัน

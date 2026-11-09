@@ -24,7 +24,7 @@ data/raw/          ข้อมูลต้นฉบับ ห้ามแก้
         ↓ validate / clean / normalize
 data/processed/    ข้อมูลพร้อมสร้าง feature และ train model
         ↓
-src/task1-3/       สร้าง feature, label, train และ evaluate
+src/task2-3/       สร้าง feature, label, train และ evaluate (Task 1 เป็น coursework เก่า ไม่อยู่ใน runtime ปัจจุบัน)
         ↓
 data/predictions/  prediction และ actual ที่บันทึกภายหลัง
 ```
@@ -94,7 +94,7 @@ python3.11 scripts/fetch_yfinance_intraday.py --trading-date YYYY-MM-DD
 ```
 
 Raw per-symbol CSV exports and a quality manifest go under
-`data/raw/yfinance/YYYY-MM-DD/`; the twelve-slot replay ledger goes under
+`data/raw/yfinance/YYYY-MM-DD/`; the eight-slot Task 2/3 replay ledger goes under
 `outputs/predictions/YYYY-MM-DD/`. Missing minutes are not filled, and Yahoo
 rows are never joined to MT5 bars. Yahoo SET intraday data is delayed and has no
 completeness guarantee, so this is not evidence of an on-time live forecast.
@@ -124,6 +124,25 @@ calendar and regular morning/afternoon sessions define expected coverage.
 Invalid or duplicate rows are counted, missing candles are reported and never
 filled. Yahoo may delay, omit, revise, or refuse data, so coverage reports are
 descriptive evidence rather than a completeness guarantee.
+
+To validate the normalized two-symbol CSVs and append them to the source-isolated
+Supabase provider-bar table, use the raw run manifest with the separate importer:
+
+```bash
+python3.11 scripts/import_yfinance_1m.py \
+  --manifest data/raw/yfinance_1m/RUN_ID/manifest.json \
+  --csv-dir outputs/set_intraday
+```
+
+The command is dry-run by default. It checks the Yahoo manifest, Bangkok/UTC
+timestamp agreement, minute alignment, SET calendar/session, duplicates, and
+OHLCV consistency; it reports row counts and CSV checksums without printing
+prices. Review the report and confirm migration 010 is available before adding
+`--apply`. Writes are chunked by symbol and trade date, use the existing
+revision-aware append method, and can be safely repeated after interruption.
+Yahoo rows retain `provider_1m_bar` provenance and unverified quality. The
+dashboard derives 5m/10m/15m/30m only from complete provider minute buckets;
+snapshot-derived prices are never inserted into provider OHLCV.
 
 Timestamp folders มีเฉพาะ immutable raw run และ report evidence; canonical dataset ไม่ซ้อน
 interval/run-id ซ้ำใน path. ไฟล์ data ที่สร้างขึ้นถูก ignore โดย Git.

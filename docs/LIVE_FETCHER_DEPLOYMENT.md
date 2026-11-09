@@ -162,8 +162,7 @@ hosting access protection before serving the history through the hosted app.
 `/api/metrics` is read-only and uses only `daily_outcomes` rows whose source is
 `set_web_daily`, matched by symbol and target date to the latest prediction
 revision per model slot. It further requires the existing strict live-model
-eligibility audit. Task 1 uses the existing SET tick-parity target helper; Task
-2 compares the official close with its stored previous close; Task 3 reports
+eligibility audit. Task 2 compares the official close with its stored previous close; Task 3 reports
 close-price MAE and RMSE. Missing actuals or eligible matches return an explicit
 unavailable state. The append-only outcome importer and scheduled/manual GitHub
 Actions workflow are described in [`../src/live_fetcher/README.md`](../src/live_fetcher/README.md#verified-daily-outcomes).
@@ -193,9 +192,9 @@ populated outcomes and the deployed dashboard reads that database.
 The root [`.vercelignore`](../.vercelignore) uses a deny-by-default
 [allowlist](https://vercel.com/docs/deployments/vercel-ignore#allowlist).
 It permits the API handlers and Python 3.12 pin, dashboard HTML/CSS/JavaScript,
-reviewed SET calendar, live-fetcher Python modules, and the explicitly shipped
-Task 1/2 bundles. Task 1 inference/feature dependencies and Task 3's deployment
-module plus its two named JSON releases are included. Other model files,
+reviewed SET calendar, live-fetcher Python modules, and the Task 2 next-session
+bundles. Task 3's deployment module plus its two named JSON releases are
+included; Task 1 source and artifacts are excluded. Other model files,
 research outputs, datasets, workflows, tests, local credentials, caches, and
 `scratch/` are excluded. This upload policy is separate from `vercel.json`'s
 function-bundle exclusions and from Git's `.gitignore`.
@@ -211,9 +210,9 @@ The allowlist test uses Git's compatible ignore parser, checks permitted and
 forbidden paths, and copies only permitted files into a temporary export. It
 prunes excluded directories before walking them, including Task 3 research
 versions. From that isolated export it imports all API handlers, serves every
-dashboard asset, loads the calendar, imports Task 1's dynamic inference and
-snapshot modules, and loads the shipped Task 1/2 bundles and Task 3 deployment
-JSON. It does not fetch market data, score models, or write to Supabase.
+dashboard asset, loads the calendar, verifies the Task 2/3 provider registry,
+and loads the shipped Task 2 bundles and Task 3 deployment JSON. Task 1 source
+and bundles are absent. It does not fetch market data, score models, or write to Supabase.
 Run it again when a runtime import, asset, or model release changes; add any
 required new file to the allowlist through review.
 
@@ -234,14 +233,97 @@ Preview has no live-fetcher observations yet. It is not M6 cloud/live acceptance
 do not report that milestone complete until observations and candle health are
 verified during an approved live run.
 
+### Two-round rollout, activation and rollback (Batch D)
+
+The current [verification record](TWO_ROUND_VERIFICATION.md) identifies the actual
+Supabase schema, disabled legacy cron job, collector service, protected Preview,
+and remaining activation gates. It supersedes earlier unavailable-access
+statements for those inspected resources.
+
+The local runtime package now includes `configs/prediction_rounds.json` as well as
+the reviewed trading calendar. The Docker runtime is Python 3.11; Vercel API
+functions remain pinned to Python 3.12. Keep both configuration files in the
+function bundle whenever its allowlist changes. The focused package regression
+exports an isolated runtime and verifies that it can load the policy and produce
+all eight November 9, 2026 slots.
+
+The intended policy is to set `CN340_TWO_ROUND_RUNTIME=1` only on the persistent
+prediction worker. Keep it unset/`0` on Vercel/API/dashboard processes. The
+production Vercel project has no runtime flag and no prediction worker is
+deployed. The existing protected Preview has a deployment-scoped `=1` override
+from its creation as a dispatch guard; it is not a worker and is a known
+worker-only-policy mismatch. Correcting or replacing that Preview requires
+separate deployment approval. Do not use it as evidence that a worker is active.
+
+For a future worker, keep the repository default at `0` until a separate rollout
+review confirms all of the following: migration 013 is reconciled with the
+project's migration state; private credentials are present only on the worker;
+it can reach an approved input provider; each required Task × Round release has
+a compatible handoff and has passed adapter/input review; and a supervised
+dry-run confirms schedule and package configuration.
+
+Migration 013 was applied to the intended Supabase project on 2026-11-08. The
+project has no `supabase_migrations.schema_migrations` ledger; see the
+[verification record](TWO_ROUND_VERIFICATION.md) and do not reapply migration
+013 there. For a different, unapplied project, the database owner should capture
+its current migration ledger and schema-only snapshot, then confirm that
+`public.daily_market_history` exists and that `recorded_at` and the three
+`prediction_round_*` tables/functions are either absent or exactly match this
+migration. Any partial or differently shaped objects are a stop condition; do
+not edit the migration ledger to force a match. Apply the whole transactional
+file once through the approved database path. Verify the three tables, their
+primary/foreign/check constraints, enabled RLS, read policies for `service_role`,
+no table/function privileges for `anon` or `authenticated`, and execute grants
+for the two RPCs. Confirm that legacy prediction/audit rows are unchanged and
+that the `recorded_at` backfill on existing daily history is populated.
+
+If the SQL transaction fails before commit, correct the identified issue and
+reapply only after review. After a successful commit, rollback is operational:
+stop the round worker and keep its flag at `0`; do not drop the append-only
+ledger or remove attempts/outcomes. Preserve those rows for audit and resolve
+schema recovery with the database owner from the captured snapshot/PITR plan.
+Do not create or run a destructive down migration as part of rollout. Migration
+012 remains a separate draft Task 1 guard and is not implied by applying 013.
+
+The existing `scheduler_free.sql` targets `/api/predict` in the old afternoon
+windows. It is not the scheduler for Morning/Afternoon rounds. Supabase cron job
+1 (`cn340-predictions`) was confirmed inactive on 2026-11-08; recheck its state
+before controlled activation. Do not set the round flag on Vercel:
+`/api/predict`, `/api/clock`, and the container HTTP `/predict` endpoint guard
+round dispatch on those serverless/API paths. Start exactly one persistent
+worker with the flag set to `1`; keep API/dashboard processes read-only.
+
+Run the prediction worker as one persistent process on a clock-synchronized
+host, not as a short-lived Vercel function or a coarse cron job. The worker
+samples the host's UTC system clock and converts it to Asia/Bangkok; do not
+manually override the clock for LIVE execution. Its five-second polling loop
+dispatches each due round independently, persists each attempt through the
+idempotent RPC, and leaves pending, failed, or late attempts retryable until the
+exclusive deadline. Confirm the host clock service is healthy before a supervised
+market session. The Docker image's default command starts the HTTP/dashboard
+server; a worker service must explicitly run
+`python -m src.live_fetcher.operations.worker` with the round flag enabled only
+in that worker's private environment. The credential-free
+`--dry-run --as-of ...` CLI is replay-only.
+
+Rollback is to stop the round worker and set `CN340_TWO_ROUND_RUNTIME=0` in its
+private environment. This restores the legacy dispatch path without rewriting
+round or legacy rows. Do not delete attempts, outcomes, or revisions to roll back;
+the two-round ledger is append-only. If a round result is late or persistence is
+uncertain, leave it in the ledger for audit and treat the slot as having no usable
+prediction. Re-enable only after the failure is understood and the rollout gates
+are rechecked. No production or preview activation is performed by this guide.
+
 ### Python runtime separation on Vercel
 
 The repository and Docker runtimes stay on Python 3.11. Vercel's current
 [supported Python versions](https://vercel.com/docs/functions/runtimes/python/python-version)
 start at 3.12. The API directory therefore has its own `.python-version` (3.12)
-and `requirements.txt`, which mirrors the root dependency pins. Vercel rejected
+and `requirements.txt`, which keeps the same pins for the API's dependency subset.
+Pandas and PyArrow belong to collection/manual Parquet ingestion and are excluded
+from the serverless API package. Vercel rejected
 the parent `-r ../requirements.txt` include during a real build, so a targeted
-test enforces equality between these manifests. Keeping both files beside the function handlers makes Vercel's
+test checks this subset against the root pins. Keeping both files beside the function handlers makes Vercel's
 dependency project use the API pin instead of asking `uv sync` to use the
 repository's unavailable 3.11 interpreter. This changes web packaging only;
 it does not establish model correctness or permit retraining on a new runtime.
@@ -263,7 +345,6 @@ Review and apply [`../supabase/migrations/001_live_market_data.sql`](../supabase
 then [`../supabase/migrations/002_live_market_data_5m.sql`](../supabase/migrations/002_live_market_data_5m.sql),
 then [`../supabase/migrations/003_live_pipeline_tables.sql`](../supabase/migrations/003_live_pipeline_tables.sql),
 then [`../supabase/migrations/004_prediction_contract.sql`](../supabase/migrations/004_prediction_contract.sql),
-then [`../supabase/migrations/005_task1_context_symbols.sql`](../supabase/migrations/005_task1_context_symbols.sql),
 then migrations [`006_live_data_quality.sql`](../supabase/migrations/006_live_data_quality.sql),
 [`007_manual_mt5_staging.sql`](../supabase/migrations/007_manual_mt5_staging.sql),
 [`008_source_aware_storage.sql`](../supabase/migrations/008_source_aware_storage.sql),
@@ -278,8 +359,14 @@ to the intended Supabase project. They create:
 - `public.daily_outcomes`
 - `public.daily_market_history` (public SET history-page OHLC; source `set_web_daily`)
 
-Migration 005 permits the seven input-context symbols in observations and candle tables.
+Migration 005 is a historical schema change that permits seven input-context symbols in
+observations and candle tables; it is not needed to run the current Task 2/3 prediction runtime.
 Prediction and outcome rows remain limited to `ADVANC` and `KBANK`.
+
+[`../supabase/migrations/012_retire_task1.sql`](../supabase/migrations/012_retire_task1.sql) is a
+draft proposal that blocks new Task 1 predictions, audit writes, and outcome labels while retaining
+historical records. It is not included in the setup sequence and must not be applied without separate
+database approval.
 
 The Settrade worker writes observations and the three candle tables. The prediction
 worker writes `predictions` and `prediction_audit`; outcomes need a separately
@@ -381,8 +468,8 @@ Use the existing **Supabase Free** project as the clock: enable `pg_cron`,
 then apply `scheduler_free.sql` once in the SQL Editor. The named job is
 idempotent on reapplication. This schedule
 invokes authenticated `POST /api/predict` only from 15:46 to 15:59 and
-17:00 to 17:09 Bangkok time. Task 1 becomes due at 15:46, Task 2 at
-15:55, Task 3 at 15:59, and six next-day slots at 17:00. Repeated calls
+17:00 to 17:09 Bangkok time. Task 2 becomes due at 15:55, Task 3 at
+15:59, and four next-day slots at 17:00. Repeated calls
 read stored identities and never overwrite a prior prediction. Missing
 features or peer bundles produce explicitly audited baselines, not model
 scores. This schedule does not collect market snapshots.
@@ -396,7 +483,7 @@ The workflow is manual only; it does not create an automatic schedule. A GitHub 
 Check Vercel function logs, Supabase Cron history, `pg_net` HTTP responses,
 and `/api/predictions` after each window. A successful Cron SQL run means
 the HTTP request was queued; it does not prove the API succeeded. Confirm
-six distinct intraday rows before 16:00 and six next-day rows after 17:00,
+four distinct intraday rows before 16:00 and four next-day rows after 17:00,
 each with an audit row and a database `created_at` before its deadline.
 Prediction responses also include a read-only `slot_manifest` by target date with its
 `slot_manifest_observed_at` timestamp. `PRESENT` means storage confirmed the persisted row;
@@ -643,10 +730,10 @@ python3.11 -m src.live_fetcher.operations.predict_once \
   --dry-run
 ```
 
-The rehearsal should report `expected_slots: 12` and `rows_created: 12` when
+The rehearsal should report `expected_slots: 8` and `rows_created: 8` when
 fallback anchors exist. The separate manifest summarizes each affected target
-date's 12 expected identities. It reads Supabase but does not write predictions or
-audits. Twelve degraded rows prove only contract/fallback execution, not that
+date's 8 expected identities. It reads Supabase but does not write predictions or
+audits. Eight degraded rows prove only contract/fallback execution, not that
 any peer model is ready. Inspect `model_version`, `status`, and each audit reason.
 `--as-of` is supported only with `--dry-run`; live writes use the real clock.
 
@@ -655,7 +742,6 @@ any peer model is ready. Inspect `model_version`, `status`, and each audit reaso
 The live service does not import PyTorch, pandas, or joblib at startup. It
 discovers peer releases only when their paths are mounted explicitly:
 
-- `TASK1_BUNDLE_PATH` and `TASK1_SOURCE_ROOT` for the Task 1 joblib handoff.
 - `TASK2_SAME_DAY_ADVANC_BUNDLE`, `TASK2_SAME_DAY_KBANK_BUNDLE`,
   `TASK2_NEXT_DAY_ADVANC_BUNDLE`, and `TASK2_NEXT_DAY_KBANK_BUNDLE` for the
   Task 2 handoff; `TASK2_SOURCE_ROOT` points at its extracted source package.
@@ -672,17 +758,14 @@ clock-window/OHLC semantics may differ from the peer builders. Task 3 scoring
 on this input is marked degraded. The 17:00 next-day run cannot use the
 frozen v5.3 pre-16:00 scorer; it writes an auditable fallback.
 
-Task 1 and Task 2 have no feature-builder connection in the runner yet: their
-feature maps are empty. Merely mounting a JSON snapshot or a bundle does not
-connect it. These slots use audited fallback until the peer feature pipelines
-are explicitly integrated. The current Vercel functions provide only
-stdlib execution; Task 1/2 numerical dependencies and trusted bundles require
-a separately verified inference environment.
+Task 2 and Task 3 retain their configured model adapter paths. Task 1 has no
+active model adapter, schedule, or write path; historical records are retained
+and excluded from current runtime reads and metrics.
 
-The Vercel function can load the Task 3 standard-library scorer, but no
-Task 1/2 bundle or feature builder is packaged. Those slots will be explicit
-baselines until a separately verified inference package and peer feature
-mapping are deployed. Task 3 will also baseline when minute continuity or
+The Vercel function can load the Task 3 standard-library scorer and Task 2
+next-session bundles. Task 2 slots still use explicit degraded fallback when
+the matching feature builder or same-day release is unavailable. Task 3 will
+also baseline when minute continuity or
 prior daily closes are insufficient.
 
 This schedule is an implementation description, not a readiness guarantee.
