@@ -21,7 +21,10 @@ SYMBOL_RE = re.compile(r"^[A-Za-z0-9._-]{1,32}$")
 class Observations:
     """Validate candidate bars and retain revisions without inventing missing trades."""
 
-    def __init__(self):
+    def __init__(self, clock_mode="utc"):
+        if clock_mode not in ("utc", "broker-wall-bangkok"):
+            raise ValueError("unsupported MT5 clock mode")
+        self.clock_mode = clock_mode
         self.seen = {}
         self.fresh_bars = {}
         self.fresh_cycles = {}
@@ -37,7 +40,11 @@ class Observations:
                 epoch = float(rate["time"])
                 if not math.isfinite(epoch) or epoch % 60:
                     raise ValueError("unaligned timestamp")
+                raw_epoch = epoch
                 start = datetime.fromtimestamp(epoch, UTC)
+                if self.clock_mode == "broker-wall-bangkok":
+                    start = start.replace(tzinfo=THAI).astimezone(UTC)
+                    epoch = start.timestamp()
                 prices = {k: float(rate[k]) for k in ("open", "high", "low", "close")}
                 volumes = {k: float(rate[k]) for k in ("tick_volume", "real_volume", "spread")}
                 if (any(not math.isfinite(v) or v <= 0 for v in prices.values())
@@ -49,7 +56,7 @@ class Observations:
                 if start + timedelta(minutes=1) > received:
                     unfinished += 1
                     continue
-                values = {**prices, **{k: int(v) for k, v in volumes.items()}}
+                values = {**prices, **{k: int(v) for k, v in volumes.items()}, "raw_mt5_epoch": int(raw_epoch)}
                 if epoch in closed:
                     duplicates += 1
                     if closed[epoch] != values:
@@ -78,6 +85,7 @@ class Observations:
             utc, local = stamp(int(epoch))
             events.append({"type": "bar_observation", "symbol": symbol, **values,
                            "source": "mt5_demo_candidate", "timestamp_convention": "bar_open",
+                           "clock_mode": self.clock_mode,
                            "bar_time_utc": utc, "bar_time_bangkok": local,
                            "bar_end_utc": datetime.fromtimestamp(epoch + 60, UTC).isoformat(),
                            "received_at_utc": received.isoformat(), "revision_no": revision + 1,
@@ -97,8 +105,10 @@ class Observations:
                    and len(self.fresh_bars.get(s, ())) >= 2 for s in symbols)
 
 
-def stamp(value: int) -> tuple[str, str]:
+def stamp(value: int, clock_mode: str = "utc") -> tuple[str, str]:
     utc = datetime.fromtimestamp(value, UTC)
+    if clock_mode == "broker-wall-bangkok":
+        utc = utc.replace(tzinfo=THAI).astimezone(UTC)
     return utc.isoformat(), utc.astimezone(THAI).isoformat()
 
 
@@ -108,13 +118,16 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("outputs/mt5_probe/observations.jsonl"))
     parser.add_argument("--max-age-seconds", type=int, default=180, help="maximum lag since bar close")
     parser.add_argument("--window-bars", type=int, default=180, help="overlapping M1 window per cycle")
+    parser.add_argument("--clock-mode", choices=("utc", "broker-wall-bangkok"), default="utc",
+                        help="explicit interpretation of broker clock; preserve raw MT5 epoch")
+    parser.add_argument("--existing-session", action="store_true", help="use the terminal's currently connected demo session")
     args = parser.parse_args()
     if args.max_age_seconds <= 0 or not 2 <= args.window_bars <= 10_000:
         parser.error("positive max age and window-bars between 2 and 10000 required")
 
     login, password, server = (os.environ.get(name, "") for name in
                                ("MT5_LOGIN", "MT5_PASSWORD", "MT5_SERVER"))
-    if not login.isdecimal() or not password or not server:
+    if not args.existing_session and (not login.isdecimal() or not password or not server):
         print("Configure MT5_LOGIN, MT5_PASSWORD, and MT5_SERVER as Actions secrets.", file=sys.stderr)
         return 2
 
@@ -127,8 +140,10 @@ def main() -> int:
     args.output.parent.mkdir(parents=True, exist_ok=True)
     import MetaTrader5 as mt5
 
-    if not mt5.initialize(path=str(terminal), login=int(login), password=password,
-                          server=server, timeout=60_000):
+    options = {"path": str(terminal), "timeout": 60_000}
+    if not args.existing_session:
+        options.update(login=int(login), password=password, server=server)
+    if not mt5.initialize(**options):
         error_code = mt5.last_error()[0]
         print(f"MT5 initialize failed (code {error_code}); check terminal URL/path and demo server.", file=sys.stderr)
         return 1
@@ -167,17 +182,21 @@ def main() -> int:
         record({"type": "feed_metadata", "source": "mt5_demo_candidate", "demo": True,
                 "broker_company": account.company, "requested_symbols": symbols, "found_symbols": found,
                 "symbols": symbol_metadata,
+                "clock_mode": args.clock_mode,
                 "source_admission": "UNVERIFIED_FOR_PYTHON_FEED", "persistence": "local_artifact_only"})
-        observations = Observations()
+        observations = Observations(args.clock_mode)
         for symbol in found:
             history = mt5.copy_rates_from_pos(symbol, mt5.TIMEFRAME_M1, 0, 10_000)
             if history is None:
                 record({"type": "history_error", "symbol": symbol,
                         "mt5_error_code": mt5.last_error()[0], "checked_at_utc": datetime.now(UTC).isoformat()})
                 continue
-            first = stamp(int(history[0]["time"])) if len(history) else (None, None)
-            last = stamp(int(history[-1]["time"])) if len(history) else (None, None)
+            first = stamp(int(history[0]["time"]), args.clock_mode) if len(history) else (None, None)
+            last = stamp(int(history[-1]["time"]), args.clock_mode) if len(history) else (None, None)
             record({"type": "history_summary", "symbol": symbol, "bar_count": len(history),
+                    "first_raw_mt5_epoch": int(history[0]["time"]) if len(history) else None,
+                    "last_raw_mt5_epoch": int(history[-1]["time"]) if len(history) else None,
+                    "clock_mode": args.clock_mode,
                     "first_bar_utc": first[0], "first_bar_bangkok": first[1],
                     "last_bar_utc": last[0], "last_bar_bangkok": last[1],
                     "checked_at_utc": datetime.now(UTC).isoformat()})

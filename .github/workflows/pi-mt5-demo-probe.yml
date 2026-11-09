@@ -23,6 +23,14 @@ on:
         required: true
         default: ADVANC,KBANK
         type: string
+      clock_mode:
+        description: MT5 timestamp interpretation (candidate; verify broker clock)
+        required: true
+        type: choice
+        default: utc
+        options:
+          - utc
+          - broker-wall-bangkok
 
 permissions:
   contents: read
@@ -115,7 +123,8 @@ jobs:
         shell: pwsh
         env:
           PROBE_MINUTES: ${{ inputs.minutes }}
-        run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES
+          PROBE_CLOCK_MODE: ${{ inputs.clock_mode }}
+        run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES --clock-mode $env:PROBE_CLOCK_MODE
 
       - name: Upload probe log
         if: always()

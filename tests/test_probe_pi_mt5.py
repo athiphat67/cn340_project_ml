@@ -84,6 +84,17 @@ class ProbeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.observe([self.bar], self.received.replace(tzinfo=None))
 
+    def test_explicit_broker_wall_clock_preserves_raw_timestamp(self):
+        raw = self.bar['time'] + 7 * 3600
+        self.assertFalse(self.observe([{**self.bar, 'time': raw}])[-1]['fresh'])
+        state = Observations('broker-wall-bangkok')
+        row, quality = state.observe('ADVANC', [{**self.bar, 'time': raw}], self.received, 180)
+        self.assertEqual(row['raw_mt5_epoch'], raw)
+        self.assertEqual(row['bar_time_utc'], self.start.isoformat())
+        self.assertEqual(row['bar_time_bangkok'], '2026-11-10T10:01:00+07:00')
+        self.assertEqual(row['clock_mode'], 'broker-wall-bangkok')
+        self.assertTrue(quality['fresh'])
+
     def test_demo_gate_and_unproven_collection_exit_unsuccessfully(self):
         for mode in (0, 2):
             with self.subTest(mode=mode), TemporaryDirectory() as directory:
