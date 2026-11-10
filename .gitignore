@@ -111,3 +111,15 @@ src/task2/next_day_arch/reports/*
 !/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_morning_seed43.pt
 !/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_afternoon_seed42.pt
 !/src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_afternoon_seed43.pt
+
+# Task 2 return-weighted shadow package checkpoints.
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/ADVANC_efficientnet_b0_close_to_close_afternoon_42.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/ADVANC_efficientnet_b0_close_to_close_afternoon_43.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/ADVANC_efficientnet_b0_close_to_close_morning_42.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/ADVANC_efficientnet_b0_close_to_close_morning_43.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/ADVANC_prefix.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/KBANK_prefix.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/KBANK_resnet18_close_to_close_afternoon_42.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/KBANK_resnet18_close_to_close_afternoon_43.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/KBANK_resnet18_close_to_close_morning_42.pt
+!/src/task2/session_cnn/live_candidates/return_weighted_shadow/KBANK_resnet18_close_to_close_morning_43.pt

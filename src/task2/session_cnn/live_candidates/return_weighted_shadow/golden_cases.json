@@ -1,0 +1,217 @@
+{
+  "fixture": {
+    "calendar": [
+      "2025-06-27",
+      "2025-06-30"
+    ],
+    "blocks": [
+      [
+        "2025-06-27T14:30:00+07:00",
+        120
+      ],
+      [
+        "2025-06-30T10:00:00+07:00",
+        150
+      ],
+      [
+        "2025-06-30T14:30:00+07:00",
+        3
+      ]
+    ]
+  },
+  "score_absolute_tolerance": 0.001,
+  "cases": [
+    {
+      "id": "ADVANC_morning_forecast",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:29:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_efficientnet_b0_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "morning",
+        "as_of": "2025-06-30T09:29:00+07:00",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "submit_before": "2025-06-30T09:30:00+07:00",
+        "history_date": "2025-06-27",
+        "status": "forecast",
+        "score_up": 0.4565320611000061,
+        "threshold": 0.5,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "ADVANC_morning_late",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:29:45+07:00",
+      "late_bar_end": "2025-06-27T16:30:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_efficientnet_b0_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "morning",
+        "as_of": "2025-06-30T09:29:45+07:00",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "submit_before": "2025-06-30T09:30:00+07:00",
+        "history_date": "2025-06-27",
+        "status": "no_signal",
+        "reason": "insufficient_observed_history",
+        "decision": null
+      }
+    },
+    {
+      "id": "ADVANC_afternoon_forecast",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_efficientnet_b0_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "history_date": "2025-06-30",
+        "status": "forecast",
+        "score_up": 0.6124158501625061,
+        "threshold": 0.5,
+        "decision": "Up"
+      }
+    },
+    {
+      "id": "ADVANC_afternoon_late",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:45+07:00",
+      "late_bar_end": "2025-06-30T12:30:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "ADVANC",
+        "candidate": "ADVANC_efficientnet_b0_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:45+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "history_date": "2025-06-30",
+        "status": "no_signal",
+        "reason": "insufficient_observed_history",
+        "decision": null
+      }
+    },
+    {
+      "id": "KBANK_morning_forecast",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:29:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "KBANK",
+        "candidate": "KBANK_resnet18_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "morning",
+        "as_of": "2025-06-30T09:29:00+07:00",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "submit_before": "2025-06-30T09:30:00+07:00",
+        "history_date": "2025-06-27",
+        "status": "forecast",
+        "score_up": 0.6559805274009705,
+        "threshold": 0.5,
+        "decision": "Up"
+      }
+    },
+    {
+      "id": "KBANK_morning_late",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "morning",
+      "as_of": "2025-06-30T09:29:45+07:00",
+      "late_bar_end": "2025-06-27T16:30:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "KBANK",
+        "candidate": "KBANK_resnet18_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "morning",
+        "as_of": "2025-06-30T09:29:45+07:00",
+        "cutoff": "2025-06-30T09:29:00+07:00",
+        "submit_before": "2025-06-30T09:30:00+07:00",
+        "history_date": "2025-06-27",
+        "status": "no_signal",
+        "reason": "insufficient_observed_history",
+        "decision": null
+      }
+    },
+    {
+      "id": "KBANK_afternoon_forecast",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "KBANK",
+        "candidate": "KBANK_resnet18_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "history_date": "2025-06-30",
+        "status": "forecast",
+        "score_up": 0.21004614233970642,
+        "threshold": 0.5,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "KBANK_afternoon_late",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:45+07:00",
+      "late_bar_end": "2025-06-30T12:30:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "contract": "task2-return-weighted-stft-shadow-v1",
+        "symbol": "KBANK",
+        "candidate": "KBANK_resnet18_return_weighted",
+        "target_kind": "observed_m1_bar_proxy",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "as_of": "2025-06-30T12:59:45+07:00",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "submit_before": "2025-06-30T13:00:00+07:00",
+        "history_date": "2025-06-30",
+        "status": "no_signal",
+        "reason": "insufficient_observed_history",
+        "decision": null
+      }
+    }
+  ]
+}

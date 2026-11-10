@@ -1,0 +1,231 @@
+{
+  "package_id": "task2-return-weighted-stft-shadow-v1",
+  "deployment_status": "shadow",
+  "timezone": "Asia/Bangkok",
+  "input": "close_to_close",
+  "target_kind": "observed_m1_bar_proxy",
+  "threshold": 0.5,
+  "targets": {
+    "morning": "M1 close ending 12:30 > M1 open starting 10:00",
+    "afternoon": "M1 close ending 16:30 > M1 open starting 14:30"
+  },
+  "sessions": {
+    "morning": {
+      "cutoff": "09:29",
+      "submit_before": "09:30",
+      "entry": "10:00",
+      "exit": "12:30"
+    },
+    "afternoon": {
+      "cutoff": "12:59",
+      "submit_before": "13:00",
+      "entry": "14:30",
+      "exit": "16:30"
+    }
+  },
+  "spectrogram": {
+    "lookback": 96,
+    "window": 32,
+    "hop": 8,
+    "max_gap": 2,
+    "min_observed": 0.9
+  },
+  "input_shape": [
+    3,
+    17,
+    9
+  ],
+  "channels": [
+    "real",
+    "imaginary",
+    "observed_fraction"
+  ],
+  "bar_columns": [
+    "symbol",
+    "timestamp",
+    "bar_end",
+    "available_at",
+    "open",
+    "high",
+    "low",
+    "close",
+    "is_complete",
+    "is_imputed"
+  ],
+  "calendar_columns": [
+    "trade_date"
+  ],
+  "seeds": [
+    42,
+    43
+  ],
+  "training": {
+    "start": "2018-09-11",
+    "end": "2025-05-27",
+    "dates": 1628
+  },
+  "fit_rows": {
+    "ADVANC/morning": 603,
+    "ADVANC/afternoon": 423,
+    "KBANK/morning": 938,
+    "KBANK/afternoon": 687
+  },
+  "loss": {
+    "name": "return_weighted_bce",
+    "strength": 0.5,
+    "cap": 3.0
+  },
+  "limitations": [
+    "Historical M1 close is a proxy for official settlement.",
+    "Both candidates failed all-three-benchmark qualification on historical test.",
+    "Historical test dates have been exposed in earlier experiments.",
+    "Research shadow use only; monitor no-signal, coverage and execution."
+  ],
+  "models": {
+    "ADVANC": {
+      "candidate": "ADVANC_efficientnet_b0_return_weighted",
+      "architecture": "efficientnet_b0",
+      "prefix": "ADVANC_prefix.pt",
+      "checkpoints": {
+        "morning": {
+          "42": "ADVANC_efficientnet_b0_close_to_close_morning_42.pt",
+          "43": "ADVANC_efficientnet_b0_close_to_close_morning_43.pt"
+        },
+        "afternoon": {
+          "42": "ADVANC_efficientnet_b0_close_to_close_afternoon_42.pt",
+          "43": "ADVANC_efficientnet_b0_close_to_close_afternoon_43.pt"
+        }
+      },
+      "historical_test": {
+        "sessions": {
+          "morning": {
+            "start": "2025-05-28",
+            "end": "2026-11-05",
+            "dates": 349,
+            "forecasts": 210,
+            "forecast_coverage": 0.6017191977077364,
+            "scored": 198,
+            "actual_up": 79,
+            "actual_not_up": 119,
+            "predicted_up": 110,
+            "balanced_accuracy": 0.5643548558663972,
+            "up_recall": 0.6329113924050633,
+            "not_up_recall": 0.4957983193277311,
+            "f1_up": 0.5291005291005291
+          },
+          "afternoon": {
+            "start": "2025-05-28",
+            "end": "2026-11-05",
+            "dates": 349,
+            "forecasts": 133,
+            "forecast_coverage": 0.38108882521489973,
+            "scored": 131,
+            "actual_up": 42,
+            "actual_not_up": 89,
+            "predicted_up": 125,
+            "balanced_accuracy": 0.44609416800428037,
+            "up_recall": 0.8809523809523809,
+            "not_up_recall": 0.011235955056179775,
+            "f1_up": 0.4431137724550898
+          }
+        },
+        "trading": {
+          "start": "2025-05-28",
+          "end": "2026-11-05",
+          "elapsed_days": 526,
+          "gross_return": 0.2738278201146165,
+          "buy_and_hold_gross_return": 0.16723549488054612,
+          "gross_xirr": 0.18287282290231133,
+          "buy_and_hold_gross_xirr": 0.11327478137123825,
+          "beat_buy_and_hold": true,
+          "round_trips": 81,
+          "signals": 334,
+          "available_slots": 698
+        }
+      }
+    },
+    "KBANK": {
+      "candidate": "KBANK_resnet18_return_weighted",
+      "architecture": "resnet18",
+      "prefix": "KBANK_prefix.pt",
+      "checkpoints": {
+        "morning": {
+          "42": "KBANK_resnet18_close_to_close_morning_42.pt",
+          "43": "KBANK_resnet18_close_to_close_morning_43.pt"
+        },
+        "afternoon": {
+          "42": "KBANK_resnet18_close_to_close_afternoon_42.pt",
+          "43": "KBANK_resnet18_close_to_close_afternoon_43.pt"
+        }
+      },
+      "historical_test": {
+        "sessions": {
+          "morning": {
+            "start": "2025-05-28",
+            "end": "2026-11-05",
+            "dates": 349,
+            "forecasts": 165,
+            "forecast_coverage": 0.47277936962750716,
+            "scored": 159,
+            "actual_up": 77,
+            "actual_not_up": 82,
+            "predicted_up": 101,
+            "balanced_accuracy": 0.47592651251187834,
+            "up_recall": 0.6103896103896104,
+            "not_up_recall": 0.34146341463414637,
+            "f1_up": 0.5280898876404494
+          },
+          "afternoon": {
+            "start": "2025-05-28",
+            "end": "2026-11-05",
+            "dates": 349,
+            "forecasts": 122,
+            "forecast_coverage": 0.3495702005730659,
+            "scored": 120,
+            "actual_up": 48,
+            "actual_not_up": 72,
+            "predicted_up": 43,
+            "balanced_accuracy": 0.4965277777777778,
+            "up_recall": 0.3541666666666667,
+            "not_up_recall": 0.6388888888888888,
+            "f1_up": 0.37362637362637363
+          }
+        },
+        "trading": {
+          "start": "2025-05-28",
+          "end": "2026-11-05",
+          "elapsed_days": 526,
+          "gross_return": 0.2767383241972292,
+          "buy_and_hold_gross_return": 0.5471698113207548,
+          "gross_xirr": 0.1847476055220416,
+          "buy_and_hold_gross_xirr": 0.3537033546855308,
+          "beat_buy_and_hold": false,
+          "round_trips": 82,
+          "signals": 283,
+          "available_slots": 698
+        }
+      }
+    }
+  },
+  "file_sha256": {
+    "ADVANC_prefix.pt": "6e137f802d509f8f71467e639c5ba2a7128fbbf9d18704543e0c12928aa8f395",
+    "ADVANC_efficientnet_b0_close_to_close_morning_42.pt": "00af0a1a9c63b86a34b136cd05a18ee7a726c5c7bcebfee2e652f4159bfadc7b",
+    "ADVANC_efficientnet_b0_close_to_close_morning_43.pt": "27d76fa63beb41cfb4b5bf962f646ff4c4547ad53b4743521b86b5da3377b351",
+    "ADVANC_efficientnet_b0_close_to_close_afternoon_42.pt": "f54e384b3446a6cdb95715254204757e0774bdbd173ed58027ec77991bd20e77",
+    "ADVANC_efficientnet_b0_close_to_close_afternoon_43.pt": "a4c71e1a7dcd590a288d60123e19d7dcb01e9aef52068ffd9aea606febbd49a9",
+    "KBANK_prefix.pt": "4a86b8afef1bce1dc314604266c202fc49d9f660b30d6b0eac66ccd75cf9f925",
+    "KBANK_resnet18_close_to_close_morning_42.pt": "b889076a7cfc82967beaaf03e4741b24c19a0d96f77d845ec081c03b770ad1d7",
+    "KBANK_resnet18_close_to_close_morning_43.pt": "1a739cb6af245fcc2a16f57c26f61f80247b8685516262ed5fae5a7b00e4fbfa",
+    "KBANK_resnet18_close_to_close_afternoon_42.pt": "363369b32fe362cea159976db0cd738eded0bef7a8c95d6d6be97b314e0b9173",
+    "KBANK_resnet18_close_to_close_afternoon_43.pt": "f72589c47739f1b6389b449a6f9f3434f88a980e5e633299b0e5f1aeac14f98f",
+    "golden_cases.json": "6e10c04111932481fbe6c9b9b75684b09e375003656245a5d12bea6726fb0b9e"
+  },
+  "provenance": {
+    "frozen_manifest_sha256": "dfb0cb397e50343152c0bdd1f7add0f494d0e92cd4d98bc4597b7f505d7daf94",
+    "historical_report_sha256": "a6e55f4def57dfd312d9e0d9c1e2bacb087a6f13b4d705978fcec02e1c6d28e1",
+    "imagenet_sha256": {
+      "efficientnet_b0": "7f5810bc96def8f7552d5b7e68d53c4786f81167d28291b21c0d90e1fca14934",
+      "resnet18": "f37072fd47e89c5e827621c5baffa7500819f7896bbacec160b1a16c560e07ec"
+    }
+  }
+}
