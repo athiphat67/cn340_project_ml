@@ -22,7 +22,7 @@ import joblib
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-PRIMARY = {"morning": "huber", "afternoon": "hgb"}
+PRIMARY = {"morning": "huber_lite", "afternoon": "hgb"}   # v9.2: huber_lite needs no S50 futures / bank peers
 FALLBACK = {"morning": "ols_atc", "afternoon": "ols_small"}
 KAPPA = {"morning": 0.7, "afternoon": 0.5}
 _MODELS: dict | None = None

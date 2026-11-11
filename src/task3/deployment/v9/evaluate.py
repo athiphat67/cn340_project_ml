@@ -32,7 +32,7 @@ def fit_all(tables: dict, before: dt.date) -> dict:
     models = {}
     for rnd, name, kind, pooled in FT.MODELS:
         t, target = tables[rnd], L.ROUND[rnd][0]
-        spec = next(s for s in L.specs(rnd) if s["name"] == name)
+        spec = FT.spec_of(rnd, name)
         for stock in ([None] if pooled else list(F.STOCKS)):
             cols = spec["cols"](stock or F.STOCKS[0])
             g = t if pooled else t[t["stock"] == stock]

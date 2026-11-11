@@ -32,8 +32,19 @@ HERE = Path(__file__).resolve().parent
 BUNDLE = HERE / "bundle"
 HP_2026 = {"huber": {"KBANK": 1000.0, "ADVANC": 100.0}, "hgb": {"max_depth": 2, "max_iter": 28}}
 KAPPA = {"morning": 0.7, "afternoon": 0.5}
-# (round, model name, kind, spec in ladder.specs, pooled)
-MODELS = [("morning", "huber", "huber", False), ("morning", "ols_atc", "ols", False),
+# v9.2 (2026-11-11): the morning primary is v9's Huber without fut_post (S50 futures) and peer_prev (bank ATC), the two
+# inputs the live feed cannot get. Same kind, alphas and features otherwise; walk-forward skill 2023-01 -> 2026-08-28
+# +6.49% vs the locked Huber's +6.46% on the same days (REPORT_V92.md).
+DEPLOY_SPECS = {("morning", "huber_lite"): dict(name="huber_lite", kind="huber", cols=lambda s: [
+    c for c in F.feature_cols("morning", s) if c not in ("fut_post", "peer_prev")])}
+
+
+def spec_of(rnd: str, name: str) -> dict:
+    return DEPLOY_SPECS.get((rnd, name)) or next(s for s in L.specs(rnd) if s["name"] == name)
+
+
+# (round, model name, kind, pooled)
+MODELS = [("morning", "huber_lite", "huber", False), ("morning", "ols_atc", "ols", False),
           ("afternoon", "hgb", "hgb", True), ("afternoon", "ols_small", "ols", False)]
 
 
@@ -73,7 +84,7 @@ def main(train_end: dt.date | None, store: Path | None = None) -> dict:
     models, rows_info = {}, {}
     for rnd, name, kind, pooled in MODELS:
         t, target = tables[rnd], L.ROUND[rnd][0]
-        spec = next(s for s in L.specs(rnd) if s["name"] == name)
+        spec = spec_of(rnd, name)
         for stock in ([None] if pooled else list(F.STOCKS)):
             cols = spec["cols"](stock or F.STOCKS[0])
             g = t if pooled else t[t["stock"] == stock]
@@ -96,7 +107,7 @@ def main(train_end: dt.date | None, store: Path | None = None) -> dict:
         "bundle": "task3-v9-deploy",
         "fitted_at": dt.datetime.now(dt.timezone(dt.timedelta(hours=7))).isoformat(timespec="seconds"),
         "git_commit": subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip(),
-        "locked_tag": "v9-prereg (8021a49)",
+        "locked_tag": "v9-prereg (8021a49); v9.2 morning primary huber_lite (no fut_post, no peer_prev)",
         "train_end": str(max(v["last"] for v in rows_info.values())),
         "hyperparameters": "2026 picks of the confirm run v9-confirm-20261028-a",
         "kappa": KAPPA,

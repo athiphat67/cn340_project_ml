@@ -1,8 +1,8 @@
 {
  "bundle": "task3-v9-deploy",
- "fitted_at": "2026-11-09T00:32:51+07:00",
- "git_commit": "e2ed9a7fd1e5d63f28968784259d46c21424f7ef",
- "locked_tag": "v9-prereg (8021a49)",
+ "fitted_at": "2026-11-11T01:02:20+07:00",
+ "git_commit": "6754e5be84a192a3fd25e182f3f54bd0e22b9133",
+ "locked_tag": "v9-prereg (8021a49); v9.2 morning primary huber_lite (no fut_post, no peer_prev)",
  "train_end": "2026-10-21",
  "hyperparameters": "2026 picks of the confirm run v9-confirm-20261028-a",
  "kappa": {
@@ -10,22 +10,20 @@
   "afternoon": 0.5
  },
  "models": {
-  "morning/huber/KBANK": {
-   "rows": 1847,
-   "first": "2019-01-03",
-   "last": "2026-08-31",
+  "morning/huber_lite/KBANK": {
+   "rows": 2313,
+   "first": "2017-04-10",
+   "last": "2026-10-21",
    "features": [
     "spx",
     "thd",
     "thb",
     "n225",
     "hsi",
-    "fut_post",
     "on_prev",
     "id_prev",
     "range_prev",
     "vol_prev",
-    "peer_prev",
     "monday",
     "gap_days",
     "long_break",
@@ -34,17 +32,16 @@
    ],
    "hp": 1000.0
   },
-  "morning/huber/ADVANC": {
-   "rows": 1854,
-   "first": "2019-01-03",
-   "last": "2026-08-31",
+  "morning/huber_lite/ADVANC": {
+   "rows": 2310,
+   "first": "2017-04-17",
+   "last": "2026-10-21",
    "features": [
     "spx",
     "thd",
     "thb",
     "n225",
     "hsi",
-    "fut_post",
     "on_prev",
     "id_prev",
     "range_prev",
@@ -147,7 +144,7 @@
   "afternoon.parquet": "5d76bd02bfdde4cb82c4aad1cea75182299dd6058e62430212d8939417deda1e",
   "morning.parquet": "627c4983db0bbeaa1a600bc90d58ba59ef3164de6e9abd0211bbb02b1e64dd92"
  },
- "models_joblib_sha256": "a63137bb441b9e3cf538b23ce6ef5d2548925ca18f2b0eb91217042f12e055be",
+ "models_joblib_sha256": "5c8f0219d585d62199e3de465057f0c8daac957b95783c5c3f74ac022afafbfd",
  "python": "3.11.15",
  "versions": {
   "scikit-learn": "1.9.0",
