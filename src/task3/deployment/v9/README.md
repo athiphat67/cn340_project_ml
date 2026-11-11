@@ -9,6 +9,10 @@
 
 ## 0. ชุด deploy (เริ่มอ่านที่นี่)
 
+> **v9.2 (2026-11-11):** รอบเช้าเปลี่ยนโมเดลหลักเป็น `huber_lite` = Huber ตัวเดิมที่ตัด `fut_post` (S50 futures) และ `peer_prev` (หุ้นแบงก์) ออก
+> จึง**ไม่ต้องใช้ S50 และหุ้นแบงก์อีกแล้ว** · ดึงข้อมูลฟรีจาก Yahoo ได้ครบด้วย `python fetch_yahoo.py --out INPUT_DIR`
+> ผลทดสอบและเหตุผลอยู่ใน [REPORT_V92.md](REPORT_V92.md)
+
 **ฝั่ง deploy ไม่ต้องเขียนสูตร feature เอง** แค่วางข้อมูลดิบเป็น CSV 5 ไฟล์ แล้วรัน `live.py`
 `live.py` คำนวณ feature ด้วยโค้ดชุดเดียวกับตอนเทรน (คัดลอกตรงตัวไว้ใน `v9_features.py`) ทายราคา และบันทึกพร้อมเวลา
 
@@ -16,6 +20,7 @@
 cd src/task3/deployment/v9
 pip install -r requirements.txt                 # Python 3.11, scikit-learn 1.9.0 ต้องตรง
 python live.py --selftest                       # ต้องขึ้น "ok: 4 live runs ..." (+ "ok: 20 examples match" จาก predict.py --selftest)
+python fetch_yahoo.py --out INPUT_DIR            # v9.2: ดึง daily, 1m (+5m ย้อนหลัง), ตลาดต่างประเทศ, XD จาก Yahoo
 python live.py --inputs INPUT_DIR --round morning   --date 2026-11-10 --log predictions.jsonl   # ก่อน 09:30
 python live.py --inputs INPUT_DIR --round afternoon --date 2026-11-10 --log predictions.jsonl   # หลัง 12:30 ก่อน 13:00
 ```
@@ -30,7 +35,7 @@ python live.py --inputs INPUT_DIR --round afternoon --date 2026-11-10 --log pred
 | `daily.csv` | `symbol, trade_date, open, high, low, close, volume` | ราคารายวันทางการของ KBANK และ ADVANC **≥ 21 วันซื้อขาย** ถึงเมื่อวาน |
 | `bars_1m.csv` | `symbol, bar_end, open, high, low, close, volume` (+ `session` ถ้ามี) | แท่ง 1m ที่จบแล้ว ตั้งชื่อตาม **เวลาจบ** (เช่น `2026-11-10T09:58:00+07:00`): KBANK, ADVANC ย้อนหลัง **≥ 21 วัน** ถึงตอนนี้ · หุ้นแบงก์ BBL, KTB, SCB, TTB, KKP, TISCO 2 วันล่าสุด (+ เช้าวันนี้) · ไม่มี `session` จะคำนวณจากเวลาให้ (ตรงกับ MT5 ทุกแท่งในอดีต) |
 | `yahoo.csv` | `name, date, open, close` | `name` = `spx` (^GSPC), `thd` (THD), `thb` (THB=X), `n225` (^N225), `hsi` (^HSI) · `date` = วันที่ของตลาดนั้นเอง · ย้อนหลังสัก 10 วัน + ราคาเปิด Nikkei/HSI ของวันนี้ |
-| `futures.csv` (ไม่บังคับ) | `trade_date, fut_1645, fut_1655` | S50 front month: ราคาปิดแท่ง 30m ที่เริ่ม 16:15 และที่เริ่ม 16:45 ของเมื่อวาน · ไม่มี → รอบเช้าใช้โมเดลสำรอง |
+| `futures.csv` (ไม่ใช้แล้วใน v9.2) | `trade_date, fut_1645, fut_1655` | v9.2 ไม่มีโมเดลไหนใช้ ใส่หรือไม่ใส่ก็ได้ผลเท่ากัน |
 | `xd.csv` (ไม่บังคับ) | `symbol, xd_date, dividend_thb, announce_datetime` | ปันผลที่ขึ้น XD (ต้องมีถ้าวันนี้มี XD) |
 
 - **ใส่ข้อมูลเกินได้ ไม่รั่ว:** `live.py` ตัดทุกแถวที่ออกหลังเวลาตัด (09:30 / 13:00 ของ `--date`) ด้วยกติกาเดียวกับตอนเทรนก่อนคำนวณ
@@ -44,7 +49,9 @@ python live.py --inputs INPUT_DIR --round afternoon --date 2026-11-10 --log pred
 | `live.py` | **ตัวที่รันจริง** CSV → feature → ราคาทาย → log |
 | `v9_features.py` | โค้ดคำนวณ feature ของ v9 ที่ล็อก คัดลอกตรงตัว ห้ามแก้ (`live.py --selftest` เช็กว่ายังตรงกับต้นฉบับ) |
 | `predict.py` | รับ feature แล้วคืนราคา สลับไปโมเดลสำรองเองถ้า feature ขาด |
-| `bundle/models.joblib` | โมเดลที่ fit แล้ว 6 ตัว (Huber 2 หุ้น, ols_atc 2 หุ้น, HGB 1 ตัวใช้ร่วม, ols_small 2 หุ้น) **รวมค่า preprocessing** (clip 1%/99%, mean, SD, sd(y)) |
+| `fetch_yahoo.py` | (v9.2) สร้าง `INPUT_DIR` จาก Yahoo ฟรี ไม่ต้องใช้ S50 หรือหุ้นแบงก์ |
+| `live_log/` | (v9.2) log การทายจริงพร้อมเวลา + input ที่ใช้ |
+| `bundle/models.joblib` | โมเดลที่ fit แล้ว 7 ตัว (huber_lite 2 หุ้น, ols_atc 2 หุ้น, HGB 1 ตัวใช้ร่วม, ols_small 2 หุ้น) **รวมค่า preprocessing** (clip 1%/99%, mean, SD, sd(y)) |
 | `bundle/manifest.json` | ช่วงข้อมูลเทรน จำนวนแถว hyperparameter κ hash และเวอร์ชัน library |
 | `requirements.txt` | numpy 2.4.6 · pandas 3.0.5 · scikit-learn 1.9.0 · joblib 1.5.3 (Python 3.11) |
 | `inputs_example/` | CSV ตัวอย่างของวันจริง (2026-08-31) + `expected.json` ใช้ทั้งเป็นแบบฟอร์มและเป็น test |
