@@ -10,6 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal, ROUND_HALF_UP
+import hashlib
 import importlib
 import importlib.util
 import json
@@ -49,11 +50,12 @@ def _set_tick_price(price: float) -> float:
     return float((value / tick).quantize(Decimal("1"), rounding=ROUND_HALF_UP) * tick)
 
 
-def _bars(symbols: tuple[str, ...], lookback_days: int, *, optional: bool = False) -> InputRequirement:
+def _bars(symbols: tuple[str, ...], lookback_days: int, *, optional: bool = False,
+          sessions: tuple[str, ...] = ("morning", "afternoon")) -> InputRequirement:
     return InputRequirement(
         kind="bars", symbols=symbols, source="yahoo_chart_1m", interval="1m",
         lookback_days=lookback_days, fields=("open", "high", "low", "close", "volume"),
-        min_records=1, sessions=("morning", "afternoon"), qualities=("degraded", "healthy"),
+        min_records=1, sessions=sessions, qualities=("degraded", "healthy"),
         optional=optional,
     )
 
@@ -64,7 +66,8 @@ def _daily(symbols: tuple[str, ...], source: str, reference_kind: str, fields: t
     return InputRequirement(
         kind="daily_references", symbols=symbols, source=source, interval="1d",
         lookback_days=lookback_days, fields=fields, min_records=min_records,
-        sessions=("external_daily",) if source == "yahoo_finance" else ("official_close",),
+        sessions=("external_daily",) if source == "yahoo_finance" else
+                 ("derived_daily",) if source == "mt5_1m_derived" else ("official_close",),
         qualities=(quality,), reference_kind=reference_kind, optional=optional,
         price_bases=("raw",) if source == "yahoo_finance" else ("as_published", "raw"),
         allow_same_day=allow_same_day,
@@ -85,18 +88,20 @@ def _requirements(task: str, round_name: str, symbol: str) -> tuple[InputRequire
                                    min_records=21, quality="degraded"))
         return tuple(requirements)
 
-    peer_symbols = ("BBL", "KTB", "SCB", "TTB", "KKP", "TISCO") if symbol == "KBANK" else ()
-    requirements = [_bars((symbol,), 120)]
+    peer_symbols = ("BBL", "KTB", "SCB", "TTB", "KKP", "TISCO") \
+        if symbol == "KBANK" and round_name == "afternoon" else ()
+    task3_sessions = ("morning", "afternoon", "auction", "closing_label")
+    requirements = [_bars((symbol,), 120, sessions=task3_sessions)]
     if peer_symbols:
-        requirements.append(_bars(peer_symbols, 120, optional=True))
+        requirements.append(_bars(peer_symbols, 120, optional=True, sessions=task3_sessions))
     if round_name == "morning":
-        requirements.append(_daily((symbol,), "set_web_daily", "official_daily_ohlcv",
+        requirements.append(_daily((symbol,), "mt5_1m_derived", "mt5_1m_derived_ohlcv",
                                    ("open", "high", "low", "close", "volume"),
-                                   lookback_days=120, min_records=21, quality="healthy"))
+                                   lookback_days=120, min_records=21, quality="degraded"))
     else:
-        requirements.append(_daily((symbol,), "set_web_daily", "official_daily_ohlcv",
+        requirements.append(_daily((symbol,), "mt5_1m_derived", "mt5_1m_derived_ohlcv",
                                    ("open", "high", "low", "close", "volume"),
-                                   lookback_days=120, min_records=21, quality="healthy"))
+                                   lookback_days=120, min_records=21, quality="degraded"))
     requirements.append(_daily(TASK3_EXTERNAL, "yahoo_finance", "yahoo_external_daily",
                                ("open", "high", "low", "close"), lookback_days=120,
                                min_records=21, allow_same_day=True, quality="degraded"))
@@ -130,7 +135,7 @@ def _calendar_dates(target: date, *, count: int = 90) -> list[str]:
 
 def _bar_frame(snapshot: InputSnapshot, symbols: tuple[str, ...] | None = None, *, include_imputed=True):
     import pandas as pd
-    from .missing_bars import prepare_session_bars
+    from .missing_bars import prepare_session_bars, session_bounds
 
     records = [record for record in snapshot.records if record.kind == "bars"
                and (symbols is None or record.symbol in symbols)]
@@ -148,8 +153,7 @@ def _bar_frame(snapshot: InputSnapshot, symbols: tuple[str, ...] | None = None, 
         if record.session in {"morning", "afternoon"}:
             groups.setdefault((record.symbol, record.source, record.trade_date, record.session), []).append(record)
     for (symbol, source, day, session), source_records in groups.items():
-        session_start, session_end = ((time(10), time(12, 30)) if session == "morning"
-                                      else (time(14), time(16, 30)))
+        session_start, session_end = session_bounds(date.fromisoformat(day), session)
         start = datetime.combine(date.fromisoformat(day), session_start, tzinfo=THAI)
         end = datetime.combine(date.fromisoformat(day), session_end, tzinfo=THAI)
         filled = prepare_session_bars(source_records, symbol=symbol, source=source, session=session,
@@ -174,7 +178,7 @@ def _daily_frames(snapshot: InputSnapshot):
         if record.kind != "daily_references":
             continue
         values = dict(record.fields)
-        if record.reference_kind == "official_daily_ohlcv":
+        if record.reference_kind in {"official_daily_ohlcv", "mt5_1m_derived_ohlcv"}:
             official.append({"symbol": record.symbol, "trade_date": record.trade_date,
                              "available_at": record.received_at.isoformat(), **values})
         elif record.reference_kind == "yahoo_external_daily":
@@ -182,6 +186,53 @@ def _daily_frames(snapshot: InputSnapshot):
                              "available_at": record.received_at.isoformat(), **values})
     return (pd.DataFrame(official, columns=("symbol", "trade_date", "open", "high", "low", "close", "volume", "available_at")),
             pd.DataFrame(external, columns=("symbol", "trade_date", "open", "high", "low", "close", "volume", "available_at")))
+
+
+def _task3_model_metadata(package: Path, model_name: str, day: date, snapshot: InputSnapshot,
+                          same_day: set[str], xd_verified: bool, xd_events: list) -> dict:
+    model_file = package / "bundle" / "models.joblib"
+    symbol = snapshot.slot_identity[2]
+    equity_rows = [record for record in snapshot.records if record.symbol == symbol
+                   and record.kind in {"bars", "daily_references"}]
+    equity_sources = {}
+    for kind in ("bars", "daily_references"):
+        rows = [record for record in equity_rows if record.kind == kind]
+        if rows:
+            equity_sources[kind] = {
+                "sources": sorted({record.source for record in rows}),
+                "records": len(rows),
+                "qualities": sorted({record.quality for record in rows}),
+                "latest_event_at": max(record.event_end for record in rows).isoformat(),
+                "latest_received_at": max(record.received_at for record in rows).isoformat(),
+            }
+    return {
+        "release_id": ("task3-v9.2-morning-huber-lite-2026-11-11"
+                       if snapshot.slot_identity[-1] == "morning" else "task3-v9-prereg-2026-11-09"),
+        "actual_model": model_name,
+        "shrinkage": {"huber": None, "huber_lite": None, "hgb": None,
+                      "ols_atc": 0.7, "ols_small": 0.5}[model_name],
+        "model_file": "bundle/models.joblib",
+        "model_file_sha256": hashlib.sha256(model_file.read_bytes()).hexdigest(),
+        "input_path": {
+            "equity": equity_sources,
+            "external_daily": {
+                symbol: {
+                    "state": "OPEN_AVAILABLE" if symbol in same_day else "OPEN_MISSING_STATUS_UNVERIFIED",
+                    "trade_date": day.isoformat() if symbol in same_day else None,
+                    "received_at": next((record.received_at.isoformat() for record in snapshot.records
+                        if record.kind == "daily_references" and record.source == "yahoo_finance"
+                        and record.symbol == symbol and record.trade_date == day.isoformat()), None),
+                    "substitution": (None if symbol in same_day else {
+                        "field": EXTERNAL_NAMES[symbol], "value": 0.0,
+                        "reason": "missing_open_market_status_unverified",
+                    }),
+                } for symbol in ("^N225", "^HSI")
+            },
+            "s50": {"state": "NOT_REQUIRED_FOR_MODEL" if model_name == "huber_lite"
+                    else "NOT_USED_BY_ACTUAL_MODEL"},
+            "xd": {"state": "VERIFIED" if xd_verified else "UNVERIFIED", "event_count": len(xd_events)},
+        },
+    }
 
 
 @dataclass
@@ -201,7 +252,7 @@ class Task2MorningAdapter:
         module = importlib.import_module("task2.session_cnn.predict_live")
         manifest = module.load_manifest(symbol, root=self.candidate_root)
         manifest = json.loads(json.dumps(manifest))
-        manifest["label_and_execution_sessions"]["morning"]["cutoff"] = "09:20"
+        manifest["label_and_execution_sessions"]["morning"]["cutoff"] = snapshot.event_cutoff_at.astimezone(THAI).strftime("%H:%M:%S")
         return {"module": module, "bars": rows.loc[rows.symbol.eq(symbol)].copy(),
                 "calendar": pd.Series(_calendar_dates(date.fromisoformat(snapshot.slot_identity[1]), count=21)),
                 "manifest": manifest, "symbol": symbol, "day": snapshot.slot_identity[1]}
@@ -210,10 +261,52 @@ class Task2MorningAdapter:
         import torch
         result = prepared["module"].predict(prepared["bars"], prepared["calendar"], prepared["manifest"],
             date=prepared["day"], session="morning", as_of=context.inference_start_at.isoformat(),
-            device=torch.device("cpu"), root=self.candidate_root)
+            device=torch.device("cpu"), root=self.candidate_root,
+            availability_cutoff=context.receipt_cutoff_at.isoformat())
         if result.get("status") != "forecast" or result.get("decision") not in {"Up", "Not Up"}:
-            raise ModelAdapterError("Task 2 Morning handoff returned no signal")
+            detail = {key: result[key] for key in ("status", "reason", "signal_reason", "missing", "coverage")
+                      if key in result}
+            raise ModelAdapterError("Task 2 Morning handoff returned no signal: " +
+                                    json.dumps(detail, sort_keys=True, default=str))
         return Task2Result(result["decision"], float(result["score_up"]))
+
+
+@dataclass(frozen=True)
+class Task2ResNetResult(Task2Result):
+    input_warning: str | None = None
+    model_metadata: dict | None = None
+
+
+@dataclass
+class Task2MorningResNetAdapter(Task2MorningAdapter):
+    def prepare(self, snapshot: InputSnapshot, release: RoundRelease) -> dict[str, Any]:
+        prepared = super().prepare(snapshot, release)
+        prepared.update(event_cutoff=snapshot.event_cutoff_at.isoformat(),
+                        receipt_cutoff=snapshot.receipt_cutoff_at.isoformat())
+        return prepared
+
+    def predict(self, prepared: dict[str, Any], context: RoundSlot) -> Task2Result:
+        import torch
+        torch.set_num_threads(1)
+        reason = None
+        try:
+            module = importlib.import_module('task2.session_cnn.predict_advanc_resnet50_shadow')
+            result = module.predict(prepared['bars'], prepared['calendar'], date=prepared['day'],
+                session='morning', as_of=datetime.now(THAI).isoformat(),
+                event_cutoff=prepared['event_cutoff'], availability_cutoff=prepared['receipt_cutoff'],
+                package=self.candidate_root / 'advanc_resnet50_shadow')
+            if result['status'] == 'forecast':
+                return Task2ResNetResult(result['decision'], result['score_up'], None,
+                    {'actual_model': 'ADVANC_resnet50_close_to_close_ticket04',
+                     'package_id': result['contract'], 'history_date': result['history_date'],
+                     'event_cutoff': prepared['event_cutoff'], 'receipt_cutoff': prepared['receipt_cutoff']})
+            reason = result.get('reason', 'no_signal')
+        except (ImportError, OSError, ValueError, RuntimeError) as error:
+            reason = type(error).__name__ + ': ' + str(error)[:300]
+        fallback = super().predict(prepared, context)
+        return Task2ResNetResult(fallback.label, fallback.probability_up,
+            'ResNet unavailable; previous approved model used: ' + reason,
+            {'actual_model': 'task2-signed-stft-shadow-v1', 'fallback_reason': reason})
 
 
 @dataclass
@@ -281,9 +374,9 @@ class Task3V9Adapter:
 
     def prepare(self, snapshot: InputSnapshot, _release: RoundRelease) -> dict[str, Any]:
         import pandas as pd
-        bars = _bar_frame(snapshot, include_imputed=False)
-        # v9 was fit on observed source bars; never pass synthetic fills as observed rows.
-        bars = bars.loc[~bars.is_imputed].copy()
+        # v9 training used the Pi M1 session-grid master, with previous-close
+        # fills. Keep those rows explicitly marked through the unchanged builder.
+        bars = _bar_frame(snapshot)
         daily, external = _daily_frames(snapshot)
         day, symbol = snapshot.slot_identity[1], snapshot.slot_identity[2]
         target = [r for r in snapshot.records if r.kind == "bars" and r.symbol == symbol]
@@ -300,8 +393,9 @@ class Task3V9Adapter:
             raise SnapshotError("input_coverage_missing:task3_public_history")
         return {"bars": bars, "daily": daily, "yahoo": yahoo, "day": day, "symbol": symbol,
                 "snapshot": snapshot,
-                "xd_verified": any(r.reference_kind == "xd_ledger_complete"
-                    and r.trade_date == day and dict(r.fields).get("complete_through_target") == 1.0
+                "xd_verified": any(r.source == "local_xd_evidence" and r.symbol == symbol
+                    and r.reference_kind == "xd_ledger_complete" and r.trade_date == day
+                    and dict(r.fields).get("complete_through_target") == 1.0
                     for r in snapshot.records),
                 "xd_events": [r for r in snapshot.records if r.reference_kind == "xd_dividend"
                     and r.symbol == symbol]}
@@ -359,7 +453,19 @@ class Task3V9Adapter:
         if fallback:
             missing.append(f"v9 {result['model']} fallback used; primary missing {', '.join(fallback)}")
         warning = "authorized_incomplete_inputs: " + "; ".join(missing) if missing else None
-        return Task3Result(value, warning)
+        metadata = _task3_model_metadata(self.package, result["model"], day, prepared["snapshot"],
+            same_day, prepared["xd_verified"], prepared["xd_events"])
+        # Keep the actual admitted anchor; future evaluation must not reconstruct it
+        # from prices first received after this prediction's cutoff.
+        if context.round == "afternoon" or prepared["xd_verified"]:
+            metadata["baseline"] = {
+                "definition": "no_change_tick_v1", "value": _set_tick_price(float(result["anchor"])),
+                "anchor": float(result["anchor"]), "inputs": anchors,
+                "round": context.round, "snapshot_id": prepared["snapshot"].snapshot_id,
+                "event_cutoff_at": prepared["snapshot"].event_cutoff_at.isoformat(),
+                "receipt_cutoff_at": prepared["snapshot"].receipt_cutoff_at.isoformat(),
+            }
+        return Task3Result(value, warning, metadata)
 
 
 def _load_task3_modules(package: Path):
@@ -404,9 +510,11 @@ def build_batch_e_registry(policy: RoundPolicy | None = None, *, bundle_root: Pa
     registry = ReleaseRegistry()
     for symbol in policy.symbols:
         registry.register("task2", "morning", symbol,
-            release=_release(policy, "task2", "morning", symbol, "task2-signed-stft-shadow-v1",
+            release=_release(policy, "task2", "morning", symbol,
+                             "task2-advanc-resnet50-central-v1" if symbol == "ADVANC" else "task2-signed-stft-shadow-v1",
                              _requirements("task2", "morning", symbol)),
-            adapter=Task2MorningAdapter(bundle_root / "task2_cnn_morning/peer_src/task2/session_cnn/live_candidates"))
+            adapter=(Task2MorningResNetAdapter if symbol == "ADVANC" else Task2MorningAdapter)(
+                bundle_root / "task2_cnn_morning/peer_src/task2/session_cnn/live_candidates"))
         registry.register("task2", "afternoon", symbol,
             release=_release(policy, "task2", "afternoon", symbol,
                              "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1",
@@ -414,7 +522,8 @@ def build_batch_e_registry(policy: RoundPolicy | None = None, *, bundle_root: Pa
             adapter=Task2AfternoonAdapter(bundle_root / "task2_afternoon_v37_v40"),
             reason="owner_approved_2026-11-09:event_1230_receipt_1250; pinned_features_and_weights")
         registry.register("task3", "morning", symbol,
-            release=_release(policy, "task3", "morning", symbol, "task3-v9-prereg-2026-11-09",
+            release=_release(policy, "task3", "morning", symbol,
+                             "task3-v9.2-morning-huber-lite-2026-11-11",
                              _requirements("task3", "morning", symbol)),
             adapter=Task3V9Adapter(bundle_root / "task3_v9"))
         registry.register("task3", "afternoon", symbol,

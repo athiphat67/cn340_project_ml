@@ -1,6 +1,6 @@
 # Batch E adapter coverage
 
-Updated 9 November 2026. This document describes the locally registered model
+Updated 11 November 2026. This document describes the locally registered model
 adapters and their live input gates. A release showing `READY` means its pinned
 handoff and adapter are registered; it does not mean this day's inputs have
 passed coverage or point-in-time checks. The runtime marks inputs `NOT_CHECKED`
@@ -12,7 +12,7 @@ until a slot is executed.
 |---|---|---|---|
 | Task 2 Morning | `task2-signed-stft-shadow-v1` | Target-symbol Yahoo 1-minute OHLCV, 60 calendar-day query window; candidate builds its own STFT features and calendar context. Synthetic session bars are excluded before model preprocessing. | Registered. The candidate's 09:59 setting is locally overridden to the approved 09:20 cutoff. This timing adaptation is not yet validated by forward live observations. |
 | Task 2 Afternoon | `task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1` | Target-symbol Yahoo 1-minute OHLCV; KBANK additionally reads optional peer 1-minute bars BBL, KKP, KTB and TISCO. Yahoo daily references: ^GSPC and ^IXIC; KBANK also needs ^VIX. At least 21 daily rows per required market series are required by the release. | Registered. Frozen handoff feature builder is used. Daily data must be received by 12:50 Bangkok; event cutoff is 12:30 and inference starts at 12:52. |
-| Task 3 Morning | `task3-v9-prereg-2026-11-09` | Target-symbol M1, optional KBANK peers BBL/KTB/SCB/TTB/KKP/TISCO, official SET daily OHLCV (at least 21 rows), and Yahoo daily ^GSPC, THD, THB=X, ^N225 and ^HSI history. Same-day ^N225 and ^HSI opens are used when received before cutoff. | Registered. The handoff's own fallback accepts absent XD-ledger coverage and same-day index opens; adapter marks such predictions degraded. Output is rounded to the nearest valid SET tick. Event cutoff remains 09:20 ICT; result deadline remains before 09:30. |
+| Task 3 Morning | `task3-v9.2-morning-huber-lite-2026-11-11` | Target-symbol M1, official/derived daily OHLCV (at least 21 rows), and Yahoo daily ^GSPC, THD, THB=X, ^N225 and ^HSI history. No S50 futures or bank peers in the morning primary. Same-day ^N225 and ^HSI opens are used when received before cutoff; XD remains a feature. | Registered. `huber_lite` is primary; `ols_atc` × 0.7 remains fallback. Missing same-day index opens or unverified XD evidence are surfaced in provenance. Output is rounded to the nearest valid SET tick. Event cutoff remains 09:20 ICT; result deadline remains before 09:30. |
 | Task 3 Afternoon | `task3-v9-prereg-2026-11-09` | Same daily/external inputs as Morning, target-symbol M1 through 12:30, and official close outcome definition. Same-day ^N225/^HSI opens are used when received by the receipt cutoff. | Registered. The handoff's own fallback accepts absent XD-ledger coverage and same-day index opens; adapter marks such predictions degraded. Output is rounded to the nearest valid SET tick. Event cutoff remains 12:30 ICT; result deadline remains before 13:00. |
 
 All inputs are selected by source, symbol, event time, receipt time, ingestion
@@ -141,3 +141,29 @@ closed. No original November 9 input file can be retroactively created as on-tim
 evidence. At the audit readback, some official daily `retrieved_at` values had
 been refreshed to 13:22, preventing a complete historical 12:50 rebuild from
 that mutable table; the original audit hashes and outbox outputs remain intact.
+
+## Central morning adapter update — 11 November 2026
+
+For new ADVANC morning executions, `task2-advanc-resnet50-central-v1` selects the
+frozen ResNet-50 package from Task2/experimentsCNN at c9056c4. KBANK keeps its
+existing morning model. The central snapshot supplies event and receipt boundaries;
+the peer CLI's one-minute decision window is not an execution gate. Previous
+scheduled SET afternoon bars supply the morning features. Frozen STFT, checkpoint
+normalization, two-seed scoring, and 0.50 threshold are preserved. The model's
+coverage checks remain meaningful: if its features cannot be built or its runtime
+is unavailable, the previous approved ADVANC model is attempted and the output
+records the fallback reason and actual model. If neither model can calculate,
+the slot retains its explicit failure reason.
+
+Install Python 3.11 dependencies with
+`python -m pip install -r src/live_fetcher/model_bundles/batch_e/task2_cnn_morning/requirements_resnet.txt`.
+`resnet_frozen.py` contains only inference definitions extracted from the peer
+source; the shared STFT implementation matches that checkout byte for byte.
+The source manifest and checkpoint hashes are retained. Golden score tests and
+an isolated environment verify inference without downloading model weights.
+
+Task 3 morning on 12 November resolves to v9.2 `huber_lite`; the day's inputs still
+require the preceding completed SET session. A readiness check made before the
+11 November close cannot establish that session's final bars. Fetch after that
+close or on 12 November before forecasting. This does not alter earlier saved
+predictions or create a new morning prediction for 11 November.

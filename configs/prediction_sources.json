@@ -1,11 +1,16 @@
 {
   "version": 1,
+  "local_preview_accepted_sources": {
+    "pi_securities_mt5": "degraded",
+    "mt5_1m_derived": "degraded",
+    "yahoo_finance": "degraded"
+  },
   "slots": {
     "task2/morning/ADVANC": {
       "source": "pi_securities_mt5",
       "approved": true,
-      "release_id": "task2-signed-stft-shadow-v1",
-      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "release_id": "task2-advanc-resnet50-central-v1",
+      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09; user approved ResNet morning integration under central timing 2026-11-11",
       "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
       "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
       "volume_unit": "shares",
@@ -26,8 +31,8 @@
     "task3/morning/ADVANC": {
       "source": "pi_securities_mt5",
       "approved": true,
-      "release_id": "task3-v9-prereg-2026-11-09",
-      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "release_id": "task3-v9.2-morning-huber-lite-2026-11-11",
+      "owner_approval": "user authorized Task 3 v9.2 morning integration 2026-11-11; v9.2 removes fut_post and peer_prev from morning primary",
       "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
       "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
       "volume_unit": "shares",
@@ -37,8 +42,8 @@
     "task3/morning/KBANK": {
       "source": "pi_securities_mt5",
       "approved": true,
-      "release_id": "task3-v9-prereg-2026-11-09",
-      "owner_approval": "user MT5 execution/source instructions 2026-11-09; Task2 dual-clock owner approval 2026-11-09",
+      "release_id": "task3-v9.2-morning-huber-lite-2026-11-11",
+      "owner_approval": "user authorized Task 3 v9.2 morning integration 2026-11-11; v9.2 removes fut_post and peer_prev from morning primary",
       "timezone_evidence": "user confirmed MT5 export UTC+7 bar-open 2026-11-09",
       "alignment_evidence": "native whole-minute exports and Yahoo OHLC overlap checks 2026-11-09",
       "volume_unit": "shares",
@@ -93,8 +98,8 @@
   "fallback_slots": {
     "task2/morning/ADVANC": {
       "source": "yahoo_chart_1m",
-      "release_id": "task2-signed-stft-shadow-v1",
-      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+      "release_id": "task2-advanc-resnet50-central-v1",
+      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified; user approved ResNet morning integration under central timing 2026-11-11"
     },
     "task2/morning/KBANK": {
       "source": "yahoo_chart_1m",
@@ -103,13 +108,13 @@
     },
     "task3/morning/ADVANC": {
       "source": "yahoo_chart_1m",
-      "release_id": "task3-v9-prereg-2026-11-09",
-      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+      "release_id": "task3-v9.2-morning-huber-lite-2026-11-11",
+      "owner_approval": "user authorized v9.2 morning release 2026-11-11; Yahoo remains approved source with degraded provider quality"
     },
     "task3/morning/KBANK": {
       "source": "yahoo_chart_1m",
-      "release_id": "task3-v9-prereg-2026-11-09",
-      "owner_approval": "Yahoo-first scoped approval 2026-11-09; degraded provider evidence; exact FRED/Cboe parity unverified"
+      "release_id": "task3-v9.2-morning-huber-lite-2026-11-11",
+      "owner_approval": "user authorized v9.2 morning release 2026-11-11; Yahoo remains approved source with degraded provider quality"
     },
     "task2/afternoon/ADVANC": {
       "source": "yahoo_chart_1m",

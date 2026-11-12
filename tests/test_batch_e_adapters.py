@@ -6,8 +6,8 @@ from src.live_fetcher.market_data.contracts import SnapshotRecord
 from src.live_fetcher.market_data.supabase_storage import SupabaseStorage
 from src.live_fetcher.prediction.model_adapters import ModelAdapterError
 from src.live_fetcher.prediction.batch_e_adapters import (
-    BUNDLES, TASK2_EXTERNAL, TASK3_EXTERNAL, _bar_frame, _requirements, _set_tick_price, build_batch_e_registry,
-    Task3V9Adapter,
+    BUNDLES, TASK2_EXTERNAL, TASK3_EXTERNAL, _bar_frame, _load_task3_modules, _requirements, _set_tick_price, build_batch_e_registry,
+    Task3V9Adapter, _task3_model_metadata,
 )
 from src.live_fetcher.prediction.input_snapshot import (
     InputRequirement, InputSnapshot, RecordsInputProvider, SnapshotError, build_snapshot,
@@ -72,6 +72,12 @@ def test_registry_maps_all_four_handoffs_to_the_shared_contract():
     assert {registry.resolve(slot, POLICY).release.release_id for slot in slots
             if slot.task == "task2" and slot.round == "afternoon"} == {
                 "task2-final-afternoon-advanc-v37-kbank-v40-v1.0.1"}
+    assert {registry.resolve(slot, POLICY).release.release_id for slot in slots
+            if slot.task == "task3" and slot.round == "morning"} == {
+                "task3-v9.2-morning-huber-lite-2026-11-11"}
+    assert {registry.resolve(slot, POLICY).release.release_id for slot in slots
+            if slot.task == "task3" and slot.round == "afternoon"} == {
+                "task3-v9-prereg-2026-11-09"}
 
 
 def test_declared_requirements_cover_peer_and_market_feature_inputs():
@@ -84,6 +90,9 @@ def test_declared_requirements_cover_peer_and_market_feature_inputs():
     assert task3[-1].allow_same_day
     assert task3[-1].min_records == 21 and not task3[-1].optional
     assert task3[-2].fields == ("open", "high", "low", "close", "volume")
+    assert set(task3[0].sessions) == {"morning", "afternoon", "auction", "closing_label"}
+    assert not any("BBL" in requirement.symbols for requirement in task3)
+    assert any("BBL" in requirement.symbols for requirement in _requirements("task3", "afternoon", "KBANK"))
 
 
 def test_adapter_bar_materialization_marks_previous_close_fill_and_zero_volume():
@@ -95,6 +104,16 @@ def test_adapter_bar_materialization_marks_previous_close_fill_and_zero_volume()
     assert (filled.volume == 0).all()
     assert (filled.open == 100).all()
     assert frame.loc[frame.timestamp.eq(observed.event_start.isoformat()), "is_imputed"].tolist() == [False]
+
+
+def test_task3_adapter_materializes_training_grid_fills_and_historical_session_start():
+    observed = _record(event_day=date(2024, 3, 22), start="14:30", end="14:31", session="afternoon")
+    current = _record(start="10:00", end="10:01")
+    snapshot, _ = _snapshot([observed, current], task="task3", round_name="afternoon")
+    frame = _bar_frame(snapshot)
+    assert frame.is_imputed.any()
+    assert not frame.timestamp.eq("2024-03-22T14:00:00+07:00").any()
+    assert frame.loc[frame.timestamp.str.contains("14:31"), "is_imputed"].tolist() == [True]
 
 
 def test_task3_adapter_accepts_unverified_xd_and_records_it_as_incomplete():
@@ -110,6 +129,28 @@ def test_task3_adapter_accepts_unverified_xd_and_records_it_as_incomplete():
     adapter = Task3V9Adapter(BUNDLES / "task3_v9")
     prepared = adapter.prepare(snapshot, build_batch_e_registry().resolve(slot, POLICY).release)
     assert prepared["xd_verified"] is False
+    assert prepared["xd_events"] == []
+
+
+def test_task3_adapter_recognizes_symbol_scoped_xd_evidence_from_snapshot():
+    references = [_record(symbol, start="16:00", end="16:00", kind="daily_references",
+        source="yahoo_finance", session="external_daily", reference_kind="yahoo_external_daily",
+        fields={"open": 100., "high": 101., "low": 99., "close": 100.},
+        event_day=date(2026, 11, 6)) for symbol in TASK3_EXTERNAL]
+    evidence = _record("ADVANC", start="09:47", end="09:47", kind="daily_references",
+        source="local_xd_evidence", session="evidence", reference_kind="xd_ledger_complete",
+        fields={"complete_through_target": 1.}, event_day=DAY)
+    evidence = SnapshotRecord(**{**evidence.__dict__,
+        "units": (("complete_through_target", "evidence_flag"),),
+        "provider_symbol": "ADVANC"})
+    for symbol, event in (("^N225", "07:00"), ("^HSI", "08:30")):
+        references.append(_record(symbol, start=event, end=event, kind="daily_references",
+            source="yahoo_finance", session="external_daily", reference_kind="yahoo_external_daily",
+            fields={"open": 100., "high": 101., "low": 99., "close": 100.}))
+    snapshot, slot = _snapshot([*references, evidence], round_name="morning", task="task3")
+    adapter = Task3V9Adapter(BUNDLES / "task3_v9")
+    prepared = adapter.prepare(snapshot, build_batch_e_registry().resolve(slot, POLICY).release)
+    assert prepared["xd_verified"] is True
     assert prepared["xd_events"] == []
 
 
@@ -137,6 +178,57 @@ def test_task3_adapter_requires_both_same_day_index_opens():
         snapshot, build_batch_e_registry().resolve(slot, POLICY).release)
     assert "^HSI" in set(prepared["yahoo"].loc[prepared["yahoo"].trade_date.eq(DAY.isoformat()), "symbol"])
     assert "^N225" not in set(prepared["yahoo"].loc[prepared["yahoo"].trade_date.eq(DAY.isoformat()), "symbol"])
+
+
+def test_task3_metadata_pins_actual_fallback_and_open_substitution_provenance():
+    from hashlib import sha256
+
+    hsi = _record("^HSI", start="08:30", end="08:30", kind="daily_references",
+        source="yahoo_finance", session="external_daily", reference_kind="yahoo_external_daily",
+        fields={"open": 100., "high": 101., "low": 99., "close": 100.})
+    snapshot, _ = _snapshot([hsi], round_name="morning", task="task3")
+    metadata = _task3_model_metadata(BUNDLES / "task3_v9", "ols_atc", DAY, snapshot,
+                                    {"^HSI"}, False, [])
+    assert metadata["actual_model"] == "ols_atc" and metadata["shrinkage"] == 0.7
+    assert metadata["model_file_sha256"] == sha256(
+        (BUNDLES / "task3_v9/bundle/models.joblib").read_bytes()).hexdigest()
+    path = metadata["input_path"]["external_daily"]
+    assert path["^HSI"]["state"] == "OPEN_AVAILABLE"
+    assert path["^N225"]["state"] == "OPEN_MISSING_STATUS_UNVERIFIED"
+    assert path["^N225"]["substitution"] == {
+        "field": "n225", "value": 0.0, "reason": "missing_open_market_status_unverified"}
+    assert metadata["input_path"]["s50"]["state"] == "NOT_USED_BY_ACTUAL_MODEL"
+
+    primary = _task3_model_metadata(BUNDLES / "task3_v9", "huber_lite", DAY, snapshot,
+                                   {"^HSI"}, True, [])
+    assert primary["release_id"] == "task3-v9.2-morning-huber-lite-2026-11-11"
+    assert primary["input_path"]["s50"]["state"] == "NOT_REQUIRED_FOR_MODEL"
+
+
+def test_task3_v92_morning_primary_runs_without_s50_or_peer_features():
+    import json
+
+    package = BUNDLES / "task3_v9"
+    model_module = _load_task3_modules(package)[1]
+    examples = json.loads((package / "examples.json").read_text())
+    request = next(item["request"] for item in examples if item["request"]["round"] == "morning")
+    assert "fut_post" not in request["features"] and "peer_prev" not in request["features"]
+    result = model_module.predict(request)
+    assert result["model"] == "huber_lite"
+    assert "missing_for_primary" not in result
+
+
+def test_task3_v92_preserves_v9_fallbacks_and_afternoon_models():
+    import joblib
+
+    bundle = BUNDLES / "task3_v9/bundle"
+    original = joblib.load(bundle / "models_v9_prereg_20261109.joblib")
+    current = joblib.load(bundle / "models.joblib")
+    unchanged = (
+        "morning/ols_atc/KBANK", "morning/ols_atc/ADVANC", "afternoon/hgb/pooled",
+        "afternoon/ols_small/KBANK", "afternoon/ols_small/ADVANC",
+    )
+    assert all(joblib.hash(original[key]) == joblib.hash(current[key]) for key in unchanged)
 
 
 def test_same_day_external_open_requires_an_explicit_allowance_and_cutoff_receipt():

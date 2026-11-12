@@ -1,5 +1,11 @@
 # Task 3 v9 — คู่มือโมเดลสำหรับ deploy
 
+> Runtime amendment (2026-11-11): Morning uses the separately versioned
+> `huber_lite` primary from v9.2, which omits S50 `fut_post` and KBANK `peer_prev`.
+> XD and the remaining v9 inputs are unchanged. Afternoon and the approved
+> `ols_atc` / `ols_small` fallbacks retain their existing contracts. See
+> `bundle/manifest.json` for the active artifact feature lists.
+
 คู่มือนี้สำหรับคนที่ต่อระบบดึงข้อมูลสดเข้ากับโมเดล v9 (เวอร์ชันล่าสุดที่ล็อกแล้ว: tag `v9-prereg`, commit `8021a49`)
 ค่าทุกตัวแบบที่เครื่องอ่านได้อยู่ใน [metadata.json](metadata.json) ส่วนเอกสารนี้อธิบายว่าแต่ละค่าหมายถึงอะไรและต้องทำอะไรต่อ
 
@@ -28,9 +34,9 @@ python live.py --inputs INPUT_DIR --round afternoon --date 2026-11-10 --log pred
 | ไฟล์ | คอลัมน์ | ต้องมีอะไร |
 |---|---|---|
 | `daily.csv` | `symbol, trade_date, open, high, low, close, volume` | ราคารายวันทางการของ KBANK และ ADVANC **≥ 21 วันซื้อขาย** ถึงเมื่อวาน |
-| `bars_1m.csv` | `symbol, bar_end, open, high, low, close, volume` (+ `session` ถ้ามี) | แท่ง 1m ที่จบแล้ว ตั้งชื่อตาม **เวลาจบ** (เช่น `2026-11-10T09:58:00+07:00`): KBANK, ADVANC ย้อนหลัง **≥ 21 วัน** ถึงตอนนี้ · หุ้นแบงก์ BBL, KTB, SCB, TTB, KKP, TISCO 2 วันล่าสุด (+ เช้าวันนี้) · ไม่มี `session` จะคำนวณจากเวลาให้ (ตรงกับ MT5 ทุกแท่งในอดีต) |
+| `bars_1m.csv` | `symbol, bar_end, open, high, low, close, volume` (+ `session` ถ้ามี) | แท่ง 1m ที่จบแล้ว ตั้งชื่อตาม **เวลาจบ**: KBANK, ADVANC ย้อนหลัง **≥ 21 วัน** · หุ้นแบงก์ BBL, KTB, SCB, TTB, KKP, TISCO ใช้เป็น context ให้ fallback บ่ายของ KBANK · ไม่มี `session` จะคำนวณจากเวลาให้ |
 | `yahoo.csv` | `name, date, open, close` | `name` = `spx` (^GSPC), `thd` (THD), `thb` (THB=X), `n225` (^N225), `hsi` (^HSI) · `date` = วันที่ของตลาดนั้นเอง · ย้อนหลังสัก 10 วัน + ราคาเปิด Nikkei/HSI ของวันนี้ |
-| `futures.csv` (ไม่บังคับ) | `trade_date, fut_1645, fut_1655` | S50 front month: ราคาปิดแท่ง 30m ที่เริ่ม 16:15 และที่เริ่ม 16:45 ของเมื่อวาน · ไม่มี → รอบเช้าใช้โมเดลสำรอง |
+| `futures.csv` (ไม่บังคับ) | `trade_date, fut_1645, fut_1655` | ใช้เฉพาะ replay/legacy v9 Huber; active morning `huber_lite` ไม่ต้องใช้ S50 |
 | `xd.csv` (ไม่บังคับ) | `symbol, xd_date, dividend_thb, announce_datetime` | ปันผลที่ขึ้น XD (ต้องมีถ้าวันนี้มี XD) |
 
 - **ใส่ข้อมูลเกินได้ ไม่รั่ว:** `live.py` ตัดทุกแถวที่ออกหลังเวลาตัด (09:30 / 13:00 ของ `--date`) ด้วยกติกาเดียวกับตอนเทรนก่อนคำนวณ
@@ -44,8 +50,9 @@ python live.py --inputs INPUT_DIR --round afternoon --date 2026-11-10 --log pred
 | `live.py` | **ตัวที่รันจริง** CSV → feature → ราคาทาย → log |
 | `v9_features.py` | โค้ดคำนวณ feature ของ v9 ที่ล็อก คัดลอกตรงตัว ห้ามแก้ (`live.py --selftest` เช็กว่ายังตรงกับต้นฉบับ) |
 | `predict.py` | รับ feature แล้วคืนราคา สลับไปโมเดลสำรองเองถ้า feature ขาด |
-| `bundle/models.joblib` | โมเดลที่ fit แล้ว 6 ตัว (Huber 2 หุ้น, ols_atc 2 หุ้น, HGB 1 ตัวใช้ร่วม, ols_small 2 หุ้น) **รวมค่า preprocessing** (clip 1%/99%, mean, SD, sd(y)) |
+| `bundle/models.joblib` | โมเดลที่ fit แล้ว 7 ตัว (Huber Lite 2 หุ้น, ols_atc 2 หุ้น, HGB 1 ตัวใช้ร่วม, ols_small 2 หุ้น) **รวมค่า preprocessing** (clip 1%/99%, mean, SD, sd(y)) |
 | `bundle/manifest.json` | ช่วงข้อมูลเทรน จำนวนแถว hyperparameter κ hash และเวอร์ชัน library |
+| `bundle/models_v9_prereg_20261109.joblib` + `manifest_v9_prereg_20261109.json` | artifact v9 เดิมที่เก็บไว้เพื่อ audit/replay; ตัวทำนายปัจจุบันไม่โหลดไฟล์นี้ |
 | `requirements.txt` | numpy 2.4.6 · pandas 3.0.5 · scikit-learn 1.9.0 · joblib 1.5.3 (Python 3.11) |
 | `inputs_example/` | CSV ตัวอย่างของวันจริง (2026-08-31) + `expected.json` ใช้ทั้งเป็นแบบฟอร์มและเป็น test |
 | `examples.json` | request ของ `predict.py` 20 ชุด (2026-10-14 → 10-21) + ค่าที่ต้องได้ + ราคาจริง |

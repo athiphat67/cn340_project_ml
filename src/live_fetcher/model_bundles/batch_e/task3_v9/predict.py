@@ -15,16 +15,33 @@ from __future__ import annotations
 import json
 import math
 import sys
+from decimal import ROUND_HALF_UP, Decimal
 from pathlib import Path
 
 import joblib
 import numpy as np
 
 HERE = Path(__file__).resolve().parent
-PRIMARY = {"morning": "huber", "afternoon": "hgb"}
+PRIMARY = {"morning": "huber_lite", "afternoon": "hgb"}   # v9.2: huber_lite needs no S50 futures / bank peers
 FALLBACK = {"morning": "ols_atc", "afternoon": "ols_small"}
 KAPPA = {"morning": 0.7, "afternoon": 0.5}
 _MODELS: dict | None = None
+# SET price spread table (same as src/data_ingestion/finalize_master_dataset_v1_1.py SET_TICK_SIZES): (upper bound, tick)
+SET_TICKS = ((Decimal("2"), Decimal("0.01")), (Decimal("5"), Decimal("0.02")), (Decimal("10"), Decimal("0.05")),
+             (Decimal("25"), Decimal("0.10")), (Decimal("100"), Decimal("0.25")), (Decimal("200"), Decimal("0.50")),
+             (Decimal("400"), Decimal("1.00")), (None, Decimal("2.00")))
+
+
+def tick_size(price: Decimal) -> Decimal:
+    return next(t for hi, t in SET_TICKS if hi is None or price < hi)
+
+
+def to_tick(price: float) -> float:
+    """Nearest price the SET can trade at (half up). Band edges (2, 5, ..., 400) sit on both grids, so the band of the
+    raw price always gives the nearest valid price."""
+    p = Decimal(repr(price))
+    t = tick_size(p)
+    return float((p / t).quantize(Decimal(1), rounding=ROUND_HALF_UP) * t)
 
 
 def models() -> dict:
@@ -71,7 +88,8 @@ def predict(req: dict) -> dict:
         y, used = KAPPA[rnd] * _yhat(fb, xf), FALLBACK[rnd]
         out["missing_for_primary"] = [c for c in m["cols"] if c != "is_kbank"
                                       and (feats.get(c) is None or not math.isfinite(float(feats[c])))]
-    out.update(model=used, yhat=y, prediction=anchor * math.exp(y),
+    raw = anchor * math.exp(y)
+    out.update(model=used, yhat=y, prediction=to_tick(raw), prediction_raw=raw,
                target="P_d (morning close, bar_end <= 12:30)" if rnd == "morning" else "C_d (official close)")
     return out
 
@@ -82,8 +100,15 @@ def selftest() -> None:
         got = predict(e["request"])
         want = e["expected"]
         assert got["model"] == want["model"], (e["request"]["date"], got["model"], want["model"])
-        assert abs(got["prediction"] - want["prediction"]) < 1e-9, (e["request"]["date"], got, want)
-    print(f"ok: {len(ex)} examples match")
+        # examples.json stores the raw model value under "prediction" (written before tick rounding existed)
+        assert abs(got["prediction_raw"] - want["prediction"]) < 1e-9, (e["request"]["date"], got, want)
+        assert got["prediction"] == to_tick(want["prediction"]), (e["request"]["date"], got)
+    cases = {1.994: 1.99, 1.996: 2.0, 4.99: 5.0, 4.975: 4.98, 9.97: 9.95, 9.98: 10.0, 24.94: 24.9, 99.8: 99.75, 99.9: 100.0,
+             100.2: 100.0, 100.25: 100.5, 158.74: 158.5, 199.76: 200.0, 200.4: 200.0, 241.6374: 242.0,
+             338.6767: 339.0, 338.5: 339.0, 399.4: 399.0, 399.6: 400.0, 400.9: 400.0, 401.0: 402.0}
+    for raw, want in cases.items():
+        assert to_tick(raw) == want, (raw, to_tick(raw), want)
+    print(f"ok: {len(ex)} examples match, {len(cases)} tick cases pass")
 
 
 if __name__ == "__main__":

@@ -1,8 +1,8 @@
 {
-  "bundle_id": "task3-v9-two-session-closes-metadata-20261108",
-  "version": "v9",
+  "bundle_id": "task3-v9.2-morning-huber-lite-20261111",
+  "version": "v9.2-morning / v9-afternoon",
   "locked_tag": "v9-prereg (8021a49, pushed 2026-10-28)",
-  "status": "fitted models are in bundle/models.joblib (trained on data to 2026-10-21, morning Huber to 2026-08-31 (no futures after 08-28); daily bars after 2026-09-04 built from MT5 1m; see bundle/manifest.json); predict.py scores a request; the weekly fit (02_PROTOCOL section 1) should rerun build_data.py then fit.py on data up to the last trading day before the prediction week.",
+  "status": "Morning primary is v9.2 huber_lite fitted through 2026-10-21 without fut_post or peer_prev; afternoon and both approved fallbacks retain v9 definitions. Fitted artifacts and exact training row ranges are in bundle/manifest.json.",
   "timezone": "Asia/Bangkok",
   "symbols": ["KBANK", "ADVANC"],
   "graded_live_days": "2026-11-09 to 2026-11-13, 2 stocks x 2 rounds every day = 20 predictions, each saved with a timestamp before its cutoff",
@@ -27,17 +27,18 @@
         "kind": "HuberRegressor(epsilon=1.35, alpha=<yearly pick>, max_iter=2000), sklearn",
         "per_stock": true,
         "alpha_2026": {"KBANK": 1000.0, "ADVANC": 100.0},
+        "name": "huber_lite",
         "features": {
-          "KBANK": ["spx", "thd", "thb", "n225", "hsi", "fut_post", "on_prev", "id_prev", "range_prev", "vol_prev", "peer_prev", "monday", "gap_days", "long_break", "xd", "atc_push"],
-          "ADVANC": ["spx", "thd", "thb", "n225", "hsi", "fut_post", "on_prev", "id_prev", "range_prev", "vol_prev", "monday", "gap_days", "long_break", "xd", "atc_push"]
+          "KBANK": ["spx", "thd", "thb", "n225", "hsi", "on_prev", "id_prev", "range_prev", "vol_prev", "monday", "gap_days", "long_break", "xd", "atc_push"],
+          "ADVANC": ["spx", "thd", "thb", "n225", "hsi", "on_prev", "id_prev", "range_prev", "vol_prev", "monday", "gap_days", "long_break", "xd", "atc_push"]
         },
-        "confirm_skill": "+6.43% vs baseline (2023-01 to 2026-09-04)"
+        "confirm_skill": "+6.49% vs baseline (same walk-forward dates as v9 Huber; branch report)"
       },
       "fallback": {
         "spec": "ols_atc (OLS + intercept, per stock)",
         "features": ["spx", "thd", "thb", "n225", "hsi", "atc_push"],
         "prediction": "P_hat = anchor_m * exp(0.7 * y_hat_ols)",
-        "use_when": "fut_post or a peer close is missing, so the Huber row is incomplete"
+        "use_when": "a feature required by huber_lite is missing"
       }
     },
     "afternoon": {
@@ -103,15 +104,15 @@
   "live_inputs_needed": {
     "KBANK_ADVANC_1m_ohlcv": {"for": "both rounds", "by": "12:30 (afternoon) / previous day (morning)", "notes": "true 1m OHLCV incl. volume; morning bars 09:56-12:30 bar_end; bars labelled by END time (MT5 labels by start, +1 min)"},
     "KBANK_ADVANC_official_daily_ohlcv": {"for": "both rounds", "by": "17:00 previous day", "notes": "official close C, open, high, low and VOLUME; last 21 days at least"},
-    "bank_peers_1m_or_atc_close": {"symbols": ["BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"], "for": "KBANK morning only", "notes": "only the ATC (closing auction) price of the last 2 days is needed"},
-    "s50_futures_30m": {"for": "morning only (fut_post)", "notes": "the 16:45 bar of the previous day; without it the morning uses the fallback"},
+    "bank_peers_1m_or_atc_close": {"symbols": ["BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"], "for": "KBANK afternoon fallback only", "notes": "only the ATC (closing auction) price of the last 2 days is needed"},
+    "s50_futures_30m": {"for": "legacy v9 Huber only; not used by active morning v9.2 huber_lite", "notes": "missing S50 no longer forces the morning model onto its fallback"},
     "yahoo_daily": {"symbols": ["^GSPC", "THD", "THB=X", "^N225", "^HSI"], "for": "both rounds", "notes": "N225 and HSI opens of today must be in before 09:30 BKK"},
     "xd_dividends": {"for": "both rounds", "notes": "any XD date and THB amount for today"},
     "set_calendar": {"for": "both rounds", "notes": "previous trading day and gap length"}
   },
 
   "oanor_feed_gaps": [
-    "only ADVANC and KBANK: no bank peers, no S50 futures, no Yahoo",
+    "only ADVANC and KBANK: no Yahoo source guarantee beyond the approved source path",
     "polling snapshots, not exchange 1m OHLCV: jump, range_am, tick_dir, vwap_gap will differ from training",
     "volume_delta comes from cumulative volume; history must use the same source for vol_am / vwap_gap ratios",
     "no official close or ATC price flagged"
