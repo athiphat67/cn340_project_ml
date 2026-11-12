@@ -9,6 +9,8 @@
 - `symbols.yaml` — รายชื่อหุ้นและข้อมูลเฉพาะของแต่ละหุ้น
 - `set_trading_calendar.json` — reviewed SET closure dates used to find the next trading session
 - `prediction_rounds.json` — `cn340-two-round-v1` morning/afternoon timings, four targets and reviewed calendar pin; see the [two-round contract](../docs/LIVE_PREDICTION_CONTRACT.md#two-round-contract-v1--batch-a)
+- `local_first_policy.json` — `cn340-local-first-v1` operational deadlines (09:00 / 13:00 ICT) for local run timing classification; it does not change model contracts or block prediction
+- `prediction_sources.json` — per-release source admission and accepted Local Preview providers. The Local Preview acceptance applies only to the existing source-level `degraded` label; it does not verify freshness or completeness and does not change LIVE eligibility.
 - `live_market_data.json` — Yahoo polling, per-symbol failover/recovery thresholds, cooldowns and SET collection/drain windows for the hybrid collector
 
 The two-round policy pins `set-reviewed-2026-11-08` (March 3 closed, July 30 open).

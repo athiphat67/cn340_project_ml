@@ -1,5 +1,31 @@
 # Live Fetcher
 
+Start new Local-first data sessions with the [M1/M2 final handoff](../../docs/M1_M2_FINAL_HANDOFF.md).
+It contains the persistent local DB runbook, stored-input acceptance command,
+interfaces, verified releases and pending live timing checks.
+
+For the Mac MT5 fallback's read-only preview, setup, cutoff checks, and current
+production/outcome blockers, see [Local fallback](../../docs/LOCAL_FALLBACK.md).
+
+### Local-first prediction workbench
+
+Create the repository Python 3.11 environment, then start the local dashboard API:
+
+```bash
+scripts/run_live_fetcher_local.sh
+```
+
+This launcher uses the existing loopback PostgreSQL/PostgREST containers and
+the repository `.venv`; it does not load `.env` files or require Hosted Supabase
+credentials. A prediction run creates a new run identity and saves each of the
+four slot attempts per requested round locally, including failures, with run/attempt clocks
+and readback verification. If a local write fails, export remains available and
+the UI can retry saving the same in-memory run without repeating inference. The
+separate `cn340-local-first-v1` policy labels
+runs against 09:00 / 13:00 ICT deadlines; running late does not block or erase
+the prediction. The frozen `cn340-two-round-v1` target/model contract remains
+unchanged. Candidate selection and Hosted sync are not part of this local run.
+
 Batch A adds an opt-in local Morning/Afternoon core runtime for Tasks 2/3 and ADVANC/KBANK.
 See the [versioned two-round contract](../../docs/LIVE_PREDICTION_CONTRACT.md#two-round-contract-v1--batch-a)
 for timing, targets, snapshot/release interfaces and the credential-free November 9 replay command.
@@ -112,6 +138,14 @@ host. Deploy it to an always-running host with the existing Supabase secrets;
 set the dashboard's mode separately. Migration/deployment/production writes and
 an observed seven-symbol market session remain external acceptance steps. See
 the [deployment guide](../../docs/LIVE_FETCHER_DEPLOYMENT.md#hybrid-collector-deployment).
+
+## Local MT5 prediction fallback
+
+The local-first preview, guarded production runner, candidate outcome collector,
+timing commands, and acceptance evidence are documented in
+[Local MT5 prediction fallback](../../docs/LOCAL_FALLBACK.md). Prediction and
+outcome writes require separately approved authorization guards and the global
+lease migration; neither is enabled by documentation alone.
 
 ## M6 runtime and live preview
 
@@ -280,6 +314,20 @@ infrastructure.
 joins, first on-time outputs, and final outcomes. Its round-aware dashboard cards remain separate
 from the legacy daily-outcome metrics below.
 
+Local prediction evaluation is available through `GET /api/workbench/evaluations?from=YYYY-MM-DD&to=YYYY-MM-DD`.
+It joins saved candidate-selection events to append-only actual revisions, then reports task, symbol,
+round, model release, input path, actual source/finality, and the at-deadline, flexible, or retrospective
+cohort. A single `date=YYYY-MM-DD` filter remains supported. Empty or incomplete cohorts retain their
+pending reason and coverage rather than receiving a fabricated score.
+
+The Metrics page can export one XLSX workbook through the selected date. `Daily` contains one row for
+every selected candidate, including replay and incomplete-evidence rows; it includes prediction/actual
+error, daily metrics, baseline, available session reference and actual close, evidence status/source,
+and timestamps. `Cumulative` summarizes the same included sample set overall, by symbol, and by
+symbol/session. Missing values stay blank. The outcome record currently retains the reference price
+and actual close rather than complete OHLC for every source, so the workbook does not invent missing
+bar fields.
+
 ## Verified daily outcomes
 
 The dashboard metrics read append-only `daily_outcomes` records with source
@@ -331,6 +379,8 @@ dashboard is configured to read that Supabase project.
 ## Prediction input readiness
 
 The active runtime supports Task 2 (Up/Not Up) and Task 3 (price regression). Task 1 is retired from scheduling, model discovery, storage writes, API evaluation, and the dashboard; historical Task 1 prediction and audit rows remain stored but are excluded from active reads and evaluation. Task 2 remains fail-closed when its contract-matching live features are unavailable. Task 3 requires its configured current-session features or uses the explicitly recorded fallback. Settrade snapshots remain shared market data and are not made eligible model inputs by this documentation change.
+
+The manual Local Workbench `PREVIEW` and `HISTORICAL_REPLAY` actions treat readiness as advisory: missing inputs do not disable Predict. Each of the four slots is attempted independently; a slot stores its model-supported output or a null output with the reason it could not be calculated. This does not relax `LIVE` scheduler release requirements or event/receipt cutoffs. Readiness identifies missing inputs but does not claim when a provider will publish them unless separately verified.
 
 ## Persistent collection attempts
 

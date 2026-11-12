@@ -32,7 +32,7 @@ slot blocked or pending; do not synthesize predictions. The Python snapshot sele
 strict morning boundary; database RPC constraints and other ingestion paths require separate
 verification before cloud activation.
 
-Task 3 v9 requires at least 21 trading days of official daily OHLCV for ADVANC and KBANK,
+Task 3 v9 requires at least 21 trading days of daily OHLCV for ADVANC and KBANK,
 and M1 OHLCV history for its volume features. Its morning primary models use the previous
 session's S50 front-month futures values; KBANK also uses BBL, KTB, SCB, TTB, KKP and TISCO
 auction prices. The models use Yahoo `^GSPC`, `THD`, `THB=X`, `^N225`, and `^HSI`, the SET
@@ -40,6 +40,16 @@ calendar and announced XD information. The afternoon model also needs today's co
 through 12:30. Daily and intraday volume histories must use consistent sources. The handoff includes
 model-specific fallbacks; each requires its own inputs and must be explicitly registered and audited.
 Presence of rows in storage does not establish cutoff-time availability or complete coverage.
+
+The v9 deploy data builder extends the v5 official daily snapshot after 2026-09-04 with
+daily OHLCV aggregated from the same Pi MT5 M1 export, tagged `mt5_1m_derived`. The local
+runtime therefore aggregates all observed M1 sessions with the same first/max/min/last/sum
+rules, retains that derived source identity, and admits a date only when its OHLCV exactly
+matches the corresponding Pi MT5 D1 candle. Derived demo rows remain `DEGRADED`; they are
+not labeled official SET data. This changes neither model features nor their semantics.
+Official SET close remains mandatory for Task 2 afternoon actuals and Task 3 afternoon
+targets. Pi MT5 M1 may score only targets whose approved target definition names the same
+terminal-session evidence.
 
 | Target definition ID | Frozen meaning |
 |---|---|
