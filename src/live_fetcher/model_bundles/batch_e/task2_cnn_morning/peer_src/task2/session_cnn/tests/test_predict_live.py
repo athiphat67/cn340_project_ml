@@ -1,9 +1,14 @@
+import sys
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 import pytest
 import torch
 
-from src.task2.session_cnn.predict_live import (
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))
+
+from task2.session_cnn.predict_live import (
     CANDIDATES, decision_times, history_dates, load_checkpoint, load_manifest, observed_snapshot, predict,
 )
 
@@ -41,6 +46,16 @@ def test_live_snapshot_excludes_late_future_imputed_and_incomplete_bars():
     with pytest.raises(ValueError, match="duplicate"):
         observed_snapshot(pd.concat([snapshot, snapshot.iloc[:1]], ignore_index=True),
                           "ADVANC", CALENDAR.to_numpy(), cutoff)
+
+
+def test_retrospective_receipt_window_does_not_move_event_cutoff():
+    snapshot = bars("ADVANC", [(DATE, "09:10", 1), (DATE, "09:20", 1)])
+    snapshot["available_at"] = f"{DATE}T10:00:00+07:00"
+    cutoff = pd.Timestamp(f"{DATE} 09:20", tz="Asia/Bangkok")
+    assert observed_snapshot(snapshot, "ADVANC", CALENDAR.to_numpy(), cutoff).empty
+    replay = observed_snapshot(snapshot, "ADVANC", CALENDAR.to_numpy(), cutoff,
+        availability_cutoff=pd.Timestamp("2025-07-01T00:00:00+07:00"))
+    assert replay.timestamp.tolist() == [f"{DATE}T09:10:00+07:00"]
 
 
 def test_calendar_and_time_validation_rejects_unsafe_requests():

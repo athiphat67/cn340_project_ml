@@ -61,14 +61,18 @@ def history_dates(calendar: pd.Series, date: str) -> np.ndarray:
     return prefix[-21:]
 
 
-def observed_snapshot(bars: pd.DataFrame, symbol: str, dates: np.ndarray, cutoff: pd.Timestamp) -> pd.DataFrame:
-    """Apply both the bar-end and first-availability cutoffs before using prices."""
+def observed_snapshot(bars: pd.DataFrame, symbol: str, dates: np.ndarray, cutoff: pd.Timestamp,
+                      *, availability_cutoff: pd.Timestamp | None = None) -> pd.DataFrame:
+    """Apply event and receipt cutoffs independently; live defaults to one cutoff."""
+    availability_cutoff = cutoff if availability_cutoff is None else pd.Timestamp(availability_cutoff)
+    if cutoff.tzinfo is None or availability_cutoff.tzinfo is None:
+        raise ValueError("Event and availability cutoffs must be timezone-aware")
     data = bars.loc[:, list(BAR_COLUMNS)].copy()
     for column in CLOCK_COLUMNS:
         if not data[column].astype("string").str.contains(r"(?:Z|[+-]\d{2}:\d{2})$", regex=True, na=False).all():
             raise ValueError(f"{column} must carry an explicit time-zone offset")
         data[column] = pd.to_datetime(data[column], format="ISO8601", utc=True).dt.tz_convert(TIMEZONE)
-    data = data.loc[data["bar_end"].le(cutoff) & data["available_at"].le(cutoff)].copy()
+    data = data.loc[data["bar_end"].le(cutoff) & data["available_at"].le(availability_cutoff)].copy()
     if not data["symbol"].eq(symbol).all():
         raise ValueError("Input bars must belong to the requested symbol")
     if not all(data[col].isin([True, False]).all() for col in ("is_complete", "is_imputed")):
@@ -173,13 +177,15 @@ def candidate_score(spectrum: np.ndarray | None, context: pd.DataFrame, checkpoi
 
 
 def predict(bars: pd.DataFrame, calendar: pd.Series, manifest: dict, *, date: str, session: str, as_of: str,
-            device: torch.device, root: Path = CANDIDATES) -> dict:
+            device: torch.device, root: Path = CANDIDATES,
+            availability_cutoff: str | pd.Timestamp | None = None) -> dict:
     cutoff, entry = decision_times(manifest, date, session, as_of)
     dates = history_dates(calendar, date)
     result = {"mode": "shadow", "symbol": manifest["symbol"], "candidate": manifest["identifier"], "date": date, "session": session,
               "cutoff": cutoff.isoformat(), "entry": entry.isoformat(), "as_of": pd.Timestamp(as_of).isoformat()}
     no_signal = {**result, "status": "no_signal", "reason": "insufficient_history", "decision": None}
-    observed = observed_snapshot(bars, manifest["symbol"], dates, cutoff)
+    observed = observed_snapshot(bars, manifest["symbol"], dates, cutoff,
+                                 availability_cutoff=availability_cutoff)
     if observed.empty:
         return no_signal
     spectrum = signed_map(observed, dates, session, cutoff, manifest)

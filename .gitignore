@@ -70,6 +70,8 @@ experiments/
 # Explicitly shipped, immutable live-inference bundles only.
 !src/live_fetcher/model_bundles/**/task1_bundle.joblib
 !src/live_fetcher/model_bundles/**/ADVANC_logreg_all_history.joblib
+!src/live_fetcher/model_bundles/batch_e/task3_v9/bundle/models.joblib
+!src/live_fetcher/model_bundles/batch_e/task3_v9/bundle/models_v9_prereg_20261109.joblib
 !src/live_fetcher/model_bundles/**/KBANK_logreg_all_history.joblib
 
 # Logs and temporary files
@@ -94,3 +96,8 @@ deployment_test/output/*
 # v3 generated build output and predictions (produced by build_splits_30m and runs)
 src/task2/v3_arch/data-30m-splits/
 src/task2/v3_arch/predictions/
+
+# Approved ADVANC morning ResNet frozen inference weights (exact files only).
+!src/live_fetcher/model_bundles/batch_e/task2_cnn_morning/peer_src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/prefix.pt
+!src/live_fetcher/model_bundles/batch_e/task2_cnn_morning/peer_src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_morning_seed42.pt
+!src/live_fetcher/model_bundles/batch_e/task2_cnn_morning/peer_src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_morning_seed43.pt

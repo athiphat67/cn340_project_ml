@@ -1,0 +1,155 @@
+{
+  "package_id": "task2-advanc-resnet50-close-to-close-shadow-v1",
+  "deployment_status": "shadow",
+  "symbol": "ADVANC",
+  "architecture": "resnet50",
+  "candidate": "ADVANC_resnet50_close_to_close_ticket04",
+  "input": "close_to_close",
+  "threshold": 0.5,
+  "target_kind": "observed_m1_bar_proxy",
+  "timezone": "Asia/Bangkok",
+  "sessions": {
+    "morning": {
+      "cutoff": "09:29",
+      "submit_before": "09:30",
+      "entry": "10:00",
+      "exit": "12:30"
+    },
+    "afternoon": {
+      "cutoff": "12:59",
+      "submit_before": "13:00",
+      "entry": "14:30",
+      "exit": "16:30"
+    }
+  },
+  "targets": {
+    "morning": "M1 close ending 12:30 > M1 open starting 10:00",
+    "afternoon": "M1 close ending 16:30 > M1 open starting 14:30"
+  },
+  "input_shape": [
+    3,
+    17,
+    9
+  ],
+  "channels": [
+    "real",
+    "imaginary",
+    "observed_fraction"
+  ],
+  "spectrogram": {
+    "lookback": 96,
+    "window": 32,
+    "hop": 8,
+    "max_gap": 2,
+    "min_observed": 0.9
+  },
+  "seeds": [
+    42,
+    43
+  ],
+  "bar_columns": [
+    "symbol",
+    "timestamp",
+    "bar_end",
+    "available_at",
+    "open",
+    "high",
+    "low",
+    "close",
+    "is_complete",
+    "is_imputed"
+  ],
+  "calendar_columns": [
+    "trade_date"
+  ],
+  "output": {
+    "status": [
+      "forecast",
+      "no_signal"
+    ],
+    "decisions": [
+      "Not Up",
+      "Up"
+    ],
+    "score_up": "arithmetic mean of the two seed sigmoid scores"
+  },
+  "training": {
+    "start": "2018-09-11",
+    "end": "2025-05-27",
+    "dates": 1628
+  },
+  "fit_rows": {
+    "morning": 603,
+    "afternoon": 423
+  },
+  "historical_test": {
+    "start": "2025-05-28",
+    "end": "2026-11-05",
+    "dates": 349,
+    "results": {
+      "sessions": {
+        "morning": {
+          "start": "2025-05-28",
+          "end": "2026-11-05",
+          "dates": 349,
+          "forecasts": 210,
+          "forecast_coverage": 0.6017191977077364,
+          "scored": 198,
+          "actual_up": 79,
+          "actual_not_up": 119,
+          "predicted_up": 160,
+          "balanced_accuracy": 0.533294330390384,
+          "up_recall": 0.8481012658227848,
+          "not_up_recall": 0.2184873949579832,
+          "f1_up": 0.5606694560669456
+        },
+        "afternoon": {
+          "start": "2025-05-28",
+          "end": "2026-11-05",
+          "dates": 349,
+          "forecasts": 133,
+          "forecast_coverage": 0.38108882521489973,
+          "scored": 131,
+          "actual_up": 42,
+          "actual_not_up": 89,
+          "predicted_up": 53,
+          "balanced_accuracy": 0.53517924023542,
+          "up_recall": 0.4523809523809524,
+          "not_up_recall": 0.6179775280898876,
+          "f1_up": 0.4
+        }
+      },
+      "trading": {
+        "start": "2025-05-28",
+        "end": "2026-11-05",
+        "elapsed_days": 526,
+        "gross_return": 0.3049267228757786,
+        "buy_and_hold_gross_return": 0.16723549488054612,
+        "gross_xirr": 0.20283789481413428,
+        "buy_and_hold_gross_xirr": 0.11327478137123825,
+        "beat_buy_and_hold": true,
+        "round_trips": 76,
+        "signals": 334,
+        "available_slots": 698
+      },
+      "passes_both_benchmarks": true
+    }
+  },
+  "provenance": {
+    "frozen_manifest_sha256": "afdab977a6dac44ac4fd2bb8ebf0f680e2f8d0cdae867ab950377327a8a51569",
+    "historical_report_sha256": "6daf2c335562f36956d0227ff1b37b9fffda0310315888ccfecabcabffd0b8c3",
+    "pretrained": {
+      "url": "https://download.pytorch.org/models/resnet50-0676ba61.pth",
+      "sha256": "0676ba61b6795bbe1773cffd859882e5e297624d384b6993f7c9e683e722fb8a"
+    }
+  },
+  "file_sha256": {
+    "prefix.pt": "8704d7b335d8fc927930e996c818629aa6f559b3e06f9c06f666e6d89e474a88",
+    "resnet50_morning_seed42.pt": "893cfbe29056d97c05adf7142ef616a3f3ec5e245522c65513e8247500c72742",
+    "resnet50_morning_seed43.pt": "486569d3bd50c0ae27eabf46069159e9af7f5130fc412406e8e22abfd6ba6190",
+    "resnet50_afternoon_seed42.pt": "14171b0883d41bec8bc8c40e649490a8c6af5f129fe465cb35d8b91f738b1484",
+    "resnet50_afternoon_seed43.pt": "b4cde3b31064bdfecb686a2aefa968ad9aa4b3c76a6748a057c698fe9945271b",
+    "golden_cases.json": "8bf3dfe7a92afd4585394666b16275e52ebeb9deb72f5024c3d9ed7a2fae54b2"
+  },
+  "file_hash_policy": "SHA-256 of raw checkpoint bytes or JSON bytes with CRLF converted to LF"
+}
