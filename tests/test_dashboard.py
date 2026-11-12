@@ -34,6 +34,21 @@ def dashboard_source() -> str:
 
 class DashboardTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
+    def test_candidate_actual_state_requires_a_value_for_provisional(self) -> None:
+        module = (ROOT / "public" / "dashboard" / "review_view.js").as_uri()
+        script = f"""
+          import assert from 'node:assert/strict';
+          import {{ candidateActualState }} from {module!r};
+          assert.equal(candidateActualState({{actual:null,actual_finality:'provisional',actual_status:'BLOCKED'}}),'pending');
+          assert.equal(candidateActualState({{actual:246,actual_finality:'provisional'}}),'provisional');
+          assert.equal(candidateActualState({{actual:246,actual_finality:'final'}}),'final');
+          assert.equal(candidateActualState({{selection_state:'superseded',actual:null}}),'not-linked');
+        """
+        result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script],
+                               capture_output=True, text=True, check=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+
+    @unittest.skipUnless(shutil.which("node"), "Node.js is required for dashboard behavior checks")
     def test_provider_only_fifteen_minute_interval_is_exposed_with_health_coverage(self) -> None:
         import base64
 

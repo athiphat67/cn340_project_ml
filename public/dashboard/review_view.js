@@ -69,11 +69,11 @@ function predictionLabel(row) {
   return prediction?.predicted_close ?? prediction?.value ?? prediction ?? '—';
 }
 
-function actualState(row) {
+export function candidateActualState(row) {
   if (row.selection_state === 'superseded') return 'not-linked';
   if (row.actual_finality === 'final' || row.actual_status === 'READY') return 'final';
-  if (row.actual_finality === 'provisional' || row.actual != null) return 'provisional';
-  return 'pending';
+  if (row.actual == null) return 'pending';
+  return 'provisional';
 }
 
 function actualStateLabel(state) {
@@ -108,7 +108,7 @@ function filteredRows(history, filters) {
     if (filters.selection && row.selection_state !== filters.selection) return false;
     if (filters.mode === 'replay' && !isReplay(row)) return false;
     if (filters.mode === 'non-replay' && isReplay(row)) return false;
-    if (filters.actual && actualState(row) !== filters.actual) return false;
+    if (filters.actual && candidateActualState(row) !== filters.actual) return false;
     return true;
   });
 }
@@ -118,7 +118,7 @@ function updateSummary(mount, rows) {
   const superseded = rows.length - current.length;
   const slots = new Set(current.map(slotKey)).size;
   const states = { pending: 0, provisional: 0, final: 0 };
-  current.forEach(row => { states[actualState(row)] += 1; });
+  current.forEach(row => { states[candidateActualState(row)] += 1; });
   const replay = current.filter(isReplay).length;
   const items = [
     ['Selected slots', slots],
@@ -146,7 +146,7 @@ function exportCsv(rows) {
     ['Task', row => row.task], ['Prediction', predictionLabel],
     ['Probability Up', row => row.prediction?.probability_up],
     ['Actual', row => row.selection_state === 'superseded' ? null : row.actual],
-    ['Actual state', row => actualStateLabel(actualState(row))], ['Prediction status', row => row.status],
+    ['Actual state', row => actualStateLabel(candidateActualState(row))], ['Prediction status', row => row.status],
     ['Selection', selectionLabel], ['Run mode', row => row.mode], ['Candidate output time', row => row.candidate_at],
     ['Candidate time source', row => row.candidate_time_source], ['Recorded at', row => row.recorded_at],
     ['Revision', row => row.revision_no], ['Model', row => row.actual_model], ['Release ID', row => row.release_id],
@@ -187,7 +187,7 @@ function detailRow(row, columnCount) {
     ]),
     detailGroup('Actual evidence', [
       ['Actual', row.selection_state === 'superseded' ? 'Not linked to this revision' : (row.task === 'task3' && row.actual != null ? formatPrice(row.actual) : row.actual)],
-      ['Actual state', actualStateLabel(actualState(row))], ['Record status', row.actual_status],
+      ['Actual state', actualStateLabel(candidateActualState(row))], ['Record status', row.actual_status],
       ['Source', row.selection_state === 'superseded' ? '—' : row.actual_source],
       ['Received at', row.selection_state === 'superseded' ? '—' : formatInstant(row.actual_received_at)],
     ]),
