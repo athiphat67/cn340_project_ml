@@ -6,4 +6,4 @@ export const reviewDeployment = typeof window !== 'undefined'
 
 // Choose the views published on non-local hosts here.
 export const reviewModules = new Set(['overview', 'stocks', 'metrics', 'candidate_history']);
-export const reviewSymbols = ['ADVANC', 'KBANK', 'BBL', 'KTB', 'SCB', 'TRUE', 'TTB'];
+export const reviewSymbols = ['ADVANC', 'KBANK', 'BBL', 'KTB', 'SCB', 'TTB'];

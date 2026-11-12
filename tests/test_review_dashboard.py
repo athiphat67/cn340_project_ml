@@ -1,6 +1,19 @@
 from api import review
 
 
+def test_published_stock_symbols_match_local_pi_chart_allowlist():
+    import re
+    from pathlib import Path
+
+    from src.live_fetcher import LOCAL_PI_CHART_SYMBOLS
+
+    source = (Path(__file__).parents[1] / "public/dashboard/deploy_config.js").read_text(encoding="utf-8")
+    match = re.search(r"reviewSymbols\s*=\s*\[([^]]*)\]", source)
+    assert match is not None
+    published = tuple(re.findall(r"'([A-Z]+)'", match.group(1)))
+    assert published == LOCAL_PI_CHART_SYMBOLS
+
+
 def test_review_requires_bounded_past_date_range(monkeypatch):
     monkeypatch.delenv("VERCEL", raising=False)
 
@@ -36,12 +49,21 @@ def test_review_xlsx_export_uses_the_read_only_bounded_projection(monkeypatch):
 
 def test_review_rejects_invalid_or_future_ranges(monkeypatch):
     monkeypatch.delenv("VERCEL", raising=False)
+    from datetime import datetime as RealDateTime
+    from zoneinfo import ZoneInfo
+
+    class FrozenDateTime(RealDateTime):
+        @classmethod
+        def now(cls, tz=None):
+            return RealDateTime(2026, 11, 13, tzinfo=ZoneInfo("Asia/Bangkok")).astimezone(tz)
+
+    monkeypatch.setattr(review, "datetime", FrozenDateTime)
 
     class Storage:
         def local_first_review(self, *_):
             raise AssertionError("must validate before reading")
 
-    for params in ({"from": ["2026-11-13"], "through": ["2026-11-13"]},
+    for params in ({"from": ["2026-11-14"], "through": ["2026-11-14"]},
                    {"from": ["2026-11-12"], "through": ["2026-11-09"]},
                    {"from": ["2026-11-09"]}):
         status, _ = review.read_review(params, Storage())

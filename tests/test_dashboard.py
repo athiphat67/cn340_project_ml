@@ -1549,6 +1549,22 @@ class DashboardTests(unittest.TestCase):
         self.assertIn(".summary-card", styles)
         self.assertIn(".chart-hover", styles)
 
+    def test_prediction_dashboard_separates_local_execution_from_live_eligibility(self) -> None:
+        page=(ROOT/"public"/"index.html").read_text()
+        app=(ROOT/"public"/"dashboard"/"app.js").read_text()
+
+        self.assertIn("Predict now always runs locally",page)
+        self.assertIn("Try Canonical LIVE when eligible · otherwise local-only",page)
+        self.assertIn("const localPredictionSelection=()=>",app)
+        self.assertIn("canonical_submission_eligibility",app)
+        self.assertIn("Execution error",app)
+        self.assertIn("cause.textContent=slot.execution_error||slot.reason",app)
+        self.assertIn("fallback ${slot.fallback_used==null?'unknown'",app)
+        self.assertIn("Readiness assessed per slot",app)
+        self.assertIn("input diagnostics per slot",app)
+        self.assertIn("loading persisted Local inputs and running inference",app)
+        self.assertIn("Local M1 read",app)
+
 
 if __name__ == "__main__":
     unittest.main()
