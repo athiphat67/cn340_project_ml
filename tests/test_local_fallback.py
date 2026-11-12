@@ -5,13 +5,51 @@ import json
 import pytest
 
 from scripts.probe_pi_mt5 import Observations
-from src.live_fetcher.operations.local_fallback import (LocalProvider, derive_mt5_daily, eligible_set_history_end, fetch_mt5_with_retry, normalize_batches, outcome_reconciliation_dates, preflight, select_round,
+from src.live_fetcher.operations.local_fallback import (LocalProvider, derive_mt5_daily, eligible_set_history_end, fetch_mt5_with_retry, normalize_batches, outcome_reconciliation_dates, preflight, required_mt5_symbols, select_round,
     ensure_isolated_database, mt5_epoch_watermark, pi_fetch_storage_rows, save_pi_fetch_artifact,
     validate_task3_daily_history, local_xd_evidence_records, _local_xd_evidence_requirement,
     _local_xd_evidence_requirements,
     validate_wait_freshness, verify_isolated_outbox, _input_diagnostics)
 from src.live_fetcher.prediction.prediction_schedule import THAI
 from src.live_fetcher.prediction.input_snapshot import InputRead, InputRequirement, RecordsInputProvider, SnapshotError, _record, build_snapshot
+
+
+def test_mt5_history_read_uses_only_symbols_declared_by_selected_model_contracts():
+    day = date(2026, 11, 12)
+
+    morning = required_mt5_symbols(day, 'morning', ['task2', 'task3'], ['ADVANC', 'KBANK'])
+    task2_kbank_afternoon = required_mt5_symbols(day, 'afternoon', ['task2'], ['KBANK'])
+    all_afternoon = required_mt5_symbols(day, 'afternoon', ['task2', 'task3'], ['ADVANC', 'KBANK'])
+
+    assert morning == ('ADVANC', 'KBANK')
+    assert task2_kbank_afternoon == ('BBL', 'KBANK', 'KKP', 'KTB', 'TISCO')
+    assert all_afternoon == ('ADVANC', 'BBL', 'KBANK', 'KKP', 'KTB', 'SCB', 'TISCO', 'TTB')
+
+
+def test_readiness_only_reports_degraded_inputs_without_returning_execution_failure(monkeypatch):
+    from src.live_fetcher.operations import local_data
+
+    class Store:
+        base_url = 'http://127.0.0.1:55441/rest/v1'
+
+    events = []
+    monkeypatch.setattr(local_data, 'local_storage', lambda: Store())
+    monkeypatch.setattr(local_data.pipeline, 'required_mt5_symbols', lambda *_args: ('ADVANC',))
+    monkeypatch.setattr(local_data.pipeline, 'mt5_records_from_storage',
+                        lambda *_args, **_kwargs: ([object()], [object()]))
+    monkeypatch.setattr(local_data.pipeline, 'LocalProvider', lambda *_args, **_kwargs: object())
+    monkeypatch.setattr(local_data.pipeline, 'derive_mt5_daily', lambda *_args: [])
+    monkeypatch.setattr(local_data.pipeline, 'emit', events.append)
+    monkeypatch.setattr(local_data.pipeline, 'preflight', lambda *_args, **_kwargs: [{
+        'task': 'task3', 'symbol': 'ADVANC', 'round': 'morning', 'inference': 'NOT_RUN',
+        'input_quality': 'DEGRADED', 'readiness': 'DEGRADED',
+    }])
+
+    result = local_data.preview(date(2026, 11, 12), 'morning', task='task3',
+                                symbol='ADVANC', readiness_only=True)
+
+    assert result == 0
+    assert next(event for event in events if event.get('task'))['readiness'] == 'DEGRADED'
 
 
 def test_accepted_preview_sources_preserve_gap_and_freshness_diagnostics():

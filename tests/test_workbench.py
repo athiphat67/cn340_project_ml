@@ -379,16 +379,19 @@ def test_one_slot_timeout_does_not_hide_or_block_sibling_attempts(monkeypatch):
     assert result['save_status']=='SAVED' and result['saved_count']==4
 
 
-def test_worker_rerun_keeps_processing_slots_after_one_subprocess_timeout(monkeypatch):
+def test_worker_batches_history_read_and_keeps_sibling_slot_after_execution_error(monkeypatch):
     from types import SimpleNamespace
-    from subprocess import TimeoutExpired
     run_id='6813c179-17b6-4b12-9d52-19e9b268c041'
     calls=[];saved=[];statements=[]
     def command(command,**kwargs):
         calls.append(command)
-        if len(calls)==1: raise TimeoutExpired(command,240)
-        return SimpleNamespace(stdout=json.dumps({'trade_date':'2026-11-10','round':'morning',
-            'task':'task3','symbol':'ADVANC','inference':'PASS','output':{'predicted_close':321.0}}),stderr='')
+        rows=[
+            {'trade_date':'2026-11-10','round':'morning','task':'task2','symbol':'ADVANC',
+             'inference':'BLOCKED','output':None,'reason':'model feature unavailable'},
+            {'trade_date':'2026-11-10','round':'morning','task':'task3','symbol':'ADVANC',
+             'inference':'PASS','output':{'predicted_close':321.0}},
+        ]
+        return SimpleNamespace(stdout='\n'.join(json.dumps(row) for row in rows),stderr='',returncode=0)
     monkeypatch.setattr(workbench,'_cancel_requested',lambda *_:False)
     monkeypatch.setattr(workbench,'_claim',lambda *_:True)
     monkeypatch.setattr(workbench,'_psql',lambda sql:(statements.append(sql) or '[]'))
@@ -397,11 +400,28 @@ def test_worker_rerun_keeps_processing_slots_after_one_subprocess_timeout(monkey
 
     workbench._run(run_id,'2026-11-10','morning','PREVIEW',['task2','task3'],['ADVANC'])
 
-    assert len(calls)==2 and len(saved)==2
+    assert len(calls)==1 and '--round' in calls[0] and len(saved)==2
     assert [row['inference'] for row in saved]==['BLOCKED','PASS']
+    assert 'model feature unavailable' in saved[0]['execution_error']
     assert all(row['run_id']==run_id and row['attempt_started_at'] and row['attempt_finished_at'] for row in saved)
     assert all(row['operational_policy_id']=='cn340-local-first-v1' for row in saved)
     assert any("status='COMPLETE'" in sql for sql in statements)
+
+
+def test_preview_command_preserves_local_history_read_timing_for_diagnostics(monkeypatch):
+    from types import SimpleNamespace
+    timing={'mt5_symbols':['ADVANC','KBANK'],'m1_rows':80776,'d1_rows':770,
+            'storage_connect_seconds':0.03,'mt5_history_read_seconds':15.4}
+    slot={'trade_date':'2026-11-10','round':'morning','task':'task2','symbol':'ADVANC',
+          'inference':'PASS','output':{'label':'Up'}}
+    output='\n'.join(json.dumps(row) for row in [
+        {'stage':'PERSISTED_INPUTS',**timing},slot])
+    monkeypatch.setattr(workbench.subprocess,'run',
+        lambda *_args,**_kwargs:SimpleNamespace(stdout=output,stderr='',returncode=0))
+
+    result=workbench._run_preview_command([], '2026-11-10','morning',['task2'],['ADVANC'])
+
+    assert result[0]['local_input_read']==timing
 
 
 def test_retry_save_reuses_run_and_attempt_ids_without_rerunning_models(monkeypatch):
@@ -452,11 +472,52 @@ def test_readiness_reports_local_handoff_failure_from_stdout(monkeypatch):
     from types import SimpleNamespace
     failure = 'Supabase request failed with HTTP 401'
     output = json.dumps({'stage': 'LOCAL_DATA_HANDOFF', 'status': 'BLOCKED', 'reason': failure})
-    monkeypatch.setattr(workbench.subprocess, 'run',
-                        lambda *args, **kwargs: SimpleNamespace(stdout=output, stderr='', returncode=1))
+    commands=[]
+    def run(command, **kwargs):
+        commands.append(command)
+        return SimpleNamespace(stdout=output, stderr='', returncode=1)
+    monkeypatch.setattr(workbench.subprocess, 'run', run)
     result = workbench.readiness('2026-11-11', 'morning', 'PREVIEW', ['task2'], ['ADVANC'])
+    assert '--readiness-only' in commands[0]
     assert result['slots'][0]['reason'] == failure
     assert result['counts']['BLOCKED'] == 1
+
+
+def test_degraded_readiness_is_diagnostic_only_and_does_not_fake_inference(monkeypatch):
+    row={'trade_date':'2026-11-11','round':'morning','task':'task2','symbol':'ADVANC',
+         'inference':'NOT_RUN','readiness':'DEGRADED','input_quality':'DEGRADED',
+         'input_diagnostics':[{'source':'pi_securities_mt5','status':'PARTIAL'}]}
+    commands=[]
+    monkeypatch.setattr(workbench,'_run_preview_command',
+        lambda command,*args:(commands.append(command) or [dict(row)]))
+
+    result=workbench.readiness('2026-11-11','morning','PREVIEW',['task2'],['ADVANC'])
+
+    assert '--readiness-only' in commands[0]
+    assert result['slots'][0]['inference']=='NOT_RUN'
+    assert result['slots'][0]['readiness']=='DEGRADED'
+    assert result['slots'][0]['missing_inputs']==row['input_diagnostics']
+    assert result['counts']=={'GOOD':0,'DEGRADED':1,'BLOCKED':0}
+
+
+def test_slot_audit_records_data_quality_fallback_model_and_execution_error():
+    successful={'inference':'PASS','input_quality':'DEGRADED',
+        'release_id':'release-v9','snapshot_id':'snapshot-1',
+        'source_provenance':{'pi_securities_mt5':{'latest_event':'2026-11-11T12:29:00+07:00'}},
+        'input_diagnostics':[{'source':'pi_securities_mt5','status':'PARTIAL'}],
+        'output':{'input_warning':'authorized fallback used',
+                  'model_metadata':{'actual_model':'task3-v9','model':'fallback-v1'}}}
+    failed=workbench._failed_slot('2026-11-11','afternoon','task2','KBANK','model feature missing')
+
+    audited=workbench._annotate_slot_execution(successful)
+
+    assert audited['fallback_used'] is True
+    assert audited['model_metadata']['actual_model']=='task3-v9'
+    assert audited['input_quality']=='DEGRADED'
+    assert audited['snapshot_id']=='snapshot-1'
+    assert audited['source_provenance']['pi_securities_mt5']['latest_event']
+    assert failed['fallback_used'] is None and failed['model_metadata'] is None
+    assert failed['execution_error']=='model feature missing'
 
 
 def test_retry_same_local_preview_does_not_duplicate_saved_attempts(monkeypatch):

@@ -240,11 +240,6 @@ def create_one_click(day, round_name, mode='PREVIEW', tasks=None, symbols=None,
     parsed=date.fromisoformat(day)
     if parsed.isoformat()!=day or round_name not in {'morning','afternoon','both'} or mode not in {'PREVIEW','HISTORICAL_REPLAY','LIVE'}:
         raise ValueError('invalid one-click selection')
-    if mode == 'LIVE':
-        from datetime import datetime
-        from zoneinfo import ZoneInfo
-        if parsed != datetime.now(ZoneInfo('Asia/Bangkok')).date() or round_name == 'both':
-            raise LiveExecutionBlocked('LIVE requests require today and one selected round')
     tasks=['task2','task3'] if tasks is None else tasks
     symbols=['ADVANC','KBANK'] if symbols is None else symbols
     sources=['pi_mt5','yahoo'] if sources is None else sources
@@ -525,6 +520,83 @@ def _run_live_one_click(job_id, day, round_name, tasks, symbols, sources, fetch_
         'verified_live_eligible':verified}
 
 
+def _live_submission_block_reason(day, round_name, tasks, symbols, *, now=None):
+    """Return why a LIVE submission cannot run now; prediction can still run locally."""
+    moment = now or datetime.now(THAI)
+    target = date.fromisoformat(day)
+    if moment.date() != target:
+        return 'Canonical LIVE submission is limited to the current Thailand trade date.'
+    if round_name == 'both':
+        return 'Canonical LIVE submission requires one round; both rounds can run locally.'
+    slots = [slot for slot in round_slots_for_date(target, policy=load_round_policy())
+             if slot.round == round_name and slot.task in tasks and slot.symbol in symbols]
+    if len(slots) != len(tasks) * len(symbols):
+        return 'Canonical LIVE submission has no complete accepted slot set for this date.'
+    if moment < max(slot.receipt_cutoff_at for slot in slots):
+        return 'Canonical LIVE receipt window has not opened; local prediction will use available inputs.'
+    if moment < max(slot.inference_start_at for slot in slots):
+        return 'Canonical LIVE inference window has not opened; local prediction will run now.'
+    if moment >= min(slot.deadline_at for slot in slots):
+        return 'Canonical LIVE deadline has passed; local prediction will be saved as late.'
+    return None
+
+
+def _run_local_only_one_click(job_id, run_id, day, round_name, tasks, symbols, *, reason,
+                              fetch_job_id, fetch_row):
+    """Save an experimental prediction when this request cannot be a canonical LIVE run."""
+    today = datetime.now(THAI).date()
+    local_mode = 'HISTORICAL_REPLAY' if date.fromisoformat(day) < today else 'PREVIEW'
+    readiness_result = {'mode':local_mode,'preflight':'DEFERRED_TO_SLOT_EXECUTION'}
+    _update_one_click(job_id,'PREDICTION',detail={
+        'fetch_job_id':fetch_job_id,'fetch_status':fetch_row.get('status'),
+        'readiness':readiness_result,'run_id':run_id,'execution_mode':
+            'HISTORICAL_REPLAY' if local_mode=='HISTORICAL_REPLAY' else 'LOCAL_PREVIEW',
+        'canonical_submission_eligibility':'NOT_ELIGIBLE','canonical_submission_reason':reason})
+
+    existing_mode = _psql(f"select mode from public.workbench_runs where run_id='{run_id}'")
+    if existing_mode and existing_mode != local_mode:
+        old_run_id = run_id
+        run_id = str(uuid4())
+        _psql(f"update public.workbench_runs set status='CANCELLED',finished_at=clock_timestamp(),"
+              f"error='{_sql('LIVE submission was not eligible; local prediction saved under a separate run')}' "
+              f"where run_id='{old_run_id}' and status in ('QUEUED','RUNNING')")
+        _insert_run(run_id, day, round_name, local_mode, tasks, symbols)
+        _psql(f"update public.workbench_one_click_jobs set run_id='{run_id}' where job_id='{job_id}'")
+        run = 'NEW:QUEUED'
+    else:
+        run = _insert_run(run_id, day, round_name, local_mode, tasks, symbols)
+    if run.startswith('NEW:'):
+        _run(run_id, day, round_name, local_mode, tasks, symbols)
+    else:
+        state = run.split(':', 1)[1]
+        if state not in {'COMPLETE'}:
+            _psql(f"update public.workbench_runs set status='QUEUED',finished_at=null,error=null,cancel_requested_at=null where run_id='{run_id}'")
+            _run(run_id, day, round_name, local_mode, tasks, symbols)
+    final = next((item for item in read(day, limit=None) if item['run_id'] == run_id), {})
+    attempts = final.get('attempts', [])
+    attempted = len(attempts)
+    passed = sum(item.get('status') == 'PASS' for item in attempts)
+    timing_by_slot = []
+    for item in attempts:
+        slot = item.get('slot') or {}
+        result = item.get('result') or {}
+        timing_by_slot.append({key:result.get(key) for key in (
+            'run_timing_status','temporal_classification','operational_deadline_at')})
+        timing_by_slot[-1].update({key:slot.get(key) for key in ('round','task','symbol')})
+    local_input_read=next((item.get('result',{}).get('local_input_read') for item in attempts
+                           if item.get('result',{}).get('local_input_read')),None)
+    outcome = 'LOCAL_COMPLETE' if attempted and passed == attempted else 'LOCAL_PARTIAL'
+    _update_one_click(job_id, 'LOCAL_READBACK', outcome, {
+        'fetch_job_id':fetch_job_id, 'fetch_status':fetch_row.get('status'),
+        'readiness':readiness_result, 'run_id':run_id, 'execution_mode':local_mode,
+        'attempted':attempted, 'inference_pass':passed, 'timing_by_slot':timing_by_slot,
+        'local_input_read':local_input_read,
+        'delivery_rows':0,
+        'delivery_status':'NOT_ELIGIBLE', 'hosted_delivery':'NOT_SENT',
+        'canonical_submission_eligibility':'NOT_ELIGIBLE',
+        'canonical_submission_reason':reason, 'verified_live_eligible':False})
+
+
 def _run_one_click(job_id):
     try:
         if not _claim('workbench_one_click_jobs','job_id',job_id): return
@@ -546,19 +618,20 @@ def _run_one_click(job_id):
         fetch_row=next((item for item in read_fetch(day,limit=None) if item['job_id']==fetch_id),{})
         if _cancel_requested('workbench_one_click_jobs','job_id',job_id):
             _update_one_click(job_id,'CANCELLED','CANCELLED',{'fetch_job_id':fetch_id,'fetch_status':fetch_row.get('status')});return
-        _update_one_click(job_id,'READINESS',detail={'fetch_job_id':fetch_id,'fetch_status':fetch_row.get('status'),'fetch_progress':fetch_row.get('progress')})
-        readiness_result=({'mode':'LIVE','deferred_to_contract_runtime':True,'verified_live_eligible':False}
-                          if mode == 'LIVE' else readiness(day,round_name,mode,tasks,symbols))
+        readiness_result={'mode':mode,'preflight':'DEFERRED_TO_SLOT_EXECUTION'}
         if _cancel_requested('workbench_one_click_jobs','job_id',job_id):
-            _update_one_click(job_id,'CANCELLED','CANCELLED',{'fetch_job_id':fetch_id,'readiness':readiness_result});return
+            _update_one_click(job_id,'CANCELLED','CANCELLED',{'fetch_job_id':fetch_id});return
         if mode == 'LIVE':
-            from datetime import datetime
-            from zoneinfo import ZoneInfo
-            now = datetime.now(ZoneInfo('Asia/Bangkok'))
-            if now.date().isoformat() != day:
-                raise LiveExecutionBlocked('LIVE execution is restricted to today in Asia/Bangkok')
+            _update_one_click(job_id,'LIVE_ELIGIBILITY',detail={
+                'fetch_job_id':fetch_id,'fetch_status':fetch_row.get('status'),
+                'fetch_progress':fetch_row.get('progress'),'readiness':readiness_result})
             if not _psql("select (mode='LIVE')::text from public.workbench_one_click_jobs where job_id='"+job_id+"'") == 'true':
                 raise LiveExecutionBlocked('LIVE job identity changed')
+            live_block_reason = _live_submission_block_reason(day, round_name, tasks, symbols)
+            if live_block_reason:
+                _run_local_only_one_click(job_id, run_id, day, round_name, tasks, symbols,
+                    reason=live_block_reason, fetch_job_id=fetch_id, fetch_row=fetch_row)
+                return
             run=_insert_run(run_id,day,round_name,'LIVE',tasks,symbols)
             if run.startswith('NEW:'):
                 pass
@@ -566,17 +639,29 @@ def _run_one_click(job_id):
                 state=run.split(':',1)[1]
                 if state not in {'COMPLETE'}:
                     _psql(f"update public.workbench_runs set status='QUEUED',finished_at=null,error=null,cancel_requested_at=null where run_id='{run_id}'")
-            result=_run_live_one_click(job_id,day,round_name,tasks,symbols,sources,fetch_id,run_id)
+            try:
+                result=_run_live_one_click(job_id,day,round_name,tasks,symbols,sources,fetch_id,run_id)
+            except LiveExecutionBlocked as error:
+                if str(error) == 'LIVE job identity changed':
+                    raise
+                _run_local_only_one_click(job_id, run_id, day, round_name, tasks, symbols,
+                    reason=str(error), fetch_job_id=fetch_id, fetch_row=fetch_row)
+                return
             if result.get('status') == 'CANCELLED': return
             _update_one_click(job_id,result['status'],result['status'],{
                 'fetch_job_id':result.get('fetch_job_id',fetch_id),'run_id':run_id,
                 'attempted':result['attempted'],'inference_pass':result['inference_pass'],
                 'degraded':result['degraded'],'blocked':result['blocked'],'delivered':result['delivered'],
                 'delivery_status':result['delivery_status'],'hosted_delivery':result['delivery_status'],
+                'readiness':readiness_result,
+                'execution_mode':'LIVE', 'canonical_submission_eligibility':
+                    'ELIGIBLE' if result['verified_live_eligible'] else 'NOT_VERIFIED',
                 'verified_live_eligible':result['verified_live_eligible'],
                 'slots':result['rows'],'source_mode':'LIVE'})
             return
-        _update_one_click(job_id,'PREDICTION',detail={'fetch_job_id':fetch_id,'readiness':readiness_result,'run_id':run_id})
+        _update_one_click(job_id,'PREDICTION',detail={
+            'fetch_job_id':fetch_id,'readiness':readiness_result,'run_id':run_id,
+            'execution_mode':'HISTORICAL_REPLAY' if mode=='HISTORICAL_REPLAY' else 'LOCAL_PREVIEW'})
         run=_insert_run(run_id,day,round_name,mode,tasks,symbols)
         if run.startswith('NEW:'):
             _run(run_id,day,round_name,mode,tasks,symbols)
@@ -588,11 +673,15 @@ def _run_one_click(job_id):
         delivery_count=_queue_local_deliveries(run_id)
         final=next((item for item in read(day,limit=None) if item['run_id']==run_id),{})
         attempted=len(final.get('attempts',[]));passed=sum(item.get('status')=='PASS' for item in final.get('attempts',[]))
+        local_input_read=next((item.get('result',{}).get('local_input_read')
+                               for item in final.get('attempts',[])
+                               if item.get('result',{}).get('local_input_read')),None)
         from .workbench_delivery import dispatch_job
         delivery_result=dispatch_job(job_id)
         outcome='LOCAL_COMPLETE' if attempted and passed==attempted and fetch_row.get('status')=='COMPLETE' else 'LOCAL_PARTIAL'
         _update_one_click(job_id,'LOCAL_READBACK',outcome,{'fetch_job_id':fetch_id,'fetch_status':fetch_row.get('status'),
             'readiness':readiness_result,'run_id':run_id,'attempted':attempted,'inference_pass':passed,
+            'local_input_read':local_input_read,
             'delivery_rows':delivery_count,'delivery_status':delivery_result.get('status'),
             'hosted_delivery':'NOT_SENT_REQUIRES_SEPARATE_APPROVAL' if not delivery_result.get('hosted_write') else delivery_result.get('status'),
             'verified_live_eligible':False})
@@ -705,8 +794,8 @@ def preview_snapshot(day, round_name, tasks=None, symbols=None, input_policy='RO
         raise ValueError('invalid preview date/round')
     if input_policy not in {'ROUND_AS_OF','LATEST_AVAILABLE'}:
         raise ValueError('invalid input policy')
-    if mode not in {'PREVIEW','HISTORICAL_REPLAY','LIVE'}:
-        raise ValueError('invalid preview mode')
+    if mode not in {'PREVIEW','HISTORICAL_REPLAY'}:
+        raise ValueError('LIVE is a delivery intent; use one-click for a LIVE submission attempt')
     tasks = ['task2','task3'] if tasks is None else tasks
     symbols = ['ADVANC','KBANK'] if symbols is None else symbols
     if not isinstance(tasks,list) or not tasks or len(tasks)!=len(set(tasks)) or set(tasks)-{'task2','task3'}:
@@ -745,11 +834,12 @@ def preview_snapshot(day, round_name, tasks=None, symbols=None, input_policy='RO
     # identity before its first model subprocess, then each slot is saved as it
     # finishes so another slot cannot erase its evidence by failing.
     if check_only:
-        rounds_to_check=selected_rounds
-        rows=[]
-        for selected_round in rounds_to_check:
-            command=_preview_command(day,selected_round,tasks,symbols,input_policy,mode,as_of,readiness=True)
-            rows.extend(_run_preview_command(command,day,selected_round,tasks,symbols))
+        command=_preview_command(day,round_name,tasks,symbols,input_policy,mode,as_of,readiness=True)
+        try:
+            rows=_run_preview_command(command,day,round_name,tasks,symbols)
+        except Exception as error:
+            rows=[_failed_slot(day,selected_round,task,symbol,str(error))
+                  for selected_round in selected_rounds for task in tasks for symbol in symbols]
     else:
         rows=[]
         rounds=sorted({name for name in selected_rounds})
@@ -763,24 +853,32 @@ def preview_snapshot(day, round_name, tasks=None, symbols=None, input_policy='RO
             run_persisted=True
         except Exception as error:
             persistence_errors.append(str(error)[:300])
+        command=_preview_command(day,round_name,tasks,symbols,input_policy,mode,as_of)
+        batch_started=datetime.now(THAI)
+        try:
+            batch_rows=_run_preview_command(command,day,round_name,tasks,symbols)
+            batch_error=None
+        except Exception as error:
+            batch_rows=[_failed_slot(day,selected_round,task,symbol,str(error))
+                        for selected_round in selected_rounds for task in tasks for symbol in symbols]
+            batch_error=str(error)
+        batch_finished=datetime.now(THAI)
         for selected_round in selected_rounds:
-            command=_preview_command(day,selected_round,tasks,symbols,input_policy,mode,as_of)
-            batch_started=datetime.now(THAI)
-            try:
-                batch_rows=_run_preview_command(command,day,selected_round,tasks,symbols)
-                batch_error=None
-            except Exception as error:
-                batch_rows=[_failed_slot(day,selected_round,task,symbol,str(error))
-                            for task in tasks for symbol in symbols]
-                batch_error=str(error)
-            batch_finished=datetime.now(THAI)
             for task in tasks:
                 for symbol in symbols:
-                    attempt_started=batch_started
-                    attempt_finished=batch_finished
                     row=next((item for item in batch_rows if item.get('task')==task and
                               item.get('symbol')==symbol and item.get('round')==selected_round),
                              _failed_slot(day,selected_round,task,symbol,batch_error or 'No diagnostics returned'))
+                    try:
+                        attempt_started=datetime.fromisoformat(
+                            row.get('execution_started_at','').replace('Z','+00:00')).astimezone(THAI)
+                    except (AttributeError,TypeError,ValueError):
+                        attempt_started=batch_started
+                    try:
+                        attempt_finished=datetime.fromisoformat(
+                            row.get('execution_finished_at','').replace('Z','+00:00')).astimezone(THAI)
+                    except (AttributeError,TypeError,ValueError):
+                        attempt_finished=batch_finished
                     deadline=timing[selected_round]['deadline']
                     model_slot=model_slots.get((selected_round,task,symbol))
                     if row.get('temporal_classification'):
@@ -801,9 +899,11 @@ def preview_snapshot(day, round_name, tasks=None, symbols=None, input_policy='RO
                     row.update(run_id=run_id,attempt_id=str(uuid5(UUID(run_id),f'{selected_round}/{task}/{symbol}')),
                         operational_policy_id=local_policy.policy_id,run_started_at=run_started.isoformat(),
                         attempt_started_at=attempt_started.isoformat(),attempt_finished_at=attempt_finished.isoformat(),
-                        operational_deadline_at=deadline.isoformat(),run_timing_status=timing[selected_round]['status'],
+                        operational_deadline_at=deadline.isoformat(),
+                        run_timing_status='ON_TIME' if attempt_started < deadline else 'LATE',
                         execution_mode='HISTORICAL_REPLAY' if mode=='HISTORICAL_REPLAY' else 'LOCAL_PREVIEW',
                         hosted_delivery='NOT_SENT',verified_live_eligible=False)
+                    _annotate_slot_execution(row)
                     rows.append(row)
                     if run_persisted:
                         try:
@@ -901,21 +1001,33 @@ def retry_preview_save(preview_id):
 
 
 def _run_preview_command(command,day,round_name,tasks,symbols):
-    completed=subprocess.run(command,cwd=_ROOT,capture_output=True,text=True,timeout=240)
+    # A complete local MT5 history can span many PostgREST pages. Give one
+    # batched inference enough time to finish; each HTTP page still has its own
+    # short storage timeout and failures are returned per slot by preflight.
+    completed=subprocess.run(command,cwd=_ROOT,capture_output=True,text=True,timeout=600)
     rows={}
     failure=None
+    local_input_read=None
+    selected_rounds=('morning','afternoon') if round_name=='both' else (round_name,)
     for line in completed.stdout.splitlines():
         try: row=json.loads(line)
         except json.JSONDecodeError: continue
         if not isinstance(row,dict): continue
+        if row.get('stage')=='PERSISTED_INPUTS':
+            local_input_read={key:row.get(key) for key in (
+                'mt5_symbols','m1_rows','d1_rows','storage_connect_seconds','mt5_history_read_seconds')}
         if row.get('stage')=='LOCAL_DATA_HANDOFF' and row.get('status')=='BLOCKED':
             failure=row.get('reason')
-        if (row.get('trade_date')==day and row.get('round')==round_name
+        if (row.get('trade_date')==day and row.get('round') in selected_rounds
                 and row.get('task') in tasks and row.get('symbol') in symbols):
-            rows[(row['task'],row['symbol'])]=row
-    return [rows.get((task,symbol)) or _failed_slot(day,round_name,task,symbol,
+            rows[(row['round'],row['task'],row['symbol'])]=row
+    results=[rows.get((selected_round,task,symbol)) or _failed_slot(day,selected_round,task,symbol,
                 failure or completed.stderr[-400:] or 'No diagnostics returned for this slot')
-            for task in tasks for symbol in symbols]
+            for selected_round in selected_rounds for task in tasks for symbol in symbols]
+    if local_input_read:
+        for result in results:
+            result['local_input_read']=local_input_read
+    return results
 
 
 def _failed_slot(day,round_name,task,symbol,reason):
@@ -923,7 +1035,35 @@ def _failed_slot(day,round_name,task,symbol,reason):
     return {'trade_date':day,'round':round_name,'task':task,'symbol':symbol,
             'inference':'BLOCKED','snapshot':'BLOCKED','adapter':'BLOCKED','freshness':'BLOCKED',
             'reason':str(reason)[:400],'execution_started_at':now,'execution_finished_at':now,
-            'readiness':'BLOCKED','verified_live_eligible':False}
+            'readiness':'BLOCKED','input_quality':None,'fallback_used':None,'model_metadata':None,
+            'release_id':None,'snapshot_id':None,'source_provenance':None,'input_diagnostics':[],
+            'execution_error':str(reason)[:400],'verified_live_eligible':False}
+
+
+def _annotate_slot_execution(row):
+    """Persist fallback/model fields without changing adapter output or scoring."""
+    row.setdefault('input_quality', None)
+    row.setdefault('source_provenance', None)
+    row.setdefault('input_diagnostics', [])
+    output = row.get('output') if isinstance(row.get('output'), dict) else {}
+    metadata = output.get('model_metadata') if isinstance(output.get('model_metadata'), dict) else None
+    row.setdefault('model_metadata', metadata)
+    warning = ' '.join(str(value) for value in (
+        output.get('input_warning'), row.get('warning'), row.get('reason')) if value)
+    explicit = metadata.get('fallback_used') if metadata else None
+    if isinstance(explicit, bool):
+        row['fallback_used'] = explicit
+    elif metadata and metadata.get('fallback_reason'):
+        row['fallback_used'] = True
+    elif 'fallback used' in warning.lower() or 'previous approved model used' in warning.lower():
+        row['fallback_used'] = True
+    elif row.get('inference') == 'PASS':
+        row['fallback_used'] = False
+    else:
+        row.setdefault('fallback_used', None)
+    if row.get('inference') not in {'PASS', 'NOT_RUN'}:
+        row.setdefault('execution_error', row.get('reason'))
+    return row
 
 
 def _persist_preview_attempt(run_id,row,mode):
@@ -1215,19 +1355,22 @@ def readiness(day,round_name,mode,tasks,symbols,input_policy='ROUND_AS_OF'):
             or len(tasks)!=len(set(tasks)) or set(tasks)-{'task2','task3'}): raise ValueError('invalid task selection')
     if (not isinstance(symbols,list) or not symbols or not all(isinstance(item,str) for item in symbols)
             or len(symbols)!=len(set(symbols)) or set(symbols)-{'ADVANC','KBANK'}): raise ValueError('invalid symbol selection')
-    results=[]
-    for selected_round in (['morning','afternoon'] if round_name=='both' else [round_name]):
-        for task in tasks:
-            for symbol in symbols:
-                command=[_project_python(),'-m','src.live_fetcher.operations.local_data','preview','--date',day,'--round',selected_round,'--task',task,'--symbol',symbol]
-                if mode=='HISTORICAL_REPLAY': command.append('--historical-replay')
-                else: command.extend(['--input-policy',input_policy])
-                try:
-                    result=_run_preview_command(command,day,selected_round,[task],[symbol])[0]
-                    result['required_inputs']=result.get('required_inputs',[])
-                    result['missing_inputs']=result.get('reason') if result.get('inference')!='PASS' else None
-                    results.append(result)
-                except Exception as error: results.append({'task':task,'symbol':symbol,'round':selected_round,'readiness':'BLOCKED','reason':str(error)[:400]})
+    selected_rounds=['morning','afternoon'] if round_name=='both' else [round_name]
+    command=_preview_command(day,round_name,tasks,symbols,input_policy,mode,
+                             datetime.now(THAI).isoformat(),readiness=True)
+    try:
+        results=_run_preview_command(command,day,round_name,tasks,symbols)
+    except Exception as error:
+        results=[_failed_slot(day,selected_round,task,symbol,str(error))
+                 for selected_round in selected_rounds for task in tasks for symbol in symbols]
+    for result in results:
+        result['required_inputs']=result.get('required_inputs',[])
+        diagnostics=result.get('input_diagnostics',[])
+        result['readiness']=result.get('readiness') or (
+            'BLOCKED' if result.get('inference')!='NOT_RUN' else
+            'DEGRADED' if result.get('input_quality')=='DEGRADED' else 'GOOD')
+        result['missing_inputs']=[item for item in diagnostics if item.get('status')!='READY'] or (
+            result.get('reason') if result['readiness']=='BLOCKED' else None)
     return {'trade_date':day,'mode':mode,'slots':results,'counts':{key:sum(row.get('readiness')==key for row in results) for key in ('GOOD','DEGRADED','BLOCKED')},'verified_live_eligible':False}
 
 
@@ -1258,40 +1401,69 @@ def _run(run_id, day, round_name, mode, tasks, symbols):
         persistence_errors=[]
         rounds = ['morning','afternoon'] if round_name == 'both' else [round_name]
         for selected_round in rounds:
-          for task in tasks:
-            for symbol in symbols:
+            if _cancel_requested('workbench_runs','run_id',run_id):
+                cancelled=True
+                break
+            pending=[(task,symbol) for task in tasks for symbol in symbols
+                     if (selected_round,task,symbol) not in completed]
+            if not pending:
+                continue
+            batch_started=datetime.now(THAI)
+            batch_rows=[]
+            batch_error=None
+            try:
+                # Normal runs prepare the selected slots together so shared input
+                # history is loaded once for this round. Recovery keeps the old
+                # per-slot execution behavior for already-partially-saved runs.
+                if len(pending)==len(tasks)*len(symbols):
+                    command=_preview_command(day,selected_round,tasks,symbols,'ROUND_AS_OF',mode,
+                                             datetime.now(THAI).isoformat())
+                    batch_rows=_run_preview_command(command,day,selected_round,tasks,symbols)
+                else:
+                    for task,symbol in pending:
+                        command=_preview_command(day,selected_round,[task],[symbol],'ROUND_AS_OF',mode,
+                                                 datetime.now(THAI).isoformat())
+                        batch_rows.extend(_run_preview_command(command,day,selected_round,[task],[symbol]))
+            except Exception as error:
+                batch_error=str(error)
+            batch_finished=datetime.now(THAI)
+            for task,symbol in pending:
                 key=(selected_round,task,symbol)
-                if key in completed: continue
-                if _cancel_requested('workbench_runs','run_id',run_id):
-                    cancelled=True
-                    break
-                attempt_started=datetime.now(THAI)
-                attempt_id=str(uuid5(UUID(run_id),f'{selected_round}/{task}/{symbol}'))
+                row=next((item for item in batch_rows if item.get('round')==selected_round
+                          and item.get('task')==task and item.get('symbol')==symbol),
+                         _failed_slot(day,selected_round,task,symbol,
+                                      batch_error or 'No diagnostics returned for this slot'))
                 try:
-                    command=[_project_python(),'-m','src.live_fetcher.operations.local_data','preview',
-                             '--date',day,'--round',selected_round,'--task',task,'--symbol',symbol]
-                    if mode == 'HISTORICAL_REPLAY': command.append('--historical-replay')
-                    output=_run_preview_command(command,day,selected_round,[task],[symbol])[0]
-                except Exception as error:
-                    output=_failed_slot(day,selected_round,task,symbol,str(error))
-                attempt_finished=datetime.now(THAI)
+                    attempt_started=datetime.fromisoformat(
+                        row.get('execution_started_at','').replace('Z','+00:00')).astimezone(THAI)
+                except (AttributeError,TypeError,ValueError):
+                    attempt_started=batch_started
+                try:
+                    attempt_finished=datetime.fromisoformat(
+                        row.get('execution_finished_at','').replace('Z','+00:00')).astimezone(THAI)
+                except (AttributeError,TypeError,ValueError):
+                    attempt_finished=batch_finished
+                attempt_id=str(uuid5(UUID(run_id),f'{selected_round}/{task}/{symbol}'))
                 deadline=local_policy.deadline_at(date.fromisoformat(day),selected_round)
                 model_slot=model_slots.get(key)
-                output.update(run_id=run_id,attempt_id=attempt_id,operational_policy_id=local_policy.policy_id,
+                row.update(run_id=run_id,attempt_id=attempt_id,operational_policy_id=local_policy.policy_id,
                     run_started_at=run_started.isoformat(),attempt_started_at=attempt_started.isoformat(),
                     attempt_finished_at=attempt_finished.isoformat(),operational_deadline_at=deadline.isoformat(),
-                    run_timing_status='ON_TIME' if run_started<deadline else 'LATE',
+                    run_timing_status='ON_TIME' if attempt_started<deadline else 'LATE',
                     execution_mode='HISTORICAL_REPLAY' if mode=='HISTORICAL_REPLAY' else 'LOCAL_PREVIEW',
                     verified_live_eligible=False,hosted_delivery='NOT_SENT')
-                if mode=='HISTORICAL_REPLAY': output['temporal_classification']='RETROSPECTIVE'
+                if mode=='HISTORICAL_REPLAY': row['temporal_classification']='RETROSPECTIVE'
                 elif model_slot and attempt_started>=deadline:
-                    output['temporal_classification']='LATE_ROUND_AS_OF'
+                    row['temporal_classification']='LATE_ROUND_AS_OF'
+                _annotate_slot_execution(row)
                 try:
-                    _persist_preview_attempt(run_id,output,mode)
+                    _persist_preview_attempt(run_id,row,mode)
                     completed.add(key)
                 except Exception as error:
                     persistence_errors.append(str(error)[:300])
-            if cancelled: break
+            if _cancel_requested('workbench_runs','run_id',run_id):
+                cancelled=True
+                break
         final_status='CANCELLED' if cancelled or _cancel_requested('workbench_runs','run_id',run_id) else 'FAILED' if persistence_errors else 'COMPLETE'
         error_text=_sql('; '.join(persistence_errors)[:500]) if persistence_errors else ''
         _psql(f"update public.workbench_runs set status='{final_status}',finished_at=clock_timestamp(),error='{error_text}' where run_id='{run_id}'")

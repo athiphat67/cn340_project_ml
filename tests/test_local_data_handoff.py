@@ -33,7 +33,8 @@ def test_stored_preview_uses_database_inputs_and_never_fetches_mt5(monkeypatch):
         return [{'inference': 'PASS', 'input_quality': 'DEGRADED'}]
     monkeypatch.setattr(local_data.pipeline, 'preflight', preflight)
     assert local_data.preview(date(2026, 11, 9), 'both', historical_replay=True) == 0
-    assert emitted[0]['network_fetch'] is False
+    persisted = next(item for item in emitted if item.get('stage') == 'PERSISTED_INPUTS')
+    assert persisted['network_fetch'] is False
     assert emitted[-1]['readiness'] == 'DEGRADED'
 
 

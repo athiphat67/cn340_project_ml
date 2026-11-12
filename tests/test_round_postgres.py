@@ -53,13 +53,23 @@ def pg():
     def rpc(name, payload, role="service_role"):
         assert name in {"record_prediction_round_attempt", "record_prediction_round_outcome"}
         literal = json.dumps(payload).replace("'", "''")
-        return json.loads(sql(f"select public.{name}('{literal}'::jsonb)", role))
+        owned_name = name + "_owned"
+        return json.loads(sql(
+            f"select public.{owned_name}('{literal}'::jsonb,'{owner_id}'::uuid,{fence})", role,
+        ))
     try:
         sql("create role anon; create role authenticated; create role service_role;")
         migrations = sorted((ROOT / "supabase/migrations").glob("0*.sql"))
         assert len(migrations) >= 16
         for path in migrations:
             command(base + ["-f", str(path)])
+        owner_id = str(uuid4())
+        lease = json.loads(sql(
+            f"select public.acquire_prediction_execution_lease('{owner_id}'::uuid,90)",
+            "service_role",
+        ))
+        assert lease["acquired"] is True
+        fence = lease["fence"]
         yield sql, rpc
     finally:
         command([str(binary / "pg_ctl"), "-D", str(data), "-m", "immediate", "-w", "stop"])
@@ -148,6 +158,9 @@ def test_role_permissions(pg, role):
         with pytest.raises(subprocess.CalledProcessError): sql(f"select * from {table}", role)
         with pytest.raises(subprocess.CalledProcessError): sql(f"delete from {table}", "service_role")
     with pytest.raises(subprocess.CalledProcessError): rpc("record_prediction_round_attempt", request(), role)
+    literal = json.dumps(request()).replace("'", "''")
+    with pytest.raises(subprocess.CalledProcessError):
+        sql(f"select public.record_prediction_round_attempt('{literal}'::jsonb)", "service_role")
     assert sql("select bool_and(relrowsecurity) from pg_class where relname in ('prediction_round_slots','prediction_round_attempts','prediction_round_outcomes')") == "t"
 
 

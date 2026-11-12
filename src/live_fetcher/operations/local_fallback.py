@@ -191,11 +191,38 @@ def mt5_epoch_watermark(timestamp):
     return int(value.replace(tzinfo=UTC).timestamp())
 
 
-def mt5_records_from_storage(store, *, now, date_from=None, date_to=None):
+def required_mt5_symbols(day, round_name, tasks=None, symbols=None):
+    """Return only Pi symbols referenced by the selected active model contracts."""
+    policy = load_round_policy()
+    source_policy = load_source_policy()
+    registry = configure_registry(build_batch_e_registry(policy), policy, source_policy, trade_date=day)
+    selected_tasks = set(tasks) if tasks is not None else {'task2', 'task3'}
+    selected_symbols = set(symbols) if symbols is not None else {'ADVANC', 'KBANK'}
+    required = set()
+    for slot in round_slots_for_date(day, policy=policy):
+        if (round_name not in {'both', slot.round} or slot.task not in selected_tasks
+                or slot.symbol not in selected_symbols):
+            continue
+        ready = registry.resolve(slot, policy)
+        if ready.release is None:
+            continue
+        for requirement in ready.release.inputs:
+            if (requirement.kind == 'bars' and requirement.source == 'pi_securities_mt5'):
+                required.update(requirement.symbols)
+            elif (requirement.kind == 'daily_references'
+                    and requirement.source == 'mt5_1m_derived'):
+                required.update(requirement.symbols)
+    # Keep an unavailable handoff diagnostic path conservative. A missing model
+    # contract must not make its required data disappear from the input report.
+    return tuple(sorted(required or set(MT5_SYMBOLS)))
+
+
+def mt5_records_from_storage(store, *, now, date_from=None, date_to=None, symbols=None):
     """Read persisted M1/D1 revisions for cutoff-safe snapshot selection."""
     start = date_from or (now.astimezone(THAI).date() - timedelta(days=120)).isoformat()
     end = date_to or now.astimezone(THAI).date().isoformat()
-    rows = store.pi_mt5_bars(MT5_SYMBOLS, start, end, intervals=('1m',), include_imputed=False)
+    selected_symbols = tuple(symbols) if symbols is not None else MT5_SYMBOLS
+    rows = store.pi_mt5_bars(selected_symbols, start, end, intervals=('1m',), include_imputed=False)
     daily = store.pi_mt5_bars(('ADVANC', 'KBANK'), start, end,
                               intervals=('1d',), include_imputed=False)
     # Preserve revisions until the snapshot applies its receipt/ingestion cutoff.

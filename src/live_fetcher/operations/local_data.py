@@ -109,8 +109,17 @@ class PrefixProxy(BaseHTTPRequestHandler):
 
 def preview(day, round_name, *, historical_replay=False, task=None, symbol=None,
             input_policy='ROUND_AS_OF', readiness_only=False, as_of=None):
+    storage_started = time.monotonic()
+    pipeline.emit({'stage': 'LOCAL_STORAGE_READ', 'status': 'RUNNING', 'database': 'loopback'})
     local = local_storage()
-    bars, d1 = pipeline.mt5_records_from_storage(local, now=datetime.now(UTC))
+    storage_connected = time.monotonic()
+    selected_tasks = [task] if task else None
+    selected_symbols = [symbol] if symbol else None
+    mt5_symbols = pipeline.required_mt5_symbols(day, round_name, selected_tasks, selected_symbols)
+    pipeline.emit({'stage': 'MT5_HISTORY_READ', 'status': 'RUNNING',
+                   'symbols': mt5_symbols, 'interval': '1m', 'lookback_days': 120})
+    bars, d1 = pipeline.mt5_records_from_storage(local, now=datetime.now(UTC), symbols=mt5_symbols)
+    history_read = time.monotonic()
     if not bars or not d1:
         raise RuntimeError('persisted Pi M1/D1 history is empty')
     class LocalYahooCache:
@@ -126,6 +135,9 @@ def preview(day, round_name, *, historical_replay=False, task=None, symbol=None,
     pipeline.emit({'stage': 'PERSISTED_INPUTS', 'pi_storage': local.base_url,
                    'external_storage': external.base_url, 'external_source': 'yahoo_finance',
                    'm1_rows': len(bars), 'd1_rows': len(d1), 'network_fetch': False,
+                   'mt5_symbols': mt5_symbols,
+                   'storage_connect_seconds': round(storage_connected - storage_started, 3),
+                   'mt5_history_read_seconds': round(history_read - storage_connected, 3),
                    'm1_d1_crosscheck_days': len(pipeline.derive_mt5_daily(bars, d1))})
     results = pipeline.preflight(provider, round_name, day, as_of or datetime.now(pipeline.THAI),
                                  historical_replay=historical_replay, task=task, symbol=symbol,
@@ -135,7 +147,9 @@ def preview(day, round_name, *, historical_replay=False, task=None, symbol=None,
             row['readiness'] = ('BLOCKED' if row['inference'] != 'PASS' else
                                 'DEGRADED' if row.get('input_quality') == 'DEGRADED' else 'GOOD')
         pipeline.emit(row)
-    return 0 if results and all(row['inference'] == 'PASS' for row in results) else 1
+    # A readiness-only command succeeds when it produced diagnostics, even if
+    # those diagnostics warn that inputs are degraded or incomplete.
+    return 0 if results and (readiness_only or all(row['inference'] == 'PASS' for row in results)) else 1
 
 
 def run_live_round(day, round_name, tasks, symbols, *, on_slot=None, defer_delivery=False):
@@ -165,7 +179,8 @@ def run_live_round(day, round_name, tasks, symbols, *, on_slot=None, defer_deliv
         raise RuntimeError('live_delivery_deadline_expired')
 
     local = local_storage()
-    bars, d1 = pipeline.mt5_records_from_storage(local, now=datetime.now(UTC))
+    mt5_symbols = pipeline.required_mt5_symbols(day, round_name, tasks, symbols)
+    bars, d1 = pipeline.mt5_records_from_storage(local, now=datetime.now(UTC), symbols=mt5_symbols)
     if not bars or not d1:
         raise RuntimeError('persisted Pi M1/D1 history is empty')
     source_storage = external_storage()
