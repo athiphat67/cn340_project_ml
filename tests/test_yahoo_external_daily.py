@@ -28,6 +28,52 @@ def test_prepare_validates_hash_and_quarantines_invalid_ohlc(tmp_path):
         prepare(manifest)
 
 
+def test_prepare_quarantines_yahoo_partial_daily_rows_without_aborting_run(tmp_path):
+    entries = []
+    for index, symbol in enumerate(SYMBOLS):
+        path = tmp_path / f'{index}.csv'
+        rows = '2026-11-06,100,101,99,100,0\n'
+        if symbol in {'^N225', '^HSI'}:
+            rows += '2026-11-09,101,102,100,,0\n'
+        path.write_text('Date,Open,High,Low,Close,Volume\n' + rows)
+        entries.append({'symbol': symbol, 'file': path.name, 'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+                        'retrieved_at': '2026-11-10T01:13:00+07:00', 'rows': 2 if symbol in {'^N225', '^HSI'} else 1})
+    manifest = tmp_path / 'manifest.json'
+    manifest.write_text(json.dumps({'source': 'yahoo_finance', 'interval': '1d', 'start': '2026-11-01',
+                                    'end_exclusive': '2026-11-10', 'files': entries}))
+
+    rows, rejected = prepare(manifest)
+
+    assert len(rows) == 7
+    assert rejected == [
+        {'symbol': '^N225', 'trade_date': '2026-11-09', 'reason': 'missing_ohlc'},
+        {'symbol': '^HSI', 'trade_date': '2026-11-09', 'reason': 'missing_ohlc'},
+    ]
+
+
+def test_verify_readback_requires_matching_receipt_hash_and_values():
+    from scripts.import_yahoo_external_daily import verify_readback
+
+    expected = {'symbol': '^GSPC', 'trade_date': '2026-11-06', 'open': 100., 'high': 101.,
+        'low': 99., 'close': 100., 'volume': None, 'source': 'yahoo_finance',
+        'retrieved_at': '2026-11-09T00:00:00+00:00', 'file_sha256': 'a' * 64}
+
+    class Store:
+        rows = []
+
+        def yahoo_external_daily_rows(self, symbols, start, end):
+            assert symbols == SYMBOLS
+            assert (start, end) == ('2026-11-06', '2026-11-06')
+            return self.rows
+
+    store = Store()
+    store.rows = [{**expected, 'retrieved_at': '2026-11-09T00:00:00Z'}]
+    assert verify_readback(store, [expected]) == 1
+    store.rows[0]['close'] = 100.5
+    with pytest.raises(RuntimeError, match='yahoo_external_readback_mismatch:1'):
+        verify_readback(store, [expected])
+
+
 def test_download_symbol_retries_transient_failure_with_bounded_backoff():
     class YF:
         def __init__(self):

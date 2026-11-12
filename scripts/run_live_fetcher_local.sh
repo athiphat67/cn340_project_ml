@@ -4,41 +4,43 @@ set -eu
 repo_root=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 cd "$repo_root"
 
-env_file=${LIVE_FETCHER_ENV_FILE:-.env.local}
-if [ -z "${LIVE_FETCHER_ENV_FILE:-}" ] && [ ! -f "$env_file" ]; then
-    env_file=.env
-fi
-if [ -f "$env_file" ]; then
-    case "$env_file" in
-        /*) ;;
-        *) env_file="./$env_file" ;;
-    esac
-    set -a
-    # shellcheck disable=SC1090
-    . "$env_file"
-    set +a
-fi
-
-missing=""
-for name in SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY; do
-    eval "value=\${$name-}"
-    if [ -z "$value" ]; then
-        missing="$missing $name"
-    fi
-done
-if [ -n "$missing" ]; then
-    echo "Missing local environment variables:$missing" >&2
-    echo "Put them in .env.local or .env, or export them before running this script." >&2
+python=${CN340_PYTHON:-.venv/bin/python}
+if [ ! -x "$python" ]; then
+    echo "Project Python 3.11 environment not found at $python. Create .venv and install repository requirements first." >&2
     exit 1
 fi
+"$python" -c 'import sys; assert sys.version_info[:2] == (3, 11), sys.version' || {
+    echo "The local workbench requires the repository Python 3.11 environment." >&2
+    exit 1
+}
+
+# This launcher always targets the isolated loopback database. It never loads
+# .env/.env.local, so hosted credentials cannot redirect local workbench writes.
+export CN340_LOCAL_SUPABASE_URL=${CN340_LOCAL_SUPABASE_URL:-http://127.0.0.1:55441}
+export CN340_LOCAL_WORKBENCH=1
+unset CN340_LOCAL_SUPABASE_SERVICE_ROLE_KEY SUPABASE_SERVICE_ROLE_KEY
+export SUPABASE_URL=$CN340_LOCAL_SUPABASE_URL
+if ! lsof -nP -iTCP:55441 -sTCP:LISTEN >/dev/null 2>&1; then
+    "$python" -m src.live_fetcher.operations.local_data serve &
+    proxy_pid=$!
+    trap 'kill "$proxy_pid" 2>/dev/null || true' EXIT
+fi
+"$python" -m src.live_fetcher.operations.local_data start
 
 if [ ! -s .live_fetcher_secret ]; then
     umask 077
-    python3.11 -c 'import secrets; print(secrets.token_urlsafe(32))' > .live_fetcher_secret
+    "$python" -c 'import secrets; print(secrets.token_urlsafe(32))' > .live_fetcher_secret
 fi
 export FETCH_ENDPOINT_SECRET=$(tr -d '\r\n' < .live_fetcher_secret)
 export PORT=${PORT:-7860}
 
+if lsof -nP -iTCP:"$PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo "Port $PORT is already in use. Existing listener:"
+    lsof -nP -iTCP:"$PORT" -sTCP:LISTEN
+    echo "If this is the dashboard, open http://127.0.0.1:${PORT}. Stop only the process you recognize before restarting."
+    exit 1
+fi
+
 echo "Starting local Settrade dashboard API on http://127.0.0.1:${PORT}"
-echo "Run scripts/fetch_local.sh morning or afternoon in another terminal to collect snapshots."
-exec python3.11 -m src.live_fetcher.operations.server
+echo "Local workbench database: $CN340_LOCAL_SUPABASE_URL"
+exec "$python" -m src.live_fetcher.operations.server

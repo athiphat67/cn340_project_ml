@@ -114,6 +114,7 @@ def _column_map(header: list[str]) -> dict[str, int] | None:
 def validate_visible_tables(
     tables: list[list[list[str]]], *, symbol: str, start_date: date, end_date: date,
     retrieved_at: datetime | None = None, page_size: int | None = None,
+    expected_latest_date: date | None = None,
 ) -> list[dict[str, Any]]:
     """Extract bounded rows from the rendered public history table, never hidden data."""
     _validate_request(symbol, start_date, end_date)
@@ -168,6 +169,15 @@ def validate_visible_tables(
         })
     if not rows:
         raise ValueError("SET history page has no rows in the requested date range")
+    if expected_latest_date is not None:
+        if not start_date <= expected_latest_date <= end_date:
+            raise ValueError("expected latest SET date must be inside the requested range")
+        newest = max(date.fromisoformat(row["trade_date"]) for row in rows)
+        if newest < expected_latest_date:
+            raise ValueError(
+                f"partial coverage: newest visible SET row is {newest.isoformat()}, "
+                f"before expected latest trading date {expected_latest_date.isoformat()}"
+            )
     if page_size is not None:
         page_dates = []
         for cells in table[1:]:
@@ -203,6 +213,7 @@ def fetch_public_history(
     symbol: str, start_date: date, end_date: date, *,
     browser_factory: BrowserFactory | None = None,
     retrieved_at: datetime | None = None,
+    expected_latest_date: date | None = None,
 ) -> list[dict[str, Any]]:
     """Read one visible table page from SET's public historical-trading page."""
     _validate_request(symbol, start_date, end_date)
@@ -216,17 +227,17 @@ def fetch_public_history(
             browser = playwright.chromium.launch(headless=True)
             try:
                 page = browser.new_page(locale="en-US")
-                return _fetch_page(page, symbol, start_date, end_date, retrieved_at)
+                return _fetch_page(page, symbol, start_date, end_date, retrieved_at, expected_latest_date)
             finally:
                 browser.close()
         finally:
             playwright.stop()
     page = browser_factory()
-    return _fetch_page(page, symbol, start_date, end_date, retrieved_at)
+    return _fetch_page(page, symbol, start_date, end_date, retrieved_at, expected_latest_date)
 
 
 def _fetch_page(page, symbol: str, start_date: date, end_date: date,
-                retrieved_at: datetime | None) -> list[dict[str, Any]]:
+                retrieved_at: datetime | None, expected_latest_date: date | None = None) -> list[dict[str, Any]]:
     response = page.goto(PAGE_URL.format(symbol=symbol), wait_until="domcontentloaded", timeout=PAGE_TIMEOUT_MS)
     status = response.status if response is not None else None
     if status in {403, 429}:
@@ -280,7 +291,7 @@ def _fetch_page(page, symbol: str, start_date: date, end_date: date,
     tables = _visible_table_rows(page)
     return validate_visible_tables(
         tables, symbol=symbol, start_date=start_date, end_date=end_date,
-        retrieved_at=retrieved_at, page_size=50,
+        retrieved_at=retrieved_at, page_size=50, expected_latest_date=expected_latest_date,
     )
 
 

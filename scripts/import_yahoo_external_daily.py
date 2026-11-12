@@ -87,12 +87,25 @@ def prepare(manifest):
         if len(data) != item['rows'] or not data:
             raise ValueError('file count mismatch')
         for raw in data:
-            day = date.fromisoformat(raw['Date']).isoformat()
+            try:
+                day = date.fromisoformat(raw['Date']).isoformat()
+            except (TypeError, ValueError):
+                rejected.append({'symbol': item['symbol'], 'trade_date': raw.get('Date', ''),
+                                 'reason': 'invalid_date'})
+                continue
             if not payload['start'] <= day < payload['end_exclusive'] or (item['symbol'], day) in seen:
                 raise ValueError('duplicate or out-of-range date')
             seen.add((item['symbol'], day))
-            values = {key: float(raw[key.title()]) for key in ('open','high','low','close')}
-            vol = float(raw['Volume']) if raw.get('Volume') else None
+            try:
+                values = {key: float(raw[key.title()]) for key in ('open','high','low','close')}
+            except (KeyError, TypeError, ValueError, OverflowError):
+                rejected.append({'symbol': item['symbol'], 'trade_date': day, 'reason': 'missing_ohlc'})
+                continue
+            try:
+                vol = float(raw['Volume']) if raw.get('Volume') else None
+            except (TypeError, ValueError, OverflowError):
+                rejected.append({'symbol': item['symbol'], 'trade_date': day, 'reason': 'invalid_volume'})
+                continue
             if (not all(math.isfinite(x) and x > 0 for x in values.values())
                     or values['high'] < max(values.values()) or values['low'] > min(values.values())
                     or (vol is not None and (not math.isfinite(vol) or vol < 0))):
@@ -102,6 +115,36 @@ def prepare(manifest):
                          'source': 'yahoo_finance', 'retrieved_at': item['retrieved_at'],
                          'file_sha256': item['sha256']})
     return rows, rejected
+
+
+def verify_readback(store, rows):
+    """Confirm every appended receipt can be read back with identical data and provenance."""
+    if not rows:
+        return 0
+    start = min(row['trade_date'] for row in rows)
+    end = max(row['trade_date'] for row in rows)
+    readback = store.yahoo_external_daily_rows(SYMBOLS, start, end)
+    def receipt(row):
+        stamp = datetime.fromisoformat(row['retrieved_at'].replace('Z', '+00:00'))
+        return row['symbol'], row['trade_date'], stamp.astimezone(timezone.utc)
+    by_receipt = {receipt(row): row for row in readback}
+    missing = []
+    for expected in rows:
+        actual = by_receipt.get(receipt(expected))
+        if actual is None or actual.get('file_sha256') != expected['file_sha256']:
+            missing.append(expected)
+            continue
+        fields = ('open', 'high', 'low', 'close')
+        if (actual.get('source') != expected['source']
+                or any(not math.isclose(float(actual[name]), float(expected[name]), rel_tol=0, abs_tol=1e-9)
+                       for name in fields)
+                or (actual.get('volume') is None) != (expected['volume'] is None)
+                or (expected['volume'] is not None and not math.isclose(
+                    float(actual['volume']), float(expected['volume']), rel_tol=0, abs_tol=1e-9))):
+            missing.append(expected)
+    if missing:
+        raise RuntimeError(f'yahoo_external_readback_mismatch:{len(missing)}')
+    return len(rows)
 
 
 def main():
@@ -126,9 +169,13 @@ def main():
         for i in range(0, len(rows), 250):
             store._request('POST', 'yahoo_external_daily', query=[('on_conflict','symbol,trade_date,retrieved_at')],
                            rows=rows[i:i+250], prefer='resolution=ignore-duplicates,return=minimal')
+        readback_rows = verify_readback(store, rows)
+    else:
+        readback_rows = None
     print(json.dumps({'mode':'apply' if args.apply else 'dry_run', 'rows':len(rows),
                       'rejected':rejected, 'missing_symbols':sorted(set(SYMBOLS)-{item['symbol'] for item in manifest_data['files']}),
                       'failures':manifest_data.get('failures', []),
+                      'readback_rows':readback_rows,
                       'by_symbol':{s:sum(r['symbol']==s for r in rows) for s in SYMBOLS}}))
 
 

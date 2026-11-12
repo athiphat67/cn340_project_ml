@@ -1,0 +1,4 @@
+# Windows CPython 3.11 inside the existing MetaTrader 5 Wine prefix.
+MetaTrader5==5.0.6231
+numpy==1.26.4
+tzdata==2026.6

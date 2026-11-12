@@ -269,6 +269,18 @@ class SetDailyHistoryTests(unittest.TestCase):
             validate_visible_tables([late], symbol="ADVANC", start_date=date(2026, 10, 1),
                                     end_date=date(2026, 10, 31), page_size=50)
 
+    def test_coverage_guard_rejects_stale_newest_row(self):
+        stale = full_page_table(start=date(2026, 9, 20), count=50)
+        with self.assertRaisesRegex(ValueError, "before expected latest trading date 2026-11-09"):
+            validate_visible_tables([stale], symbol="ADVANC", start_date=date(2026, 10, 10),
+                end_date=date(2026, 11, 9), page_size=50, expected_latest_date=date(2026, 11, 9))
+
+    def test_expected_latest_date_must_be_inside_requested_range(self):
+        with self.assertRaisesRegex(ValueError, "inside the requested range"):
+            validate_visible_tables([full_page_table()], symbol="ADVANC",
+                start_date=date(2026, 10, 1), end_date=date(2026, 10, 31),
+                expected_latest_date=date(2026, 11, 2))
+
     def test_default_window_is_31_calendar_days_inclusive(self):
         start, end = default_window(date(2026, 10, 31))
         self.assertEqual((end - start).days, 30)
