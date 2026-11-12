@@ -1,7 +1,7 @@
 """Inspect candidate actuals without approving or writing canonical outcomes."""
 from __future__ import annotations
 
-from datetime import datetime, time
+from datetime import datetime, time, timedelta
 
 from ..prediction.prediction_schedule import THAI, load_round_policy, round_slots_for_date
 from ..dashboard.round_evaluation import build_round_outcome
@@ -39,6 +39,7 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
         actual = None
         preliminary = False
         finality_evidence = None
+        afternoon_m1_fallback = False
         if slot.round == 'morning':
             actual = next((r for r in candidates if datetime.fromisoformat(r['event_end']) == end
                            and datetime.fromisoformat(r['received_at']) > end), None)
@@ -62,30 +63,24 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
             actual = max(actuals, key=lambda r: (datetime.fromisoformat(r['received_at']).astimezone(THAI),
                 datetime.fromisoformat(r.get('ingested_at', r['received_at'])).astimezone(THAI)), default=None)
             if actual is None:
-                verified = next((r for r in d1_crosschecked_daily if r['symbol'] == slot.symbol
-                    and r['trade_date'] == day.isoformat() and r['source'] == 'mt5_1m_derived'), None)
-                finality_at = datetime.combine(day, time(16, 40), tzinfo=THAI)
-                verified_event_end = (datetime.fromisoformat(verified['event_end']).astimezone(THAI)
-                                      if verified and verified.get('event_end') else None)
-                verified_receipt = (datetime.fromisoformat(verified['received_at']).astimezone(THAI)
-                                    if verified and verified.get('received_at') else None)
-                if (verified_event_end is not None and verified_event_end >= end and verified_receipt is not None
-                        and verified_receipt > finality_at and now > finality_at):
-                    if not isinstance(verified.get('fields'), dict) or 'close' not in verified['fields']:
-                        verified = None
-                if verified is not None and verified_event_end is not None and verified_event_end >= end and verified_receipt is not None \
-                        and verified_receipt > finality_at and now > finality_at:
-                    actual = {'symbol': slot.symbol, 'trade_date': day.isoformat(), 'source': 'mt5_1m_derived',
-                        'received_at': verified['received_at'], 'content_hash': verified['content_hash'],
-                        'fields': verified['fields']}
-                    preliminary = True
-                    finality_evidence = {'source': verified['source'], 'received_at': verified['received_at'],
-                                         'content_hash': verified['content_hash'], 'event_end': verified['event_end']}
+                # SET's daily close remains authoritative; use the accepted late-session
+                # minute provisionally while that row is pending.
+                bar_start = datetime.combine(day, time(16, 35), tzinfo=THAI)
+                bar_end = bar_start + timedelta(minutes=1)
+                actual = next((r for r in candidates
+                    if datetime.fromisoformat(r['event_start']).astimezone(THAI) == bar_start
+                    and datetime.fromisoformat(r['event_end']).astimezone(THAI) == bar_end
+                    and datetime.fromisoformat(r['received_at']).astimezone(THAI) >= bar_end
+                    and datetime.fromisoformat(r['received_at']).astimezone(THAI) <= now), None)
+                preliminary = actual is not None
+                afternoon_m1_fallback = actual is not None
         if actual is None:
             results.append(result)
             continue
         result.update(actual_value=actual['fields']['close'], actual_source=actual['source'],
                       actual_received_at=actual['received_at'], actual_hash=actual['content_hash'])
+        if afternoon_m1_fallback:
+            result.update(actual_event_start=actual['event_start'], actual_event_end=actual['event_end'])
         ref = None
         reference_coverage = None
         if slot.task == 'task2':
@@ -119,6 +114,8 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
                 provenance={'source': actual['source'], 'received_at': actual['received_at'],
                     'content_hash': actual['content_hash'], 'finality': 'provisional',
                     'actual_approved': False, 'policy_version': policy.contract_version,
+                    **({'actual_event_start': actual['event_start'], 'actual_event_end': actual['event_end']}
+                       if afternoon_m1_fallback else {}),
                     'reference_coverage': reference_coverage})
             if slot.task == 'task2':
                 result['provenance'].update(reference_approved=True, reference_source=ref['source'],
@@ -126,6 +123,7 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
                     reference_bar_start=ref['event_start'], reference_field='open')
             result['evidence'] = {key: result[key] for key in (
                 'actual_value', 'actual_source', 'actual_received_at', 'actual_hash',
+                'actual_event_start', 'actual_event_end',
                 'reference_value', 'reference_start', 'reference_source', 'reference_received_at', 'reference_hash',
                 'reference_coverage', 'provenance') if key in result}
             results.append(result)

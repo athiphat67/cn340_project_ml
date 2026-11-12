@@ -86,25 +86,44 @@ def test_official_same_day_set_close_supersedes_mt5_preliminary():
         content_hash='c'*64, fields={'close': 100.})
     official = dict(symbol='ADVANC', trade_date='2026-11-09', source='set_web_daily',
         received_at='2026-11-09T17:00:00+07:00', content_hash='b'*64, fields={'close': 101.})
-    rows = preview_outcomes([bar('13:55', '13:56')], [official], date(2026, 11, 9),
+    rows = preview_outcomes([bar('13:55', '13:56'), bar('16:35', '16:36', close=103.)], [official], date(2026, 11, 9),
         datetime(2026, 11, 9, 17, 30, tzinfo=THAI), d1_crosschecked_daily=[d1])
     target = next(r for r in rows if r['task'] == 'task3' and r['symbol'] == 'ADVANC' and r['round'] == 'afternoon')
     assert target['status'] == 'READY' and target['actual_source'] == 'set_web_daily'
     assert target['actual_value'] == 101 and target['outcome']['provenance']['finality'] == 'final'
 
 
-def test_afternoon_mt5_d1_crosscheck_is_preliminary_when_last_bar_ends_after_close_cutoff():
-    bars = [bar('13:54', '13:55', opening=100., close=100.),
-            bar('13:55', '13:56', opening=101., close=101.),
-            bar('16:35', '16:36', opening=102., close=103.)]
-    proof = dict(symbol='ADVANC', trade_date='2026-11-09', source='mt5_1m_derived',
-        event_end='2026-11-09T16:36:00+07:00', received_at='2026-11-09T17:04:00+07:00',
-        content_hash='c'*64, fields={'open': 99., 'high': 103., 'low': 99., 'close': 103., 'volume': 300.})
-    rows = preview_outcomes(bars, [], date(2026, 11, 9), datetime(2026, 11, 9, 18, tzinfo=THAI),
-                            d1_crosschecked_daily=[proof])
+def test_afternoon_mt5_1635_bar_is_preliminary_without_d1_crosscheck():
+    reference = {**bar('13:55', '13:56', opening=101., close=101.),
+        'received_at': '2026-11-09T13:57:00+07:00'}
+    early_revision = {**bar('16:35', '16:36', opening=102., close=102.),
+        'received_at': '2026-11-09T17:00:00+07:00', 'content_hash': 'b'*64}
+    final_revision = {**bar('16:35', '16:36', opening=102., close=103.),
+        'received_at': '2026-11-09T17:04:00+07:00', 'content_hash': 'd'*64}
+    rows = preview_outcomes([bar('13:54', '13:55', opening=100., close=100.), reference,
+        early_revision, final_revision], [], date(2026, 11, 9), datetime(2026, 11, 9, 18, tzinfo=THAI))
     afternoon = [row for row in rows if row['round'] == 'afternoon' and row['symbol'] == 'ADVANC']
     assert all(row['status'] == 'PRELIMINARY' for row in afternoon)
-    assert all(row['actual_value'] == 103. and row['evidence']['provenance']['finality'] == 'provisional'
+    assert all(row['actual_value'] == 103. and row['actual_source'] == 'pi_securities_mt5' for row in afternoon)
+    assert all(row['actual_hash'] == 'd'*64 for row in afternoon)
+    assert all(row['actual_event_start'] == '2026-11-09T16:35:00+07:00'
+               and row['actual_event_end'] == '2026-11-09T16:36:00+07:00' for row in afternoon)
+    assert all(row['evidence']['provenance']['finality'] == 'provisional'
+               and row['evidence']['provenance']['actual_event_end'] == '2026-11-09T16:36:00+07:00'
+               for row in afternoon)
+    task2 = next(row for row in afternoon if row['task'] == 'task2')
+    assert task2['reference_value'] == 101. and task2['actual_value'] > task2['reference_value']
+
+
+def test_afternoon_requires_the_exact_1635_m1_bar():
+    rows = preview_outcomes([bar('13:54', '13:55'), bar('13:55', '13:56'),
+        bar('16:34', '16:35'), bar('16:36', '16:37')], [], date(2026, 11, 9),
+        datetime(2026, 11, 9, 18, tzinfo=THAI), d1_crosschecked_daily=[dict(
+            symbol='ADVANC', trade_date='2026-11-09', source='mt5_1m_derived',
+            event_end='2026-11-09T16:36:00+07:00', received_at='2026-11-09T17:04:00+07:00',
+            content_hash='c'*64, fields={'close': 999.})])
+    afternoon = [row for row in rows if row['round'] == 'afternoon' and row['symbol'] == 'ADVANC']
+    assert all(row['status'] == 'BLOCKED' and row['reason'] == 'actual_not_available'
                for row in afternoon)
 
 

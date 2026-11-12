@@ -79,11 +79,11 @@ class SetDailyOutcomeTests(unittest.TestCase):
 
     def test_close_is_kept_but_task2_predecessor_stays_null_when_session_is_missing(self):
         rows = [
-            history("2026-10-14", "100", "2026-10-17T00:20:00+00:00"),
-            history("2026-10-16", "103", "2026-10-17T00:20:00+00:00"),
+            history("2026-10-12", "100", "2026-10-17T00:20:00+00:00"),
+            history("2026-10-15", "103", "2026-10-17T00:20:00+00:00"),
         ]
         outcomes, skipped = _outcomes_for_symbol(
-            rows, symbol="ADVANC", start_date=date(2026, 10, 16), end_date=date(2026, 10, 16),
+            rows, symbol="ADVANC", start_date=date(2026, 10, 15), end_date=date(2026, 10, 15),
             fetched_at=self.checked, calendar=self.calendar,
         )
         self.assertEqual(len(outcomes), 1)
@@ -104,18 +104,18 @@ class SetDailyOutcomeTests(unittest.TestCase):
         def fetch(symbol, start_date, end_date, **kwargs):
             calls.append((symbol, start_date, end_date))
             day = start_date.isoformat()
-            if day == "2026-10-15":
+            if day == "2026-10-14":
                 return [history(day, "100", self.checked.isoformat())]
-            return [history("2026-10-16", "101", self.checked.isoformat())]
+            return [history("2026-10-15", "101", self.checked.isoformat())]
 
         with patch("src.live_fetcher.market_data.set_daily_outcomes.fetch_public_history", side_effect=fetch):
             reports = import_set_daily_outcomes(
-                None, ("ADVANC",), date(2026, 10, 16), date(2026, 10, 16),
+                None, ("ADVANC",), date(2026, 10, 15), date(2026, 10, 15),
                 dry_run=True, fetched_at=self.checked, calendar=self.calendar,
             )
         self.assertEqual(calls, [
-            ("ADVANC", date(2026, 10, 16), date(2026, 10, 16)),
             ("ADVANC", date(2026, 10, 15), date(2026, 10, 15)),
+            ("ADVANC", date(2026, 10, 14), date(2026, 10, 14)),
         ])
         self.assertEqual(reports[0]["eligible_outcomes"], 1)
         self.assertEqual(reports[0]["preview"][0]["previous_close"], "100")
