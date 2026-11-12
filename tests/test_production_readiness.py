@@ -200,6 +200,7 @@ class ProductionReadinessTests(unittest.TestCase):
         api_requirements = set(requirements("api/requirements.txt"))
         self.assertEqual(api_requirements, {
             "numpy==2.4.6", "scikit-learn==1.9.0", "joblib==1.5.3", "PyYAML==6.0.3",
+            "openpyxl==3.1.5",
         })
         self.assertLessEqual(api_requirements, set(requirements("requirements.txt")))
 
@@ -388,7 +389,7 @@ for path in (deployment.BUNDLE, deployment.BASELINE):
             ], cwd=root, capture_output=True, text=True, check=False)
             self.assertEqual(completed.returncode, 0, completed.stderr)
 
-    def test_local_wrapper_loads_existing_env_when_env_local_is_absent(self):
+    def test_local_wrapper_ignores_hosted_env_and_uses_local_target(self):
         with tempfile.TemporaryDirectory(prefix="cn340-wrapper-") as directory:
             root = Path(directory)
             (root / "scripts").mkdir()
@@ -398,11 +399,29 @@ for path in (deployment.BUNDLE, deployment.BASELINE):
             (root / ".env").write_text("OANOR_SET_API_KEY=fixture-only\nSUPABASE_URL=https://example.invalid\nSUPABASE_SERVICE_ROLE_KEY=fixture-only\n")
             (root / ".live_fetcher_secret").write_text("fixture-only\n")
             interpreter = root / "bin/python3.11"
-            interpreter.write_text('#!/bin/sh\n[ "$OANOR_SET_API_KEY" = fixture-only ] && [ "$SUPABASE_URL" = https://example.invalid ] && [ "$SUPABASE_SERVICE_ROLE_KEY" = fixture-only ]\n')
+            interpreter.write_text('''#!/bin/sh
+if [ "$1" = "-c" ]; then
+    case "$2" in *sys.version_info*) exit 0 ;; esac
+fi
+[ "$CN340_LOCAL_WORKBENCH" = 1 ] &&
+[ "$CN340_LOCAL_SUPABASE_URL" = http://127.0.0.1:55441 ] &&
+[ "$SUPABASE_URL" = http://127.0.0.1:55441 ] &&
+[ -z "${SUPABASE_SERVICE_ROLE_KEY:-}" ] &&
+[ -z "${CN340_LOCAL_SUPABASE_SERVICE_ROLE_KEY:-}" ] &&
+[ -z "${OANOR_SET_API_KEY:-}" ]
+''')
             interpreter.chmod(0o700)
+            lsof = root / "bin/lsof"
+            lsof.write_text("#!/bin/sh\nexit 1\n")
+            lsof.chmod(0o700)
             environment = {key: value for key, value in os.environ.items()
-                           if key not in {"LIVE_FETCHER_ENV_FILE", "OANOR_SET_API_KEY", "SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY"}}
+                           if key not in {"LIVE_FETCHER_ENV_FILE", "CN340_LOCAL_SUPABASE_URL",
+                               "CN340_LOCAL_WORKBENCH", "CN340_LOCAL_SUPABASE_SERVICE_ROLE_KEY",
+                               "CN340_PYTHON", "OANOR_SET_API_KEY", "SUPABASE_URL",
+                               "SUPABASE_SERVICE_ROLE_KEY", "PORT"}}
             environment["PATH"] = f"{root / 'bin'}:{environment.get('PATH', '')}"
+            environment["CN340_PYTHON"] = str(interpreter)
+            environment["PORT"] = "17860"
             result = subprocess.run(["sh", str(script)], cwd=root, env=environment, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
 

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark light">
   <meta name="theme-color" content="#101827">
-  <title>Market Desk · SET and US Markets</title>
+  <title>Market Desk · SET</title>
   <link rel="stylesheet" href="/dashboard/styles.css">
 </head>
 <body>
@@ -13,20 +13,19 @@
     <header class="app-header">
       <a class="brand" href="#/overview" aria-label="Market Desk overview">
         <span class="brand-mark" aria-hidden="true">↗</span>
-        <span><strong>Market Desk</strong><small>SET &amp; US markets</small></span>
+        <span><strong>Market Desk</strong><small>SET market</small></span>
       </a>
       <nav class="primary-nav" aria-label="Primary navigation">
         <a href="#/overview" data-nav="overview">Overview</a>
         <a href="#/stock/ADVANC" data-nav="stock">Stocks</a>
+        <a href="#/candidates" data-nav="candidates">Candidate history</a>
         <a href="#/predictions" data-nav="predictions">Predictions</a>
         <a href="#/analysis" data-nav="analysis">Metrics</a>
-        <a href="#/health" data-nav="health">System</a>
-        <a href="#/us-market" data-nav="us-market">US Market</a>
       </nav>
       <div class="header-actions">
         <div class="connection-status" aria-live="polite">
           <span class="connection-dot" id="sidebar-dot"></span>
-          <span><strong id="sidebar-status">Checking system</strong><small id="sidebar-updated">Waiting for status</small></span>
+          <span><strong id="sidebar-status">Checking local Workbench</strong><small id="sidebar-updated">Local backend and database</small></span>
         </div>
         <button class="theme-toggle" id="theme-toggle" type="button" aria-pressed="true" aria-label="Dark theme" title="Dark theme">
           <svg class="theme-icon theme-icon-sun" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v2m0 16v2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M2 12h2m16 0h2M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></svg>
@@ -53,15 +52,9 @@
         </div>
       </header>
 
-      <nav class="system-subnav" id="system-subnav" aria-label="System sections" hidden>
-        <a href="#/health" data-system-nav="health">Health</a>
-        <a href="#/data" data-system-nav="data">Data quality</a>
-        <a href="#/readiness" data-system-nav="readiness">Model readiness</a>
-      </nav>
-
       <div class="system-banner" aria-live="polite">
         <span id="overall">Loading feed status…</span>
-        <span>Database: <strong id="database">—</strong></span>
+        <span>Market feed database: <strong id="database">—</strong></span>
         <span id="page-api-status" aria-live="polite">Feed data status: waiting</span>
         <span>Updated: <strong id="updated">—</strong></span>
       </div>
@@ -72,6 +65,10 @@
           <div id="trade-date-control" class="control-group">
             <label for="trade-date">Date</label>
             <input id="trade-date" type="date" aria-describedby="date-error"><span id="date-error" class="field-error" role="alert"></span>
+          </div>
+          <div id="prediction-date-pagination" class="prediction-date-pagination" aria-label="Browse prediction dates" hidden>
+            <button id="prediction-date-previous" class="button-secondary" type="button" aria-label="Previous calendar day">← Previous day</button>
+            <button id="prediction-date-next" class="button-secondary" type="button" aria-label="Next calendar day">Next day →</button>
           </div>
           <div id="history-range-control" class="control-group date-range-control" hidden>
             <label for="history-from">Date range</label>
@@ -106,11 +103,76 @@
         <div id="stock-card"></div>
       </section>
 
+      <section class="page-view" id="view-candidates" data-view="candidates" aria-labelledby="candidates-title" hidden>
+        <section class="candidate-history" aria-labelledby="candidates-title">
+          <header class="candidate-page-heading">
+            <div><p class="eyebrow">READ ONLY</p><h2 id="candidates-title">Candidate History</h2>
+              <p class="note">Selected candidates and their revisions. Two rounds · two tasks · ADVANC and KBANK.</p></div>
+          </header>
+          <section class="candidate-filter-panel" aria-label="Candidate history filters">
+            <div class="candidate-filter-grid">
+              <label for="review-history-from">From<input id="review-history-from" type="date"></label>
+              <label for="review-history-through">Through<input id="review-history-through" type="date"></label>
+              <label for="review-history-round">Round<select id="review-history-round"><option value="">Both rounds</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select></label>
+              <label for="review-history-symbol">Symbol<select id="review-history-symbol"><option value="">All symbols</option><option>ADVANC</option><option>KBANK</option></select></label>
+              <label for="review-history-task">Task<select id="review-history-task"><option value="">Both tasks</option><option value="task2">Task 2</option><option value="task3">Task 3</option></select></label>
+              <div class="candidate-filter-actions"><button id="review-history-apply" class="candidate-apply" type="button">Apply</button><button id="review-history-reset" class="button-secondary" type="button">Reset</button></div>
+            </div>
+            <details class="candidate-more-filters">
+              <summary>More filters</summary>
+              <div class="candidate-filter-grid candidate-filter-grid--more">
+                <label for="review-history-selection">Selection<select id="review-history-selection"><option value="">All revisions</option><option value="current">Current</option><option value="superseded">Superseded</option></select></label>
+                <label for="review-history-mode">Run mode<select id="review-history-mode"><option value="">All modes</option><option value="replay">Replay</option><option value="non-replay">Non-replay</option></select></label>
+                <label for="review-history-actual">Actual state<select id="review-history-actual"><option value="">All states</option><option value="pending">Pending</option><option value="provisional">Provisional</option><option value="final">Final</option><option value="not-linked">Not linked to superseded revision</option></select></label>
+              </div>
+            </details>
+          </section>
+          <p id="review-history-status" class="note candidate-source-status" role="status" aria-live="polite"></p>
+          <div id="review-history-summary"></div>
+          <div id="review-history-results" aria-live="polite"><p class="note">Loading Candidate history…</p></div>
+        </section>
+      </section>
+
       <section class="page-view" id="view-predictions" data-view="predictions" aria-labelledby="predictions-title" hidden>
         <section class="card" aria-labelledby="predictions-title">
-          <div class="section-heading prediction-heading"><div><h2 id="predictions-title">Prediction log</h2></div><div class="prediction-actions"><button class="button-secondary" id="prediction-clear" type="button">Reset filters</button></div></div>
-          <details class="legacy-archive">
-            <summary>Legacy archive · intraday / next_day predictions</summary>
+          <section class="workbench" aria-labelledby="predictions-title">
+            <div class="section-heading"><div><h2 id="predictions-title">Predictions</h2><p class="workbench-intro">Latest results, selected candidates, and the next action for this date.</p></div><span class="status-pill status-neutral">Local · Experimental</span></div>
+            <div class="metrics-controls workbench-controls">
+              <input id="wb-date" type="date" hidden aria-hidden="true">
+              <label for="wb-round">Round<select id="wb-round"><option value="both">Both rounds</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select></label>
+              <label for="wb-input-policy">Data to use<select id="wb-input-policy"><option value="ROUND_AS_OF">Current inputs within model limits</option><option value="LATEST_AVAILABLE">Include later available data · experimental</option></select></label>
+            </div>
+            <p id="wb-data-mode-note" class="workbench-intro">Predict runs now using inputs received so far, within each model's information limits.</p>
+            <div class="workbench-selection"><fieldset><legend>Data sources to refresh</legend><label><input type="checkbox" class="wb-source" value="pi_mt5" checked> Pi MT5</label><label><input type="checkbox" class="wb-source" value="yahoo" checked> Yahoo daily</label></fieldset></div>
+            <div class="workbench-actions"><button class="button-secondary" id="wb-fetch" type="button">Fetch data</button><button class="button-secondary" id="wb-check-inputs" type="button">Check readiness</button><button class="workbench-primary" id="wb-preview" type="button">Predict now</button><button class="button-secondary" id="wb-refresh" type="button">Refresh history</button></div>
+            <details class="workbench-more-actions"><summary>Advanced options</summary><div class="metrics-controls workbench-controls"><label for="wb-mode">Execution mode<select id="wb-mode"><option value="PREVIEW">Experimental · current inputs</option><option value="HISTORICAL_REPLAY">Historical replay · experimental</option><option value="LIVE">LIVE · contract and approval gated</option></select></label></div><div class="workbench-actions"><button class="button-secondary" id="wb-one-click" type="button">Fetch &amp; run automatically</button><button class="button-secondary" id="wb-run" type="button">Run &amp; save experiment</button><button class="button-secondary" id="wb-health-refresh" type="button">Check service health</button><button class="button-secondary" id="wb-export-json" type="button">Export saved JSON</button><button class="button-secondary" id="wb-export-csv" type="button">Export saved CSV</button></div></details>
+            <div id="wb-health" class="workbench-health" role="status" aria-live="polite">Checking workbench service…</div>
+            <section id="wb-activity" class="workbench-activity" aria-label="Current workbench activity" hidden>
+              <div class="workbench-activity-head"><span class="workbench-activity-spinner" aria-hidden="true"></span><div class="workbench-activity-title"><strong id="wb-activity-title">Preparing action</strong><span id="wb-activity-detail">Waiting for progress…</span></div><strong id="wb-activity-percent" class="workbench-activity-percent">0%</strong></div>
+              <div id="wb-activity-bar" class="workbench-activity-track" role="progressbar" aria-label="Workbench action progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span></span></div>
+              <ol id="wb-activity-steps" class="workbench-activity-steps" aria-label="Action steps"></ol>
+              <details class="workbench-activity-log"><summary>Activity log <span id="wb-activity-log-count">0</span></summary><ol id="wb-activity-log" aria-live="polite" aria-relevant="additions"></ol></details>
+            </section>
+            <div id="wb-next-action" class="wb-next-action" role="status" aria-live="polite"></div>
+            <section aria-labelledby="wb-results-title"><h3 id="wb-results-title">Latest prediction · Selected candidate</h3><div id="wb-candidates" class="wb-slot-grid" aria-live="polite">Loading saved predictions…</div></section>
+            <div id="wb-data-jobs" class="workbench-data-jobs" aria-live="polite"></div><div id="wb-readiness-results" class="workbench-readiness" aria-live="polite"></div><div id="wb-preview-results" aria-live="polite"></div>
+            <p id="wb-message" role="status"></p>
+            <details class="wb-secondary-section" id="wb-history-section"><summary>Prediction history</summary><h3>Saved runs for this date</h3><div id="wb-runs" class="workbench-runs" aria-live="polite"></div></details>
+            <details class="wb-secondary-section"><summary>Advanced diagnostics</summary>
+              <details><summary>Automatic job history</summary><div id="wb-one-click-jobs" class="workbench-data-jobs" aria-live="polite"></div></details>
+              <section class="workbench-delivery" aria-labelledby="wb-delivery-title"><h3 id="wb-delivery-title">Sync status</h3><div class="workbench-actions"><button class="button-secondary" id="wb-sync-local-history" type="button">Sync this date</button><button class="button-secondary" id="wb-mock-delivery" type="button">Verify local mock readback</button><button class="button-secondary" id="wb-check-hosted-contract" type="button">Check Supabase contract · read-only</button></div><p id="wb-sync-status" role="status" aria-live="polite">Local history has not been synced.</p><p id="wb-hosted-contract-status" role="status" aria-live="polite">Supabase contract has not been checked.</p><div id="wb-delivery-rows" aria-live="polite"></div></section>
+            </details>
+          </section>
+          <details><summary>Evaluate saved predictions</summary><section class="wb-evaluation" aria-labelledby="wb-evaluation-title">
+            <div class="section-heading"><div><h2 id="wb-evaluation-title">Experimental outcomes</h2><p class="workbench-intro">Resolve final actuals from trusted local data and score saved predictions. Historical replay stays separate from LIVE.</p></div></div>
+            <div class="workbench-actions"><button class="workbench-primary" id="wb-resolve-outcomes" type="button">Resolve outcomes &amp; evaluate</button><button class="button-secondary" id="wb-refresh-evaluations" type="button">Refresh evaluations</button></div>
+            <p id="wb-evaluation-message" class="workbench-intro" role="status" aria-live="polite">No evaluation loaded.</p>
+            <div id="wb-evaluation-metrics" aria-live="polite"></div>
+            <div id="wb-evaluation-rows" aria-live="polite"></div>
+          </section></details>
+          <details class="legacy-archive wb-secondary-section">
+            <summary>Legacy prediction archive · intraday / next_day</summary>
+          <div class="section-heading prediction-heading"><div><h2>Legacy prediction log</h2></div><div class="prediction-actions"><button class="button-secondary" id="prediction-clear" type="button">Reset filters</button></div></div>
           <section class="filter-card" aria-label="Legacy prediction filters">
           <div id="prediction-symbol-control" class="control-group" hidden>
             <label for="prediction-symbol-filter">Symbol<select id="prediction-symbol-filter"><option value="">All symbols</option></select></label>
@@ -148,6 +210,7 @@
             <div id="predictions" class="prediction-grid"></div>
           </details>
           </details>
+          <details class="wb-secondary-section"><summary>Contract schedule and replay diagnostics</summary>
           <section class="schedule-coverage" aria-labelledby="round-slots-title">
             <h3 id="round-slots-title">Current predictions · Morning / Afternoon</h3>
             <p class="note">Task 2 direction and Task 3 price predictions, grouped by round. Times are shown in ICT. Updates load when you press Refresh or change filters.</p>
@@ -162,11 +225,32 @@
             <h3 id="batch-e-replay-title">Batch E historical replay · diagnostic</h3>
             <div id="batch-e-replay" aria-live="polite"><p class="note">Loading local retrospective replay…</p></div>
           </section>
+          </details>
         </section>
+        <dialog id="wb-candidate-dialog" class="wb-candidate-dialog" aria-labelledby="wb-candidate-dialog-title">
+          <form method="dialog" class="wb-dialog-head"><div><p id="wb-candidate-slot" class="eyebrow"></p><h2 id="wb-candidate-dialog-title">Select a saved prediction</h2></div><button class="button-secondary" value="cancel" aria-label="Close">Close</button></form>
+          <p id="wb-candidate-current" class="workbench-intro"></p>
+          <p class="wb-candidate-help">These are saved Predict runs for this slot. Select one to set the Selected Candidate; this will not run Predict again. Earlier selections stay in the revision history.</p>
+          <div id="wb-candidate-options" class="wb-candidate-options"></div>
+          <div class="workbench-actions"><button id="wb-candidate-confirm" class="workbench-primary" type="button" disabled>Confirm selection</button></div>
+        </dialog>
       </section>
 
       <section class="page-view" id="view-analysis" data-view="analysis" aria-labelledby="analysis-title" hidden>
         <div class="section-heading sr-only"><h2 id="analysis-title">Evaluation metrics</h2></div>
+        <section class="card local-metrics-card" aria-labelledby="local-metrics-title">
+          <div class="section-heading"><div><p class="eyebrow">MODEL PERFORMANCE</p><h2 id="local-metrics-title">Metrics</h2><p class="note">Your selected predictions, measured against observed market outcomes.</p></div><div id="metrics-header-actions" class="metrics-header-actions"><button id="metrics-export" class="button-secondary" type="button" title="Includes all selected candidates through the selected date, including replay and incomplete evidence">Export XLSX</button><button id="metrics-collect" class="button-secondary" type="button">Collect actuals</button></div></div>
+          <div class="metric-toolbar">
+            <div class="metric-tabs" role="group" aria-label="Metrics period"><button id="metrics-daily" type="button" aria-pressed="true">Daily</button><button id="metrics-cumulative" type="button" aria-pressed="false">Cumulative</button></div>
+            <div id="metrics-day-controls" class="metric-date-nav"><button id="metrics-prev" type="button" class="button-secondary" aria-label="Previous metrics day">←</button><label class="sr-only" for="metrics-date">Metrics date</label><input id="metrics-date" type="date"><button id="metrics-next" type="button" class="button-secondary" aria-label="Next metrics day">→</button></div>
+            <div id="metrics-range-controls" class="metrics-controls" hidden><label for="local-metrics-from">From<input id="local-metrics-from" type="date"></label><label for="local-metrics-to">Through<input id="local-metrics-to" type="date"></label></div>
+          </div>
+          <p id="metrics-action-status" class="note" role="status" aria-live="polite"></p>
+          <span id="local-metrics-range-error" class="field-error" role="alert"></span>
+          <div id="local-metrics-results" aria-live="polite"><p class="note">Loading selected results…</p></div>
+          <details class="metric-method"><summary>How these scores work</summary><p>One current selected candidate per date, round, symbol and task. Includes historical replay; this is a project review, not a verified LIVE-only result. Latest final actuals take precedence over provisional values. Pending results are excluded from scores. Model releases and evidence remain visible below.</p><p>Direction baseline: Always Not Up (fixed). Historical development-majority is equivalent only when the training majority was Not Up. Price baseline: no-change, SET tick rounded — previous close minus XD dividend in the morning; morning close in the afternoon. Comparisons use matching samples. Positive MSE improvement means lower squared error. Three-day results describe a small sample, not proven forecasting skill.</p></details>
+        </section>
+        <details id="round-metrics-diagnostics" class="legacy-archive"><summary>Contract and timing diagnostics</summary>
         <section class="card round-metrics-card" aria-labelledby="round-metrics-title">
           <div class="section-heading"><div><h2 id="round-metrics-title">Current contract metrics · Morning / Afternoon</h2></div>
           </div>
@@ -179,9 +263,10 @@
             <label for="round-metrics-round">Round<select id="round-metrics-round"><option value="">Both rounds</option><option value="morning">Morning</option><option value="afternoon">Afternoon</option></select></label>
             <span id="round-metrics-range-error" class="field-error" role="alert"></span>
           </div>
-          <p class="note">Scores are separated by contract, task, round, symbol, and model release. Only first on-time outputs with final, target-matched outcomes are scored.</p>
+          <p class="note">Scores are separated by contract, task, round, symbol, and model release. Selected candidates use the displayed timing cohort and actual finality. Legacy canonical results remain a separate population.</p>
           <div id="round-metrics-results" aria-live="polite"><p class="note">Loading two-round metrics…</p></div>
         </section>
+        </details>
         <details class="legacy-archive">
           <summary>Legacy archive · intraday / next_day evaluation</summary>
         <section class="filter-card metrics-filter-card" aria-label="Metrics filters">
@@ -218,52 +303,6 @@
         <div class="metric-readiness card"><span id="metrics-status-badge" class="status-pill status-neutral">Checking verified outcomes</span><p id="metrics-status" role="status">Metrics are calculated from matched records only.</p></div>
         <div class="card metrics-results" id="metrics-results" role="tabpanel" tabindex="0" aria-labelledby="metrics-tab-task2"></div>
         </details>
-      </section>
-
-      <section class="page-view" id="view-health" data-view="health" aria-labelledby="health-title" hidden>
-        <div class="section-heading"><div><h2 id="health-title">Feed overview</h2></div></div>
-        <div class="metric-readiness card"><span class="status-pill status-neutral">Snapshot feed</span><p>Check source timestamps and delay by symbol. Stored quotes are not a tick stream.</p></div>
-        <p class="note health-source">Source: <strong id="health-source">—</strong> · Checked: <strong id="health-checked-at">—</strong></p>
-        <div class="health-summary-grid">
-          <article class="card metric-card"><span>Feed data status</span><strong id="health-service">—</strong></article>
-          <article class="card metric-card"><span>Database</span><strong id="health-database">—</strong></article>
-          <article class="card metric-card"><span>Collection window</span><strong id="health-session">—</strong></article>
-        </div>
-        <div class="section-heading"><div><h2>Feed by symbol</h2></div></div>
-        <div class="diagnostic-grid" id="health-cards"></div>
-      </section>
-
-      <section class="page-view" id="view-data" data-view="data" aria-labelledby="data-title" hidden>
-        <div class="section-heading"><div><h2 id="data-title">Coverage overview</h2><p class="note">Source: <strong id="data-source">—</strong></p></div></div>
-        <div class="section-heading"><div><h2>Bar coverage</h2></div></div>
-        <div class="diagnostic-grid" id="data-cards"></div>
-        <p class="note data-footnote">Intraday bars are aggregated from periodic quote snapshots, not official OHLCV. Daily history uses SET-published closing prices.</p>
-      </section>
-
-      <section class="page-view" id="view-readiness" data-view="readiness" aria-labelledby="readiness-title" hidden>
-        <div class="section-heading"><div><h2 id="readiness-title">Model releases</h2></div></div>
-        <div class="metric-readiness card"><span class="status-pill status-neutral">Execution unknown</span><p>Release availability does not prove a prediction ran. Collector and scheduler process status are not observable from this dashboard.</p></div>
-        <h3>Morning / Afternoon · session readiness</h3>
-        <p class="note">Readiness is for the selected trading date. It may be a recorded slot state; it does not prove the current worker is active.</p>
-        <div class="readiness-grid" id="round-readiness-cards" aria-live="polite"></div>
-        <details class="legacy-archive"><summary>Legacy archive · Same day / Next session releases</summary>
-        <div class="readiness-grid" id="readiness-cards"></div>
-        </details>
-      </section>
-
-      <section class="page-view" id="view-us-market" data-view="us-market" aria-labelledby="us-market-title" hidden>
-        <div class="section-heading"><div><h2 id="us-market-title">IEX market data</h2></div></div>
-        <section class="filter-card compact-filter-card" aria-label="US market filters"><div class="filter-card-heading"><div><h2>Choose symbol</h2></div><label class="filter-control" for="us-symbol">Symbol<select id="us-symbol"><option value="">Loading configured symbols…</option></select></label></div></section>
-        <article class="card">
-          <div class="quote"><strong class="price" id="us-price">—</strong><span class="quote-time" id="us-time">Waiting for provider data</span></div>
-          <p class="note" id="us-status" role="status">Checking Alpaca IEX availability…</p>
-          <div class="chart-wrap">
-            <div class="chart-tools" id="us-chart-tools" aria-label="Chart controls"></div>
-            <div class="chart" id="us-chart"></div>
-            <div class="chart-hover" id="us-chart-hover" hidden aria-live="polite"></div>
-          </div>
-          <div class="ohlc" id="us-ohlc"></div>
-        </article>
       </section>
 
     </main>

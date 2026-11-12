@@ -73,8 +73,10 @@ class DashboardTests(unittest.TestCase):
         self.assertIn('<html lang="en">', page)
         self.assertIn('<nav class="primary-nav" aria-label="Primary navigation">', page)
         self.assertNotIn("class=\"sidebar\"", page)
-        for section in ("Overview", "Stocks", "Predictions", "Metrics", "System", "Data", "US Market"):
+        for section in ("Overview", "Stocks", "Candidate history", "Predictions", "Metrics"):
             self.assertIn(section, page)
+        for section in ("System</a>", "US Market", "Data quality", "Model readiness"):
+            self.assertNotIn(section, page)
         self.assertIn("@media (max-width: 1120px)", styles)
         self.assertIn("overflow-x: auto", styles)
         self.assertIsNone(re.search(r"[\u0E00-\u0E7F]", frontend))
@@ -112,12 +114,12 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("@media (max-width: 1250px) { .grid, .prediction-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }", styles)
         self.assertIn(".grid, .prediction-grid, .metric-grid, .health-summary-grid, .readiness-grid { grid-template-columns: 1fr; }", styles)
 
-    def test_us_chart_has_same_pan_zoom_and_reset_interaction_module(self) -> None:
+    def test_set_charts_use_shared_pan_zoom_and_reset_interaction_module(self) -> None:
         page = (ROOT / "public/index.html").read_text()
         app = (ROOT / "public/dashboard/app.js").read_text()
         interactions = (ROOT / "public/dashboard/chart_interactions.js").read_text()
-        self.assertIn('id="us-chart-tools"', page)
         self.assertIn("attachChartInteractions", app)
+        self.assertNotIn('id="us-chart-tools"', page)
         for behavior in ("Zoom in", "Zoom out", "Drag to pan", "wheel", "pointerdown", "resetLatest"):
             self.assertIn(behavior, interactions)
 
@@ -148,11 +150,16 @@ class DashboardTests(unittest.TestCase):
         self.assertNotIn(".prediction-horizon-cards", styles)
         self.assertIn(":root[data-theme=\"light\"]", styles)
 
-    def test_us_market_updates_semantic_status_color_for_each_result(self) -> None:
+    def test_unused_system_and_us_market_pages_are_absent_from_the_app_shell(self) -> None:
+        page = (ROOT / "public/index.html").read_text()
         app = (ROOT / "public/dashboard/app.js").read_text()
-        self.assertIn("#overall').dataset.status=latest?(fresh?'good':'warning'):'error'", app)
-        self.assertIn("#overall').dataset.status='error'", app)
-        self.assertIn("data.status==='no_data'?'empty':'unavailable'", app)
+        self.assertNotIn('data-nav="health"', page)
+        self.assertNotIn('data-nav="us-market"', page)
+        self.assertNotIn('data-view="health"', page)
+        self.assertNotIn('data-view="data"', page)
+        self.assertNotIn('data-view="readiness"', page)
+        self.assertNotIn('data-view="us-market"', page)
+        self.assertNotIn("refreshUSMarket", app)
 
     def test_symbol_marks_and_status_severity_are_visible_across_dashboard_views(self) -> None:
         app = (ROOT / "public/dashboard/app.js").read_text()
@@ -178,15 +185,12 @@ class DashboardTests(unittest.TestCase):
         self.assertIn(".status-warn { border-color:", styles)
         self.assertIn(".status-good { border-color:", styles)
 
-    def test_readiness_view_explains_unknown_execution_and_release_metadata(self) -> None:
+    def test_local_workbench_keeps_its_own_readiness_action(self) -> None:
         page = (ROOT / "public/index.html").read_text()
-        frontend = dashboard_source()
-        self.assertIn('data-system-nav="readiness"', page)
-        self.assertIn('id="readiness-cards"', page)
-        self.assertIn("Unknown until observed", frontend)
-        self.assertIn("Collector and scheduler process status are not observable", page)
-        self.assertIn('id="round-readiness-cards"', page)
-        self.assertIn('<summary>Legacy archive · Same day / Next session releases</summary>',page)
+        self.assertIn('id="wb-check-inputs"', page)
+        self.assertIn('id="wb-readiness-results"', page)
+        self.assertNotIn('data-system-nav="readiness"', page)
+        self.assertNotIn('data-view="readiness"', page)
 
     @unittest.skipUnless(shutil.which("node"), "Node.js is required for readiness rendering")
     def test_round_readiness_shows_session_states_and_handles_missing_data(self) -> None:
@@ -253,7 +257,10 @@ class DashboardTests(unittest.TestCase):
     def test_dashboard_router_resolves_public_routes_and_valid_symbols(self) -> None:
         import base64
 
-        source = (ROOT / "public/dashboard/router.js").read_bytes()
+        source = (ROOT / "public/dashboard/router.js").read_bytes().replace(
+            b"import { reviewDeployment, reviewModules } from './deploy_config.js';",
+            b"const reviewDeployment=false;const reviewModules=new Set(['overview','stocks','metrics','candidate_history']);",
+        )
         module = "data:text/javascript;base64," + base64.b64encode(source).decode()
         script = f"""
           import assert from 'node:assert/strict';
@@ -263,8 +270,13 @@ class DashboardTests(unittest.TestCase):
           assert.deepEqual(readRoute('#/stock/BBL',symbols),{{name:'stock',symbol:'BBL'}});
           assert.deepEqual(readRoute('#/stock/FAKE',symbols),{{name:'stock',symbol:'ADVANC'}});
           assert.equal(readRoute('#/not-a-page',symbols).name,'overview');
-          assert.equal(readRoute('#/demo',symbols).name,'us-market');
-          assert.deepEqual(Object.keys(pageInfo),['overview','stock','predictions','analysis','health','data','readiness','us-market']);
+          assert.equal(readRoute('#/demo',symbols).name,'overview');
+          assert.equal(readRoute('#/health',symbols).name,'overview');
+          assert.equal(readRoute('#/us-market',symbols).name,'overview');
+          assert.equal(readRoute('#/candidates',symbols,false).name,'candidates');
+          assert.equal(readRoute('#/predictions',symbols,false).name,'predictions');
+          assert.equal(readRoute('#/predictions',symbols,true).name,'overview');
+          assert.deepEqual(Object.keys(pageInfo),['overview','stock','predictions','candidates','analysis']);
         """
         result = subprocess.run([shutil.which("node"), "--input-type=module", "-e", script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -721,16 +733,13 @@ class DashboardTests(unittest.TestCase):
     def test_unavailable_chart_error_survives_interaction_redraw_until_refresh(self) -> None:
         app = (ROOT / "public" / "dashboard" / "app.js").read_text()
         self.assertIn("if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,interval,tradeDate,view)", app)
-        self.assertIn("const chart=document.querySelector('#us-chart');if(chart.dataset.apiStatus==='unavailable')return;drawChart(chart,rows,'1m'", app)
         self.assertIn("chartController.clear('Chart data could not be loaded.','unavailable')", app)
         self.assertIn("else chartController.setRows(rows||[])", app)
-        self.assertIn("data.status==='no_data'?'empty':'unavailable'", app)
 
     def test_active_top_navigation_reveals_route_and_keyboard_focus_without_page_scrolling(self) -> None:
         app = (ROOT / "public/dashboard/app.js").read_text()
         self.assertIn("revealPrimaryNavLink(primaryNav,link)", app)
-        self.assertIn("revealPrimaryNavLink(systemNav,link)", app)
-        self.assertIn(".primary-nav,#system-subnav", app)
+        self.assertIn("document.querySelectorAll('.primary-nav')", app)
         self.assertIn("addEventListener('focusin'", app)
         self.assertIn("nav.scrollTo({left:target", app)
         self.assertNotIn("scrollIntoView", app)
@@ -796,19 +805,19 @@ class DashboardTests(unittest.TestCase):
             self.assertIn(f'id="{control}"',page)
         self.assertIn("roundMetricsFiltersFromControls()",app)
         self.assertIn("renderRoundSlots(roundResult?.status==='fulfilled'?roundResult.value:null,tradeDate,roundSlotsFiltersFromControls())", app)
-        self.assertIn("first on-time outputs", page)
+        self.assertIn("One current selected candidate per date, round, symbol and task", page)
         self.assertIn("No final outcome matched an on-time prediction", view)
         self.assertIn("Confusion matrix", view)
 
     def test_two_round_views_are_primary_and_legacy_views_are_archived(self) -> None:
         page = (ROOT / "public/index.html").read_text()
-        prediction_archive = page.index('<details class="legacy-archive">')
         round_metrics = page.index('id="round-metrics-results"')
-        evaluation_archive = page.index('<details class="legacy-archive">', prediction_archive + 1)
+        evaluation_archive = page.index('<details class="legacy-archive">')
 
-        self.assertIn('</details>\n          </details>\n          <section class="schedule-coverage" aria-labelledby="round-slots-title">', page)
+        self.assertIn('<details id="round-metrics-diagnostics" class="legacy-archive">', page)
+        self.assertLess(page.index('id="local-metrics-results"'), page.index('id="round-metrics-diagnostics"'))
         self.assertLess(round_metrics, evaluation_archive)
-        self.assertEqual(page.count('<summary>Legacy archive · intraday / next_day'), 2)
+        self.assertEqual(page.count('<summary>Legacy archive · intraday / next_day'), 1)
         self.assertNotIn('<details class="legacy-archive" open>', page)
         self.assertIn('id="round-slots-title">Current predictions · Morning / Afternoon', page)
         self.assertIn('id="round-metrics-title">Current contract metrics · Morning / Afternoon', page)
@@ -823,7 +832,6 @@ class DashboardTests(unittest.TestCase):
             'id="prediction-advanced-filters" class="prediction-filter-panel" hidden',
             'class="filter-card prediction-filter-panel history-filter-panel"',
             'class="filter-card metrics-filter-card" aria-label="Metrics filters"',
-            'class="filter-card compact-filter-card" aria-label="US market filters"',
         ):
             self.assertIn(marker, page)
         for selector in (
@@ -934,9 +942,10 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("document.querySelector('#predictions').replaceChildren()", page)
         self.assertIn("document.querySelector('#slot-state').textContent='Schedule status could not be checked.'", page)
         self.assertIn("document.querySelector('#cards').replaceChildren()", page)
-        self.assertIn("clearHealthStatus()", page)
-        self.assertIn("document.querySelector('#health-cards').replaceChildren()", page)
-        self.assertIn("document.querySelector('#data-cards').replaceChildren()", page)
+        self.assertIn("clearStatusBanner()", page)
+        shell = (ROOT / "public/index.html").read_text()
+        self.assertNotIn("health-cards", shell)
+        self.assertNotIn("data-cards", shell)
         self.assertIn("roundSlotsFiltersFromControls()", page)
         self.assertIn("function refresh(){return refreshCoordinator.run(performRefresh);}", page)
 
@@ -950,8 +959,8 @@ class DashboardTests(unittest.TestCase):
     def test_health_data_indicator_uses_health_result_and_source_labels_are_clear(self) -> None:
         app = dashboard_source()
         shell = (ROOT / "public/index.html").read_text()
-        self.assertIn("healthResult.status==='fulfilled'?healthResult.value.status:'unavailable'", app)
-        self.assertIn("Data: ${healthStatusThai(pageStatus)}", app)
+        self.assertIn("if(!reviewDeployment){if(healthResult.status==='fulfilled')updateMarketStatus(healthResult.value);else clearStatusBanner();}", app)
+        self.assertIn("Feed data status: ${overall}", app)
         self.assertIn('id="page-api-status" aria-live="polite">Feed data status: waiting', shell)
         self.assertNotIn("Data status: Available", app)
         self.assertIn("settrade_web:'Settrade snapshot'", dashboard_source())
@@ -1408,13 +1417,12 @@ class DashboardTests(unittest.TestCase):
         page = (ROOT / "public" / "index.html").read_text()
         app = (ROOT / "public" / "dashboard" / "app.js").read_text()
 
-        for view in ("overview", "stock", "predictions", "analysis", "health"):
+        for view in ("overview", "stock", "predictions", "analysis", "candidates"):
             self.assertIn(f'data-nav="{view}"', page)
             self.assertIn(f'data-view="{view}"', page)
-        self.assertIn('data-system-nav="data"', page)
-        self.assertIn('data-view="data"', page)
-        self.assertIn('data-system-nav="readiness"', page)
-        self.assertIn('data-view="readiness"', page)
+        self.assertNotIn('data-system-nav=', page)
+        self.assertNotIn('data-nav="health"', page)
+        self.assertNotIn('data-nav="us-market"', page)
         self.assertIn('link.href=`#/stock/${symbol}`', app)
         self.assertIn("window.addEventListener('hashchange'", app)
         self.assertIn("history.replaceState(null,'','#/overview')", app)
@@ -1425,13 +1433,16 @@ class DashboardTests(unittest.TestCase):
         self.assertIn("const refreshCoordinator=createRefreshCoordinator", app)
         self.assertIn("refreshCoordinator.run(performRefresh)", app)
 
-    def test_us_market_route_is_separate_from_set_data_and_predictions(self):
+    def test_system_and_us_market_pages_are_removed_from_local_navigation(self):
         page = (ROOT / "public/index.html").read_text()
-        self.assertIn('data-nav="us-market"', page)
-        self.assertIn('data-view="us-market"', page)
-        self.assertNotIn("Alpaca IEX · USD · America/New_York · exchange session status unknown", page)
-        self.assertIn('id="us-symbol"', page)
-        self.assertNotIn('data-nav="demo"', page)
+        router = (ROOT / "public/dashboard/router.js").read_text()
+        self.assertNotIn('data-nav="health"', page)
+        self.assertNotIn('data-nav="us-market"', page)
+        self.assertNotIn('data-view="health"', page)
+        self.assertNotIn('data-view="data"', page)
+        self.assertNotIn('data-view="readiness"', page)
+        self.assertNotIn('data-view="us-market"', page)
+        self.assertNotIn("'us-market':{title:", router)
 
     def test_batch_e_replay_is_explicitly_separate_from_live_metrics(self):
         page = (ROOT / "public/index.html").read_text()

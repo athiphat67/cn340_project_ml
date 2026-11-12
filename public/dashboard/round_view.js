@@ -88,13 +88,17 @@ function renderRoundMetrics(payload){
   const mount=document.querySelector('#round-metrics-results');mount.replaceChildren();
   if(!payload||payload.complete!==true||payload.contract_version!=='cn340-two-round-v1'){mount.append(node('p','note','Two-round metrics could not be read completely.'));return;}
   const groups=payload.groups||[],coverage=payload.coverage||[];
-  if(!groups.length)mount.append(node('p','empty-state','No final outcome matched an on-time prediction for this round. Predictions and outcomes remain null/unscored until verified evidence is available.'));
+  if(payload.data_scope==='local_workbench_experimental')mount.append(node('p','note','Local experimental metrics · grouped by selection timing, model, and input path · not canonical LIVE results.'));
+  if(!groups.length)mount.append(node('p','empty-state',payload.data_scope==='local_workbench_experimental'
+    ?'No selected candidate has a scoreable actual in this range. Pending and unselected slots remain unscored.'
+    :'No final outcome matched an on-time prediction for this round. Predictions and outcomes remain null/unscored until verified evidence is available.'));
   for(const group of groups){
-    const card=node('article','metrics-group'),title=node('h3','',`${group.task} · ${group.round} · ${group.symbol} · ${group.release_id}`);card.append(title);
+    const card=node('article','metrics-group'),title=node('h3','',`${group.cohort?`${group.cohort.replaceAll('_',' ')} · `:''}${group.task} · ${group.round} · ${group.symbol} · ${group.release_id}${group.actual_model?` · ${group.actual_model}`:''}${group.input_path?` · ${group.input_path}`:''}`);card.append(title);
     const summary=group.task==='task2'
-      ?`N ${group.n} · Accuracy ${pct(group.accuracy)} · Balanced accuracy ${pct(group.balanced_accuracy)} · F1 Up ${pct(group.f1_up)}`
-      :`N ${group.n} · MAE ${num(group.mae)} THB · RMSE ${num(group.rmse)} THB`;
+      ?`N ${group.n??group.sample_size} · ${group.metric_status||'Scored'} · Accuracy ${pct(group.accuracy)} · Balanced accuracy ${pct(group.balanced_accuracy)} · F1 Up ${pct(group.f1_up)}`
+      :`N ${group.n??group.sample_size} · ${group.metric_status||'Scored'} · MAE ${num(group.mae)} THB · RMSE ${num(group.rmse)} THB`;
     card.append(node('p','',summary));
+    if(payload.data_scope==='local_workbench_experimental')card.append(node('p','note',`Actual: ${group.actual_source||'unknown source'} · ${group.actual_finality||'unknown finality'}`));
     if(group.confusion_matrix){const matrix=node('p','note',`Confusion matrix (actual rows, predicted columns): ${group.confusion_matrix.values.map(row=>row.join(' / ')).join(' · ')}`);card.append(matrix);}
     mount.append(card);
   }

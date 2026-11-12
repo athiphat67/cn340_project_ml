@@ -4,6 +4,7 @@
 !requirements.txt
 !api
 !api/*.py
+!api/review.py
 !api/requirements.txt
 !api/.python-version
 !public
@@ -16,6 +17,7 @@
 !configs
 !configs/set_trading_calendar.json
 !configs/prediction_rounds.json
+!configs/local_first_policy.json
 !configs/live_market_data.json
 !src
 !src/__init__.py

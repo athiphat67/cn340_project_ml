@@ -77,9 +77,6 @@ function clearHealthStatus(reason='Unable to refresh status'){
   document.querySelector('#overall').dataset.status='unknown';
   document.querySelector('#database').textContent='Unknown status';
   document.querySelector('#updated').textContent='Status check failed';
-  document.querySelector('#sidebar-status').textContent='Unavailable';
-  document.querySelector('#sidebar-updated').textContent=reason;
-  document.querySelector('#sidebar-dot').classList.add('is-error');
   document.querySelector('#market-label').textContent='SET collection status unknown';
   document.querySelector('#market-session').textContent='';
   document.querySelector('#market-dot').classList.add('unknown');document.querySelector('#market-dot').classList.remove('closed');
