@@ -1,0 +1,9 @@
+{
+  "policy_id": "cn340-local-first-v1",
+  "timezone": "Asia/Bangkok",
+  "deadlines_exclusive": {
+    "morning": "09:30:00",
+    "afternoon": "13:00:00"
+  },
+  "deadline_effect": "classification_only"
+}

@@ -35,7 +35,7 @@ class SupabaseStorage:
     def __init__(
         self,
         url: str,
-        service_role_key: str,
+        service_role_key: str | Callable[[], str],
         *,
         timeout_seconds: float = 10,
         opener: Opener = urlopen,
@@ -47,7 +47,7 @@ class SupabaseStorage:
         if not service_role_key:
             raise StorageError("SUPABASE_SERVICE_ROLE_KEY is missing")
         self.base_url = f"{url.rstrip('/')}/rest/v1"
-        self.service_role_key = service_role_key
+        self._service_role_key = service_role_key
         self.timeout_seconds = timeout_seconds
         self.opener = opener
         self.mt5_dataset_id = mt5_dataset_id
@@ -57,11 +57,49 @@ class SupabaseStorage:
         # rows when PostgREST resolves an idempotent conflict.
         self._cycle_write_counts: dict[tuple[str, str], int] = {}
 
+    @property
+    def service_role_key(self) -> str:
+        key = self._service_role_key
+        return key() if callable(key) else key
+
     def reset_cycle_write_counts(self) -> None:
         self._cycle_write_counts = {}
 
     def cycle_write_counts(self) -> dict[tuple[str, str], int]:
         return dict(self._cycle_write_counts)
+
+    def sync_local_first_envelope(self, envelope: dict[str, Any]) -> dict[str, Any]:
+        """Call the idempotent Local-First mirror RPC and return its exact receipt."""
+        request = {"p_sync_id": envelope["sync_id"], "p_trade_date": envelope["trade_date"],
+                   "p_source_mode": envelope["source_mode"], "p_payload": envelope["payload"],
+                   "p_payload_sha256": envelope["payload_sha256"]}
+        result = self._request("POST", "rpc/sync_local_first_envelope", rows=request)
+        if isinstance(result, list) and len(result) == 1:
+            result = result[0]
+        if not isinstance(result, dict):
+            raise StorageError("Supabase Local-First sync returned no receipt")
+        return result
+
+    def local_first_review(self, start: str, through: str) -> dict[str, Any]:
+        """Read the bounded, service-role-only Local-First review projection."""
+        result = self._request("POST", "rpc/read_local_first_review",
+            rows={"p_from": start, "p_through": through})
+        if isinstance(result, list) and len(result) == 1:
+            result = result[0]
+        if not isinstance(result, dict) or any(not isinstance(result.get(key), list)
+            for key in ("runs", "attempts", "selection_events", "outcomes")):
+            raise StorageError("Supabase Local-First review read is incomplete")
+        return result
+
+    def local_first_market_bars(self, trade_date: str, symbol: str, interval: str) -> list[dict[str, Any]]:
+        """Read one symbol/session chart through the protected review RPC."""
+        result = self._request("POST", "rpc/read_local_first_market_bars",
+            rows={"p_trade_date": trade_date, "p_symbol": symbol, "p_interval": interval})
+        if isinstance(result, list) and len(result) == 1:
+            result = result[0]
+        if not isinstance(result, list) or any(not isinstance(row, dict) for row in result):
+            raise StorageError("Supabase Local-First market bar read is incomplete")
+        return result
 
     def _count_cycle_rows(self, rows: list[dict[str, Any]]) -> None:
         for row in rows:
@@ -76,16 +114,17 @@ class SupabaseStorage:
         table: str,
         *,
         query: list[tuple[str, str]] | None = None,
-        rows: list[dict[str, Any]] | None = None,
+        rows: Any | None = None,
         prefer: str | None = None,
         response_headers: dict[str, str] | None = None,
     ) -> Any:
         suffix = f"?{urlencode(query)}" if query else ""
         body = json.dumps(rows, separators=(",", ":")).encode("utf-8") if rows is not None else None
+        key = self.service_role_key
         headers = {
             "Accept": "application/json",
-            "apikey": self.service_role_key,
-            "Authorization": f"Bearer {self.service_role_key}",
+            "apikey": key,
+            "Authorization": f"Bearer {key}",
         }
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -283,6 +322,17 @@ class SupabaseStorage:
                 prefer="resolution=merge-duplicates,return=minimal",
             )
 
+    def insert_daily_market_history_if_absent(self, rows: list[dict[str, Any]]) -> None:
+        """Append unseen official daily rows without replacing an existing source/date."""
+        if rows:
+            self._request(
+                "POST",
+                "daily_market_history",
+                query=[("on_conflict", "source,symbol,trade_date")],
+                rows=rows,
+                prefer="resolution=ignore-duplicates,return=minimal",
+            )
+
     def daily_market_rows(
         self, symbol: str, start_date: str, end_date: str, *, limit: int = 31,
         source: str = "set_web_daily",
@@ -343,12 +393,14 @@ class SupabaseStorage:
             UUID(request["request_key"]); UUID(request["attempt_id"])
         except ValueError as error:
             raise ValueError("round request and attempt IDs must be UUIDs") from error
-        envelope = {"p_request": request}
+        from ..operations.global_lease import current_lease
+        lease = current_lease()
+        envelope = {"p_request": request, "p_owner_id": lease.owner_id, "p_fence": lease.fence}
         payload_bytes = len(json.dumps(envelope, separators=(",", ":")).encode("utf-8"))
         response_headers: dict[str, str] = {}
         started = monotonic_time.perf_counter()
         try:
-            result = self._request("POST", "rpc/record_prediction_round_attempt", rows=envelope,
+            result = self._request("POST", "rpc/record_prediction_round_attempt_owned", rows=envelope,
                                    response_headers=response_headers)
         except StorageError as error:
             LOG.warning("round_attempt_rpc outcome=unknown slot=%s request_bytes=%d latency_ms=%.1f failure=%s",
@@ -386,7 +438,7 @@ class SupabaseStorage:
                                   trade_to=None, symbol=None, task=None, round_name=None,
                                   request_key=None, limit=100, offset=0, _response_headers=None):
         self._round_filters(contract_version, trade_from, trade_to, symbol, task, round_name)
-        query = [("select", "attempt_id,request_key,contract_version,trade_date,symbol,task,round,revision_no,supersedes_attempt_id,release_id,release_state,release_reason,input_state,execution_status,execution_mode,event_cutoff_at,receipt_cutoff_at,inference_start_at,deadline_at,issued_at,input_snapshot_id,audit,prediction_label,probability_up,predicted_close,created_at"),
+        query = [("select", "attempt_id,request_key,request_payload,contract_version,trade_date,symbol,task,round,revision_no,supersedes_attempt_id,release_id,release_state,release_reason,input_state,execution_status,execution_mode,event_cutoff_at,receipt_cutoff_at,inference_start_at,deadline_at,issued_at,input_snapshot_id,audit,prediction_label,probability_up,predicted_close,created_at"),
                  ("contract_version", f"eq.{contract_version}")]
         if trade_from: query.append(("trade_date", f"gte.{trade_from}"))
         if trade_to: query.append(("trade_date", f"lte.{trade_to}"))
@@ -421,12 +473,38 @@ class SupabaseStorage:
         validated, reason = validate_round_outcome(outcome)
         if reason:
             raise ValueError(f"round outcome is not scoreable: {reason}")
-        result = self._request("POST", "rpc/record_prediction_round_outcome",
-                               rows={"p_outcome": validated})
+        from ..operations.global_lease import current_lease
+        lease = current_lease()
+        result = self._request("POST", "rpc/record_prediction_round_outcome_owned",
+                               rows={"p_outcome": validated, "p_owner_id": lease.owner_id,
+                                     "p_fence": lease.fence})
         expected = {name: validated[name] for name in
                     ("contract_version", "trade_date", "symbol", "task", "round")}
         if not isinstance(result, dict) or any(result.get(key) != value for key, value in expected.items()):
             raise StorageError("round outcome RPC returned no matching acknowledgement")
+        return result
+
+    def acquire_prediction_execution_lease(self, owner_id: str, ttl_seconds: int = 90) -> dict[str, Any]:
+        result = self._request("POST", "rpc/acquire_prediction_execution_lease",
+                               rows={"p_owner_id": owner_id, "p_ttl_seconds": ttl_seconds})
+        if not isinstance(result, dict):
+            raise StorageError("execution lease acquire returned an invalid response")
+        return result
+
+    def renew_prediction_execution_lease(self, owner_id: str, fence: int,
+                                         ttl_seconds: int = 90) -> dict[str, Any]:
+        result = self._request("POST", "rpc/renew_prediction_execution_lease",
+                               rows={"p_owner_id": owner_id, "p_fence": fence,
+                                     "p_ttl_seconds": ttl_seconds})
+        if not isinstance(result, dict):
+            raise StorageError("execution lease renewal returned an invalid response")
+        return result
+
+    def release_prediction_execution_lease(self, owner_id: str, fence: int) -> dict[str, Any]:
+        result = self._request("POST", "rpc/release_prediction_execution_lease",
+                               rows={"p_owner_id": owner_id, "p_fence": fence})
+        if not isinstance(result, dict):
+            raise StorageError("execution lease release returned an invalid response")
         return result
 
     def complete_prediction_round_read(self, method, *, identity, **kwargs):
@@ -470,20 +548,23 @@ class SupabaseStorage:
         return InputRead(tuple(records), "market_bars_1m:yahoo_chart_1m", True)
 
     def _read_mt5_inputs(self, symbols, interval, event_range, received_by):
-        """Admit only one explicitly pinned immutable MT5 dataset; never join Yahoo."""
+        """Read pinned history or the append-only Pi fetch stream; never join Yahoo."""
         from ..prediction.input_snapshot import InputRead, SnapshotError, instant
         import hashlib
 
-        if not self.mt5_dataset_id or interval != "1m":
-            raise SnapshotError("mt5_dataset_not_pinned")
+        if interval != "1m":
+            raise SnapshotError("mt5_interval_not_supported")
         start, end = event_range
-        rows = self.batch_e_mt5_bars(self.mt5_dataset_id, tuple(symbols),
-            start.date().isoformat(), end.date().isoformat(), intervals=("1m",), include_imputed=False)
+        if self.mt5_dataset_id:
+            rows = self.batch_e_mt5_bars(self.mt5_dataset_id, tuple(symbols),
+                start.date().isoformat(), end.date().isoformat(), intervals=("1m",), include_imputed=False)
+        else:
+            rows = self.pi_mt5_bars(tuple(symbols), start.date().isoformat(), end.date().isoformat(),
+                                    intervals=("1m",), include_imputed=False)
         records = []
         for row in rows:
             if (row["source"] != "pi_securities_mt5" or row["source_timezone"] != "Asia/Bangkok"
                     or not row["is_complete"] or row["is_imputed"]
-                    or row["session"] not in {"morning", "afternoon"}
                     or not start <= instant(row["bar_end"]) <= end
                     or instant(row["received_at"]) > received_by
                     or instant(row["recorded_at"]) > received_by):
@@ -777,7 +858,7 @@ class SupabaseStorage:
                 or any(symbol not in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO", "S50F27"}
                        for symbol in symbols)
                 or not intervals or len(set(intervals)) != len(intervals)
-                or any(interval not in {"1m", "30m"} for interval in intervals)
+                or any(interval not in {"1m", "30m", "1d"} for interval in intervals)
                 or type(include_imputed) is not bool):
             raise ValueError("invalid Batch E dataset selection")
         start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
@@ -805,6 +886,89 @@ class SupabaseStorage:
             lambda row: (row.get("dataset_id"), row.get("symbol"), row.get("interval"), row.get("timestamp")),
         )
 
+    def insert_pi_mt5_fetch(self, fetch_id: str, rows: list[dict[str, Any]], *, batch_size: int = 500) -> int:
+        """Append one content-addressed M1/D1 Pi fetch snapshot; retries are idempotent."""
+        if (not isinstance(fetch_id, str) or re.fullmatch(r"[0-9a-f]{64}", fetch_id) is None
+                or type(batch_size) is not int or not 1 <= batch_size <= 1000
+                or not rows or any(row.get("dataset_id") != fetch_id for row in rows)):
+            raise ValueError("invalid Pi MT5 fetch batch")
+        for offset in range(0, len(rows), batch_size):
+            self._request("POST", "mt5_batch_e_bars",
+                query=[("on_conflict", "dataset_id,symbol,interval,timestamp")],
+                rows=rows[offset:offset + batch_size],
+                prefer="resolution=ignore-duplicates,return=minimal")
+        return len(rows)
+
+    def read_pi_mt5_fetch(self, fetch_id: str, symbols: tuple[str, ...], start_date: str,
+                          end_date: str, *, intervals: tuple[str, ...] = ("1m", "1d")) -> list[dict[str, Any]]:
+        """Read one persisted paired fetch completely, chunking long D1 spans."""
+        start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        if start > end:
+            raise ValueError("invalid Pi MT5 fetch read range")
+        rows = []
+        cursor = start
+        while cursor <= end:
+            chunk_end = min(end, cursor + timedelta(days=120))
+            rows.extend(self.batch_e_mt5_bars(fetch_id, symbols, cursor.isoformat(), chunk_end.isoformat(),
+                                              intervals=intervals, include_imputed=True))
+            cursor = chunk_end + timedelta(days=1)
+        return rows
+
+    def pi_mt5_bars(self, symbols: tuple[str, ...], start_date: str, end_date: str, *,
+                    intervals: tuple[str, ...] = ("1m",), include_imputed: bool = True) -> list[dict[str, Any]]:
+        """Read the append-only Pi stream across fetch IDs, preserving bar revisions."""
+        allowed_symbols = {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"}
+        if (not symbols or len(set(symbols)) != len(symbols)
+                or any(symbol not in allowed_symbols for symbol in symbols)
+                or not intervals or len(set(intervals)) != len(intervals)
+                or any(interval not in {"1m", "1d"} for interval in intervals)
+                or type(include_imputed) is not bool):
+            raise ValueError("invalid Pi MT5 stream selection")
+        start, end = date.fromisoformat(start_date), date.fromisoformat(end_date)
+        if start > end or (end - start).days > 120:
+            raise ValueError("Pi MT5 read range must contain at most 121 calendar days")
+
+        def fetch_page(offset: int, metadata: dict[str, str]):
+            query = [
+                ("select", "dataset_id,source,symbol,interval,timestamp,bar_end,trade_date,open,high,low,close,volume,tick_volume,spread,session,is_imputed,is_complete,origin_timestamp,raw_file,raw_sha256,source_row_number,source_timezone,timezone_verified,received_at,recorded_at"),
+                ("source", "eq.pi_securities_mt5"),
+                ("symbol", f"in.({','.join(symbols)})"),
+                ("interval", f"in.({','.join(intervals)})"),
+                ("trade_date", f"gte.{start.isoformat()}"),
+                ("trade_date", f"lte.{end.isoformat()}"),
+            ]
+            if not include_imputed:
+                query.append(("is_imputed", "eq.false"))
+            query.extend([("order", "symbol.asc,interval.asc,timestamp.asc,dataset_id.asc"),
+                          ("limit", "1000"), ("offset", str(offset))])
+            return self._request("GET", "mt5_batch_e_bars", query=query,
+                                 prefer="count=exact", response_headers=metadata) or []
+
+        return self._complete_pages(fetch_page,
+            lambda row: (row.get("dataset_id"), row.get("symbol"), row.get("interval"), row.get("timestamp")))
+
+    def latest_pi_mt5_timestamp(self, symbol: str, interval: str) -> str | None:
+        """Return the latest complete persisted bar used to resume an incremental fetch."""
+        if symbol not in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"} \
+                or interval not in {"1m", "1d"}:
+            raise ValueError("invalid Pi MT5 watermark selection")
+        rows = self._request("GET", "mt5_batch_e_bars", query=[
+            ("select", "timestamp"), ("source", "eq.pi_securities_mt5"), ("symbol", f"eq.{symbol}"),
+            ("interval", f"eq.{interval}"), ("is_complete", "eq.true"),
+            ("order", "timestamp.desc"), ("limit", "1")]) or []
+        return rows[0]["timestamp"] if rows else None
+
+    def latest_pi_mt5_bar(self, symbol: str) -> dict[str, Any] | None:
+        """Read one current Pi M1 bar for local dashboard freshness."""
+        if symbol not in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"}:
+            raise ValueError("invalid Pi MT5 health symbol")
+        rows = self._request("GET", "mt5_batch_e_bars", query=[
+            ("select", "timestamp,bar_end,received_at,recorded_at,is_complete"),
+            ("source", "eq.pi_securities_mt5"), ("symbol", f"eq.{symbol}"),
+            ("interval", "eq.1m"), ("is_complete", "eq.true"),
+            ("order", "bar_end.desc,received_at.desc,recorded_at.desc"), ("limit", "1")]) or []
+        return rows[0] if rows else None
+
     def yahoo_external_daily_rows(
         self, symbols: tuple[str, ...], start_date: str, end_date: str,
     ) -> list[dict[str, Any]]:
@@ -821,13 +985,14 @@ class SupabaseStorage:
                 ("symbol", f"in.({','.join(symbols)})"),
                 ("trade_date", f"gte.{start.isoformat()}"),
                 ("trade_date", f"lte.{end.isoformat()}"),
-                ("order", "symbol.asc,trade_date.asc"),
+                ("order", "symbol.asc,trade_date.asc,retrieved_at.asc"),
                 ("limit", "500"), ("offset", str(offset)),
             ]
             return self._request("GET", "yahoo_external_daily", query=query,
                                  prefer="count=exact", response_headers=metadata) or []
 
-        return self._complete_pages(fetch_page, lambda row: (row.get("symbol"), row.get("trade_date")))
+        return self._complete_pages(fetch_page, lambda row: (
+            row.get("symbol"), row.get("trade_date"), row.get("retrieved_at")))
 
     def latest_manual_mt5_bar(
         self, symbol: str, *, trade_date: str, cutoff_at: str,
