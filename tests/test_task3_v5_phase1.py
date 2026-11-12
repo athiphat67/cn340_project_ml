@@ -79,6 +79,9 @@ class FailurePathTests(unittest.TestCase):
 
     def test_an_unfrozen_target_manifest_stops_the_run(self):
         config = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
+        snapshot = Path(config["data"]["snapshot_root"])
+        if not (snapshot / "development" / "intraday_KBANK.parquet").is_file():
+            self.skipTest("Task 3 v5 development snapshot is not present in this checkout")
         manifest_path = Path(config["target"]["manifest_path"])
         original = manifest_path.read_text(encoding="utf-8")
         thawed = json.loads(original)
