@@ -12,6 +12,15 @@ and database readback now show:
   derived daily rows cover 71 M1/D1 parity dates. The resolver then moved all
   four 10 Nov and four 11 Nov morning outcomes to `READY` without changing
   predictions or actual values.
+- **12 Nov afternoon fallback:** the resolver now accepts only the complete Pi
+  MT5 M1 candle starting 16:35 ICT and ending 16:36 as a provisional close
+  when SET daily history is unavailable. Local resolve returned `FETCH_PARTIAL`
+  for SET history, then read back four provisional outcomes from that candle:
+  ADVANC 343 and KBANK 246 for Task 3; Task 2 is `Not Up` for both against the
+  first observed afternoon opens (343 and 246). Each record retains the M1
+  source, receipt, content hash and event time. Local Metrics readback now shows
+  8/8 selected 12 Nov slots with actuals and 0 pending; all eight remain
+  provisional (four morning, four afternoon). No Hosted/Supabase sync was run.
 - **Metrics (P5): API and Dashboard verified for the selected 9–11 Nov cohort.**
   Coverage is 20 scored, 4 incomplete prediction-evidence replays, 0 awaiting
   actual, 0 provisional, 24 selected. The four 9 Nov morning replay slots stay
