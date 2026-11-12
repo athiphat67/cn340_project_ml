@@ -68,6 +68,35 @@ def market_session(now: datetime) -> str:
     return "closed"
 
 
+def is_local_storage(storage: SupabaseStorage) -> bool:
+    host = (urlsplit(getattr(storage, "base_url", "")).hostname or "").lower()
+    return os.environ.get("CN340_LOCAL_WORKBENCH") == "1" or host in {"localhost", "127.0.0.1", "::1"}
+
+
+def build_local_pi_health(storage: SupabaseStorage, *, now: datetime | None = None) -> dict[str, Any]:
+    checked = (now or utc_now()).astimezone(THAI_TIMEZONE)
+    symbols = {}
+    try:
+        for symbol in SYMBOLS:
+            supported = symbol in {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"}
+            latest = storage.latest_pi_mt5_bar(symbol) if supported else None
+            event = _parse_time(latest.get("bar_end")) if latest else None
+            age = (checked.astimezone(UTC) - event).total_seconds() if event else None
+            state = "UNSUPPORTED" if not supported else "NO_DATA" if not latest else "AVAILABLE" if not market_is_open(checked) else "FRESH" if age is not None and 0 <= age <= STALE_AFTER_SECONDS else "STALE"
+            symbols[symbol] = {"status":state,"source":"pi_securities_mt5","last_observation_time":latest.get("timestamp") if latest else None,
+                "last_source_data_time":latest.get("bar_end") if latest else None,"last_successful_received_time":latest.get("received_at") if latest else None,
+                "last_complete_bar_end":latest.get("bar_end") if latest else None,"data_delay_seconds":age,
+                "candle_ready":bool(latest),"candles":{}}
+    except StorageError:
+        return {"status":"error","checked_at":checked.isoformat(),"market_open":market_is_open(checked),
+            "market_session":market_session(checked),"symbols":{},"database":"error","source":"pi_securities_mt5",
+            "error":"Local Pi data is unavailable"}
+    states={row["status"] for row in symbols.values() if row["status"] != "UNSUPPORTED"}
+    overall="healthy" if states <= {"AVAILABLE","FRESH"} else "degraded"
+    return {"status":overall,"checked_at":checked.isoformat(),"market_open":market_is_open(checked),
+        "market_session":market_session(checked),"symbols":symbols,"database":"ok","source":"pi_securities_mt5"}
+
+
 def build_health(
     storage: SupabaseStorage, *, now: datetime | None = None, source: str = MARKET_DATA_SOURCE,
     _legacy_only: bool = False,
@@ -209,10 +238,252 @@ class Application:
     def _json(status: int, payload: dict[str, Any]) -> tuple[int, str, bytes]:
         return status, "application/json; charset=utf-8", json.dumps(payload, separators=(",", ":")).encode()
 
-    def handle(self, method: str, path: str, headers: dict[str, str]) -> tuple[int, str, bytes]:
+    def handle(self, method: str, path: str, headers: dict[str, str], body: bytes = b"") -> tuple[int, str, bytes]:
         parsed = urlsplit(path)
         route = parsed.path
         query = parse_qs(parsed.query)
+        if route == "/api/review":
+            if method != "GET": return self._json(405, {"status": "error", "error": "Read-only endpoint"})
+            from . import workbench
+            try:
+                from_values, through_values = query.get("from", []), query.get("through", [])
+                if len(from_values) != 1 or len(through_values) != 1:
+                    raise ValueError("Choose one bounded date range")
+                return self._json(200, workbench.candidate_history(from_values[0], through_values[0]))
+            except ValueError as error:
+                return self._json(400, {"status": "error", "error": str(error)})
+            except Exception as error:
+                return self._json(503, {"status": "unavailable", "error": f"Review data unavailable: {type(error).__name__}"})
+        if route == "/api/workbench/health":
+            if method != "GET": return self._json(405, {"error": "Method not allowed"})
+            from . import workbench
+            return self._json(200,workbench.health())
+        if route in {"/api/workbench/delivery/contract", "/api/workbench/delivery/dispatch"}:
+            from . import workbench_delivery
+            if route.endswith("/contract"):
+                if method != "GET": return self._json(405,{"error":"Method not allowed"})
+                try: return self._json(200,workbench_delivery.inspect_hosted_contract())
+                except Exception as error: return self._json(503,{"error":f"Hosted read-only check failed: {type(error).__name__}: {str(error)[:300]}"})
+            if method != "POST": return self._json(405,{"error":"Method not allowed"})
+            supplied=headers.get('x-fetch-secret','');origin=headers.get('origin','')
+            if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                return self._json(401,{"error":"Unauthorized"})
+            try:
+                payload=json.loads(body or b'{}')
+                if not isinstance(payload,dict) or not isinstance(payload.get('job_id'),str): raise ValueError('job_id is required')
+                return self._json(200,workbench_delivery.dispatch_job(payload['job_id']))
+            except (ValueError,json.JSONDecodeError) as error: return self._json(400,{"error":str(error)})
+            except Exception as error: return self._json(503,{"error":f"Delivery dispatcher failed: {type(error).__name__}: {str(error)[:300]}"})
+        if route in {"/api/workbench/one-click", "/api/workbench/one-click/mock-readback"}:
+            from . import workbench
+            try:
+                if method == "GET" and route.endswith("one-click"):
+                    day=query.get("date",[None])[0]
+                    return self._json(200,{"jobs":workbench.read_one_click(day),"deliveries":workbench.read_local_deliveries(day),
+                        "hosted_writes_enabled":os.environ.get("CN340_CANONICAL_WRITES_ENABLED") == "YES",
+                        "verified_live_eligible":False})
+                if method != "POST": return self._json(405,{"error":"Method not allowed"})
+                supplied=headers.get("x-fetch-secret","");origin=headers.get("origin","")
+                if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                    return self._json(401,{"error":"Unauthorized"})
+                payload=json.loads(body or b"{}")
+                if not isinstance(payload,dict): raise ValueError("JSON object required")
+                if route.endswith("mock-readback"):
+                    result=workbench.mock_local_delivery(payload.get("job_id",""))
+                    return self._json(200,result)
+                result=workbench.create_one_click(payload.get("date",""),payload.get("round","morning"),
+                    payload.get("mode","PREVIEW"),payload.get("tasks"),payload.get("symbols"),
+                    payload.get("sources"),payload.get("job_id"))
+                hosted_state=("PENDING_LIVE_EXECUTION" if payload.get("mode") == "LIVE"
+                              else "NOT_SENT_REQUIRES_SEPARATE_APPROVAL")
+                return self._json(202,{**result,"hosted_delivery":hosted_state,
+                    "verified_live_eligible":False})
+            except (ValueError,json.JSONDecodeError) as error: return self._json(400,{"error":str(error)})
+            except workbench.LiveExecutionBlocked as error: return self._json(409,{"error":str(error)})
+            except Exception as error: return self._json(503,{"error":str(error)[:500]})
+        if route in {"/api/workbench/evaluations", "/api/workbench/evaluations/resolve"}:
+            from . import workbench_evaluation
+            try:
+                if route.endswith("/resolve"):
+                    if method != "POST": return self._json(405, {"error": "Method not allowed"})
+                    supplied=headers.get("x-fetch-secret","");origin=headers.get("origin","")
+                    if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                        return self._json(401,{"error":"Unauthorized"})
+                    payload=json.loads(body or b'{}')
+                    if not isinstance(payload,dict): raise ValueError("JSON object required")
+                    if 'refresh_bars' in payload:
+                        if type(payload['refresh_bars']) is not bool: raise ValueError('refresh_bars must be boolean')
+                        return self._json(200,workbench_evaluation.resolve(payload.get("date",""),payload.get("round","both"),
+                            refresh_bars=payload['refresh_bars']))
+                    return self._json(200,workbench_evaluation.resolve(payload.get("date",""),payload.get("round","both")))
+                if method != "GET": return self._json(405, {"error": "Method not allowed"})
+                def one(name):
+                    values=query.get(name,[])
+                    if len(values)>1: raise ValueError("duplicate evaluation filter")
+                    return values[0] if values else None
+                return self._json(200,workbench_evaluation.read(one("date"),one("from"),one("to")))
+            except (ValueError, json.JSONDecodeError) as error:
+                return self._json(400,{"error":str(error)})
+            except Exception as error:
+                return self._json(503,{"error":str(error)[:500]})
+        if route == "/api/workbench/metrics-export.xlsx":
+            from . import workbench_evaluation
+            if method != "GET": return self._json(405, {"error": "Method not allowed"})
+            try:
+                through_values = query.get("through", [])
+                if len(through_values) > 1: raise ValueError("duplicate evaluation filter")
+                through = through_values[0] if through_values else datetime.now(THAI_TIMEZONE).date().isoformat()
+                data = workbench_evaluation.read(through_text=through)
+                return (200, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                        workbench_evaluation.metrics_xlsx(data["dashboard"]))
+            except ValueError as error:
+                return self._json(400, {"error": str(error)})
+            except Exception as error:
+                return self._json(503, {"error": f"Metrics export failed: {type(error).__name__}"})
+        if route == "/api/workbench/export":
+            if method != "GET": return self._json(405, {"error": "Method not allowed"})
+            from . import workbench
+            try:
+                output_format=query.get('format',['json'])[0]
+                content_type='application/json; charset=utf-8' if output_format=='json' else 'text/csv; charset=utf-8'
+                return 200,content_type,workbench.export(query.get('date',[None])[0],output_format).encode('utf-8')
+            except ValueError as error: return self._json(400,{'error':str(error)})
+            except Exception as error: return self._json(503,{'error':str(error)[:500]})
+        if route == "/api/workbench/cancel":
+            from . import workbench
+            if method!='POST': return self._json(405,{'error':'Method not allowed'})
+            supplied=headers.get('x-fetch-secret','');origin=headers.get('origin','')
+            if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                return self._json(401,{'error':'Unauthorized'})
+            try:
+                payload=json.loads(body or b'{}')
+                if not isinstance(payload,dict): raise ValueError('JSON object required')
+                return self._json(200,workbench.cancel(payload.get('kind'),payload.get('id')))
+            except (ValueError,json.JSONDecodeError) as error: return self._json(400,{'error':str(error)})
+            except Exception as error: return self._json(503,{'error':str(error)[:500]})
+        if route == "/api/workbench/preview":
+            if method != 'POST': return self._json(405, {'error':'Method not allowed'})
+            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+                return self._json(401, {'error':'Unauthorized'})
+            from . import workbench
+            try:
+                payload=json.loads(body or b'{}')
+                result=workbench.preview_snapshot(payload.get('date',''),payload.get('round','morning'),
+                    payload.get('tasks'),payload.get('symbols'),payload.get('input_policy','ROUND_AS_OF'),
+                    mode=payload.get('mode','PREVIEW'),
+                    check_only=payload.get('check_only') is True,readiness_id=payload.get('readiness_id'))
+                return self._json(200,result)
+            except (ValueError, TypeError, AttributeError) as error:
+                return self._json(400,{'error':str(error)})
+            except Exception as error:
+                return self._json(503,{'error':str(error)[:400]})
+        if route == "/api/workbench/candidates":
+            from . import workbench
+            try:
+                if method == 'GET':
+                    return self._json(200,workbench.candidate_choices(query.get('date',[''])[0],
+                        query.get('round',['both'])[0]))
+                if method != 'POST': return self._json(405,{'error':'Method not allowed'})
+                if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+                    return self._json(401,{'error':'Unauthorized'})
+                payload=json.loads(body or b'{}')
+                if not isinstance(payload,dict): raise ValueError('JSON object required')
+                result=workbench.select_candidate(payload.get('date',''),payload.get('round',''),
+                    payload.get('task',''),payload.get('symbol',''),payload.get('attempt_id',''),
+                    payload.get('expected_revision'),confirm=payload.get('confirm') is True)
+                return self._json(200,result)
+            except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as error:
+                return self._json(400,{'error':str(error)[:500]})
+            except Exception as error: return self._json(503,{'error':str(error)[:500]})
+        if route == "/api/workbench/sync":
+            from . import workbench_sync
+            try:
+                if method == "GET":
+                    return self._json(200,{"outbox":workbench_sync.read(query.get("date",[None])[0]),
+                        "hosted_write_enabled":os.environ.get("CN340_LOCAL_FIRST_SYNC_ENABLED")=="YES"})
+                if method != "POST": return self._json(405,{"error":"Method not allowed"})
+                if headers.get('origin','') not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                    return self._json(401,{"error":"Unauthorized"})
+                payload=json.loads(body or b'{}')
+                if not isinstance(payload,dict): raise ValueError("JSON object required")
+                return self._json(200,workbench_sync.sync_date(payload.get("date","")))
+            except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as error:
+                return self._json(400,{"error":str(error)[:500]})
+            except Exception as error: return self._json(503,{"error":str(error)[:500]})
+        if route == "/api/workbench/preview/save-selected":
+            if method != 'POST': return self._json(405, {'error':'Method not allowed'})
+            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+                return self._json(401, {'error':'Unauthorized'})
+            from . import workbench
+            try:
+                payload=json.loads(body or b'{}')
+                return self._json(200,workbench.save_selected_preview(payload.get('preview_id'),
+                    payload.get('selected_slots'),confirm=payload.get('confirm') is True))
+            except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as error:
+                return self._json(400,{'error':str(error)[:500]})
+            except Exception as error: return self._json(503,{'error':str(error)[:500]})
+        if route == "/api/workbench/preview/retry-save":
+            if method != 'POST': return self._json(405, {'error':'Method not allowed'})
+            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+                return self._json(401, {'error':'Unauthorized'})
+            from . import workbench
+            try:
+                payload=json.loads(body or b'{}')
+                return self._json(200,workbench.retry_preview_save(payload.get('preview_id')))
+            except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as error:
+                return self._json(400,{'error':str(error)[:500]})
+            except Exception as error: return self._json(503,{'error':str(error)[:500]})
+        if route == "/api/workbench/preview/mock-readback":
+            if method != 'POST': return self._json(405, {'error':'Method not allowed'})
+            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+                return self._json(401, {'error':'Unauthorized'})
+            from . import workbench
+            try:
+                payload=json.loads(body or b'{}')
+                return self._json(200,workbench.mock_preview_readback(payload.get('run_id')))
+            except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as error:
+                return self._json(400,{'error':str(error)[:500]})
+            except Exception as error: return self._json(503,{'error':str(error)[:500]})
+        if route == "/api/workbench":
+            from . import workbench
+            try:
+                if method == "GET":
+                    return self._json(200, {"runs": workbench.read(query.get("date", [None])[0])})
+                if method == "POST":
+                    supplied = headers.get("x-fetch-secret", "")
+                    origin = headers.get("origin", "")
+                    if not hmac.compare_digest(supplied, self.fetch_secret) and origin not in {
+                        "http://127.0.0.1:7860", "http://localhost:7860"
+                    }:
+                        return self._json(401, {"error": "Unauthorized"})
+                    payload = json.loads(body or b"{}")
+                    if not isinstance(payload, dict): raise ValueError("JSON object required")
+                    result = workbench.create(payload.get("date", ""), payload.get("round", "morning"),
+                        payload.get("mode", "PREVIEW"), payload.get("tasks"), payload.get("symbols"), payload.get("run_id"))
+                    return self._json(202, result)
+                return self._json(405, {"error": "Method not allowed"})
+            except (ValueError, json.JSONDecodeError) as error:
+                return self._json(400, {"error": str(error)})
+            except Exception as error:
+                return self._json(503, {"error": str(error)[:500]})
+        if route in {"/api/workbench/data-jobs", "/api/workbench/readiness"}:
+            from . import workbench
+            try:
+                if method == "GET" and route.endswith("data-jobs"):
+                    return self._json(200,{"jobs":workbench.read_fetch(query.get("date",[None])[0])})
+                if method != "POST": return self._json(405,{"error":"Method not allowed"})
+                supplied=headers.get("x-fetch-secret","");origin=headers.get("origin","")
+                if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                    return self._json(401,{"error":"Unauthorized"})
+                payload=json.loads(body or b"{}")
+                if not isinstance(payload,dict): raise ValueError("JSON object required")
+                if route.endswith("data-jobs"):
+                    result=workbench.create_fetch(payload.get("date",""),payload.get("round","morning"),payload.get("mode","PREVIEW"),payload.get("tasks"),payload.get("symbols"),payload.get("sources",["pi_mt5","yahoo"]),payload.get("job_id"))
+                    return self._json(202,result)
+                result=workbench.readiness(payload.get("date",""),payload.get("round","morning"),payload.get("mode","PREVIEW"),payload.get("tasks",["task2","task3"]),payload.get("symbols",["ADVANC","KBANK"]),payload.get("input_policy","ROUND_AS_OF"))
+                return self._json(200,result)
+            except (ValueError,json.JSONDecodeError) as error: return self._json(400,{"error":str(error)})
+            except Exception as error: return self._json(503,{"error":str(error)[:500]})
         if method == "GET" and route == "/":
             try:
                 dashboard = DASHBOARD_PATH.read_bytes()
@@ -239,7 +510,8 @@ class Application:
             except OSError:
                 return self._json(404, {"status": "error", "error": "Not found"})
         if method == "GET" and route in {"/health", "/api/health"}:
-            payload = build_health(self.storage, source=MARKET_DATA_SOURCE)
+            payload = (build_local_pi_health(self.storage) if is_local_storage(self.storage)
+                       else build_health(self.storage, source=MARKET_DATA_SOURCE))
             return self._json(200 if payload.get("database") == "ok" else 503, payload)
         if method == "GET" and route == "/api/capabilities":
             from ..dashboard.catalog import dashboard_capabilities
@@ -252,7 +524,66 @@ class Application:
             return self._json(status, payload)
         if method == "GET" and route == "/api/metrics":
             from api.metrics import read_metrics
-
+            if is_local_storage(self.storage) and query.get("contract_version"):
+                from . import workbench_evaluation
+                from datetime import date, timedelta
+                from ..prediction.prediction_schedule import load_round_policy
+                try:
+                    for name in ("contract_version", "days", "from", "to", "symbol", "task", "round"):
+                        if len(query.get(name, [])) > 1:
+                            raise ValueError
+                    if (query.get("symbol", [None])[0] not in {None, "ADVANC", "KBANK"}
+                            or query.get("task", [None])[0] not in {None, "task2", "task3"}
+                            or query.get("round", [None])[0] not in {None, "morning", "afternoon"}):
+                        raise ValueError
+                    today = datetime.now(THAI_TIMEZONE).date()
+                    if query.get("days"):
+                        days = int(query["days"][0])
+                        if days not in {7, 30, 90}:
+                            raise ValueError
+                        start, end = today - timedelta(days=days - 1), today
+                        window = {"from": start.isoformat(), "to": end.isoformat(), "mode": "rolling", "days": days}
+                    elif query.get("from") or query.get("to"):
+                        if len(query.get("from", [])) != 1 or len(query.get("to", [])) != 1:
+                            raise ValueError
+                        start, end = date.fromisoformat(query["from"][0]), date.fromisoformat(query["to"][0])
+                        if start.isoformat() != query["from"][0] or end.isoformat() != query["to"][0] or start > end or end > today:
+                            raise ValueError
+                        window = {"from": start.isoformat(), "to": end.isoformat(), "mode": "custom", "days": None}
+                    else:
+                        start, end = None, today
+                        window = {"from": None, "to": today.isoformat(), "mode": "all_time", "days": None}
+                    policy = load_round_policy()
+                    if query["contract_version"] != [policy.contract_version]:
+                        raise ValueError
+                    payload = workbench_evaluation.read(
+                        from_text=start.isoformat() if start else None,
+                        to_text=end.isoformat() if start else None,
+                        through_text=end.isoformat() if not start else None)
+                    filters = {name: query.get(name, [None])[0] for name in ("symbol", "task", "round")}
+                    all_groups = [dict(item, n=item.get("sample_size", 0)) for item in payload["metrics"]
+                        if all(value is None or item.get(name) == value for name, value in filters.items())]
+                    excluded = {}
+                    for item in all_groups:
+                        for reason, count in item.get("pending_reasons", {}).items():
+                            excluded[reason] = excluded.get(reason, 0) + count
+                    groups = [item for item in all_groups if item.get("sample_size", 0) > 0]
+                    count = sum(item.get("sample_size", 0) for item in groups)
+                    return self._json(200, {"status": "available" if count else "pending",
+                        "reason": None if count else "no_selected_candidate_with_actual",
+                        "complete": True, "contract_version": policy.contract_version,
+                        "window": window, "round_aware": True, "data_scope": "local_workbench_experimental",
+                        "groups": groups, "coverage": [], "excluded": excluded,
+                        "metric_coverage": payload["metric_coverage"],
+                        "attempt_count": payload["evaluation_history_count"], "outcome_count": None,
+                        "data_present": bool(payload["evaluation_history_count"]),
+                        "verified_live_eligible": False})
+                except ValueError:
+                    return self._json(400, {"status": "error", "error": "Invalid round metrics filter"})
+                except Exception:
+                    return self._json(503, {"status": "unavailable", "reason": "local_evaluation_read_failed",
+                        "complete": False, "contract_version": load_round_policy().contract_version,
+                        "groups": [], "coverage": [], "verified_live_eligible": False})
             status, payload = read_metrics(self.storage, query)
             return self._json(status, payload)
         if method == "GET" and route == "/api/predictions":
@@ -260,10 +591,18 @@ class Application:
 
             status, payload = read_predictions(self.storage, query)
             return self._json(status, payload)
+        if method == "GET" and route == "/api/rounds":
+            from api.rounds import read_local_workbench_rounds, read_rounds
+            try:
+                status, payload = (read_local_workbench_rounds(query) if is_local_storage(self.storage)
+                                   else read_rounds(self.storage, query))
+            except Exception:
+                return self._json(503, {"status": "error", "error": "Local workbench round history unavailable",
+                    "data_scope": "local_workbench_experimental", "complete": False})
+            return self._json(status, payload)
         if method == "GET" and route == "/api/candles":
             from api.candles import read_candles
-
-            status, payload = read_candles(self.storage, query)
+            status, payload = read_candles(self.storage, query, local_pi=is_local_storage(self.storage))
             return self._json(status, payload)
         if method == "POST" and route == "/fetch":
             if self.fetch_action is None:
@@ -311,10 +650,11 @@ class Handler(BaseHTTPRequestHandler):
     app: Application
 
     def _handle(self) -> None:
+        body = self.rfile.read(int(self.headers.get("Content-Length", "0"))) if self.command == "POST" else b""
         status, content_type, body = self.app.handle(
             self.command,
             self.path,
-            {key.lower(): value for key, value in self.headers.items()},
+            {key.lower(): value for key, value in self.headers.items()}, body,
         )
         self.send_response(status)
         self.send_header("Content-Type", content_type)
@@ -338,10 +678,15 @@ def main() -> None:
         os.environ["FETCH_ENDPOINT_SECRET"],
         predict_action=run_predict,
     )
+    try:
+        from . import workbench
+        print(f"workbench recovery: {workbench.recover()}")
+    except Exception as error:
+        print(f"workbench recovery deferred: {str(error)[:300]}")
     port = int(os.environ.get("PORT", "7860"))
     if not 1 <= port <= 65535:
         raise SystemExit("PORT must be between 1 and 65535")
-    server = ThreadingHTTPServer(("0.0.0.0", port), Handler)
+    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     print(f"live_fetcher listening on port {port}")
     server.serve_forever()
 

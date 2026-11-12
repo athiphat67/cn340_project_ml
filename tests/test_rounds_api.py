@@ -152,18 +152,21 @@ def storage(opener): return SupabaseStorage("https://example.supabase.co","test-
 
 def test_rpc_uses_one_endpoint_and_exact_request_envelope():
     from tests.test_prediction_contract import Response
+    from src.live_fetcher.operations.global_lease import LeaseToken, bind_lease
     requests=[]
     def opener(request,**kwargs):
         requests.append(request);return Response(json.dumps({"request_key":"00000000-0000-0000-0000-000000000001"}).encode())
     request={"request_key":"00000000-0000-0000-0000-000000000001","attempt_id":"00000000-0000-0000-0000-000000000002","slot":{},"attempt":{}}
-    assert storage(opener).record_prediction_round_attempt(request)["request_key"]==request["request_key"]
-    assert urlparse(requests[0].full_url).path.endswith("/rpc/record_prediction_round_attempt")
-    assert json.loads(requests[0].data)=={"p_request":request}
+    with bind_lease(LeaseToken("00000000-0000-0000-0000-000000000001", 3)):
+        assert storage(opener).record_prediction_round_attempt(request)["request_key"]==request["request_key"]
+    assert urlparse(requests[0].full_url).path.endswith("/rpc/record_prediction_round_attempt_owned")
+    assert json.loads(requests[0].data)=={"p_request":request,"p_owner_id":"00000000-0000-0000-0000-000000000001","p_fence":3}
     assert requests[0].method=="POST"
 
 
 def test_kbank_scale_audit_rpc_logs_serialized_bytes_and_response_timing(caplog):
     from tests.test_prediction_contract import Response
+    from src.live_fetcher.operations.global_lease import LeaseToken, bind_lease
     from uuid import uuid4
 
     request={"request_key":str(uuid4()),"attempt_id":str(uuid4()),
@@ -179,7 +182,7 @@ def test_kbank_scale_audit_rpc_logs_serialized_bytes_and_response_timing(caplog)
         response=Response(json.dumps({"request_key":request["request_key"]}).encode())
         response.headers={"Server-Timing":"postgres;dur=12.4"}
         return response
-    with caplog.at_level("INFO"):
+    with caplog.at_level("INFO"), bind_lease(LeaseToken("00000000-0000-0000-0000-000000000001", 3)):
         storage(opener).record_prediction_round_attempt(request)
     assert len(sent[0])>5_000_000
     assert f"request_bytes={len(sent[0])}" in caplog.text
@@ -188,12 +191,13 @@ def test_kbank_scale_audit_rpc_logs_serialized_bytes_and_response_timing(caplog)
 
 
 def test_rpc_timeout_log_identifies_uncertain_network_failure(caplog):
+    from src.live_fetcher.operations.global_lease import LeaseToken, bind_lease
     request={"request_key":"00000000-0000-0000-0000-000000000001",
         "attempt_id":"00000000-0000-0000-0000-000000000002",
         "slot":{"trade_date":"2026-11-09","symbol":"KBANK","task":"task3","round":"morning"},
         "attempt":{"issued_at":"2026-11-09T09:29:05+07:00"}}
     def timeout(*_args,**_kwargs): raise TimeoutError("fixture")
-    with caplog.at_level("WARNING"),pytest.raises(StorageError):
+    with caplog.at_level("WARNING"),pytest.raises(StorageError), bind_lease(LeaseToken("00000000-0000-0000-0000-000000000001", 3)):
         storage(timeout).record_prediction_round_attempt(request)
     assert "outcome=unknown" in caplog.text
     assert "failure=Supabase network error: TimeoutError" in caplog.text

@@ -1,11 +1,11 @@
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 import pytest
 
 from src.live_fetcher.market_data.contracts import SnapshotRecord
 from src.live_fetcher.prediction.input_snapshot import SnapshotError
-from src.live_fetcher.prediction.missing_bars import prepare_session_bars
+from src.live_fetcher.prediction.missing_bars import prepare_session_bars, session_bounds
 
 TZ = ZoneInfo("Asia/Bangkok")
 START = datetime(2026, 11, 9, 10, 0, tzinfo=TZ)
@@ -52,3 +52,8 @@ def test_reject_duplicate_and_cross_day_session():
         prepare([bar(0), bar(0)])
     with pytest.raises(SnapshotError, match="bounds"):
         prepare([], end=START + timedelta(days=1, minutes=1))
+
+
+def test_reference_grid_tracks_historical_afternoon_session():
+    assert session_bounds(datetime(2024, 3, 22).date(), "afternoon") == (time(14, 30), time(16, 30))
+    assert session_bounds(datetime(2024, 3, 25).date(), "afternoon") == (time(14), time(16, 30))

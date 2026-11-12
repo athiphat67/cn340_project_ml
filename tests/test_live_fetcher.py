@@ -349,6 +349,21 @@ class SupabaseStorageTests(unittest.TestCase):
         with self.assertRaises(IncompleteStorageRead):
             storage.batch_e_mt5_bars("a" * 64, ("ADVANC",), "2026-11-06", "2026-11-06", intervals=("1m",))
 
+    def test_pi_fetch_readback_chunks_paired_history_longer_than_single_page_window(self) -> None:
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret")
+        requests = []
+        def read(fetch_id, symbols, start, end, *, intervals, include_imputed):
+            requests.append((fetch_id, symbols, start, end, intervals, include_imputed))
+            return [{"trade_date": start, "interval": interval} for interval in intervals]
+        storage.batch_e_mt5_bars = read
+        rows = storage.read_pi_mt5_fetch("a" * 64, ("ADVANC", "KBANK"), "2026-05-13", "2026-11-09")
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0][2:4], ("2026-05-13", "2026-09-10"))
+        self.assertEqual(requests[1][2:4], ("2026-09-11", "2026-11-09"))
+        self.assertEqual(len(rows), 4)
+        with self.assertRaises(ValueError):
+            storage.read_pi_mt5_fetch("a" * 64, ("ADVANC",), "2026-11-09", "2026-05-13")
+
     def test_yahoo_external_daily_read_is_explicit_and_date_bounded(self) -> None:
         requests = []
 
@@ -361,9 +376,20 @@ class SupabaseStorageTests(unittest.TestCase):
         query = parse_qs(urlparse(requests[0].full_url).query)
         self.assertEqual(query["symbol"], ["in.(^GSPC,THB=X)"])
         self.assertEqual(query["trade_date"], ["gte.2026-10-01", "lte.2026-11-06"])
-        self.assertEqual(query["order"], ["symbol.asc,trade_date.asc"])
+        self.assertEqual(query["order"], ["symbol.asc,trade_date.asc,retrieved_at.asc"])
         with self.assertRaises(ValueError):
             storage.yahoo_external_daily_rows(("^GSPC", "BAD"), "2026-10-01", "2026-11-06")
+
+    def test_yahoo_external_daily_read_keeps_distinct_receipt_revisions(self) -> None:
+        rows = [
+            {"symbol": "^GSPC", "trade_date": "2026-11-06", "retrieved_at": "2026-11-07T00:00:00Z"},
+            {"symbol": "^GSPC", "trade_date": "2026-11-06", "retrieved_at": "2026-11-08T00:00:00Z"},
+        ]
+        storage = SupabaseStorage("https://project.supabase.co", "db-secret",
+            opener=lambda *_args, **_kwargs: FakeResponse(rows, {"Content-Range": "0-1/2"}))
+        actual = storage.yahoo_external_daily_rows(("^GSPC",), "2026-11-06", "2026-11-06")
+        self.assertEqual([row["retrieved_at"] for row in actual],
+                         ["2026-11-07T00:00:00Z", "2026-11-08T00:00:00Z"])
 
     def test_daily_market_history_is_source_isolated_and_range_bounded(self) -> None:
         requests = []
@@ -655,6 +681,13 @@ class AggregationTests(unittest.TestCase):
 
 
 class ServerTests(unittest.TestCase):
+    def test_workbench_health_and_export_are_read_only_get_routes(self) -> None:
+        app = Application(MemoryStorage(), None, "fetch-secret")
+        for route in ("/api/workbench/health", "/api/workbench/export?format=json"):
+            status, _, body = app.handle("POST", route, {})
+            self.assertEqual(status, 405)
+            self.assertIn(b"Method not allowed", body)
+
     def test_local_candle_api_reads_daily_history_without_using_polling_candles(self) -> None:
         class DailyStorage(MemoryStorage):
             def daily_market_rows(self, symbol, start_date, end_date, **kwargs):

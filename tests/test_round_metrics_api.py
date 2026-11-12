@@ -68,6 +68,7 @@ def test_round_metrics_does_not_score_provisional_actual():
 
 
 def test_round_outcome_write_uses_validated_rpc_envelope():
+    from src.live_fetcher.operations.global_lease import LeaseToken, bind_lease
     class Response:
         def __enter__(self): return self
         def __exit__(self,*args): return None
@@ -76,7 +77,9 @@ def test_round_outcome_write_uses_validated_rpc_envelope():
     requests=[]
     def opener(request,**kwargs): requests.append(request);return Response()
     store=SupabaseStorage("https://example.supabase.co","key",opener=opener)
-    _,outcomes=fixture_data(); result=store.record_prediction_round_outcome(outcomes[0])
+    _,outcomes=fixture_data()
+    with bind_lease(LeaseToken("00000000-0000-0000-0000-000000000001", 3)):
+        result=store.record_prediction_round_outcome(outcomes[0])
     assert result["status"]=="recorded"
-    assert urlparse(requests[0].full_url).path.endswith("/rpc/record_prediction_round_outcome")
-    assert json.loads(requests[0].data)=={"p_outcome":outcomes[0]}
+    assert urlparse(requests[0].full_url).path.endswith("/rpc/record_prediction_round_outcome_owned")
+    assert json.loads(requests[0].data)=={"p_outcome":outcomes[0],"p_owner_id":"00000000-0000-0000-0000-000000000001","p_fence":3}

@@ -121,7 +121,7 @@ def _tick_rounds(now: datetime, completed: set[str], *, predict, reconcile=None,
 
 def main() -> None:
     from contextlib import nullcontext
-    from .dispatch import Supervisor, execution_owner
+    from .dispatch import Supervisor, execution_owner, storage
 
     round_mode = two_round_runtime_enabled()
     invalid = missing_environment(require_endpoint_secret=False)
@@ -132,7 +132,7 @@ def main() -> None:
             DurablePredictionOutbox(configured_outbox_path())
         except OutboxError as error:
             raise SystemExit(f"Two-round worker requires a verified persistent outbox: {error}") from None
-    with execution_owner() if round_mode else nullcontext():
+    with execution_owner(global_storage=storage() if round_mode else None) if round_mode else nullcontext():
         _main_loop(Supervisor() if round_mode else None)
 
 

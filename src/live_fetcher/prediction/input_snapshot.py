@@ -124,6 +124,13 @@ class InputSnapshot:
 
 def _record(raw: Mapping) -> SnapshotRecord:
     values = dict(raw)
+    # Pi storage-only diagnostics are carried beside normalized records for
+    # persistence, but remain outside the model feature/snapshot contract.
+    for key in ("tick_volume", "spread"):
+        diagnostic = values.pop(key, None)
+        if diagnostic is not None and (isinstance(diagnostic, bool) or not isinstance(diagnostic, (int, float))
+                                       or not math.isfinite(diagnostic) or diagnostic < 0):
+            raise SnapshotError("invalid_market_data_diagnostic")
     for key in ("event_start", "event_end", "received_at", "ingested_at"):
         values[key] = instant(values[key])
     for key in ("fields", "units"):
@@ -171,10 +178,13 @@ def _record(raw: Mapping) -> SnapshotRecord:
 
 
 def build_snapshot(provider: InputProvider, slot: RoundSlot, requirements: tuple[InputRequirement, ...],
-                   *, event_cutoff_at: datetime, receipt_cutoff_at: datetime) -> InputSnapshot:
-    """Filter receipt/ingestion before revision selection and quality checks."""
+                   *, event_cutoff_at: datetime, receipt_cutoff_at: datetime,
+                   historical_replay: bool = False, exploratory_latest: bool = False) -> InputSnapshot:
+    """Build a live point-in-time snapshot or an explicit event-time replay."""
     event_cutoff_at, receipt_cutoff_at = instant(event_cutoff_at), instant(receipt_cutoff_at)
-    if (event_cutoff_at > slot.event_cutoff_at or receipt_cutoff_at > slot.receipt_cutoff_at
+    if (type(historical_replay) is not bool or type(exploratory_latest) is not bool
+            or (not exploratory_latest and event_cutoff_at > slot.event_cutoff_at)
+            or (not historical_replay and not exploratory_latest and receipt_cutoff_at > slot.receipt_cutoff_at)
             or event_cutoff_at > receipt_cutoff_at or not requirements):
         raise SnapshotError("invalid_snapshot_boundary")
     selected: dict[tuple, SnapshotRecord] = {}
@@ -200,12 +210,15 @@ def build_snapshot(provider: InputProvider, slot: RoundSlot, requirements: tuple
                     and instant(raw["ingested_at"]) <= receipt_cutoff_at):
                 continue
             # The shared morning deadline excludes observations at 09:20 itself.
-            if slot.round == "morning" and (instant(raw["event_end"]) >= instant(slot.event_cutoff_at)
-                    or instant(raw["received_at"]) >= instant(slot.receipt_cutoff_at)
-                    or instant(raw["ingested_at"]) >= instant(slot.receipt_cutoff_at)):
+            if slot.round == "morning" and not exploratory_latest and (
+                    instant(raw["event_end"]) >= instant(slot.event_cutoff_at)
+                    or (not historical_replay and not exploratory_latest and (
+                        instant(raw["received_at"]) >= instant(slot.receipt_cutoff_at)
+                        or instant(raw["ingested_at"]) >= instant(slot.receipt_cutoff_at)))):
                 continue
             if (raw["kind"] != requirement.kind or raw["source"] != requirement.source
                     or raw["symbol"] not in requirement.symbols or raw["interval"] != requirement.interval
+                    or raw.get("session") not in requirement.sessions
                     or (requirement.kind == "daily_references" and (
                         date.fromisoformat(raw["trade_date"]) > slot.trade_date
                         or (date.fromisoformat(raw["trade_date"]) == slot.trade_date
@@ -227,7 +240,6 @@ def build_snapshot(provider: InputProvider, slot: RoundSlot, requirements: tuple
         records = tuple(_record(raw) for _, raw in latest.values())
         for record in records:
             if (record.price_basis not in requirement.price_bases or record.quality not in requirement.qualities
-                    or record.session not in requirement.sessions
                     or not set(requirement.fields) <= dict(record.fields).keys()
                     or not set(requirement.units) <= set(record.units)):
                 raise SnapshotError("input_contract_mismatch")

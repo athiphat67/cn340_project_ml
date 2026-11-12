@@ -949,8 +949,15 @@ def _stored_round_row(row: dict, slot: Any) -> dict:
     prediction = None
     if eligible:
         prediction = ({"label": row["prediction_label"], "probability_up": row.get("probability_up")}
-                      if slot.task == "task2" else {"predicted_close": row["predicted_close"]})
-    return {**slot.as_dict(), "attempt_id": row.get("attempt_id"), "revision_no": row.get("revision_no"),
+                      if slot.task == "task2" else {"predicted_close": row["predicted_close"],
+                          "model_metadata": audit.get("model_metadata"),
+                          "input_warning": audit.get("prediction_warning")})
+    return {**slot.as_dict(), "attempt_id": row.get("attempt_id"), "request_key": row.get("request_key"),
+            "revision_no": row.get("revision_no"), "audit": audit,
+            "source_provenance": audit.get("source_provenance"),
+            "model_metadata": audit.get("model_metadata"),
+            "prediction_label": row.get("prediction_label"), "probability_up": row.get("probability_up"),
+            "predicted_close": row.get("predicted_close"),
             "release_state": row.get("release_state"), "release_id": row.get("release_id"),
             "release_reason": row.get("release_reason"), "input_state": row.get("input_state"),
             "execution_status": row.get("execution_status"), "execution_mode": row.get("execution_mode"),
@@ -963,6 +970,23 @@ def _stored_round_row(row: dict, slot: Any) -> dict:
             "real_model_accuracy_eligible": eligible and not degraded}
 
 
+def _deferred_live_row(request: dict, slot: Any) -> dict:
+    """Expose a real, cutoff-checked inference retained for a later approved dispatch."""
+    attempt = request["attempt"]
+    audit = attempt.get("audit") if isinstance(attempt.get("audit"), dict) else {}
+    warning = audit.get("input_reason")
+    degraded = isinstance(warning, str) and warning.startswith("authorized_incomplete_inputs:")
+    output = ({"label": attempt.get("prediction_label"), "probability_up": attempt.get("probability_up")}
+              if slot.task == "task2" else {"predicted_close": attempt.get("predicted_close")})
+    return {**request["slot"], **attempt, "attempt_id": request["attempt_id"],
+        "request_key": request["request_key"], "snapshot_id": attempt.get("input_snapshot_id"),
+        "source_provenance": audit.get("source_provenance"), "prediction": output,
+        "persisted": True, "input_quality": "DEGRADED" if degraded else "READY",
+        "input_warning": warning if degraded else None, "result_availability": "AWAITING_HOSTED_APPROVAL",
+        "real_model_accuracy_eligible": False, "hosted_delivery": "HELD_FOR_APPROVAL",
+        "canonical_request": request}
+
+
 def _round_write_request(attempt: RoundAttempt, state: RoundRunState, *, queued_at: str,
                          request_key: str, attempt_id: str) -> dict:
     slot = attempt.slot
@@ -971,6 +995,8 @@ def _round_write_request(attempt: RoundAttempt, state: RoundRunState, *, queued_
     coverage = ([{"source": source, "symbol": symbol, "records": count}
                  for source, symbol, count in snapshot.coverage] if snapshot else [])
     provenance = ([{"source": record.source, "symbol": record.symbol,
+                    "trade_date": record.trade_date, "event_start": record.event_start.isoformat(),
+                    "event_end": record.event_end.isoformat(), "quality": record.quality,
                     "received_at": record.received_at.isoformat(), "ingested_at": record.ingested_at.isoformat(),
                     "content_hash": record.content_hash, "revision_id": record.revision_id,
                     "revision_no": record.revision_no} for record in snapshot.records] if snapshot else [])
@@ -986,6 +1012,8 @@ def _round_write_request(attempt: RoundAttempt, state: RoundRunState, *, queued_
         "audit": {"snapshot_id": attempt.snapshot_id, "coverage": coverage,
                   "source_provenance": provenance, "execution_mode": attempt.execution_mode,
                   "reason": attempt.reason, "input_reason": attempt.input_reason,
+                  "model_metadata": getattr(prediction, "model_metadata", None),
+                  "prediction_warning": getattr(prediction, "input_warning", None),
                   "recovery": {"generated_at": attempt.observed_at.isoformat(),
                                "outbox_queued_at": queued_at,
                                "request_key_is_stable": True}},
@@ -1009,7 +1037,9 @@ def _attempt_from_request(request: dict, slot: Any) -> RoundAttempt:
     if values.get("prediction_label") is not None:
         prediction = Task2Result(values["prediction_label"], values.get("probability_up"))
     elif values.get("predicted_close") is not None:
-        prediction = Task3Result(float(values["predicted_close"]))
+        prediction = Task3Result(float(values["predicted_close"]),
+                                 input_warning=audit.get("prediction_warning"),
+                                 model_metadata=audit.get("model_metadata"))
     observed = _round_moment(values.get("issued_at"))
     if observed is None:
         raise PredictionRunError("durable attempt has no valid original generated timestamp")
@@ -1054,7 +1084,8 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
                     outbox=None,
                     policy=None, trade_date: date | None = None, rounds: tuple[str, ...] | None = None,
                     execution_mode: str = "LIVE", now: datetime | None = None,
-                    slot_keys: tuple[tuple, ...] | None = None, on_slot=None) -> dict:
+                    slot_keys: tuple[tuple, ...] | None = None, on_slot=None,
+                    defer_delivery: bool = False) -> dict:
     """Run readiness-first and durably append every live attempt before exposing results.
 
     A supplied clock/date is exclusively an offline replay facility. In LIVE, the
@@ -1071,7 +1102,7 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
         raise PredictionRunError("unsupported round execution mode")
     if execution_mode == "LIVE" and (now is not None or trade_date is not None):
         raise PredictionRunError("live round execution requires the real clock and date")
-    if execution_mode == "LIVE" and storage is None:
+    if execution_mode == "LIVE" and storage is None and not defer_delivery:
         raise PredictionRunError("live round execution requires durable storage")
     if now is not None:
         now = _aware(now)
@@ -1103,7 +1134,7 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
     rows_reconciled = 0
     latest_by_identity = {}
     ledger_read_failed = False
-    if execution_mode == "LIVE":
+    if execution_mode == "LIVE" and not defer_delivery:
         try:
             existing = storage.complete_prediction_round_read(
                 storage.prediction_round_attempts, identity=lambda row: row.get("attempt_id"),
@@ -1158,6 +1189,9 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
                                      "reason": f"outbox_write_failed:{type(error).__name__}"})
                     continue
             state.pending_writes[slot.identity] = (request, attempt, True)
+            if defer_delivery:
+                rows.append(_deferred_live_row(request, slot))
+                continue
             try:
                 saved = record_round_request(storage, request)
                 if (saved.get("attempt_id") != request["attempt_id"]
@@ -1322,6 +1356,9 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
                 "reason": f"outbox_write_failed:{type(error).__name__}"})
             continue
         state.pending_writes[slot.identity] = (request, attempt, True)
+        if defer_delivery:
+            rows.append(_deferred_live_row(request, slot))
+            continue
         try:
             saved = record_round_request(storage, request)
             if (saved.get("attempt_id") != request["attempt_id"]
@@ -1342,13 +1379,15 @@ def run_round_batch(*, registry=None, provider=None, state: RoundRunState | None
         if stored["result_availability"] == "PERSISTED_ON_TIME":
             state.persisted_successes[slot.identity] = stored
     report_new_rows()
-    unresolved = execution_mode == "LIVE" and any(
+    unresolved = execution_mode == "LIVE" and not defer_delivery and any(
         not (row.get("execution_status") == "SUCCEEDED" and row.get("persisted") is True
              and row.get("result_availability") == "PERSISTED_ON_TIME") for row in rows)
-    return {"status": "market_closed" if not slots else "PARTIAL_FAILURE" if unresolved else "ok",
+    return {"status": ("market_closed" if not slots else "PARTIAL_FAILURE" if unresolved else
+                        "PENDING_HOSTED_APPROVAL" if defer_delivery else "ok"),
             "contract_version": policy.contract_version, "trade_date": day.isoformat(),
             "expected_slots": len(slots), "slots": rows,
             "outputs_produced": sum(row["prediction"] is not None for row in rows),
             "outputs_reused": reused, "rows_created": rows_created, "rows_reconciled": rows_reconciled,
-            "persistence": "LOCAL_REPLAY" if execution_mode == "REPLAY" else "DURABLE_OUTBOX_RPC",
+            "persistence": ("LOCAL_REPLAY" if execution_mode == "REPLAY" else
+                            "DURABLE_LOCAL_OUTBOX_AWAITING_APPROVAL" if defer_delivery else "DURABLE_OUTBOX_RPC"),
             "ledger_read_failed": ledger_read_failed}

@@ -1,11 +1,20 @@
 """Prepare marked synthetic bars from validated, cutoff-safe observations."""
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Iterable
 
 from ..market_data.contracts import SnapshotRecord
 from .input_snapshot import SnapshotError, instant
+
+
+def session_bounds(day: date, session: str) -> tuple[time, time]:
+    """Reference M1 session grid, including the SET's 2024 afternoon change."""
+    if session == "morning":
+        return time(10), time(12, 30)
+    if session == "afternoon":
+        return (time(14) if day >= date(2024, 3, 25) else time(14, 30)), time(16, 30)
+    raise SnapshotError("unsupported_session_grid")
 
 
 @dataclass(frozen=True)

@@ -65,6 +65,7 @@ class Task2Result:
 class Task3Result:
     predicted_close: float
     input_warning: str | None = None
+    model_metadata: Mapping[str, Any] | None = None
 
 
 class RoundAdapter(Protocol):

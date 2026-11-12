@@ -31,6 +31,8 @@ def missing_environment(*, require_endpoint_secret: bool = True) -> list[str]:
     """Return required names that are absent or contain non-ASCII values."""
     invalid: list[str] = []
     for name in REQUIRED_ENVIRONMENT:
+        if os.environ.get("CN340_LOCAL_WORKBENCH") == "1" and name != "FETCH_ENDPOINT_SECRET":
+            continue
         if name == "FETCH_ENDPOINT_SECRET" and not require_endpoint_secret:
             continue
         value = os.environ.get(name, "")
@@ -43,6 +45,10 @@ def missing_environment(*, require_endpoint_secret: bool = True) -> list[str]:
 
 def make_storage() -> SupabaseStorage:
     """Build the service-role Supabase client for one invocation."""
+    if os.environ.get("CN340_LOCAL_WORKBENCH") == "1":
+        from .local_data import local_storage
+
+        return local_storage()
     return SupabaseStorage(
         os.environ.get("SUPABASE_URL", ""),
         os.environ.get("SUPABASE_SERVICE_ROLE_KEY", ""),
@@ -76,7 +82,7 @@ def run_predict(*, horizons: tuple[str, ...] | None = None, tasks: tuple[str, ..
         directory = configured_outbox_path()
         outbox = DurablePredictionOutbox(directory)
         from .dispatch import execution_owner
-        with execution_owner(directory):
+        with execution_owner(directory, global_storage=storage):
             return run_round_batch(rounds=selected, registry=registry, provider=provider,
                                state=round_state if round_state is not None else _ROUND_STATE, outbox=outbox,
                                storage=storage, execution_mode="LIVE")

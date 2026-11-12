@@ -43,7 +43,9 @@ def main(argv=None) -> int:
             return 2
         if args.apply:
             storage = make_storage()
-            results = [storage.record_prediction_round_outcome(row) for row in accepted]
+            from .dispatch import execution_owner
+            with execution_owner(global_storage=storage):
+                results = [storage.record_prediction_round_outcome(row) for row in accepted]
         else:
             results = []
         print(json.dumps({"status": "applied" if args.apply else "validated", "count": len(accepted),

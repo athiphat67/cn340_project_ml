@@ -90,6 +90,7 @@ def test_confirmed_result_keeps_database_timestamp_without_copying_audit_payload
 
 
 def test_live_outbox_path_must_be_configured_and_temporary_storage_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setattr("src.live_fetcher.prediction.durable_outbox.platform.system", lambda: "Linux")
     monkeypatch.delenv("CN340_PREDICTION_OUTBOX_PATH", raising=False)
     with pytest.raises(OutboxError, match="must point to a verified persistent mount"):
         configured_outbox_path()

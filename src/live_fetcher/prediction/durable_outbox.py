@@ -115,6 +115,10 @@ def verify_persistent_directory(directory: str | os.PathLike[str]) -> Path:
 
 def configured_outbox_path() -> Path:
     value = os.environ.get("CN340_PREDICTION_OUTBOX_PATH", "")
+    if not value and platform.system() == "Darwin":
+        directory = Path.home() / "Library/Application Support/CN340/prediction-outbox"
+        directory.mkdir(parents=True, exist_ok=True, mode=0o700)
+        value = str(directory)
     if not value:
         raise OutboxError("CN340_PREDICTION_OUTBOX_PATH must point to a verified persistent mount")
     return verify_persistent_directory(value)

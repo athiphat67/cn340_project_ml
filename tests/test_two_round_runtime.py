@@ -319,6 +319,27 @@ def test_success_persisted_after_deadline_is_not_exposed(tmp_path):
     assert result["slots"][2]["prediction"] is None
 
 
+def test_task3_model_metadata_survives_durable_retry_and_readback(tmp_path):
+    metadata = {"actual_model": "ols_small", "shrinkage": 0.5,
+                "model_file_sha256": "a" * 64,
+                "input_path": {"s50": {"state": "MISSING"}}}
+    storage, durable = RoundStorage(fail_before_write="task3"), local_outbox(tmp_path)
+    adapter = Adapter(output=Task3Result(101.25, "incomplete input", metadata))
+    with patch("src.live_fetcher.prediction.prediction_runner.datetime", wraps=datetime) as clock:
+        clock.now.return_value = at("12:52:00")
+        run_round_batch(storage=storage, outbox=durable, registry=registry_for(adapter=adapter),
+            provider=RecordsInputProvider((bar(),), provenance="fixture"), rounds=("afternoon",))
+    request = durable.get_pending(slot().identity)
+    assert request["attempt"]["audit"]["model_metadata"] == metadata
+    with patch("src.live_fetcher.prediction.prediction_runner.datetime", wraps=datetime) as clock:
+        clock.now.return_value = at("12:53:00")
+        result = run_round_batch(storage=storage, outbox=local_outbox(tmp_path),
+            registry=registry_for(adapter=Adapter()), provider=Mock(), rounds=("afternoon",))
+    assert result["slots"][2]["prediction"]["model_metadata"] == metadata
+    assert result["slots"][2]["prediction"]["input_warning"] == "incomplete input"
+    assert storage.requests[2]["attempt"]["audit"]["model_metadata"] == metadata
+
+
 @pytest.mark.parametrize("changes", [dict(contract_version="legacy"), dict(target_definition_id="old-next-day"),
     dict(event_cutoff=time(15, 59)), dict(receipt_cutoff=time(13)), dict(output_unit="returns"),
     dict(price_basis="adjusted"), dict(symbols=("KBANK",)), dict(python_version="3.12")])
@@ -416,7 +437,7 @@ def test_latest_revision_is_selected_only_among_receipt_eligible_rows():
 @pytest.mark.parametrize("changes,reason", [
     ({"complete": False}, "invalid_input_evidence"), ({"quality": "degraded"}, "input_contract_mismatch"),
     ({"price_basis": "adjusted"}, "input_contract_mismatch"), ({"content_hash": "absent"}, "invalid_input_evidence"),
-    ({"data_kind": "quote_snapshot"}, "invalid_bar"), ({"session": "afternoon"}, "input_contract_mismatch"),
+    ({"data_kind": "quote_snapshot"}, "invalid_bar"), ({"session": "afternoon"}, "input_coverage_missing"),
     ({"event_start": at("12:28:00").isoformat()}, "invalid_bar_interval"),
     ({"units": {"close": "percent"}}, "input_units_missing"),
     ({"fields": {"open": 100., "high": 99., "low": 98., "close": 101.},
@@ -424,6 +445,64 @@ def test_latest_revision_is_selected_only_among_receipt_eligible_rows():
 def test_invalid_inputs_never_become_features(changes, reason):
     with pytest.raises(SnapshotError, match=reason):
         snapshot([bar(**changes)])
+
+
+def test_historical_replay_uses_actual_late_receipts_but_keeps_event_cutoff():
+    selected = next(item for item in round_slots_for_date(DAY)
+                    if item.task == "task3" and item.round == "morning" and item.symbol == "ADVANC")
+    req = InputRequirement(kind="daily_references", symbols=("ADVANC",), source="approved_fixture",
+        interval="1d", lookback_days=4, fields=("close",), min_records=1,
+        sessions=("official_close",), qualities=("healthy",), price_bases=("raw",),
+        reference_kind="official_daily_close", units=(("close", "THB"),))
+    late_receipt = reference(received_at=at("20:00:00").isoformat(),
+                             ingested_at=at("20:01:00").isoformat())
+    provider = RecordsInputProvider((late_receipt,), provenance="historical-import")
+    with pytest.raises(SnapshotError, match="input_coverage_missing"):
+        build_snapshot(provider, selected, (req,), event_cutoff_at=selected.event_cutoff_at,
+                       receipt_cutoff_at=selected.receipt_cutoff_at)
+    replay = build_snapshot(provider, selected, (req,), event_cutoff_at=selected.event_cutoff_at,
+        receipt_cutoff_at=at("21:00:00"), historical_replay=True)
+    assert replay.records[0].received_at == at("20:00:00")
+    future_event = reference(trade_date="2026-11-09", event_start=at("16:30:00").isoformat(),
+        event_end=at("16:30:00").isoformat(), received_at=at("20:00:00").isoformat(),
+        ingested_at=at("20:01:00").isoformat())
+    poisoned = RecordsInputProvider((late_receipt, future_event), provenance="historical-import")
+    replay = build_snapshot(poisoned, selected, (req,), event_cutoff_at=selected.event_cutoff_at,
+        receipt_cutoff_at=at("21:00:00"), historical_replay=True)
+    assert len(replay.records) == 1 and replay.records[0].trade_date == "2026-11-06"
+
+
+def test_latest_available_uses_late_revision_receipts_without_moving_event_cutoff():
+    selected = next(item for item in round_slots_for_date(DAY)
+                    if item.task == "task3" and item.round == "morning" and item.symbol == "ADVANC")
+    req = InputRequirement(kind="daily_references", symbols=("ADVANC",), source="approved_fixture",
+        interval="1d", lookback_days=4, fields=("close",), min_records=1,
+        sessions=("official_close",), qualities=("healthy",), price_bases=("raw",),
+        reference_kind="official_daily_close", units=(("close", "THB"),))
+    late_receipt = reference(received_at=at("20:00:00").isoformat(),
+                             ingested_at=at("20:01:00").isoformat())
+    provider = RecordsInputProvider((late_receipt,), provenance="local-latest")
+    latest = build_snapshot(provider, selected, (req,), event_cutoff_at=selected.event_cutoff_at,
+        receipt_cutoff_at=at("21:00:00"), exploratory_latest=True)
+    assert latest.records[0].received_at == at("20:00:00")
+    assert latest.event_cutoff_at == selected.event_cutoff_at
+    latest = build_snapshot(provider, selected, (req,), event_cutoff_at=at("21:00:00"),
+                            receipt_cutoff_at=at("21:00:00"), exploratory_latest=True)
+    assert latest.records[0].received_at == at("20:00:00")
+    with pytest.raises(SnapshotError, match="invalid_snapshot_boundary"):
+        build_snapshot(provider, selected, (req,), event_cutoff_at=at("21:00:00"),
+                       receipt_cutoff_at=at("21:00:00"))
+
+
+def test_latest_exploratory_can_include_market_events_after_morning_cutoff():
+    slot = next(item for item in round_slots_for_date(DAY)
+                if item.task == 'task2' and item.round == 'morning' and item.symbol == 'ADVANC')
+    provider = RecordsInputProvider((bar(start='10:29:00',end='10:30:00',received='10:31:00'),), provenance='fixture')
+    result = build_snapshot(provider,slot,(requirement(),),event_cutoff_at=at('11:00:00'),
+                            receipt_cutoff_at=at('11:00:00'),exploratory_latest=True)
+    assert result.records[0].event_end == at('10:30:00')
+    with pytest.raises(SnapshotError,match='invalid_snapshot_boundary'):
+        build_snapshot(provider,slot,(requirement(),),event_cutoff_at=at('11:00:00'),receipt_cutoff_at=at('11:00:00'))
 
 
 def test_missing_rows_peers_units_and_gaps_fail_without_filling():
@@ -605,8 +684,12 @@ def test_worker_reports_unresolved_reconciliation_after_round_deadline():
 
 def test_runtime_flag_routes_with_durable_storage_and_without_old_model_discovery(monkeypatch, tmp_path):
     monkeypatch.setenv("CN340_TWO_ROUND_RUNTIME", "1")
-    storage = object()
     from types import SimpleNamespace
+    storage = SimpleNamespace(
+        acquire_prediction_execution_lease=lambda owner, ttl: {"acquired": True, "fence": 1},
+        renew_prediction_execution_lease=lambda owner, fence, ttl: {"renewed": True},
+        release_prediction_execution_lease=lambda owner, fence: {"released": True},
+    )
     outbox = SimpleNamespace(verified=True)
     with patch.object(runtime, "make_storage", return_value=storage) as make_storage, \
          patch.object(runtime, "configured_outbox_path", return_value=tmp_path), \
@@ -644,8 +727,10 @@ def test_live_runner_fails_closed_without_verified_outbox():
 
 
 def test_interrupted_inference_claim_fails_closed_without_running_adapter_again(tmp_path):
-    durable=local_outbox(tmp_path);identity=slot().identity
-    durable.reserve(identity,claimed_at=at("12:52:00").isoformat())
+    durable=local_outbox(tmp_path)
+    live_slot=next(item for item in round_slots_for_date(datetime.now(THAI).date())
+                   if item.task=="task3" and item.round=="afternoon" and item.symbol=="ADVANC")
+    durable.reserve(live_slot.identity,claimed_at=datetime.now(THAI).isoformat())
     adapter=Adapter()
     result=run_round_batch(storage=RoundStorage(),outbox=durable,registry=registry_for(adapter=adapter),
         provider=RecordsInputProvider((bar(),),provenance="fixture"),rounds=("afternoon",),
@@ -653,6 +738,36 @@ def test_interrupted_inference_claim_fails_closed_without_running_adapter_again(
     row=next(item for item in result["slots"] if item["symbol"]=="ADVANC" and item["task"]=="task3")
     assert row["persistence_status"]=="INFERENCE_CLAIM_UNRESOLVED"
     assert adapter.snapshots==[] and result["status"]=="PARTIAL_FAILURE"
+
+
+def test_live_candidate_is_durable_locally_without_hosted_rpc_until_approval(tmp_path):
+    from pathlib import Path
+    from unittest.mock import patch
+    from src.live_fetcher.prediction.durable_outbox import DurablePredictionOutbox
+
+    day = date(2026, 11, 10)
+    selected = next(item for item in round_slots_for_date(day)
+                    if item.task == "task3" and item.round == "afternoon" and item.symbol == "ADVANC")
+    with patch("src.live_fetcher.prediction.durable_outbox.verify_persistent_directory",
+               return_value=Path(tmp_path)):
+        durable = DurablePredictionOutbox(tmp_path)
+    storage = RoundStorage()
+    with patch("src.live_fetcher.prediction.prediction_runner.datetime", wraps=datetime) as clock:
+        clock.now.side_effect = lambda tz: at("12:52:00", day)
+        result = run_round_batch(registry=registry_for(adapter=Adapter()),
+            provider=RecordsInputProvider((bar(),), provenance="fixture"), state=RoundRunState(),
+            storage=None, outbox=durable, policy=POLICY, rounds=("afternoon",),
+            slot_keys=(selected.identity,), execution_mode="LIVE", defer_delivery=True)
+
+    row = result["slots"][0]
+    pending = durable.get_pending(selected.identity)
+    assert result["status"] == "PENDING_HOSTED_APPROVAL"
+    assert result["persistence"] == "DURABLE_LOCAL_OUTBOX_AWAITING_APPROVAL"
+    assert row["execution_status"] == "SUCCEEDED"
+    assert row["result_availability"] == "AWAITING_HOSTED_APPROVAL"
+    assert row["canonical_request"]["attempt"]["execution_mode"] == "LIVE"
+    assert pending == row["canonical_request"]
+    assert storage.requests == []
 
 
 def test_cli_two_round_replay_has_eight_null_predictions_without_credentials(monkeypatch, capsys):

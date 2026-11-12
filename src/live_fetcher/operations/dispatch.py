@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from contextlib import contextmanager
+from contextvars import copy_context
 from datetime import datetime, date, UTC
 from dataclasses import asdict
 import fcntl
@@ -58,7 +59,7 @@ def storage(dataset_id=None, source_policy_path=DEFAULT_PATH):
 
 
 @contextmanager
-def execution_owner(directory=None):
+def execution_owner(directory=None, *, global_storage=None):
     """One supervised execution owner; separate slots share this process lock."""
     directory = directory or configured_outbox_path()
     with (directory / "execution-owner.lock").open("a") as handle:
@@ -66,7 +67,12 @@ def execution_owner(directory=None):
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise RuntimeError("another prediction owner is active") from None
-        yield
+        if global_storage is None:
+            yield
+        else:
+            from .global_lease import DatabaseExecutionLease
+            with DatabaseExecutionLease(global_storage):
+                yield
 
 
 def warm_models():
@@ -179,7 +185,7 @@ def prepare_slots(slots, registry, provider, states, *, now=None, snapshot_direc
 
 
 def dispatch_slots(slots, *, registry, provider_factory, outbox=None, states=None,
-                   execution_mode="LIVE", now=None, on_slot=emit):
+                   execution_mode="LIVE", now=None, on_slot=emit, defer_delivery=False):
     """I/O and persistence of one slot cannot delay another slot's inference."""
     states = states if states is not None else {}
     policy = load_round_policy()
@@ -196,10 +202,11 @@ def dispatch_slots(slots, *, registry, provider_factory, outbox=None, states=Non
             state=states.setdefault(slot.identity, RoundRunState()), storage=store if execution_mode == "LIVE" else None,
             outbox=outbox, policy=policy, rounds=(slot.round,), slot_keys=(slot.identity,),
             execution_mode=execution_mode, now=now,
-            trade_date=slot.trade_date if execution_mode == "REPLAY" else None, on_slot=on_slot)
+            trade_date=slot.trade_date if execution_mode == "REPLAY" else None, on_slot=on_slot,
+            defer_delivery=defer_delivery)
     rows = []
     with ThreadPoolExecutor(max_workers=4) as pool:
-        futures = {pool.submit(run, slot): slot for slot in slots}
+        futures = {pool.submit(copy_context().run, run, slot): slot for slot in slots}
         for future in as_completed(futures):
             slot = futures[future]
             try:
@@ -241,7 +248,7 @@ class Supervisor:
         if time.monotonic() - self.last_recovery < 60:
             return {"status": "WAITING_RETRY_BACKOFF"}
         self.last_recovery = time.monotonic()
-        self.recovery = self.recovery_pool.submit(reconcile_pending_round_writes, on_slot=emit)
+        self.recovery = self.recovery_pool.submit(copy_context().run, reconcile_pending_round_writes, on_slot=emit)
         return {"status": "RUNNING"}
 
     def prepare(self, *, rounds):
@@ -292,8 +299,8 @@ def main(argv=None):
         return 0
     if args.command == "recover":
         from .runtime import reconcile_pending_round_writes
-        storage(args.mt5_dataset, args.source_policy)  # Validate credentials/project without loading models.
-        with execution_owner():
+        owner_store = storage(args.mt5_dataset, args.source_policy)  # Validate credentials/project without loading models.
+        with execution_owner(global_storage=owner_store):
             result = reconcile_pending_round_writes(on_slot=emit)
             emit(result)
             return 0 if result.get("status") == "ok" else 1
@@ -347,7 +354,7 @@ def main(argv=None):
                     emit({"task":slot.task,"symbol":slot.symbol,"round":slot.round,
                           "status":"BLOCKED","reason":str(error)})
         return 1 if blocked else 0
-    with execution_owner():
+    with execution_owner(global_storage=store):
         if args.command == "recover":
             from .runtime import reconcile_pending_round_writes
             emit(reconcile_pending_round_writes(on_slot=emit))

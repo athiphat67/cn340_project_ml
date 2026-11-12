@@ -66,6 +66,37 @@ class ScheduleError(ValueError):
 
 
 @dataclass(frozen=True)
+class LocalFirstPolicy:
+    policy_id: str
+    timezone: str
+    deadlines_exclusive: tuple[tuple[str, time], ...]
+
+    def deadline_at(self, day: date, round_name: str) -> datetime:
+        try:
+            boundary = dict(self.deadlines_exclusive)[round_name]
+        except KeyError as error:
+            raise ScheduleError("unsupported local-first round") from error
+        return _at(day, boundary)
+
+
+def load_local_first_policy(path: str | Path | None = None) -> LocalFirstPolicy:
+    """Load local operational deadlines separately from the frozen model contract."""
+    selected = Path(path) if path else Path(__file__).resolve().parents[3] / "configs/local_first_policy.json"
+    try:
+        raw = json.loads(selected.read_text(encoding="utf-8"))
+        deadlines = tuple((name, time.fromisoformat(value))
+                          for name, value in raw["deadlines_exclusive"].items())
+        if (raw["policy_id"] != "cn340-local-first-v1" or raw["timezone"] != TIMEZONE
+                or raw["deadline_effect"] != "classification_only"
+                or dict(deadlines).keys() != {"morning", "afternoon"}
+                or any(value.tzinfo is not None for _, value in deadlines)):
+            raise ValueError("unsupported local-first policy")
+        return LocalFirstPolicy(raw["policy_id"], raw["timezone"], deadlines)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+        raise ScheduleError("invalid local-first policy") from error
+
+
+@dataclass(frozen=True)
 class PredictionSlot:
     source: str
     task: str
