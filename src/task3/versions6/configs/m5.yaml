@@ -1,0 +1,76 @@
+milestone: "M5"
+approved_by: "big"   # "อนุมัติแผน M5 ทั้ง 3 ข้อใน §8 ตามที่แนะนำ ล็อกแผนและเริ่มขั้น 1" 2026-10-17
+approved_on: "2026-10-17"
+plan: "src/task3/versions6/09_M5_PLAN.md"   # LOCKED; everything below implements it
+
+symbols: ["KBANK", "ADVANC"]   # symbol flag KBANK = 0, ADVANC = 1, as in M2
+
+data:
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot/development"
+  sealed_root: "data/final_data/task3-v5-pit-snapshot/sealed"
+  sealed_sha256:   # from snapshot_manifest.json; checked before any sealed file is decoded
+    intraday_KBANK.parquet: "9ea23fb847cd1fe3862178b2116feb840a79fc5e20cc239ec902503685200fbf"
+    intraday_ADVANC.parquet: "4705f82ebc1dfec2dabfdd1a7f2fba531d5231edbb6e5ebd52684e6c9939804e"
+    official_daily.parquet: "b0479b8b129d5f1b262d77ac72d072afa2078889943d0685aaa91bf43e261f31"
+  calendar:
+    path: "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json"
+    sha256: "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf"
+
+population:   # development, same frozen digests as M2
+  fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+  expected_sessions: 1118
+  origin_dates_sha256: "5e25d853c1dcfcda68599325de6ed6b091937bfa0883723af7c517850c2df86a"
+  origin_target_pair_sha256: "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe"
+
+test_population:   # plan §3: v5.2's eligible dates that have a next session inside the window
+  path: "artifacts/task3/v5_2/final-test-v52-untouched/population.json"
+  eligible_dates_sha256: "712d67b3db8760ddd6bfa2ef16b6d591b65c4f661d69c6721785cbec7015b145"
+  expected_origins: 249
+
+test_peers:   # plan §3 / S3; not "peers", so assemble() never adds them to training
+  dev_root: "data/final_data/task3-v5-peer-snapshot-v52/development"
+  sealed_root: "data/final_data/task3-v5-peer-snapshot-v52/sealed"
+  manifest: "data/final_data/task3-v5-peer-snapshot-v52/snapshot_manifest.json"
+  manifest_sha256: "72edded90fa9582cef46878886a1179deee61af099ab9ead6f904381b0fa52cd"
+  symbol_flag: 0.5
+
+label:
+  cutoff: "15:59:00"
+
+image:  # D2-D4, same as m2.yaml
+  cutoff: "15:59:00"
+  window: 240
+  stft_window: 32
+  hop: 8
+  eps: 1.0e-7
+
+inner_split:  # D8 applied to the whole training window
+  val_share: 0.20
+  gap_sessions: 1
+
+seeds: [340, 341, 342, 343, 344, 345, 346, 347, 348, 349]
+
+train:  # D9, same as m2.yaml
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 300
+  patience: 20
+
+gates:  # D7; "folds" on the test window = 4 consecutive blocks
+  min_fold_wins: 3
+  max_fold_regression: 0.05
+  max_mae_regression: 0.01
+test_blocks: 4
+
+inference:  # plan §5
+  alpha: 0.01            # 5 tests, Bonferroni
+  newey_west_lag: 10
+  bootstrap: {block: 10, resamples: 5000, seed: 340}
+
+dry_run:   # plan §7 step 2: the last 249 development origins stand in for the test window
+  test_origins: 249
+  purge_sessions: 1      # the origin before the stand-in window has its label inside it
+
+artifacts:
+  root: "artifacts/task3/v6"

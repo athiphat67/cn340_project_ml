@@ -1,0 +1,49 @@
+milestone: "M2"
+approved_by: "big"   # 2026-10-18: "ล็อก M2-a ถึง M2-c ... แล้วเริ่ม M2" = README E16; scope = 04_MILESTONES §M2
+approved_on: "2026-10-18"
+
+symbols: ["KBANK", "ADVANC"]   # order fixes the symbol flag: KBANK = 0, ADVANC = 1
+
+data:
+  development_root: "data/final_data/task3-v5-pit-snapshot/development"
+  sealed_root: "data/final_data/task3-v5-pit-snapshot/sealed"   # reuse rows, training only (E16: M2-a, E10-c)
+  xd_ledger: "src/task3/versions7/registries/xd_ledger.csv"
+
+m0_run: "artifacts/task3/v7/v7-m0-20261018-c/m0"   # pre2021 + dev rows
+m1_lambda: "artifacts/task3/v7/v7-m1-20261018-a/m1/lambda.json"   # E15, read and checked, never re-estimated
+
+reuse:  # E9-b: train on every origin up to 2026-09-03 (last label 2026-09-04)
+  first_origin: "2025-08-25"   # the first origin after the last development origin (2025-08-22)
+  last_origin: "2026-09-03"
+  last_target: "2026-09-04"
+
+image:
+  cutoff: "16:30:00"
+  eps: 1.0e-7
+
+xd:
+  rho: 1.0
+  rho_sensitivity: 0.9
+
+variant: "C"                 # E15
+variants: ["A", "C"]
+sensitivity_image: "raw"
+
+inner_split:  # E9-b
+  val_share: 0.20
+  gap_sessions: 1
+
+seeds: [340, 341, 342, 343, 344, 345, 346, 347, 348, 349]
+
+train:  # E9-a, same as M1
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 300
+  patience: 20
+
+final_models: "src/task3/versions7/registries/m2_final_models.pt"   # committed with git add -f (E16: M2-b)
+workers: 6
+
+artifacts:
+  root: "artifacts/task3/v7"

@@ -1,0 +1,54 @@
+milestone: "M3"
+approved_by: "big"   # "อนุมัติ design H2, H3, H4 ตาม §4 ของ 06_M3_REPORT.md" 2026-10-17
+approved_on: "2026-10-17"
+
+symbols: ["KBANK", "ADVANC"]   # order fixes the symbol flag: KBANK = 0, ADVANC = 1
+
+data:
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot/development"
+  calendar:
+    path: "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json"
+    sha256: "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf"
+
+population:
+  fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+  expected_sessions: 1118
+  origin_dates_sha256: "5e25d853c1dcfcda68599325de6ed6b091937bfa0883723af7c517850c2df86a"
+  origin_target_pair_sha256: "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe"
+
+label:
+  cutoff: "15:59:00"
+
+image:  # D2-D4, same as m0.yaml
+  cutoff: "15:59:00"
+  window: 240
+  stft_window: 32
+  hop: 8
+  eps: 1.0e-7
+  # H2: channel 2 = STFT of log1p(volume per clock minute). eps set by the M0 rule: log eps = 1st percentile
+  # of log power in frames that are not all-zero (fold 1 train, inputs only): KBANK -1.75, ADVANC -1.67.
+  volume: true
+  volume_eps: 0.18
+
+inner_split:  # D8
+  val_share: 0.20
+  gap_sessions: 1
+
+seeds: [340, 341, 342]   # D9, same for every config (D7)
+
+train:  # D9 -- fixed, no search in M2/M3
+  lr: 0.001
+  weight_decay: 0.0001
+  batch_size: 64
+  max_epochs: 300
+  patience: 20
+
+reference_predictions: "artifacts/task3/v6/v6-m2-20261017-a/m2/predictions.parquet"   # accepted M2 hybrid
+
+gates:  # D7
+  min_fold_wins: 3
+  max_fold_regression: 0.05
+  max_mae_regression: 0.01
+
+artifacts:
+  root: "artifacts/task3/v6"
