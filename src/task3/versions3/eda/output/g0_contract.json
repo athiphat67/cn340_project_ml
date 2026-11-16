@@ -1,0 +1,135 @@
+{
+  "E0.1_hashes": {
+    "I1_ADVANC_10M": "2faf795670d979a9716cf962f86cf1a8ff9602bfe4142f6c21283fab0a7f27d9",
+    "I2_KBANK_10M": "06ad9a0a228c42fab2b42e2553ef20069ceded35f136fa58f416bbd82e7dbe15",
+    "I3_LABELS": "1a9ef508ccf734c86542a46e604c294164f5d766c3c040fdf1bbf8c6e6be735e",
+    "I4_CA_LEDGER": "6e4e495b3b6367e34d663100387df5cd1e943a5804ef64fedb596728859d1687",
+    "I5_HOLIDAYS": "166cd7535650a51f85271a62f196a708465f24faf63a79eed6c2d74fc864bc02"
+  },
+  "E0.2": {
+    "ADVANC": {
+      "symbol": "ADVANC",
+      "n_rows": 61779,
+      "duplicate_pk_count": 0,
+      "off_grid_bar_count": 0,
+      "a3_ohlc_violations": 0,
+      "a3_violation_sample": []
+    },
+    "KBANK": {
+      "symbol": "KBANK",
+      "n_rows": 61879,
+      "duplicate_pk_count": 0,
+      "off_grid_bar_count": 0,
+      "a3_ohlc_violations": 0,
+      "a3_violation_sample": []
+    }
+  },
+  "E0.3": {
+    "ADVANC": {
+      "symbol": "ADVANC",
+      "session_counts": {
+        "morning": 32454,
+        "afternoon": 26970,
+        "closing_label": 2015,
+        "intermission": 340
+      },
+      "intermission_bar_end_times_seen": [
+        "14:00"
+      ],
+      "intermission_all_1400": true
+    },
+    "KBANK": {
+      "symbol": "KBANK",
+      "session_counts": {
+        "morning": 32504,
+        "afternoon": 27011,
+        "closing_label": 2024,
+        "intermission": 340
+      },
+      "intermission_bar_end_times_seen": [
+        "14:00"
+      ],
+      "intermission_all_1400": true
+    }
+  },
+  "E0.4_reconciliation": {
+    "ADVANC": {
+      "raw_10m_days_total": 2277,
+      "label_days_total": 2429,
+      "feature_no_label_days": [
+        "2017-05-05",
+        "2026-08-26",
+        "2026-08-27",
+        "2026-08-28"
+      ],
+      "label_no_feature_days_sample": [
+        "2016-08-25",
+        "2016-08-26",
+        "2016-08-29",
+        "2016-08-30",
+        "2016-08-31",
+        "..."
+      ],
+      "label_no_feature_count": 156,
+      "S0_raw_count": 908,
+      "S0_eligible_count_E1_only": 907,
+      "S1_raw_count": 1124,
+      "S1_eligible_count_E1_only": 1124,
+      "S2_raw_count_dates_only": 242,
+      "S2_eligible_count_dates_only_E1_only": 242,
+      "protocol_claims": {
+        "raw_10m_days": 2277,
+        "S0_eligible": 907,
+        "S1_eligible": 1124,
+        "S2_eligible": 242
+      }
+    },
+    "KBANK": {
+      "raw_10m_days_total": 2280,
+      "label_days_total": 2429,
+      "feature_no_label_days": [
+        "2017-05-05",
+        "2026-08-26",
+        "2026-08-27",
+        "2026-08-28"
+      ],
+      "label_no_feature_days_sample": [
+        "2016-08-25",
+        "2016-08-26",
+        "2016-08-29",
+        "2016-08-30",
+        "2016-08-31",
+        "..."
+      ],
+      "label_no_feature_count": 153,
+      "S0_raw_count": 911,
+      "S0_eligible_count_E1_only": 910,
+      "S1_raw_count": 1124,
+      "S1_eligible_count_E1_only": 1124,
+      "S2_raw_count_dates_only": 242,
+      "S2_eligible_count_dates_only_E1_only": 242,
+      "protocol_claims": {
+        "raw_10m_days": 2280,
+        "S0_eligible": 910,
+        "S1_eligible": 1124,
+        "S2_eligible": 242
+      }
+    }
+  },
+  "E0.5_calendar_derived": {
+    "ADVANC": {
+      "calendar_derived_days_in_S1_2021": 241,
+      "range": [
+        "2021-01-04",
+        "2021-12-30"
+      ]
+    },
+    "KBANK": {
+      "calendar_derived_days_in_S1_2021": 241,
+      "range": [
+        "2021-01-04",
+        "2021-12-30"
+      ]
+    }
+  }
+}

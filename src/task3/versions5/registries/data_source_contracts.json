@@ -1,0 +1,412 @@
+{
+  "status": "PASS",
+  "registry_id": "task3-v5-m2-data-source-contracts",
+  "milestone": "M2",
+  "protocol_revision": "5.1-phase0",
+  "created_at": "2026-09-10T08:10:48.502011+00:00",
+  "audited_population": {
+    "eligible_dates": 1119,
+    "eligible_dates_sha256": "b749fb45e24de3db37889ebc211e38876b7877012c1ea3440d60b643759f9477",
+    "first": "2021-01-04",
+    "last": "2025-08-25"
+  },
+  "point_in_time_rules_applied": {
+    "min_bars_pre_cutoff": 30,
+    "max_origin_staleness_minutes": 15,
+    "max_internal_gap_minutes": 30
+  },
+  "trusted_reader_note": "Peer releases still contain final-test rows. Every statistic here is computed after filtering to the frozen development population; no sealed value, statistic or count is reported.",
+  "candidates": {
+    "PEER_BBL": {
+      "source_path": "data/final_data/master_dataset_1min_&_5min/1m/BBL_1M_20170130_20260904.parquet",
+      "source_sha256": "1acf7b06a535725a3a5664bb3bde1df7860b008700af6cb129ab08938a33f158",
+      "development_sessions_required": 1119,
+      "development_sessions_with_pit_bars": 1119,
+      "development_sessions_passing_pit_rules": 1119,
+      "coverage_ratio": 1.0,
+      "first_passing_session": "2021-01-04",
+      "missing_session_count": 0,
+      "missing_sessions_head": [],
+      "pit_class_counts": {
+        "OK": 1119
+      },
+      "origin_staleness_minutes": {
+        "median": 0.0,
+        "p99": 2.0,
+        "max": 4.0
+      },
+      "field_quality": {
+        "real_volume_zero_or_tiny_sessions": 3,
+        "tick_volume_zero_sessions": 0,
+        "tick_volume_min_session_total": 373.0,
+        "spread_distinct_values": 3,
+        "spread_zero_fraction": 0.102751
+      },
+      "symbol": "BBL",
+      "sector": "BANKING",
+      "channel": "price_1m",
+      "verdict": "ELIGIBLE",
+      "verdict_reason": "every frozen development session passes the same point-in-time rules the target symbols pass"
+    },
+    "PEER_KTB": {
+      "source_path": "data/final_data/master_dataset_1min_&_5min/1m/KTB_1M_20171018_20260828.parquet",
+      "source_sha256": "7a202021e470142a54a0add0a09ff57542340dbd9ab784dd08fdac4b8f778dc0",
+      "development_sessions_required": 1119,
+      "development_sessions_with_pit_bars": 1119,
+      "development_sessions_passing_pit_rules": 1119,
+      "coverage_ratio": 1.0,
+      "first_passing_session": "2021-01-04",
+      "missing_session_count": 0,
+      "missing_sessions_head": [],
+      "pit_class_counts": {
+        "OK": 1119
+      },
+      "origin_staleness_minutes": {
+        "median": 0.0,
+        "p99": 1.0,
+        "max": 2.0
+      },
+      "field_quality": {
+        "real_volume_zero_or_tiny_sessions": 5,
+        "tick_volume_zero_sessions": 0,
+        "tick_volume_min_session_total": 212.0,
+        "spread_distinct_values": 4,
+        "spread_zero_fraction": 0.084202
+      },
+      "symbol": "KTB",
+      "sector": "BANKING",
+      "channel": "price_1m",
+      "verdict": "ELIGIBLE",
+      "verdict_reason": "every frozen development session passes the same point-in-time rules the target symbols pass"
+    },
+    "PEER_SCB": {
+      "source_path": "data/final_data/master_dataset_1min_&_5min/1m/SCB_1M_20220427_20260828.parquet",
+      "source_sha256": "f0450c19ff24a9f25b152212e6926184ce948d669df55d7b427f35270ccb38ca",
+      "development_sessions_required": 1119,
+      "development_sessions_with_pit_bars": 806,
+      "development_sessions_passing_pit_rules": 806,
+      "coverage_ratio": 0.720286,
+      "first_passing_session": "2022-04-27",
+      "missing_session_count": 313,
+      "missing_sessions_head": [
+        "2021-01-04",
+        "2021-01-05",
+        "2021-01-06",
+        "2021-01-07",
+        "2021-01-08"
+      ],
+      "pit_class_counts": {
+        "OK": 806
+      },
+      "origin_staleness_minutes": {
+        "median": 0.0,
+        "p99": 1.0,
+        "max": 3.0
+      },
+      "field_quality": {
+        "real_volume_zero_or_tiny_sessions": 4,
+        "tick_volume_zero_sessions": 0,
+        "tick_volume_min_session_total": 518.0,
+        "spread_distinct_values": 5,
+        "spread_zero_fraction": 0.031851
+      },
+      "symbol": "SCB",
+      "sector": "BANKING",
+      "channel": "price_1m",
+      "verdict": "REJECT_COVERAGE",
+      "verdict_reason": "only 806 of 1119 frozen sessions are available; using it would shrink the comparison population, and imputing it is forbidden by 03_PROTOCOL.md §5"
+    },
+    "PEER_TRUE": {
+      "source_path": "data/final_data/master_dataset_1min_&_5min/1m/TRUE_1M_20230303_20260904.parquet",
+      "source_sha256": "3930f3110d63c7fb023f2f4b2bcc031a3d742e0f5fec47fe4c589ff7790a7ff4",
+      "development_sessions_required": 1119,
+      "development_sessions_with_pit_bars": 598,
+      "development_sessions_passing_pit_rules": 598,
+      "coverage_ratio": 0.534406,
+      "first_passing_session": "2023-03-03",
+      "missing_session_count": 521,
+      "missing_sessions_head": [
+        "2021-01-04",
+        "2021-01-05",
+        "2021-01-06",
+        "2021-01-07",
+        "2021-01-08"
+      ],
+      "pit_class_counts": {
+        "OK": 598
+      },
+      "origin_staleness_minutes": {
+        "median": 0.0,
+        "p99": 1.0,
+        "max": 3.0
+      },
+      "field_quality": {
+        "real_volume_zero_or_tiny_sessions": 0,
+        "tick_volume_zero_sessions": 0,
+        "tick_volume_min_session_total": 423.0,
+        "spread_distinct_values": 4,
+        "spread_zero_fraction": 0.031226
+      },
+      "symbol": "TRUE",
+      "sector": "ICT",
+      "channel": "price_1m",
+      "verdict": "REJECT_COVERAGE",
+      "verdict_reason": "only 598 of 1119 frozen sessions are available; using it would shrink the comparison population, and imputing it is forbidden by 03_PROTOCOL.md §5"
+    },
+    "PEER_TTB": {
+      "source_path": "data/final_data/master_dataset_1min_&_5min/1m/TTB_1M_20210512_20260904.parquet",
+      "source_sha256": "900b7159a0b0fb566961f0e0e4fc6314dc4043e1b568dc8d6840f5198ea41e71",
+      "development_sessions_required": 1119,
+      "development_sessions_with_pit_bars": 1038,
+      "development_sessions_passing_pit_rules": 1036,
+      "coverage_ratio": 0.925827,
+      "first_passing_session": "2021-05-12",
+      "missing_session_count": 83,
+      "missing_sessions_head": [
+        "2021-01-04",
+        "2021-01-05",
+        "2021-01-06",
+        "2021-01-07",
+        "2021-01-08"
+      ],
+      "pit_class_counts": {
+        "OK": 1036,
+        "LATE_START+INTERNAL_OUTAGE": 1,
+        "INTERNAL_OUTAGE": 1
+      },
+      "origin_staleness_minutes": {
+        "median": 0.0,
+        "p99": 0.6299999999998818,
+        "max": 2.0
+      },
+      "field_quality": {
+        "real_volume_zero_or_tiny_sessions": 8,
+        "tick_volume_zero_sessions": 0,
+        "tick_volume_min_session_total": 536.0,
+        "spread_distinct_values": 5,
+        "spread_zero_fraction": 0.031364
+      },
+      "symbol": "TTB",
+      "sector": "BANKING",
+      "channel": "price_1m",
+      "verdict": "REJECT_COVERAGE",
+      "verdict_reason": "only 1036 of 1119 frozen sessions are available; using it would shrink the comparison population, and imputing it is forbidden by 03_PROTOCOL.md §5"
+    },
+    "LIQUIDITY_KBANK": {
+      "source_path": "data/final_data/master_dataset_1min_&_5min/1m/KBANK_1M_20170407_20260904.parquet",
+      "source_sha256": "ba306913bb6cc0e2a90b75081dc591c5f670101ce91159149fafe7cd0f691575",
+      "development_sessions_required": 1119,
+      "development_sessions_with_pit_bars": 1119,
+      "development_sessions_passing_pit_rules": 1119,
+      "coverage_ratio": 1.0,
+      "first_passing_session": "2021-01-04",
+      "missing_session_count": 0,
+      "missing_sessions_head": [],
+      "pit_class_counts": {
+        "OK": 1119
+      },
+      "origin_staleness_minutes": {
+        "median": 0.0,
+        "p99": 1.0,
+        "max": 2.0
+      },
+      "field_quality": {
+        "real_volume_zero_or_tiny_sessions": 11,
+        "tick_volume_zero_sessions": 0,
+        "tick_volume_min_session_total": 584.0,
+        "spread_distinct_values": 3,
+        "spread_zero_fraction": 0.103941
+      },
+      "symbol": "KBANK",
+      "channel": "non_price_columns_of_the_frozen_feed",
+      "verdict": "ELIGIBLE_TICK_VOLUME_ONLY",
+      "verdict_reason": "real `volume` is zero or implausibly small on 11 frozen sessions (03_PROTOCOL.md §9 limitation 2) and `spread` takes only 3 distinct values with 10.4% zeros, so both are rejected; `tick_volume` is non-zero on every frozen session"
+    },
+    "LIQUIDITY_ADVANC": {
+      "source_path": "data/final_data/master_dataset_1min_&_5min/1m/ADVANC_1M_20170412_20260904.parquet",
+      "source_sha256": "41330c52f5361a91d82bd916cb2db7c5da893a29568c8781af523feac1708606",
+      "development_sessions_required": 1119,
+      "development_sessions_with_pit_bars": 1119,
+      "development_sessions_passing_pit_rules": 1119,
+      "coverage_ratio": 1.0,
+      "first_passing_session": "2021-01-04",
+      "missing_session_count": 0,
+      "missing_sessions_head": [],
+      "pit_class_counts": {
+        "OK": 1119
+      },
+      "origin_staleness_minutes": {
+        "median": 0.0,
+        "p99": 2.0,
+        "max": 5.0
+      },
+      "field_quality": {
+        "real_volume_zero_or_tiny_sessions": 17,
+        "tick_volume_zero_sessions": 0,
+        "tick_volume_min_session_total": 38.0,
+        "spread_distinct_values": 4,
+        "spread_zero_fraction": 0.098279
+      },
+      "symbol": "ADVANC",
+      "channel": "non_price_columns_of_the_frozen_feed",
+      "verdict": "ELIGIBLE_TICK_VOLUME_ONLY",
+      "verdict_reason": "real `volume` is zero or implausibly small on 17 frozen sessions (03_PROTOCOL.md §9 limitation 2) and `spread` takes only 4 distinct values with 9.8% zeros, so both are rejected; `tick_volume` is non-zero on every frozen session"
+    },
+    "MARKET_SET_INDEX": {
+      "channel": "index_30m",
+      "source_status": "PROTOTYPE_NO_VALUE_REFERENCE_AVAILABLE",
+      "clean_start_date": "2025-04-28",
+      "per_index": {
+        "SET": {
+          "source_sha256": "e54f724bac9836a3363e72941fb78e477c44a18079a937f1c41b9a204c98dc5b",
+          "development_sessions_covered": 77,
+          "coverage_ratio": 0.068811,
+          "first_covered_session": "2025-04-28"
+        },
+        "SET50": {
+          "source_sha256": "32848e9d9f03738df999a223235bcb1f731a6984c6a580184e0a1a3127d8d574",
+          "development_sessions_covered": 77,
+          "coverage_ratio": 0.068811,
+          "first_covered_session": "2025-04-28"
+        },
+        "SET100": {
+          "source_sha256": "94f48a554aaaf72fcb30ae3af74967915b87497d7692b699099562147adc3e79",
+          "development_sessions_covered": 77,
+          "coverage_ratio": 0.068811,
+          "first_covered_session": "2025-04-28"
+        }
+      },
+      "verdict": "NOT_TESTABLE_DATA_UNAVAILABLE",
+      "verdict_reason": "the only index release in the repository is a prototype that starts after most of the development window; the covered sessions all fall in the last validation fold, so a challenger built on it could not be separated from a single-fold effect"
+    },
+    "DAILY_PEER_PANEL": {
+      "channel": "daily_1d",
+      "source": "setsmart_eod",
+      "symbols": [
+        "AOT",
+        "BAY",
+        "BBL",
+        "BDMS",
+        "CPALL",
+        "CPN",
+        "IVL",
+        "JAS",
+        "KKP",
+        "KTB",
+        "MINT",
+        "PTT",
+        "PTTEP",
+        "SCC",
+        "THCOM",
+        "TISCO",
+        "TU"
+      ],
+      "sessions": 1515,
+      "bounds": {
+        "start": "2020-06-01",
+        "end": "2026-09-04"
+      },
+      "price_basis": "raw_unadjusted",
+      "panel_sha256": "1c956fc34275700173fcd4a1560fa8fd42af43d0473db80832ef23f0c4629a54",
+      "snapshot_root": "data/final_data/task3-v5-daily-snapshot",
+      "backfill": {
+        "applied": true,
+        "source": "yahoo_chart",
+        "boundary": "2021-01-01",
+        "rows_added": 2397,
+        "bounds": {
+          "start": "2020-06-01",
+          "end": "2020-12-30"
+        },
+        "agreement": {
+          "passed": true,
+          "overlapping_rows": 1037,
+          "agreement_rate": 0.9865,
+          "tolerance": 0.001,
+          "min_agreement": 0.98,
+          "disagreeing_rows": 14,
+          "defect_sessions": [
+            "2021-03-01"
+          ],
+          "max_relative_difference": 0.030675,
+          "interpretation": "identical to the cent outside the listed sessions, so the two sources quote the same raw basis; the listed sessions are defects in the backfill source"
+        },
+        "residual_risk": "The backfill source is only checkable where SETSMART overlaps it, which is 2021 onward. Pre-seam sessions carry the same defect rate with no way to detect it. They feed warm-up windows for the earliest training rows only and are never scored."
+      },
+      "gates": {
+        "CALENDAR_ALIGNED_ACROSS_SYMBOLS": {
+          "passed": true
+        },
+        "COVERS_SCORING_POPULATION": {
+          "passed": true,
+          "missing_session_count": 0
+        },
+        "COVERS_FINAL_TEST_END": {
+          "passed": true,
+          "last_session": "2026-09-04"
+        },
+        "NO_NULL_CLOSE": {
+          "passed": true
+        },
+        "POSITIVE_CLOSE": {
+          "passed": true
+        },
+        "WARMUP_BEFORE_DEVELOPMENT": {
+          "passed": true,
+          "sessions_before_development": 141
+        },
+        "SEAM_BASIS_AGREES": {
+          "passed": true
+        }
+      },
+      "verdict": "ELIGIBLE",
+      "verdict_reason": "official SETSMART raw closes on the SET calendar, aligned across every symbol, covering the frozen population and the final-test end, with a pre-seam warm-up whose basis was checked against the overlap",
+      "licence": "personal_use_only"
+    },
+    "MARKET_SET_INDEX_DAILY": {
+      "channel": "index_1d",
+      "source": "yahoo_chart",
+      "source_symbol": "^SET.BK",
+      "bounds": {
+        "start": "2019-01-02",
+        "end": "2026-07-17"
+      },
+      "raw_sha256": "c42db792abc183c86a38c05b778328c5deec4e0d5b0b068d2f99f55c3820ba10",
+      "role": "yardstick",
+      "population_coverage": {
+        "passed": true,
+        "missing_session_count": 3,
+        "missing_sessions_head": [
+          "2023-12-25",
+          "2024-01-02",
+          "2024-12-25"
+        ],
+        "graded": false,
+        "note": "reported only; a yardstick series is never fed to a model"
+      },
+      "verdict": "YARDSTICK_ONLY_NOT_A_FEATURE",
+      "verdict_reason": "close is null on 45 sessions, including every session after 2026-07-17, so a champion built on it could not predict across the final-test window. It is kept solely to measure how much of the SET index the constructed market factor reproduces, and never enters a model.",
+      "limitations": [
+        "Yahoo is a third-party source; SET publishes no free index history that reaches 2021, and the iTick release stops at 2025-03-25.",
+        "Daily only. It answers what the market did before today, never what the market is doing up to the 15:59 cutoff.",
+        "Measured 2026-09-10: close is null on 45 sessions, including every session after 2026-07-17. The development window loses 2023-12-25 and 2024-12-25 and the series has no row at all for 2024-01-02; the final-test window loses its last 40 sessions. That is why this series is a yardstick and never a feature."
+      ]
+    },
+    "SETSMART_DAILY_REFERENCE": {
+      "channel": "daily_1d",
+      "source_path": "data/final_data/master_dataset_1min_&_5min/data_setsmart_reference",
+      "verdict": "REJECT_BASIS_AND_COVERAGE",
+      "verdict_reason": "adjusted-price basis cannot be mixed with the raw-unadjusted target (03_PROTOCOL.md §2) and the files start 2021-09-06, after the development window opens on 2021-01-04"
+    },
+    "MACRO": {
+      "channel": "macro",
+      "verdict": "NOT_TESTABLE_NO_SOURCE",
+      "verdict_reason": "no rate, currency, commodity or volatility-index series exists in the repository"
+    },
+    "TEXT_EVENTS": {
+      "channel": "text_events",
+      "verdict": "NOT_TESTABLE_NO_SOURCE",
+      "verdict_reason": "no news, filing or sentiment source with a trustworthy availability timestamp exists"
+    }
+  }
+}

@@ -1,0 +1,127 @@
+contract:
+  version: "1.1"
+  approved_on: "2026-08-29"
+  owner: "big"
+  reviewer: "Claude Code"
+  approver: "big"
+  # v1.1 changes the authoritative price source to SETSMART from 2021-01-01 onward.
+  # Rationale and evidence: data/SETSMART_SOURCE_EVALUATION.md
+  # Build plan: data/MASTER_DATASET_V1_1_PLAN.md
+  supersedes: "1.0"
+
+data:
+  symbols:
+    - "KBANK"
+    - "ADVANC"
+  market: "SET"
+  currency: "THB"
+  timezone: "Asia/Bangkok"
+  # V1 remains a daily release; Task 3 V2 uses the separately pinned 30m prototype.
+  intervals:
+    - "1d"
+    - "30m"
+  trading_calendar: "SET"
+  historical_coverage:
+    strategy: "fixed_window"
+    start_date: "2016-08-25"
+    end_date: "2026-08-25"
+    training_end_exclusive: "2026-09-26"
+  evaluation_splits:
+    train:
+      start_date: "2016-08-25"
+      end_date_exclusive: "2023-08-26"
+    valid:
+      start_date: "2023-08-26"
+      end_date_exclusive: "2025-02-26"
+    test:
+      start_date: "2025-02-26"
+      end_date_exclusive: "2026-09-26"
+    blind_test:
+      start_date: "2026-09-26"
+  evaluation_splits_30m:
+    train:
+      start_date: "2025-04-28"
+      end_date_exclusive: "2026-02-11"
+    valid:
+      start_date: "2026-02-11"
+      end_date_exclusive: "2026-05-20"
+    test:
+      start_date: "2026-05-20"
+      end_date_exclusive: "2026-08-26"
+    blind_test:
+      start_date: "2026-09-26"
+  # Backfill only from contract v1.1 onward: yahoo_chart covers 2016-08-25 to
+  # 2020-12-31, the window SETSMART's Investor package does not reach.
+  historical_source:
+    name: "yahoo_chart"
+    endpoint: "https://query1.finance.yahoo.com/v8/finance/chart/{source_symbol}"
+    interval: "1d"
+    events:
+      - "div"
+      - "splits"
+    raw_price_policy: "provider_quote_ohlc_unadjusted"
+    retain_adjusted_close: true
+    volume_semantics: "yahoo_reported_daily_volume"
+    fallback: null
+    storage_policy: "private_coursework_repository"
+  # Authoritative source from 2021-01-01. The Investor package keeps five years of
+  # history, so package_history_start moves forward every January and requests that
+  # start before it are rejected by the provider outright.
+  setsmart_source:
+    name: "setsmart_eod"
+    endpoint: "https://www.setsmart.com/api/listed-company-api/eod-price-by-symbol"
+    interval: "1d"
+    adjusted_price_flags:
+      - "N"
+      - "Y"
+    canonical_adjusted_price_flag: "N"
+    max_years_per_request: 6
+    package_history_start: "2021-01-01"
+    coverage:
+      start_date: "2021-01-01"
+      end_date: "2026-08-25"
+    volume_semantics: "setsmart_total_volume"
+    storage_policy: "private_coursework_repository"
+    redistribution: "prohibited_without_written_permission"
+    api_key_env: "SETSMART_API_KEY"
+  # One canonical record per symbol + interval + trade_date. The first matching rule
+  # wins; never interpolate across the 2021-01-01 seam.
+  source_precedence:
+    - source: "setsmart_eod"
+      start_date: "2021-01-01"
+    - source: "yahoo_chart"
+      start_date: "2016-08-25"
+      end_date_exclusive: "2021-01-01"
+  canonical_price_basis: "raw"
+  retain_adjusted_fields_when_available: true
+  storage_format: "parquet"
+
+prediction:
+  scheduled_time: "15:45:00"
+  deadline_exclusive: "16:00:00"
+  target_trade_date: "same_day"
+  require_complete_bars: true
+  blind_test:
+    start_date: "2026-09-26"
+    end_date: "2026-10-25"
+
+targets:
+  task1:
+    type: "binary_classification"
+    name: "close_tick_parity"
+    price_basis: "raw_close"
+    unit: "official_set_tick"
+    classes:
+      even: 0
+      odd: 1
+  task2:
+    type: "binary_classification"
+    name: "same_day_close_direction"
+    reference: "previous_trading_day_raw_close"
+    classes:
+      not_up: 0
+      up: 1
+  task3:
+    type: "regression"
+    name: "same_day_raw_close"
+    unit: "THB"

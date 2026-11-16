@@ -1,0 +1,11 @@
+{
+  "status": "EXAMPLE_NOT_AUTHORIZATION",
+  "single_use": true,
+  "authorized_by": "OWNER_REQUIRED",
+  "authorized_at": "PENDING",
+  "manifest_path": "src/task3/versions5/registries/final_system_manifest_v52.json",
+  "manifest_sha256": "PENDING_AFTER_OWNER_FREEZE",
+  "run_id": "final-test-v52-untouched",
+  "scope": "ONE_M7_FINAL_TEST_OPENING",
+  "final_test_status": "LOCKED_NOT_READ"
+}

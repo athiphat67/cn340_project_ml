@@ -1,0 +1,263 @@
+{
+  "registry_id": "m2_frozen_values",
+  "protocol_revision": "v4-protocol-draft-24",
+  "decision": "S29 (proposed by the agent, authorised to run by the owner instruction of 2026-09-07)",
+  "scope": "M2 reference path on S1_GOLD_DEV",
+  "note": "Every value here was fixed before a single M2 prediction existed. Protocol §9 requires the D08 rules to be pinned before results are seen; anything the owner wants changed must be changed before the run, not after. Values inherited from M1 are read from m1_accepted_values.json and are not restated as decisions.",
+  "authorisation": {
+    "by": "Big (owner)",
+    "date": "2026-09-07",
+    "instruction": "ทำ M2 เลย ให้ถูกต้อง ระวังเรื่อง leak และ data split และ target และ feature ให้ดี",
+    "standing": "The owner approved the M2 policies in S21/S23/S25; the entries below fill in the numeric slots those decisions left open (D04, D06, D07, D08). They are agent-chosen defaults under that authorisation, reversible until the run, and each states what it would take to change it."
+  },
+  "D04_preprocessing": {
+    "status": "PINNED",
+    "transform_order": [
+      "compute the feature from the formula in FEATURES.md",
+      "record the reason code when the value is missing or undefined (FR-12)",
+      "impute the constant of FEATURES.md §9 for that feature class",
+      "Ridge only: StandardScaler fitted on the training rows of this fit block"
+    ],
+    "transform_order_note": "Imputation precedes scaling so the scaler sees the same matrix the tree models see; the constants are part of the specification, never estimated (§5).",
+    "all_missing_column": {
+      "behaviour": "keep the column",
+      "basis": "A column that is all-missing becomes the constant of its class after imputation, which is the zero-variance case S25 already decided: keep it, report it, never auto-drop. StandardScaler gives scale_=1 on zero variance and returns 0."
+    },
+    "serialization": {
+      "sidecar": "one row per fit in fits.parquet: spec, symbol, feature set, block, fit-row count, fit-as-of, first/last fit day, feature-order digest, and the fitted parameters (scaler mean_/scale_, coefficients, seeds)",
+      "estimator": "not written as a binary; the sidecar plus the pinned seeds and fit-row bounds refit the estimator exactly",
+      "basis": "The sidecar is what a replay test compares; a joblib blob alone does not prove which rows were fitted.",
+      "amendment": {
+        "date": "2026-09-07",
+        "change": "dropped the per-fit joblib blob in favour of the sidecar table",
+        "reason": "540 fits, most of them 5x500-tree forests, would add gigabytes of artifacts that .gitignore excludes anyway, and reproduction runs through the pinned seeds regardless. This touches no value that enters a score.",
+        "seen_before_amending": "run 20260907T040021Z-09154f had completed, so this amendment is recorded rather than presented as a pre-run decision"
+      }
+    },
+    "zero_variance": "S25 — keep the column, report it in the build report."
+  },
+  "D06_features": {
+    "status": "PINNED",
+    "feature_registry": "FEATURES.md (D06 approved formulas). No feature outside it enters the model.",
+    "coverage_rule_in_force": "calibrated_training_p05",
+    "min_coverage_ratio": {
+      "rule_id": "reference_2026_09_07",
+      "value": 0.7647058823529411,
+      "expression": "208 / 272",
+      "basis": "M1 approved min_coverage = 208 bars, measured as the p05 of bars per day. FEATURES.md §3.4 needs a ratio per window, so the approved count is carried over as the ratio it represents against the 272 scheduled core minutes of a full session. The number is not re-derived from data.",
+      "applies_to": "per-window coverage (§3.4). It is NOT a day-exclusion rule: M1 reported the 117 low-coverage days without excluding them, and M2 does the same.",
+      "status": "SUPERSEDED for scoring runs from P3 onward. Kept as the fallback floor for any window family the calibrated rule does not name, and as the record of what the M2 reference run applied."
+    },
+    "min_coverage_by_window": {
+      "rule_id": "calibrated_training_p05",
+      "status": "IN FORCE from P3 onward (M3/M4). Not applied to the M2 reference run.",
+      "values": {
+        "day_grid": 0.5652,
+        "grid_60m": 0.5,
+        "bars_120m": 0.7521
+      },
+      "estimator": "the p05 of the window's own coverage distribution over the training prefix only (2021-04-02..2023-07-13, KBANK and ADVANC, 1,100 symbol-days). This is the same estimator the owner approved for the day-level floor of 208 bars, applied to the quantity the per-window rule actually governs.",
+      "why_one_number_could_not_serve": "A day-level count lets any 272 minutes count. A 10-tm grid window needs 24 specific minutes, and the minutes that go missing cluster in the quiet late morning and just after the afternoon open, so the same day scores much lower on the grid than on the day. Measured on the training prefix: the single 0.7647 flags 5.91% of days on the 120-minute bar window (close to the intended 5%) but 21.45% on the day grid and 22.64% on the 60-minute grid.",
+      "training_only": "No day after 2023-07-13 entered this calculation, and no validation score was consulted.",
+      "prior_visibility": "Proposed on 2026-09-07 after the M2 reference run had been scored. The M2 numbers are therefore left exactly as they were run; this rule governs M4 and must stay fixed from the moment the M3 hypothesis registry is signed.",
+      "flag_rates_at_these_values": {
+        "day_grid": "5.0%",
+        "grid_60m": "4.45% at < 0.50",
+        "bars_120m": "5.0%"
+      }
+    },
+    "corporate_actions": {
+      "source": "Yahoo events.dividends only (single source)",
+      "basis": "M1 found SETSMART `prior` is the previous close, not a dividend-adjusted value, so the second source of the Q10 cross-check does not exist. Cash dividends only; no split/rights/stock dividend coverage, and no positive control for the non-cash detector in S1.",
+      "must_report": "final_report_v4.md states the CA ledger is single-source and non-cash actions are undetected."
+    },
+    "label_lag": {
+      "value": 1,
+      "unit": "trading day",
+      "basis": "m1_accepted_values.json (S27). An assumption under S10, not a measurement: neither label source records an arrival time.",
+      "use": "P_d enters a feature of day t only when d <= t - 1; a fit block starting on s trains on rows whose trade_date <= (last trading day before s) - 1 trading day."
+    },
+    "warm_up_trading_days": 61,
+    "feature_sets_run_in_m2": [
+      "FS0",
+      "FS1"
+    ],
+    "feature_sets_built_but_not_run": [
+      "FS2",
+      "FS3",
+      "FS4"
+    ],
+    "feature_sets_note": "All 44 formulas are built and gate-checked so the ladder needs no code change, but M2 scores the control set and the own-price set only. FS2/FS3/FS4 belong to ladder round 1, which is registered in M3 and run in M4.",
+    "coverage_rule_history": [
+      {
+        "rule_id": "reference_2026_09_07",
+        "in_force_for": "the M2 reference run 20260907T054524Z-3f6e04 and its repeat 20260907T055540Z-3f6e04",
+        "note": "Those runs are left exactly as they were scored. Their run_report pins the registry hash that carried this rule."
+      },
+      {
+        "rule_id": "calibrated_training_p05",
+        "in_force_from": "P3 (the M4 baseline re-run) onward",
+        "note": "Flipped on 2026-09-07 under S31. Measured on the training prefix only; no validation score was consulted."
+      }
+    ]
+  },
+  "D07_models": {
+    "status": "PINNED",
+    "inner_search": "none",
+    "inner_search_basis": "Protocol §4.3 allows M2 to run registered fixed parameters instead of a search, provided the choice is declared. It is declared here. No estimator does hidden internal tuning: early stopping is off wherever it exists.",
+    "stopping_rule": "Run every spec in the list once per fit block. No early stop, no rerun on a bad score, no spec added after a result is seen.",
+    "specs": {
+      "B0_RW": {
+        "gap_prediction": 0.0,
+        "fit": "none"
+      },
+      "B1_DRIFT": {
+        "gap_prediction": "arithmetic mean of y over the training pool",
+        "fit": "per block"
+      },
+      "B2_OLS_F0": {
+        "estimator": "numpy.linalg.lstsq on [1, F0] (pseudoinverse)",
+        "features": [
+          "f0_ret_prev_open",
+          "f0_ret_open_L",
+          "f0_ret_30m",
+          "f0_range_intraday",
+          "f0_rms_intraday"
+        ],
+        "scaling": "none",
+        "regularisation": "none",
+        "selection": "none"
+      },
+      "RIDGE": {
+        "estimator": "sklearn.linear_model.Ridge",
+        "params": {
+          "alpha": 10.0,
+          "fit_intercept": true,
+          "solver": "svd"
+        },
+        "scaling": "StandardScaler fitted on the block training rows",
+        "basis": "The parameters registered by the v3 method, used as the reference point protocol §8.1 allows. Not selected from any v3 score."
+      },
+      "ET_ENS5": {
+        "estimator": "sklearn.ensemble.ExtraTreesRegressor",
+        "params": {
+          "n_estimators": 500,
+          "max_features": 1.0,
+          "min_samples_leaf": 5,
+          "bootstrap": false,
+          "n_jobs": 1
+        },
+        "seeds": [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        "combination": "arithmetic mean of the five seed predictions; per-seed spread reported",
+        "scaling": "none",
+        "basis": "v3 reference parameters (§8.1). The five seeds are declared here, before the run; a seed is never dropped for scoring badly."
+      }
+    },
+    "arms_run_in_m2": [
+      "A1_S1"
+    ],
+    "arms_not_run": {
+      "A2_S0S1": "blocked — S0 has no approved snapshot (S28)",
+      "A3_S1_SILVER": "ladder round 1, registered in M3 and run in M4; the loader already takes the label source as a parameter"
+    },
+    "budget_units": "one fit = one (spec, arm, symbol, feature set, fit block). Baselines, failed and rerun fits are counted separately from unique specs."
+  },
+  "D08_evaluation": {
+    "status": "PINNED",
+    "primary_metric": "RMSE of the 2-decimal price over the common population, per symbol",
+    "secondary": [
+      "RMSE at raw precision",
+      "MAE",
+      "median absolute error",
+      "bias",
+      "P90 absolute error",
+      "P95 absolute error"
+    ],
+    "skill": "1 - SSE_candidate/SSE_B0 and 1 - SAE_candidate/SAE_B0 on the same days; undefined when the denominator is zero, never divided",
+    "pooling": "pool the daily OOF errors per symbol, then compute the metric. Fold RMSEs are never averaged. Reported per fold, leave-one-fold-out and pooled.",
+    "rounding": "round-half-even at 2 decimals (S25), the same for candidate and baseline",
+    "common_population": {
+      "rule": "a (symbol, trade_date) is scored only when it has a valid origin, a Gold label, and every spec produced a prediction for it. Rows are removed from the union once, for every spec at the same time (S25).",
+      "excluded_reasons": [
+        "NO_VALID_ORIGIN",
+        "ORIGIN_STALE",
+        "NO_GOLD_LABEL",
+        "M1_DISPOSITION"
+      ],
+      "no_label_dependent_exclusion": "The M1 close-corroboration rule that produced the 13 CLOSE_MISMATCH days is NOT applied to validation days: it compares the last bar of the day (after the cutoff) with the daily close (the label). Applying it to the scoring population would let the label and post-cutoff data choose which days are scored. The 13 dated dispositions from S27 stay in force where they apply, inside the calibration window."
+    },
+    "missing_prediction_policy": "counted as a failure in the ledger and removed from the population of every spec, never silently dropped for one spec. A spec with lower coverage than another does not win (S25 item 3).",
+    "eligibility": "a candidate is eligible only if its pooled RMSE beats B1_DRIFT on the same population, per symbol",
+    "mae_non_inferiority_tolerance": {
+      "value": 0.02,
+      "unit": "THB, absolute",
+      "meaning": "a candidate that wins on RMSE but whose MAE is worse than the best eligible MAE by more than this is reported as a tradeoff, not as a clean win",
+      "basis": "one tick at the KBANK/ADVANC price range is 0.10-0.50 THB; 0.02 is well inside a tick, so the tolerance never rescues a candidate that is worse by a tick"
+    },
+    "tie_break": [
+      "pooled RMSE (2dp)",
+      "MAE",
+      "fewer features",
+      "lower across-seed spread",
+      "simpler spec in the order B0 < B1 < B2 < RIDGE < ET_ENS5"
+    ],
+    "no_candidate_passes": "report that no candidate passed and keep the baseline. Thresholds are not relaxed after the fact.",
+    "numerical_precision": {
+      "metric_reporting_decimals": 6,
+      "reproducibility_tolerance": 1e-09,
+      "meaning": "a rerun must reproduce every metric to 1e-9; the report prints 6 decimals"
+    },
+    "slices": {
+      "registered_before_results": true,
+      "definition": [
+        "y == 0 (close equals origin)",
+        "y != 0 (price moved)"
+      ],
+      "prior_visibility": "Registered because earlier work in this project found a model that beat B1 on moving days while the zero-gap days erased it in the pooled number. Adding this slice after seeing v4 results would be HARKing; declaring it here is prior visibility, not a v4 conclusion.",
+      "extra_reported_slices": [
+        "per fold",
+        "per fit block",
+        "per year"
+      ]
+    },
+    "uncertainty": {
+      "method": "paired block bootstrap of the per-day loss difference",
+      "block_length_trading_days": 18,
+      "replicates": 10000,
+      "seed": 20260907,
+      "ci_rule": "percentile interval at 95% (2.5 / 97.5), reported as development evidence that has passed through model selection, not as a test result"
+    }
+  },
+  "D03_split_details": {
+    "status": "PINNED",
+    "folds": {
+      "F1": [
+        "2023-07-17",
+        "2024-03-22"
+      ],
+      "F2": [
+        "2024-03-25",
+        "2024-12-04"
+      ],
+      "F3": [
+        "2024-12-06",
+        "2025-08-25"
+      ]
+    },
+    "fit_block_length_trading_days": {
+      "value": 18,
+      "basis": "The deployment window 2026-09-26..2026-10-25 holds 20 weekdays; the two Thai public holidays inside it (2026-10-13 King Bhumibol Memorial Day, 2026-10-23 Chulalongkorn Day) leave 18 trading days. Protocol §4.2 requires the block to be as long as the real prediction window, and forbids carrying over the 22 of v3.",
+      "assumption": "The 2026 SET holiday calendar is not in any approved input; the two dates above are declared as an assumption and must be re-checked before deployment."
+    },
+    "last_block_in_fold": "absorbs the remainder",
+    "training_calendar": "the trade_date set of the Gold label series (SETSMART), the calendar Q03 accepted as evidence",
+    "fit_as_of": "labels up to (last trading day before the block start) - label_lag trading days; no separate embargo (S06)",
+    "expanding": "the training pool grows block by block; OOF predictions already made are never rewritten"
+  }
+}

@@ -1,0 +1,36 @@
+# Approved in this task: "อนุมัติแผน M2 v5.2". No outcome-dependent basket search.
+revision: m2-intraday-v52
+base_config: src/task3/versions5/configs/phase0_v52.yaml
+target: T3_LOG_RETURN
+spec: src/task3/versions5/experiment_specs/EXP_M2_INTRADAY_SCREEN_V52.md
+snapshot_root: data/final_data/task3-v5-peer-snapshot-v52
+source_roots:
+  - data/raw/data_tertiary_1-5M
+  - data/final_data/master_dataset_1min_&_5min
+snapshot_start: '2020-11-01'
+development_end: '2025-08-25'
+sealed_start: '2025-08-26'
+sealed_end: '2026-09-04'
+daily_development: data/final_data/task3-v5-daily-snapshot/development/peer_daily.parquet
+audit_dir: artifacts/task3/v5_2/m2-intraday-readiness-20260910
+contracts: src/task3/versions5/registries/data_source_contracts_v52.json
+excluded_targets: [KBANK, ADVANC]
+sector_candidates:
+  KBANK: [BBL, KTB, KKP, TISCO, SCB, TTB]
+  ADVANC: [TRUE]
+market_membership: all_eligible_peers_excluding_both_targets
+sector_membership: eligible_intersection_of_declared_candidates
+peer_membership: same_as_sector_individually_resolved
+transforms: [open_to_cutoff_return, intraday_range, realized_volatility_per_bar, relative_return]
+composite_breadth: true
+minimum_market_members: 2
+minimum_sector_members: 2
+missing_policy: fail_closed_no_imputation_no_population_change
+ladder: [E01_D0, E02_MARKET, E03_MARKET_SECTOR, E04_MARKET_SECTOR_PEERS]
+repeat_runs: 2
+diagnostics:
+  bootstrap_seed: 340
+  bootstrap_repetitions: 2000
+  block_length_sessions: 10
+  confidence: 0.90
+  dm_hac_lags: 10

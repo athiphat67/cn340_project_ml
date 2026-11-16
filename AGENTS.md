@@ -71,6 +71,33 @@ For model, feature, preprocessing, target, split, or evaluation work, all applic
 
 A change to a target, cutoff, split, metric, or evaluation protocol is incomplete until the team approves it and the relevant documentation is updated.
 
+## Task 3 v4 results embargo
+
+Active until Task 3 v4 freezes its design. Purpose: keep v4's design choices from being
+tuned — through an agent — against results already measured on v1/v2/v3 test data.
+
+Do not read, quote, summarise, or grep the following, and do not reach them through
+`git show`, `git log -p`, `git diff`, or any other history command:
+
+- `src/task3/final_report_version3.md`
+- `src/task3/versions1/PHASE_LOG.md`, `src/task3/versions1/MODEL_SELECTION.md`, `src/task3/versions1/ACCEPTANCE_CRITERIA.md`
+- `src/task3/versions2/PHASE_LOG_30M.md`, `src/task3/versions2/signal_screen_ledger.jsonl`, `src/task3/versions2/research_hypotheses.jsonl`
+- `src/task3/versions3/records/*.jsonl`
+- `src/task3/versions3/eda/EDA_REPORT.md`, `src/task3/versions3/eda/output/*.json`
+- `~/task3_embargo/**` — all v1-v3 run outputs, moved out of the working tree:
+  `v1_processed/` (was `data/processed/task3/`), `v2_processed/` (was `data/processed/task3_30m/`),
+  and `v3/` (was `artifacts/task3/v3/`)
+
+Readable throughout, because they carry method rather than outcome:
+
+- all pipeline and stage code under `src/task3/versions*/` — v4 forks v3, so its structure is required reading
+- `src/task3/versions3/docs/**` (protocol, prediction spec, feature registry)
+- `src/task3/versions3/configs/**` and `src/task3/versions3/registries/**`
+- `data/final_data/task3-v3-pit-snapshot/**` (a point-in-time input, not a result)
+
+If an embargoed number is needed to proceed, stop and ask the user; do not retrieve it.
+Comparing v4 against v3 is legitimate only after v4's results are locked.
+
 ## Secrets, data, and artifacts
 
 - Keep credentials in local environment variables. Store only variable names and non-secret examples in `.env.example`.

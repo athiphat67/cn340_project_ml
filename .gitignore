@@ -14,6 +14,10 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 build/
+!src/task3/versions3/pipeline/build/
+!src/task3/versions3/pipeline/build/*.py
+!src/task3/versions3/pipeline/build/features/
+!src/task3/versions3/pipeline/build/features/*.py
 dist/
 
 # Test, lint, type-check, and coverage caches
@@ -35,6 +39,9 @@ htmlcov/
 # Downloaded and generated datasets
 data/raw/*
 !data/raw/README.md
+!data/raw/itick/
+data/raw/itick/*
+!data/raw/itick/README.md
 data/processed/*
 !data/processed/README.md
 data/predictions/*
@@ -63,6 +70,17 @@ experiments/
 *.log
 *.tmp
 *.swp
+
+# Local evidence and fallback state from the live-feed deployment sandbox
+deployment_test/config.local.yaml
+deployment_test/logs/*
+!deployment_test/logs/.gitkeep
+deployment_test/cache/*
+!deployment_test/cache/.gitkeep
+deployment_test/captures/*
+!deployment_test/captures/.gitkeep
+deployment_test/output/*
+!deployment_test/output/.gitkeep
 
 # v3 generated build output and predictions (produced by build_splits_30m and runs)
 src/task2/v3_arch/data-30m-splits/

@@ -1,0 +1,107 @@
+revision: m6-robustness-v52
+approved_by: big
+approved_on: '2026-09-11'
+base_config: src/task3/versions5/configs/phase0_v52.yaml
+m5_config: src/task3/versions5/configs/phase5_v52.yaml
+m5_config_sha256: eb8706b358515e4b87e17fc35e0ec9515e9fec478a06a1457662d612954c7c5a
+spec: src/task3/versions5/experiment_specs/EXP_M6_ROBUSTNESS_V52.md
+plan: src/task3/versions5/16_M6_ROBUSTNESS_PLAN.md
+research: src/task3/versions5/studies/M6_METHODS_RESEARCH.md
+target: T3_LOG_RETURN
+
+m5_reference:
+  run: artifacts/task3/v5_2/m5-tuning-run-a-20260911
+  predictions: artifacts/task3/v5_2/m5-tuning-run-a-20260911/predictions.parquet
+  predictions_sha256: 3b81870c216b174464f7d3f8ebb890466a3e46dd3663ac0468c903ed2dea3a0a
+  inner_predictions: artifacts/task3/v5_2/m5-tuning-run-a-20260911/inner_predictions.parquet
+  inner_predictions_sha256: 97dbe04483c201740c3b2ab9158f0a2e5cddf9af9da1e681f7b983d52dc117a3
+  metrics: artifacts/task3/v5_2/m5-tuning-run-a-20260911/metrics.json
+  metrics_sha256: 3c0005abcb471d81e31d0ae931836fc60844b1edd2d6563da70f8a81799f88c3
+  comparisons: artifacts/task3/v5_2/m5-tuning-run-a-20260911/comparisons.json
+  comparisons_sha256: 69caf159a2b8f461b83c180b9aa8163318117da7d25b56fd4a8347b427f5a2bb
+  selection_records: artifacts/task3/v5_2/m5-tuning-run-a-20260911/selection_records.json
+  selection_records_sha256: 266e64789b9d54b2af0c38d3aa205442bfed3510c51b2ab3159fe6effafc115d
+  calibration: artifacts/task3/v5_2/m5-tuning-run-a-20260911/calibration.json
+  calibration_sha256: 6dfd263bf63ce02015ae30e8b60e9daa2d4762541f39e64d2f8c8262e25276f8
+  uncertainty: artifacts/task3/v5_2/m5-tuning-run-a-20260911/uncertainty.json
+  uncertainty_sha256: 000545e62b47fd565adb3f8d3a546d730861620fce7290f7e1651761ef40414e
+  manifest: artifacts/task3/v5_2/m5-tuning-run-a-20260911/run_manifest.json
+  manifest_sha256: 1b2bfdd3e6e4a99c1e7c7ff895bf738a76921cdebfd221864239c5e2b80d1762
+  calibrated_models: artifacts/task3/v5_2/m5-tuning-run-a-20260911/calibrated_models.joblib
+  calibrated_models_sha256: 1e06d2912fd769c7f82c981d38e3063866f23f82688e40c448e6c553e8ecc728
+
+feature_registry:
+  path: src/task3/versions5/registries/feature_registry_v52.json
+  sha256: 8c2eff19f59ff6f6bebf4c32edac0b50dba81965e91c66d9333c8099701a17b1
+  required_status: ACCEPTED
+  required_pool: [F0_V52_SCALE_FREE, F1_MOMENTUM_REVERSAL]
+accepted_information_set:
+  path: src/task3/versions5/registries/accepted_information_set_v52.json
+  sha256: 672b0cf9ff363b271abccd795c99d677ff668e666cff4a38e1c1cafea21476ff
+  required_status: ACCEPTED
+  required_id: D0_TARGET_STOCK_ONLY
+
+features:
+  f0: [overnight_gap, previous_day_return, return_5d, volatility_20d,
+       open_to_cutoff_return, intraday_range, realized_volatility_per_bar]
+  f1: [opening30_return, last30m_return, close_position_20d, cutoff_position_in_session_range]
+target_variants: [T0_RAW_CLOSE, T1_GAP, T2_SIMPLE_RETURN]
+feature_ablations:
+  ABL_F1_ALL: [opening30_return, last30m_return, close_position_20d, cutoff_position_in_session_range]
+  ABL_F1_OPENING30: [opening30_return]
+  ABL_F1_LAST30: [last30m_return]
+  ABL_F1_CLOSE_POSITION: [close_position_20d]
+  ABL_F1_CUTOFF_POSITION: [cutoff_position_in_session_range]
+
+procedures:
+  M5_RIDGE:
+    family: RIDGE
+    alpha: [0.001, 0.01, 0.1, 1.0, 10.0, 100.0, 1000.0]
+    fixed: {fit_intercept: true, solver: svd}
+shrinkage_lambda: [0.0, 0.05, 0.10, 0.25, 0.50, 0.75, 1.00]
+inner:
+  initial_train_sessions: 189
+  validation_fold_count: 3
+  gates:
+    pooled_rmse_strictly_below_b0: true
+    minimum_fold_wins_vs_b0: 2
+    maximum_single_fold_rmse_degradation: 0.05
+    maximum_pooled_mae_degradation: 0.01
+  tie_tolerance_fraction: 0.001
+outer:
+  gates:
+    pooled_rmse_strictly_below_b0: true
+    minimum_fold_wins_vs_b0: 3
+    maximum_single_fold_rmse_degradation: 0.05
+    maximum_pooled_mae_degradation: 0.01
+
+fold_seeds: [340, 341, 342, 343]
+inner_seed_offset: 100
+unresolved_improvement_fraction: 0.01
+f1_incremental_minimum_fold_wins: 3
+regimes:
+  volatility_feature: volatility_20d
+  volatility_quantiles: [0.25, 0.75]
+  cutoff_price_boundary: 200.0
+  minimum_support: 50
+  maximum_rmse_degradation_vs_b0: 0.05
+operational:
+  replay_dates: 30
+  maximum_joint_seconds: 5.0
+  serialization_tolerance: 1.0e-12
+bootstrap: {seed: 5340, replicates: 2000, block_lengths: [5, 10, 20]}
+
+budget:
+  nested_variants: 8
+  nested_inner_fits_per_symbol: 672
+  nested_outer_refits_per_symbol_maximum: 32
+  adjacent_alpha_outer_refits_per_symbol: 8
+  fits_per_pass_maximum: 1424
+  passes: 2
+  total_fits_maximum: 2848
+  cumulative_variation_symbol_cells: 186
+
+missing_policy: fail_closed_no_imputation_no_population_change
+rounding: none
+clipping: none
+final_test: LOCKED_NOT_READ

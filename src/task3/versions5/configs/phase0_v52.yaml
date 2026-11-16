@@ -1,0 +1,133 @@
+# Revision 5.2. Differs from phase0.yaml only in the feature set, the reference
+# target and the manifest paths; population, folds, metrics and gate thresholds
+# are the frozen 5.1 values so the two revisions stay comparable.
+# Frozen protocol config shared by every v5 phase runner. The file name is historical:
+# Phase 0 created it, but Phase 1 onward read the same frozen values from here so that
+# no phase can quietly score a different population, target or fold set.
+protocol_revision: "5.2-scale-free"
+approved_by: "big"
+approved_on: "2026-09-10"
+
+prediction:
+  timezone: "Asia/Bangkok"
+  information_cutoff: "15:59:00"
+  deadline_exclusive: "16:00:00"
+  target_trade_date: "same_day"
+
+data:
+  symbols: ["KBANK", "ADVANC"]
+  intraday:
+    KBANK:
+      path: "data/final_data/master_dataset_1min_&_5min/1m/KBANK_1M_20170407_20260904.parquet"
+      sha256: "ba306913bb6cc0e2a90b75081dc591c5f670101ce91159149fafe7cd0f691575"
+    ADVANC:
+      path: "data/final_data/master_dataset_1min_&_5min/1m/ADVANC_1M_20170412_20260904.parquet"
+      sha256: "41330c52f5361a91d82bd916cb2db7c5da893a29568c8781af523feac1708606"
+  official_daily:
+    release: "master-prices-v1-2"
+    path: "data/final_data/master-prices-v1-2/master_prices_v1_2.parquet"
+    manifest_path: "data/final_data/master-prices-v1-2/master_prices_v1_2.manifest.json"
+    sha256: "2dd3e9a087145acd9ffcabaca225c2e7fb6a441d76f987afdde4e54b52fba4e5"
+    canonical_price_basis: "raw_unadjusted"
+  supplementary_phase2_only:
+    path: "data/final_data/master_dataset_1min_&_5min/data_setsmart_reference"
+    prohibited_as_label: true
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot"
+
+periods:
+  development_start: "2021-01-04"
+  development_end: "2025-08-25"
+  final_test_start: "2025-08-26"
+  final_test_end: "2026-09-04"
+
+eligibility:
+  required_prior_official_closes: 20
+  comparison_dates: "intersection_across_symbols"
+  missing_policy: "complete_case_before_split"
+
+# DATA READINESS gates run before any baseline. Every threshold used for
+# eligibility is computable from information that exists at the 15:59 cutoff.
+data_quality:
+  scoring_manifest: "src/task3/versions5/registries/scoring_manifest_v52.json"
+  # Revision 5.1's frozen population, used only to prove 5.2 scores the same rows.
+  reference_scoring_manifest: "src/task3/versions5/registries/scoring_manifest.json"
+  # point-in-time eligibility rules (may drop a session)
+  max_origin_staleness_minutes: 15
+  max_first_bar_lateness_minutes: 30
+  max_internal_gap_minutes: 30
+  min_bars_pre_cutoff: 30
+  # retrospective diagnostics (report only, never drop a session)
+  min_volume_reconciliation_ratio: 0.90
+  volume_field_broken_below: 0.01
+
+folds:
+  type: "expanding"
+  manifest_path: "src/task3/versions5/registries/development_folds.json"
+  initial_train_sessions: 378
+  validation_fold_count: 4
+  remainder_allocation: "earliest_folds_first"
+  purge_days: 0
+
+features:
+  registry_id: "F0_V52_SCALE_FREE"
+  names:
+    - "overnight_gap"
+    - "previous_day_return"
+    - "return_5d"
+    - "volatility_20d"
+    - "open_to_cutoff_return"
+    - "intraday_range"
+    - "realized_volatility_per_bar"
+
+targets:
+  reference: "T3_LOG_RETURN"
+  candidates: ["T0_RAW_CLOSE", "T1_GAP", "T2_SIMPLE_RETURN", "T3_LOG_RETURN"]
+
+target:
+  manifest_path: "src/task3/versions5/registries/target_manifest_v52.json"
+
+baselines:
+  B0_NO_CHANGE:
+    fit: "none"
+    price_prediction: "L_t"
+    role: "primary_comparator"
+  B1_TRAIN_MEAN:
+    fit_scope: "training_fold_only"
+    target_statistic: "arithmetic_mean"
+    inverse_transform: "target_specific"
+    role: "fitted_constant_baseline"
+  B2_OLS_F0:
+    fit_scope: "training_fold_only"
+    intercept: true
+    solver: "pseudoinverse"
+    scaling: "none"
+    regularization: "none"
+    feature_selection: "none"
+    role: "classical_linear_baseline"
+
+anchor_models:
+  A0_RIDGE:
+    alpha: 1.0
+    scaling: "train_fold_only"
+  A1_EXTRATREES:
+    n_estimators: 300
+    min_samples_leaf: 5
+    max_features: 1.0
+    bootstrap: false
+    n_jobs: 1
+    fold_seeds: [340, 341, 342, 343]
+
+selection:
+  minimum_rmse_improvement_each_anchor: 0.02
+  minimum_fold_wins_each_anchor: 3
+  maximum_single_fold_degradation: 0.05
+  maximum_mae_degradation_each_anchor: 0.01
+  tie_tolerance: 0.001
+  fallback_target: "T1_GAP"
+
+scoring:
+  primary: "pooled_oof_price_rmse_per_symbol"
+  comparator: "B0_NO_CHANGE"
+  dtype: "float64"
+  tick_rounding: "none"
+  fallback_on_missing_prediction: "none"

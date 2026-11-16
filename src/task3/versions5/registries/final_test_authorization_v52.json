@@ -1,0 +1,11 @@
+{
+  "status": "AUTHORIZED",
+  "single_use": true,
+  "scope": "ONE_M7_FINAL_TEST_OPENING",
+  "final_test_status": "OPEN_ONCE",
+  "manifest_path": "src/task3/versions5/registries/final_system_manifest_v52.json",
+  "manifest_sha256": "08211b07ae6b9635147eac2467739d6312372e612a0c31c938c5f3141e126324",
+  "run_id": "final-test-v52-untouched",
+  "authorized_by": "big",
+  "authorized_at": "2026-09-11T08:53:02.676190+00:00"
+}

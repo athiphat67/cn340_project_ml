@@ -1,0 +1,43 @@
+# S1 training audit — protocol §3.5 / §3.9 / IMPLEMENTATION.md §5.
+# Every key is required and nothing has a default.
+# staleness_threshold, label_lag and min_coverage are OUTPUTS of M1 and are
+# rejected by the loader if they appear here; approved values arrive through
+# accepted_values below, which points at the registry the owner signed.
+protocol_revision: v4-protocol-draft-22
+scope: S1_CALIBRATION
+manifest_path: src/task3/versions4/registries/audit_s1_input_manifest.approved.json
+snapshot: data/processed/task3_v4/s1_audit_snapshot/s1_calib_004
+
+audit_train_start: 2021-01-04      # S17
+audit_train_end: 2023-07-14        # S17
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"                 # S04
+
+# Approved by the owner in S26, by bar_end in Asia/Bangkok. An approved input,
+# not a schedule inferred from the last bar of the day (S14).
+# Bounds are bar_end labels, so each edge sits one minute after the wall-clock
+# edge it covers: the bar for the minute 16:40->16:41 is labelled 16:41.
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  # SET runs three auction calls a day: pre-open before each session and the
+  # random close. Bars may appear in them but are not owed.
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+# S26 item 2: an independent trading calendar for Q03.
+calendar_evidence: setsmart_eod_raw
+# S26 item 3: corroborate the clock by the last bar of the day, never the 15:59 bar.
+close_corroboration: setsmart_eod_raw
+
+# S26 item 4: M1 outputs the owner approved, read back as inputs for reporting.
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]   # S08
+label_symbols: [KBANK, ADVANC]
+label_sources: {gold: setsmart_eod, silver: yahoo_chart}
+
+check_ids: [Q01, Q02, Q03, Q04, Q05, Q06, Q07, Q08, Q09, Q10]
+fail_fast_checks: [Q01]
+
+output_root: artifacts/task3/v4/m1

@@ -1,0 +1,37 @@
+# M3 exploration run — EDA_SCOPE.md, protocol §6 (D05).
+# The read bound is the TRAINING PREFIX, not the development window: signal EDA
+# runs before the first validation fold (S17). A config that could reach F1 is
+# refused by the loader, so the boundary is structural, not a promise.
+protocol_revision: v4-protocol-draft-23
+scope: S1_TRAINING_PREFIX
+
+snapshot: data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+manifest_path: src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json
+
+snapshot_start: 2021-01-04   # the snapshot's own span, for the read planner
+snapshot_end: 2025-08-25
+read_start: 2021-01-04       # the M3 gate: units outside this never decode
+read_end: 2023-07-14         # the day before fold F1 opens (2023-07-17)
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"
+
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]
+label_symbols: [KBANK, ADVANC]
+
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+frozen_values: src/task3/versions4/registries/m2_frozen_values.json
+
+# Peers the registry wants to test but the snapshot may not carry (E5/E6).
+peer_candidates: ["SCB", "TTB", "TRUE"]   # quoted: YAML would read TRUE as a boolean
+
+# Tolerances tried for the grid-snap question (E2). The chosen k is written to
+# the M3 registry after this run; it is not an input to any score.
+snap_tolerances: [0, 1, 2, 3]
+
+output_root: artifacts/task3/v4/m3

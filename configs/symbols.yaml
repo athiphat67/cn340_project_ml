@@ -1,0 +1,18 @@
+symbols:
+  KBANK:
+    canonical_symbol: "KBANK"
+    market: "SET"
+    currency: "THB"
+    timezone: "Asia/Bangkok"
+    source_symbols:
+      # SETSMART addresses securities by their SET symbol.
+      setsmart_eod: "KBANK"
+      yahoo_chart: "KBANK.BK"
+  ADVANC:
+    canonical_symbol: "ADVANC"
+    market: "SET"
+    currency: "THB"
+    timezone: "Asia/Bangkok"
+    source_symbols:
+      setsmart_eod: "ADVANC"
+      yahoo_chart: "ADVANC.BK"

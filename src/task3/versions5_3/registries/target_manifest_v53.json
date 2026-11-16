@@ -1,0 +1,182 @@
+{
+  "manifest_id": "task3-v5.3-target",
+  "status": "FROZEN",
+  "protocol_revision": "5.3-next-trading-day",
+  "run_id": "v53-m0-20260917-f",
+  "frozen_on": "2026-09-17",
+  "frozen_targets": {
+    "KBANK": "T1_GAP",
+    "ADVANC": "T1_GAP"
+  },
+  "scoring_manifest_sha256": "1ec367bb9714c62f4b70fe75f66e838fd187cdbf763504af80054c6f10d16437",
+  "target_formulas": {
+    "T0_RAW_CLOSE": {
+      "target": "C_n(t)",
+      "inverse": "p = y_hat"
+    },
+    "T1_GAP": {
+      "target": "C_n(t) - L_t",
+      "inverse": "p = L_t + y_hat"
+    },
+    "T2_SIMPLE_RETURN": {
+      "target": "C_n(t) / L_t - 1",
+      "inverse": "p = L_t * (1 + y_hat)"
+    },
+    "T3_LOG_RETURN": {
+      "target": "log(C_n(t) / L_t)",
+      "inverse": "p = L_t * exp(y_hat)"
+    }
+  },
+  "decisions": {
+    "KBANK": {
+      "recommended_target": "T1_GAP",
+      "accepted_target": "T1_GAP",
+      "working_target_proposal": "T3_LOG_RETURN",
+      "structural_choice_required": false,
+      "status": "FROZEN",
+      "decision_basis": "ACCEPT_SCREEN_RECOMMENDATION",
+      "challenger_evidence": {
+        "T0_RAW_CLOSE": {
+          "passes": false,
+          "ranking_score": null,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -5.321882059315779,
+              "mae_degradation": 6.262502515293171,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 6.805701586012065,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -5.338403074908007,
+              "mae_degradation": 6.158110177069028,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 7.330309484808398,
+              "passes": false
+            }
+          }
+        },
+        "T2_SIMPLE_RETURN": {
+          "passes": false,
+          "ranking_score": null,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.0012491596959238738,
+              "mae_degradation": 0.003037172134177757,
+              "fold_wins": 3,
+              "maximum_fold_degradation": 0.004662556641774618,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": 0.00016150738871856252,
+              "mae_degradation": -0.002956821394339282,
+              "fold_wins": 3,
+              "maximum_fold_degradation": 0.0033254414274623834,
+              "passes": false
+            }
+          }
+        },
+        "T3_LOG_RETURN": {
+          "passes": false,
+          "ranking_score": null,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -0.0015089805373247334,
+              "mae_degradation": 0.0038885445977341337,
+              "fold_wins": 3,
+              "maximum_fold_degradation": 0.00580139040838068,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.00039156610852808527,
+              "mae_degradation": -0.0018064225755228813,
+              "fold_wins": 3,
+              "maximum_fold_degradation": 0.004310562348974978,
+              "passes": false
+            }
+          }
+        }
+      }
+    },
+    "ADVANC": {
+      "recommended_target": "T1_GAP",
+      "accepted_target": "T1_GAP",
+      "working_target_proposal": "T3_LOG_RETURN",
+      "structural_choice_required": false,
+      "status": "FROZEN",
+      "decision_basis": "ACCEPT_SCREEN_RECOMMENDATION",
+      "challenger_evidence": {
+        "T0_RAW_CLOSE": {
+          "passes": false,
+          "ranking_score": null,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -12.234527457009538,
+              "mae_degradation": 13.066701688137826,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 15.762758484165648,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -11.71901139570331,
+              "mae_degradation": 11.531336647855465,
+              "fold_wins": 0,
+              "maximum_fold_degradation": 15.41648906293052,
+              "passes": false
+            }
+          }
+        },
+        "T2_SIMPLE_RETURN": {
+          "passes": false,
+          "ranking_score": null,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": -1.671300395766906e-05,
+              "mae_degradation": 0.0007740646952929531,
+              "fold_wins": 2,
+              "maximum_fold_degradation": 0.001334673100375161,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.002307200873685744,
+              "mae_degradation": 0.003775889731335358,
+              "fold_wins": 1,
+              "maximum_fold_degradation": 0.007419563767304682,
+              "passes": false
+            }
+          }
+        },
+        "T3_LOG_RETURN": {
+          "passes": false,
+          "ranking_score": null,
+          "anchors": {
+            "A0_RIDGE": {
+              "rmse_improvement": 0.00012750524086335702,
+              "mae_degradation": 0.0008519035251595142,
+              "fold_wins": 2,
+              "maximum_fold_degradation": 0.0009593621246397621,
+              "passes": false
+            },
+            "A1_EXTRATREES": {
+              "rmse_improvement": -0.0020081194065721952,
+              "mae_degradation": 0.0042761307823915296,
+              "fold_wins": 1,
+              "maximum_fold_degradation": 0.007123279242135405,
+              "passes": false
+            }
+          }
+        }
+      }
+    }
+  },
+  "owner_acceptance": {
+    "owner": "big",
+    "accepted_on": "2026-09-17",
+    "decision": "ACCEPT_SCREEN_RECOMMENDATION",
+    "targets": {
+      "KBANK": "T1_GAP",
+      "ADVANC": "T1_GAP"
+    },
+    "authorization_scope": "M0 target freeze only; no M1 run, commit, push, or final-test access"
+  }
+}

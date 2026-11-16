@@ -1,0 +1,46 @@
+# M4 จังหวะที่ 1 — F1 + F2 (MILESTONES.md M4, m3_hypotheses.json two_stage_run).
+# F3 ถูกกันด้วย read_end ไม่ใช่ด้วยคำสัญญา — loader ตัด unit ที่เลยวันนั้นทิ้ง
+# ก่อนถอดรหัสอะไรเลย และ fit_blocks จึงไม่เห็นวันของ F3 ให้ตัดเป็น block
+#
+# จบจังหวะนี้ต้องเขียนรายงานและ freeze ทุกการตัดสินใจที่เหลือ ก่อนแตะ F3
+# (m3_hypotheses.json two_stage_run) — stage 2 มี config ของตัวเองที่ยังไม่ได้เขียน
+#
+# scope เป็น S1_GOLD_DEV จึง **ต้องมีลายเซ็น** — m4_specs.json ที่ยัง DRAFT จะถูกปฏิเสธ
+protocol_revision: v4-protocol-draft-24
+scope: S1_GOLD_DEV
+
+snapshot: data/processed/task3_v4/s1_dev_snapshot/s1_dev_001
+manifest_path: src/task3/versions4/registries/snapshot_s1_dev_manifest.approved.json
+
+dev_start: 2021-01-04
+dev_end: 2025-08-25
+read_end: 2024-12-04         # F2 ปิดวันนี้ — F3 ไม่ถูกเปิดอ่านเลยในจังหวะที่ 1
+bounds_inclusive: true
+
+timezone: Asia/Bangkok
+cutoff: "15:59:00"
+
+session_schedule:
+  core: [["10:00", "12:30"], ["14:30", "16:30"]]
+  calls: [["09:55", "09:59"], ["14:00", "14:29"], ["16:31", "16:41"]]
+
+intraday_symbols: [ADVANC, BBL, KBANK, KTB]
+label_symbols: [KBANK, ADVANC]
+
+peer_sets:
+  KBANK: [BBL, KTB]
+  ADVANC: []
+
+accepted_values: src/task3/versions4/registries/m1_accepted_values.json
+frozen_values: src/task3/versions4/registries/m2_frozen_values.json
+m3_hypotheses: src/task3/versions4/registries/m3_hypotheses.json
+m4_specs: src/task3/versions4/registries/m4_specs.json
+
+arm: A1_S1
+label_source: gold
+
+feature_sets: [FS1]          # required by the loader; M4 decides its own sets
+specs: [B1_DRIFT]            # required by the loader; M4 decides its own specs
+
+
+output_root: artifacts/task3/v4/m4
