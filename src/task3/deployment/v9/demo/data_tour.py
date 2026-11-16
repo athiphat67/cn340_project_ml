@@ -133,12 +133,28 @@ def layer1(day: dt.date, sym: str) -> None:
     q = yahoo_raw["spx"]["chart"]["result"][0]
     print(f"     โครงสร้าง: chart.result[0] = {list(q)}  ·  indicators.quote[0] = {list(q['indicators']['quote'][0])}")
     print("     ใช้: timestamp, meta.exchangeTimezoneName, open (n225, hsi), close (spx, thd, thb)   ไม่ใช้: high, low, volume")
-    for n, j in yahoo_raw.items():
+    print(f"     ค่าที่รอบเช้าของ {day} อ่านจริง = ค่าที่รู้ก่อน 09:30 เท่านั้น (ราคาปิดของตลาดวันเดียวกันยังไม่เกิด จึงไม่ถูกใช้)")
+    p1 = official[(official["symbol"] == sym) & (official["trade_date"] < day)]["trade_date"].max()   # previous Thai trading day
+    feat = store_m[(store_m["stock"] == sym) & (store_m["date"] == day)]
+    one = dt.timedelta(days=1)
+    if feat.empty:
+        print(f"     ไม่มีแถว {sym} {day} ในตารางฟีเจอร์ (มีถึง {store_m['date'].max()}) จึงไม่มีค่าให้ไล่")
+    for n, j in (yahoo_raw.items() if len(feat) else ()):
         r = j["chart"]["result"][0]
         t = pd.to_datetime(r["timestamp"], unit="s", utc=True).tz_convert(r["meta"]["exchangeTimezoneName"]).date
-        qq = r["indicators"]["quote"][0]
-        i = [k for k, d in enumerate(t) if d <= day][-1]
-        print(f"     {n:5s} {r['meta']['symbol']:7s} วันของตลาดนั้น {t[i]}  open {qq['open'][i]:,.4f}  close {qq['close'][i]:,.4f}")
+        q = pd.DataFrame(r["indicators"]["quote"][0], index=t).dropna(subset=["close"])
+        last = lambda d: q[q.index <= d].iloc[-1:]  # noqa: E731
+        if n in ("n225", "hsi"):   # opens before 09:30 Bangkok: today's open vs its close on the previous Thai trading day
+            b = last(p1)
+            if day not in q.index or not np.isfinite(q.loc[day, "open"]):
+                print(f"     {n:5s} {r['meta']['symbol']:7s} ไม่มีราคาเปิดของวัน {day} (ตลาดนั้นหยุด) ฟีเจอร์ = 0")
+                continue
+            a_txt, a = f"open {day}", q.loc[day, "open"]
+        else:                      # closes overnight: latest close before today vs latest close before the previous Thai day
+            a_row, b = last(day - one), last(p1 - one)
+            a_txt, a = f"close {a_row.index[0]}", a_row["close"].iloc[0]
+        print(f"     {n:5s} {r['meta']['symbol']:7s} a = {a_txt} {a:,.4f}   b = close {b.index[0]} {b['close'].iloc[0]:,.4f}"
+              f"   log(a/b) = {np.log(a / b['close'].iloc[0]):+.5f}   ชั้น 3 = {feat[n].iloc[0]:+.5f}")
     print(f"\n[1c] ราคา 1 นาทีจาก MetaTrader 5 · data/raw/mt5_export_20261021/1m/")
     b = m1_of(sym)
     print(f"     ไฟล์ CSV ต้นฉบับจาก MT5 (tab-delimited) ไม่ได้เก็บใน repo ไฟล์แรกสุดที่มีคือ parquet ที่แปลงแล้ว")

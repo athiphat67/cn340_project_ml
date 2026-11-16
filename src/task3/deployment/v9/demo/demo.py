@@ -9,8 +9,11 @@ No training and no internet: models come from ../bundle/models.joblib (fit once,
 data_20261113/ (Yahoo snapshot taken 14 Nov). Huber and the trees have no randomness, so every run prints the same.
 --week replays the FINAL models; --trace and --site use the model each guess was SENT with (week_live.csv), so
 Mon-Wed mornings show the backup (0.7 x ols_atc).
-raw = the model's price before rounding to the 1-baht tick. On this free data Thu KBANK (243.54) and Fri ADVANC
-(342.91) round the other way from the live run (243 / 342, broker data): both sit near half a tick.
+Columns: guess = this replay, sent = the price submitted live (week_live.csv). The RMSE line scores the sent prices
+first (the numbers on the slides: morning 3.71 vs 3.75), then this replay. Six guesses differ from what was sent:
+Mon morning x2 (sent unrounded, from the backup), Mon afternoon x2 (live inputs were not this snapshot), and Thu
+KBANK (raw 243.54) / Fri ADVANC (342.91), which sit near half a tick and round the other way on broker data.
+raw = the model's price before rounding to the 1-baht tick.
 """
 
 from __future__ import annotations
@@ -46,16 +49,19 @@ def main(days: list[dt.date]) -> None:
     for day in days:
         for rnd in ("morning", "afternoon"):
             for p in live.run(DATA, rnd, day, None):
-                real = truth.loc[(str(day), rnd, p["symbol"]), "actual"]
+                rec = truth.loc[(str(day), rnd, p["symbol"])]
+                real = rec["actual"]
                 rows.append({"date": day.strftime("%a %d"), "round": rnd, "stock": p["symbol"], "model": p["model"],
                              "no change": p["anchor"], "raw": round(p["prediction_raw"], 2),
-                             "guess": p["prediction"], "real": real,
+                             "guess": p["prediction"], "sent": rec["guess"], "real": real,
                              "error": p["prediction"] - real, "no-change error": p["anchor"] - real})
     df = pd.DataFrame(rows)
     print(df.to_string(index=False, float_format=lambda v: f"{v:g}"))
+    rmse = lambda e: (e ** 2).mean() ** 0.5  # noqa: E731
     for rnd, g in df.groupby("round", sort=False):
-        rm, rn = (g["error"] ** 2).mean() ** 0.5, (g["no-change error"] ** 2).mean() ** 0.5
-        print(f"{rnd:9s} RMSE  model {rm:.2f}  no change {rn:.2f}  ({100 * (1 - rm / rn):+.1f}%)  n={len(g)}")
+        rs, rm, rn = rmse(g["sent"] - g["real"]), rmse(g["error"]), rmse(g["no-change error"])
+        print(f"{rnd:9s} RMSE  sent live {rs:.2f}  no change {rn:.2f}  ({100 * (1 - rs / rn):+.1f}%)"
+              f"   |   this replay {rm:.2f}  ({100 * (1 - rm / rn):+.1f}%)  n={len(g)}")
     print(f"done in {time.perf_counter() - t0:.1f}s")
 
 
