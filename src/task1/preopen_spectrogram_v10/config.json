@@ -1,0 +1,20 @@
+{
+  "base_config": "src/task1/preopen_spectrogram_v8/config.json",
+  "release_id": "task1-preopen-spectrogram-v10-controlled-m1",
+  "output": "result/task1/task1-preopen-spectrogram-v10-controlled-m1",
+  "reference_run": "result/task1/task1-preopen-spectrogram-v8-prior-session-images",
+  "candidate_ids": ["prior_m1", "m1_bce", "m1_width2", "m1_weight_decay005", "m1_dropout040", "m1_power_only", "m1_no_parity"],
+  "ablations": [
+    {},
+    {"loss_kind": "bce", "gamma": 0.0, "beta": 0.0},
+    {"width": 2},
+    {"weight_decay": 0.05},
+    {"dropout": 0.4},
+    {"spectral_components": "power_only"},
+    {"columns": ["log_return_bps", "log_range_bps"]}
+  ],
+  "sanity": {"examples_per_class": 16, "seed": 340},
+  "negative_control": {"permutation_seeds": [7340, 7341, 7342, 7343, 7344], "network_seed": 340, "epochs": 20},
+  "data_audit": {"start": "2017-01-01", "end_exclusive": "2021-01-04", "source_readme": "C:/Users/Alt 3/AppData/Local/Temp/README (1).md"},
+  "research_accessed_at": "2026-10-22"
+}

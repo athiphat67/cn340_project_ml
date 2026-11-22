@@ -1,0 +1,97 @@
+experiment:
+  status: PROVISIONAL_ONLY
+  feature_mode: daily-plus-30m-parity-reduced-plus-overnight-gap
+  search_round: overnight-gap-parity-lookback-120
+  upstream_source_gate: local_mt5_10m_derived_30m_not_official
+
+task1:
+  features:
+    # Every feature is shifted by at least one completed daily row in features.py.
+    return_lags: [1, 2, 3, 5, 10, 20]
+    rolling_windows: [3, 5, 10, 20, 60]
+    parity_windows: [3, 5, 10, 20]
+    # Reviewed 16-feature Overnight Gap configuration.
+    selected_columns:
+      - previous_tick_parity
+      - previous_tick_change_parity
+      - odd_tick_ratio_3
+      - tick_switch_ratio_3
+      - odd_tick_ratio_5
+      - tick_switch_ratio_5
+      - odd_tick_ratio_10
+      - tick_switch_ratio_10
+      - odd_tick_ratio_20
+      - tick_switch_ratio_20
+      - intraday_latest_tick_parity
+      - intraday_tick_change_parity
+      - intraday_penultimate_tick_parity
+      - intraday_odd_tick_ratio
+      - intraday_tick_switch_ratio
+      - overnight_gap_pct
+    selected_columns_by_symbol: null
+
+  intraday:
+    enabled: true
+    availability_approved: true
+    bar_minutes: 30
+    timestamp_semantics: start
+    minimum_bars_per_day: 1
+    include_sequence_features: true
+    include_overnight_gap_feature: true
+
+  training:
+    random_seed: 42
+    cv_splits: 5
+    n_jobs: -1
+    search_verbose: 0
+    selection_metric: balanced_accuracy
+    train_lookback_rows: 120
+    train_lookback_rows_by_symbol: null
+
+  selection:
+    # A complex model is not eligible merely because one validation score is high.
+    max_primary_train_validation_gap: 0.15
+    minimum_cv_improvement_over_baseline: 0.0
+    minimum_validation_improvement_over_baseline: 0.0
+
+  models:
+    majority:
+      enabled: true
+      parameters: {}
+
+    logistic_regression:
+      enabled: true
+      parameters:
+        C: [0.01, 0.1, 1.0, 10.0, 100.0]
+        class_weight: [null, balanced]
+        max_iter: [3000]
+
+    random_forest:
+      enabled: true
+      parameters:
+        n_estimators: [300, 700]
+        max_depth: [null, 6, 12]
+        min_samples_leaf: [1, 3, 8]
+        max_features: [sqrt]
+        class_weight: [null, balanced_subsample]
+        # GridSearchCV owns parallelism; keep each forest single-process to
+        # avoid nested CPU oversubscription.
+        n_jobs: [1]
+
+    gradient_boosting:
+      enabled: true
+      parameters:
+        n_estimators: [100, 300]
+        learning_rate: [0.03, 0.1]
+        max_depth: [1, 2, 3]
+        min_samples_leaf: [5, 15]
+        subsample: [0.8, 1.0]
+
+    mlp:
+      enabled: false
+      parameters:
+        hidden_layer_sizes: [[32], [64], [64, 32]]
+        activation: [relu, tanh]
+        alpha: [0.0001, 0.001, 0.01]
+        learning_rate_init: [0.0005, 0.001]
+        max_iter: [2000]

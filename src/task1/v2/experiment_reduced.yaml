@@ -1,0 +1,156 @@
+task1_v2:
+  status: PROVISIONAL_ONLY
+
+  data:
+    timezone: Asia/Bangkok
+    prediction_time: "15:45:00"
+    bar_minutes: 30
+    assumed_market_close_time: "16:40:00"
+    development:
+      start_date: "2021-01-04"
+      end_date_exclusive: "2026-06-12"
+      required_target_source: setsmart_eod
+    sealed_test:
+      start_date: "2026-06-12"
+      end_date_exclusive: "2026-08-26"
+
+  validation:
+    outer_splits: 5
+    outer_test_rows: 126
+    inner_splits: 3
+    gap_rows: 1
+    selection_metric: balanced_accuracy
+    threshold_grid: [0.40, 0.45, 0.50, 0.55, 0.60]
+    bootstrap_repeats: 2000
+    bootstrap_block_rows: 10
+    permutation_repeats: 8
+    univariate_permutations: 250
+    random_seed: 340
+
+  # Every selector is fitted only on the current chronological training fold.
+  # The downstream model never receives more than 16 of the 74 pool columns.
+  feature_selectors:
+    - {method: f_classif, k: 4}
+    - {method: f_classif, k: 8}
+    - {method: f_classif, k: 12}
+    - {method: f_classif, k: 16}
+    - {method: mutual_info, k: 4}
+    - {method: mutual_info, k: 8}
+    - {method: mutual_info, k: 12}
+    - {method: mutual_info, k: 16}
+    - {method: l1, k: 4, l1_c: 0.05}
+    - {method: l1, k: 8, l1_c: 0.05}
+    - {method: l1, k: 12, l1_c: 0.05}
+    - {method: l1, k: 16, l1_c: 0.05}
+
+  # A single broad, cutoff-safe pool lets fold-local selectors determine which
+  # compact subset survives. Keeping one pool prevents profile proliferation
+  # from becoming another hidden multiple-testing search.
+  feature_profiles:
+    reduced_candidate_pool:
+      - cutoff_tick_parity
+      - cutoff_tick_band
+      - cutoff_tick_size
+      - cutoff_band_position
+      - cutoff_mod4_sin
+      - cutoff_mod4_cos
+      - cutoff_mod5_sin
+      - cutoff_mod5_cos
+      - cutoff_mod10_sin
+      - cutoff_mod10_cos
+      - cutoff_distance_to_grid_5
+      - cutoff_distance_to_grid_10
+      - cutoff_distance_to_grid_20
+      - cutoff_vs_previous_close_ticks
+      - intraday_return_from_open
+      - intraday_range_ticks
+      - intraday_sum_bar_range_ticks
+      - intraday_total_variation_ticks
+      - intraday_realized_variance_ticks
+      - intraday_bipower_variation_ticks
+      - intraday_total_body_ticks
+      - intraday_last_move_ticks
+      - intraday_last3_variation_share
+      - intraday_activity_acceleration
+      - intraday_zero_move_ratio
+      - intraday_reversal_ratio
+      - intraday_close_location
+      - intraday_parity_switch_ratio
+      - intraday_odd_ratio
+      - intraday_log_cumulative_volume
+      - intraday_late_volume_share
+      - intraday_volume_hhi
+      - intraday_signed_volume_proxy
+      - intraday_volume_per_range_tick
+      - intraday_amihud_proxy
+      - previous_target
+      - odd_posterior_20
+      - odd_posterior_60
+      - odd_posterior_250
+      - flip_posterior_20
+      - flip_posterior_60
+      - flip_posterior_250
+      - transition_odd_probability_60
+      - poisson_lambda_proxy
+      - poisson_odd_probability
+      - previous_daily_return
+      - previous_daily_range_ticks
+      - previous_daily_log_volume
+      - daily_realized_volatility_5
+      - daily_realized_volatility_20
+      - daily_volume_ratio_20
+      - days_since_previous_trade
+      - context_set_return_from_open
+      - context_set_range_pct
+      - context_set_realized_variance
+      - context_set_last_bar_return
+      - context_set_activity_acceleration
+      - context_set50_return_from_open
+      - context_set50_range_pct
+      - context_set50_realized_variance
+      - context_set50_last_bar_return
+      - context_set50_activity_acceleration
+      - context_sector_return_from_open
+      - context_sector_range_pct
+      - context_sector_realized_variance
+      - context_sector_last_bar_return
+      - context_sector_activity_acceleration
+      - relative_return_vs_set
+      - relative_return_vs_set50
+      - relative_return_vs_sector
+      - day_of_week_sin
+      - day_of_week_cos
+      - is_month_end
+      - is_quarter_end
+
+  models:
+    logistic_regression:
+      enabled: true
+      parameter_grid:
+        - {C: 0.05, class_weight: null}
+        - {C: 0.5, class_weight: null}
+        - {C: 5.0, class_weight: balanced}
+    gradient_boosting:
+      enabled: true
+      parameter_grid:
+        - {n_estimators: 100, learning_rate: 0.03, max_depth: 1, min_samples_leaf: 20, subsample: 0.8}
+        - {n_estimators: 150, learning_rate: 0.03, max_depth: 2, min_samples_leaf: 20, subsample: 0.8}
+        - {n_estimators: 100, learning_rate: 0.05, max_depth: 1, min_samples_leaf: 10, subsample: 1.0}
+    random_forest:
+      enabled: true
+      parameter_grid:
+        - {n_estimators: 300, max_depth: 3, min_samples_leaf: 15, max_features: sqrt, class_weight: null}
+        - {n_estimators: 300, max_depth: 5, min_samples_leaf: 10, max_features: sqrt, class_weight: balanced_subsample}
+        - {n_estimators: 500, max_depth: 4, min_samples_leaf: 20, max_features: 0.5, class_weight: null}
+    hist_gradient_boosting:
+      enabled: true
+      parameter_grid:
+        - {learning_rate: 0.03, max_iter: 150, max_leaf_nodes: 7, min_samples_leaf: 20, l2_regularization: 1.0}
+        - {learning_rate: 0.05, max_iter: 120, max_leaf_nodes: 7, min_samples_leaf: 30, l2_regularization: 3.0}
+        - {learning_rate: 0.03, max_iter: 200, max_leaf_nodes: 15, min_samples_leaf: 30, l2_regularization: 5.0}
+    mlp:
+      enabled: true
+      parameter_grid:
+        - {hidden_layer_sizes: [8], activation: tanh, alpha: 0.01, learning_rate_init: 0.001, max_iter: 1500}
+        - {hidden_layer_sizes: [16], activation: relu, alpha: 0.01, learning_rate_init: 0.001, max_iter: 1500}
+        - {hidden_layer_sizes: [16, 8], activation: tanh, alpha: 0.05, learning_rate_init: 0.0005, max_iter: 2000}

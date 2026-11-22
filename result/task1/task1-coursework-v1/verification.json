@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "historical_workflow_replay": {
+    "ADVANC": {
+      "rows": 300,
+      "correct": 172,
+      "accuracy": 0.5733333333333334,
+      "max_probability_error": 1.1102230246251565e-16
+    },
+    "KBANK": {
+      "rows": 300,
+      "correct": 171,
+      "accuracy": 0.57,
+      "max_probability_error": 5.551115123125783e-17
+    }
+  },
+  "label_free_snapshot_max_error": 1.1102230246251565e-16,
+  "snapshot_dates_checked": 3,
+  "saved_bundle_inference": "PASS_ON_SYNTHETIC_FUTURE_INPUT_NOT_AN_ACCURACY_SCORE",
+  "sealed_test_scored": false
+}

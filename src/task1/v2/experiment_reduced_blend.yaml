@@ -1,0 +1,7 @@
+extends: experiment_reduced.yaml
+
+task1_v2:
+  validation:
+    # The value is the ML share; the remainder is Poisson-parity probability.
+    # Weight selection occurs with model/selector tuning inside inner folds only.
+    blend_weights: [0.25, 0.50, 0.75, 1.00]

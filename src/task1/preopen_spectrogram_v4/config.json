@@ -1,0 +1,14 @@
+{
+  "base_config": "src/task1/preopen_spectrogram_v3/config.json",
+  "release_id": "task1-preopen-spectrogram-v4",
+  "output": "result/task1/task1-preopen-spectrogram-v4",
+  "compact_width": 4,
+  "time_bands": 3,
+  "frequency_bands": 3,
+  "eligibility": {"minimum_balanced_accuracy_exclusive": 0.5, "minimum_class_recall_exclusive": 0.0, "must_beat_training_majority": true},
+  "diagnostics": {"examples_per_class": 16, "seed": 340, "epochs": 1000, "learning_rate": 0.01, "dropout": 0.0, "weight_decay": 0.0, "minimum_training_accuracy": 0.95},
+  "previous_runs": {
+    "previous_v2": {"path": "result/task1/task1-preopen-spectrogram-v2-adaptive", "workflow": "adaptive"},
+    "previous_v3": {"path": "result/task1/task1-preopen-spectrogram-v3", "workflow": "selected"}
+  }
+}

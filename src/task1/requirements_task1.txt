@@ -1,3 +1,5 @@
 -r ../../requirements.txt
 
-# Add Task 1-only dependencies below this line.
+# User-approved 1D CNN framework; tested on Python 3.11, CPU or CUDA 12.8.
+# Install the optional CUDA wheel first as documented in preopen_cnn/README.md.
+torch==2.11.0

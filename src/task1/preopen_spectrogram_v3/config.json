@@ -1,0 +1,17 @@
+{
+  "base_config": "src/task1/preopen_spectrogram_v2/config.json",
+  "release_id": "task1-preopen-spectrogram-v3",
+  "output": "result/task1/task1-preopen-spectrogram-v3",
+  "fixed_history": "extended",
+  "fixed_profile": "price10",
+  "fixed_normalization": "standard",
+  "fixed_image_mode": "combined",
+  "fixed_window": "hann",
+  "resolutions": [{"n_fft": 16, "hop": 4}, {"n_fft": 8, "hop": 2}],
+  "readouts": ["original", "frequency_bands"],
+  "frequency_bands": 3,
+  "previous_runs": {
+    "previous_v1": {"path": "result/task1/task1-preopen-spectrogram-v1", "workflow": "selected_spectrogram"},
+    "previous_v2": {"path": "result/task1/task1-preopen-spectrogram-v2-adaptive", "workflow": "adaptive"}
+  }
+}

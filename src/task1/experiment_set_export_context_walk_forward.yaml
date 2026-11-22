@@ -1,0 +1,230 @@
+experiment:
+  status: PROVISIONAL_ONLY
+  purpose: Train-only walk-forward search of recency and cutoff-safe market context.
+  source: SET_DATA_EXPORT direct 30m stock/index/sector bars
+
+task1:
+  features:
+    return_lags: [1, 2, 3, 5, 10, 20]
+    rolling_windows: [3, 5, 10, 20, 60]
+    parity_windows: [3, 5, 10, 20]
+    selected_columns: null
+    selected_columns_by_symbol: null
+
+  intraday:
+    enabled: true
+    availability_approved: true
+    bar_minutes: 30
+    timestamp_semantics: start
+    minimum_bars_per_day: 1
+    include_sequence_features: true
+    include_overnight_gap_feature: true
+
+  market_context:
+    enabled: true
+    availability_approved: true
+    bar_minutes: 30
+    timestamp_semantics: start
+
+  training:
+    random_seed: 42
+    cv_splits: 5
+    n_jobs: -1
+    search_verbose: 0
+    selection_metric: balanced_accuracy
+    train_lookback_rows: null
+    train_lookback_rows_by_symbol: null
+    tune_decision_threshold: false
+    decision_threshold_grid: [0.5]
+
+  selection:
+    max_primary_train_validation_gap: 0.15
+    minimum_cv_improvement_over_baseline: 0.0
+    minimum_validation_improvement_over_baseline: 0.0
+
+  models:
+    majority:
+      enabled: true
+      parameters: {}
+    logistic_regression:
+      enabled: true
+      parameters:
+        C: [0.01, 0.1, 1.0, 10.0, 100.0]
+        class_weight: [null, balanced]
+        max_iter: [3000]
+    gradient_boosting:
+      enabled: true
+      parameters:
+        n_estimators: [100, 300]
+        learning_rate: [0.03, 0.1]
+        max_depth: [1, 2, 3]
+        min_samples_leaf: [5, 15]
+        subsample: [0.8, 1.0]
+    random_forest:
+      enabled: false
+      parameters: {}
+    mlp:
+      enabled: false
+      parameters: {}
+
+task1_optimization:
+  lookback_rows: [120, 250, 500, 1000, null]
+  cv_splits: 5
+  selection_metric: balanced_accuracy
+  stability_penalty: 0.25
+  permutation_repeats: 5
+  minimum_positive_importance_folds: 3
+  minimum_reduced_features: 5
+  maximum_reduction_score_drop: 0.005
+  random_seed: 42
+  n_jobs: -1
+
+  screen_models:
+    logistic_regression:
+      parameters:
+        C: [0.01, 0.1, 1.0, 10.0]
+        class_weight: [null, balanced]
+        max_iter: [3000]
+    gradient_boosting:
+      parameters:
+        n_estimators: [100, 250]
+        learning_rate: [0.03, 0.1]
+        max_depth: [1, 2]
+        min_samples_leaf: [10]
+        subsample: [0.8]
+
+  feature_profiles:
+    overnight_parity_16:
+      - previous_tick_parity
+      - previous_tick_change_parity
+      - odd_tick_ratio_3
+      - tick_switch_ratio_3
+      - odd_tick_ratio_5
+      - tick_switch_ratio_5
+      - odd_tick_ratio_10
+      - tick_switch_ratio_10
+      - odd_tick_ratio_20
+      - tick_switch_ratio_20
+      - intraday_latest_tick_parity
+      - intraday_tick_change_parity
+      - intraday_penultimate_tick_parity
+      - intraday_odd_tick_ratio
+      - intraday_tick_switch_ratio
+      - overnight_gap_pct
+
+    parity_context_returns:
+      - previous_tick_parity
+      - previous_tick_change_parity
+      - odd_tick_ratio_3
+      - tick_switch_ratio_3
+      - odd_tick_ratio_5
+      - tick_switch_ratio_5
+      - odd_tick_ratio_10
+      - tick_switch_ratio_10
+      - odd_tick_ratio_20
+      - tick_switch_ratio_20
+      - intraday_latest_tick_parity
+      - intraday_tick_change_parity
+      - intraday_penultimate_tick_parity
+      - intraday_odd_tick_ratio
+      - intraday_tick_switch_ratio
+      - overnight_gap_pct
+      - context_set_return_from_open
+      - context_set_last_bar_return
+      - context_set_overnight_gap_pct
+      - context_set50_return_from_open
+      - context_set50_last_bar_return
+      - context_set50_overnight_gap_pct
+      - context_sector_return_from_open
+      - context_sector_last_bar_return
+      - context_sector_overnight_gap_pct
+      - relative_strength_vs_set
+      - relative_strength_vs_set50
+      - relative_strength_vs_sector
+
+    parity_context_full:
+      - previous_tick_parity
+      - previous_tick_change_parity
+      - odd_tick_ratio_3
+      - tick_switch_ratio_3
+      - odd_tick_ratio_5
+      - tick_switch_ratio_5
+      - odd_tick_ratio_10
+      - tick_switch_ratio_10
+      - odd_tick_ratio_20
+      - tick_switch_ratio_20
+      - intraday_latest_tick_parity
+      - intraday_tick_change_parity
+      - intraday_penultimate_tick_parity
+      - intraday_odd_tick_ratio
+      - intraday_tick_switch_ratio
+      - overnight_gap_pct
+      - context_set_return_from_open
+      - context_set_range_pct
+      - context_set_latest_close_location
+      - context_set_realized_volatility
+      - context_set_last_bar_return
+      - context_set_overnight_gap_pct
+      - context_set50_return_from_open
+      - context_set50_range_pct
+      - context_set50_latest_close_location
+      - context_set50_realized_volatility
+      - context_set50_last_bar_return
+      - context_set50_overnight_gap_pct
+      - context_sector_return_from_open
+      - context_sector_range_pct
+      - context_sector_latest_close_location
+      - context_sector_realized_volatility
+      - context_sector_last_bar_return
+      - context_sector_overnight_gap_pct
+      - relative_strength_vs_set
+      - relative_strength_vs_set50
+      - relative_strength_vs_sector
+
+    short_parity_context:
+      - previous_tick_parity
+      - previous_tick_change_parity
+      - odd_tick_ratio_3
+      - tick_switch_ratio_3
+      - odd_tick_ratio_5
+      - tick_switch_ratio_5
+      - intraday_latest_tick_parity
+      - intraday_tick_change_parity
+      - intraday_penultimate_tick_parity
+      - intraday_odd_tick_ratio
+      - intraday_tick_switch_ratio
+      - overnight_gap_pct
+      - context_set_return_from_open
+      - context_set_realized_volatility
+      - context_sector_return_from_open
+      - context_sector_realized_volatility
+      - context_sector_overnight_gap_pct
+      - relative_strength_vs_set
+      - relative_strength_vs_sector
+
+    price_action_context:
+      - previous_range_pct
+      - previous_body_pct
+      - previous_close_location
+      - return_1d
+      - return_3d
+      - return_5d
+      - close_vs_sma_5
+      - volatility_5
+      - close_vs_sma_20
+      - volatility_20
+      - intraday_return_from_open
+      - intraday_range_pct
+      - intraday_latest_close_location
+      - intraday_realized_volatility
+      - intraday_last_bar_return
+      - intraday_latest_vs_previous_close
+      - overnight_gap_pct
+      - context_set_return_from_open
+      - context_set_range_pct
+      - context_set_realized_volatility
+      - context_sector_return_from_open
+      - context_sector_range_pct
+      - context_sector_realized_volatility
+      - relative_strength_vs_set
+      - relative_strength_vs_sector

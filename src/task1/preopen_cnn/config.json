@@ -1,0 +1,50 @@
+{
+  "release_id": "task1-preopen-cnn-v1",
+  "target_definition": "floor(raw_official_close_in_baht) % 2",
+  "timezone": "Asia/Bangkok",
+  "deadline_exclusive": "08:30:00",
+  "daily_available_time_assumption": "18:00:00",
+  "earliest_official_close_time": "16:35:00",
+  "symbols": ["ADVANC", "KBANK"],
+  "development_start": "2021-01-04",
+  "sealed_start": "2026-06-12",
+  "daily_source": "setsmart_eod",
+  "daily_path": "data/processed/task1-provisional/master_prices_v1_1.parquet",
+  "daily_sha256": "2f463c6e5abecde07f248a366e4f4ea73637721f549c2a4dfdbbeba0df5a79a7",
+  "minimum_history": 60,
+  "max_calendar_gap_days": 10,
+  "feature_profiles": ["balanced8", "balanced10", "balanced12"],
+  "normalizations": ["none", "standard", "robust"],
+  "lookbacks": [20, 60],
+  "architectures": [
+    {"name": "small", "width": 8, "kernel": 3, "dropout": 0.25, "weight_decay": 0.02,
+     "normalizations": ["none", "standard", "robust"]},
+    {"name": "regularized", "width": 16, "kernel": 3, "dropout": 0.35, "weight_decay": 0.05,
+     "normalizations": ["standard"]}
+  ],
+  "seeds": [340, 341, 342],
+  "seed": 340,
+  "threshold": 0.5,
+  "selection_metric": "accuracy",
+  "outer_splits": 4,
+  "outer_test_size": 100,
+  "inner_splits": 2,
+  "inner_test_size": 60,
+  "gap_sessions": 1,
+  "preprocessing": {"correlation_threshold": 0.98},
+  "training": {
+    "max_epochs": 100, "min_epochs": 12, "patience": 12, "min_delta": 0.0001,
+    "learning_rate": 0.001, "batch_size": 256, "gradient_clip": 1.0,
+    "early_stop_fraction": 0.15, "early_stop_min_rows": 60,
+    "device": "auto", "cpu_threads": 2
+  },
+  "baselines": [
+    {"name": "logistic", "C": 0.1, "max_iter": 2000},
+    {"name": "forest", "n_estimators": 128, "max_depth": 4, "min_samples_leaf": 20},
+    {"name": "hist_gradient", "max_iter": 75, "max_leaf_nodes": 7, "min_samples_leaf": 25,
+     "learning_rate": 0.05, "l2_regularization": 5.0}
+  ],
+  "bootstrap_repeats": 1000,
+  "bootstrap_block_sessions": 10,
+  "output": "result/task1/task1-preopen-cnn-v1"
+}

@@ -53,6 +53,11 @@ data/final_data/**
 /models/
 artifacts/
 outputs/
+result/*
+!result/README.md
+!result/task1/
+result/task1/*
+!result/task1/.gitkeep
 mlruns/
 
 # Generated reports and experiment records

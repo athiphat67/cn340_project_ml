@@ -1,0 +1,90 @@
+experiment:
+  status: PROVISIONAL_ONLY
+  purpose: Validate Train-only walk-forward winners with Train-OOF threshold tuning.
+  parent_run: task1-set-export-context-walk-forward-v1
+
+task1:
+  features:
+    return_lags: [1, 2, 3, 5, 10, 20]
+    rolling_windows: [3, 5, 10, 20, 60]
+    parity_windows: [3, 5, 10, 20]
+    selected_columns: null
+    selected_columns_by_symbol:
+      ADVANC:
+        - odd_tick_ratio_3
+        - odd_tick_ratio_5
+        - odd_tick_ratio_10
+        - tick_switch_ratio_10
+        - odd_tick_ratio_20
+        - tick_switch_ratio_20
+        - overnight_gap_pct
+      KBANK:
+        - tick_switch_ratio_5
+        - odd_tick_ratio_10
+        - odd_tick_ratio_20
+        - intraday_penultimate_tick_parity
+        - overnight_gap_pct
+
+  intraday:
+    enabled: true
+    availability_approved: true
+    bar_minutes: 30
+    timestamp_semantics: start
+    minimum_bars_per_day: 1
+    include_sequence_features: true
+    include_overnight_gap_feature: true
+
+  market_context:
+    enabled: true
+    availability_approved: true
+    bar_minutes: 30
+    timestamp_semantics: start
+
+  training:
+    random_seed: 42
+    cv_splits: 5
+    n_jobs: -1
+    search_verbose: 0
+    selection_metric: balanced_accuracy
+    train_lookback_rows: null
+    train_lookback_rows_by_symbol:
+      ADVANC: 500
+      KBANK: 120
+    tune_decision_threshold: true
+    decision_threshold_grid: [0.35, 0.40, 0.45, 0.475, 0.50, 0.525, 0.55, 0.60, 0.65]
+
+  selection:
+    max_primary_train_validation_gap: 0.15
+    minimum_cv_improvement_over_baseline: 0.0
+    minimum_validation_improvement_over_baseline: 0.0
+
+  models:
+    majority:
+      enabled: true
+      parameters: {}
+    logistic_regression:
+      enabled: true
+      parameters:
+        C: [0.01, 0.1, 1.0, 10.0, 100.0]
+        class_weight: [null, balanced]
+        max_iter: [3000]
+    gradient_boosting:
+      enabled: true
+      parameters:
+        n_estimators: [100, 250, 400]
+        learning_rate: [0.03, 0.1]
+        max_depth: [1, 2]
+        min_samples_leaf: [5, 10, 20]
+        subsample: [0.8, 1.0]
+    random_forest:
+      enabled: true
+      parameters:
+        n_estimators: [300, 700]
+        max_depth: [null, 4, 8]
+        min_samples_leaf: [3, 8, 15]
+        max_features: [sqrt]
+        class_weight: [null, balanced_subsample]
+        n_jobs: [1]
+    mlp:
+      enabled: false
+      parameters: {}

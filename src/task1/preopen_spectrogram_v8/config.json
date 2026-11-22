@@ -1,0 +1,24 @@
+{
+  "base_config": "src/task1/preopen_spectrogram_v7/config.json",
+  "release_id": "task1-preopen-spectrogram-v8-prior-session-images",
+  "output": "result/task1/task1-preopen-spectrogram-v8-prior-session-images",
+  "reference_run": "result/task1/task1-preopen-spectrogram-v7-research-loss",
+  "reference_workflow": "cb_focal_g2",
+  "minute_data_admitted": true,
+  "timezone_status": "USER_APPROVED_PROVISIONAL_ASIA_BANGKOK_NOT_INDEPENDENTLY_VERIFIED",
+  "clock_start": "09:55:00",
+  "clock_end": "16:40:00",
+  "minute_signals": ["log_return_bps", "log_range_bps", "position_mod2_sin", "position_mod2_cos"],
+  "minute_scales": [
+    {"interval": "1m", "minutes": 1, "n_fft": 8, "hop": 2},
+    {"interval": "5m", "minutes": 5, "n_fft": 4, "hop": 1}
+  ],
+  "candidate_ids": ["daily_control", "prior_m1", "prior_m1_m5"],
+  "complete_m1_per_m5_required_for_spectral_support": 5,
+  "minute_inputs": [
+    {"symbol": "ADVANC", "interval": "1m", "path": "C:/Users/Alt 3/AppData/Local/Temp/ADVANC_1M_20170412_20261021.parquet", "sha256": "b3134e8275ad333c7c7accd1c2b53fb5f43b263b1c60c90a30a925b23aca92a7"},
+    {"symbol": "KBANK", "interval": "1m", "path": "C:/Users/Alt 3/AppData/Local/Temp/KBANK_1M_20170407_20261021.parquet", "sha256": "94221eff3c4aef5f8a90cdf7e8309a2ddde30f82dc30d2aa69be85a5e925c278"},
+    {"symbol": "ADVANC", "interval": "5m", "path": "C:/Users/Alt 3/AppData/Local/Temp/ADVANC_5M_20170412_20261021.parquet", "sha256": "e0e47cf53f771d2b815d482467a53606edb16f4bddd78d30a127f89b23793554"},
+    {"symbol": "KBANK", "interval": "5m", "path": "C:/Users/Alt 3/AppData/Local/Temp/KBANK_5M_20170407_20261021.parquet", "sha256": "7e38f2639297646f1cfec0e413c99b0af240203f5ccf798445acc26736d49b23"}
+  ]
+}

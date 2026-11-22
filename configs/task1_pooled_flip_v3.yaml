@@ -1,0 +1,47 @@
+schema_version: 1
+run_id: task1-pooled-flip-v3
+seed: 340
+primary_symbols: [ADVANC, KBANK]
+auxiliary_symbols: [BBL, KTB, SCB, "TRUE", TTB]
+development_start: '2021-09-06'
+sealed_start: '2026-06-12'
+cutoff: '15:45'
+timezone: Asia/Bangkok
+minute_archive: 'C:/Users/Alt 3/Downloads/data_1-5M.zip'
+minute_archive_sha256: 2b7a6807dc9132f09af45cb9a42a6385ca7aae5489c656648ab178c40b33445c
+daily_archive: 'C:/Users/Alt 3/Downloads/data_setsmart_reference.zip'
+daily_archive_sha256: db90967840c2d640f5f1f714944b3809ed9cc21198f5cd5bc388b64be7ee8388
+official_primary_daily: data/processed/task1-provisional/master_prices_v1_1.parquet
+reference_run: result/task1/task1-v2-10m-canonical-v6
+dataset_output: data/processed/task1-pooled-flip-v3
+run_output: result/task1/task1-pooled-flip-v3
+history_starts: {short: '2024-03-18', long: '2021-09-06'}
+feature_profiles: [core, full, pooled]
+scenarios:
+  - {name: self_flip_core, scope: self, target: flip, profile: core, history: long}
+  - {name: self_flip_pooled, scope: self, target: flip, profile: pooled, history: long}
+  - {name: pooled_flip_core, scope: pooled, target: flip, profile: core, history: long}
+  - {name: pooled_flip_full, scope: pooled, target: flip, profile: full, history: long}
+  - {name: pooled_flip_pooled, scope: pooled, target: flip, profile: pooled, history: long}
+  - {name: pooled_direct_pooled, scope: pooled, target: direct, profile: pooled, history: long}
+  - {name: pooled_flip_short, scope: pooled, target: flip, profile: pooled, history: short}
+models:
+  - {name: logistic_strong, kind: logistic, C: 0.05}
+  - {name: logistic_moderate, kind: logistic, C: 0.5}
+  - {name: forest_shallow, kind: forest, n_estimators: 192, max_depth: 5, min_samples_leaf: 20}
+  - {name: forest_medium, kind: forest, n_estimators: 192, max_depth: 8, min_samples_leaf: 12}
+  - {name: extra_trees, kind: extra_trees, n_estimators: 192, max_depth: 8, min_samples_leaf: 12}
+  - {name: hist_gradient_small, kind: hist_gradient, max_iter: 150, max_leaf_nodes: 7, min_samples_leaf: 20, learning_rate: 0.05, l2_regularization: 3.0}
+  - {name: hist_gradient_medium, kind: hist_gradient, max_iter: 150, max_leaf_nodes: 15, min_samples_leaf: 20, learning_rate: 0.05, l2_regularization: 5.0}
+  - {name: mlp_small, kind: mlp, hidden_units: 12, alpha: 10.0, max_iter: 1500}
+inner_splits: 3
+gap_rows: 1
+threshold: 0.5
+bootstrap_repeats: 2000
+bootstrap_block_rows: 10
+go_no_go:
+  minimum_accuracy: 0.80
+  minimum_auc_for_full_data: 0.53
+  minimum_paired_ba_gain: 0.03
+  minimum_positive_folds: 4
+  maximum_holm_p: 0.05
