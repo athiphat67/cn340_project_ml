@@ -1,0 +1,176 @@
+"""Keep the loopback database current from Yahoo without blocking the dashboard.
+
+On server start, and then every ``interval_seconds``, fetch Yahoo 1-minute bars from
+the latest stored trade date onward and refresh Yahoo external daily history. Both
+imports are idempotent, so a repeated or overlapping run appends nothing new.
+Rows keep their real receipt time, so a round never sees data received after its
+cutoff (see ``input_snapshot.build_snapshot``).
+"""
+
+from __future__ import annotations
+
+import argparse
+from datetime import date, datetime, timedelta
+import json
+from pathlib import Path
+import threading
+import traceback
+from typing import Any
+
+from ..prediction.prediction_schedule import THAI
+
+ROOT = Path(__file__).resolve().parents[3]
+CONFIG_PATH = ROOT / "configs/live_market_data.json"
+DEFAULTS = {"interval_seconds": 300, "external_lookback_days": 160, "external_min_interval_seconds": 21600,
+            "bar_symbols": ["ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"]}
+
+STATUS: dict[str, Any] = {"state": "IDLE"}
+_lock = threading.Lock()
+
+
+def load_settings(path: Path = CONFIG_PATH) -> dict[str, Any]:
+    settings = json.loads(path.read_text(encoding="utf-8")).get("auto_backfill", {})
+    return {**DEFAULTS, **settings}
+
+
+def _latest_date(store, table: str, column: str, symbol: str, source: str | None = None) -> date | None:
+    query = [("select", column), ("symbol", f"eq.{symbol}"), ("order", f"{column}.desc"), ("limit", "1")]
+    if source:
+        query.append(("source", f"eq.{source}"))
+    rows = store._request("GET", table, query=query) or []
+    return date.fromisoformat(rows[0][column]) if rows else None
+
+
+def refresh_bars(store, symbols: list[str], today: date) -> dict[str, Any]:
+    import yfinance as yf
+    from src.data_ingestion.intraday_1m.collector import collect, write_outputs
+    from src.data_ingestion.intraday_1m.supabase_import import import_to_supabase, prepare_import
+
+    latest = [_latest_date(store, "market_bars_1m", "trade_date", s, "yahoo_chart_1m") for s in symbols]
+    # Re-read the latest stored day: it may have been captured mid-session.
+    start = min(latest) if all(latest) else None
+    rows, result = collect(yf.download, end_date=today, raw_root=ROOT / "data/raw/yfinance_1m",
+                           symbols=tuple(symbols), start_date=start)
+    manifest = result["manifest"]
+    csv_dir = ROOT / "outputs/auto_backfill" / manifest["run_id"]
+    write_outputs(rows, result, csv_dir, charts=False)
+    prepared, _ = prepare_import(Path(manifest["raw_run_dir"]) / "manifest.json", csv_dir)
+    appended = import_to_supabase(prepared, storage=store)
+    return {"run_id": manifest["run_id"], "from": manifest["requested_start"],
+            "rows": len(prepared), "appended": appended}
+
+
+def refresh_external(store, today: date, lookback_days: int) -> dict[str, Any]:
+    from scripts.import_yahoo_external_daily import SYMBOLS, fetch_run, prepare
+
+    latest = [_latest_date(store, "yahoo_external_daily", "trade_date", s) for s in SYMBOLS]
+    start = (min(latest) - timedelta(days=5)) if all(latest) else today - timedelta(days=lookback_days)
+    manifest = Path(fetch_run(ROOT / "data/raw/yahoo_external_daily", start.isoformat(),
+                              (today + timedelta(days=1)).isoformat()))
+    rows, rejected = prepare(manifest)
+    for i in range(0, len(rows), 250):
+        store._request("POST", "yahoo_external_daily", query=[("on_conflict", "symbol,trade_date,retrieved_at")],
+                       rows=rows[i:i + 250], prefer="resolution=ignore-duplicates,return=minimal")
+    return {"from": start.isoformat(), "rows": len(rows), "rejected": len(rejected)}
+
+
+def refresh_settrade(store, symbols: list[str], now: datetime) -> dict[str, Any]:
+    """Settrade Open API tail; NOT_CONFIGURED without credentials, never an error."""
+    from ..market_data import settrade_openapi
+    from ..prediction.trading_calendar import load_calendar
+
+    if not settrade_openapi.configured():
+        return {"skipped": "not_configured"}
+    day = now.astimezone(THAI).date()
+    if not load_calendar().is_trading_day(day):
+        return {"skipped": "not_a_trading_day"}
+    result = settrade_openapi.refresh(store, symbols, day)
+    return {"settrade_status": result.pop("status"), **result}
+
+
+def refresh_settrade_now(*, now: datetime | None = None) -> dict[str, Any]:
+    """Just-in-time tail refresh before a Predict click; errors are returned, not raised."""
+    try:
+        from .local_data import local_storage
+        settings = load_settings()
+        result = refresh_settrade(local_storage(), settings["bar_symbols"], now or datetime.now(THAI))
+        STATUS.setdefault("parts", {})["settrade_1m"] = {"status": "PASS", **result,
+                                                         "refreshed_at": datetime.now(THAI).isoformat()}
+        return result
+    except Exception as error:
+        return {"error": f"{type(error).__name__}: {error}"[:300]}
+
+
+def warm_mt5_cache(store) -> dict[str, Any]:
+    """Build the on-disk Pi MT5 history cache once, so the first Predict click is fast."""
+    if not hasattr(store, "_pi_mt5_cache"):
+        return {"skipped": "storage_without_cache"}
+    grouped = store._pi_mt5_cache()
+    return {"series": len(grouped), "rows": sum(len(values) for _, values in grouped.values())}
+
+
+def run_once(store=None, *, now: datetime | None = None, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One refresh; each part fails independently and the error is kept in STATUS."""
+    if not _lock.acquire(blocking=False):
+        return {**STATUS}
+    try:
+        settings = settings or load_settings()
+        if store is None:
+            from .local_data import local_storage
+            store = local_storage()
+        today = (now or datetime.now(THAI)).astimezone(THAI).date()
+        STATUS.update(state="RUNNING", started_at=datetime.now(THAI).isoformat(), parts={})
+        last_external = STATUS.get("external_refreshed_at")
+        external_due = (last_external is None or (datetime.now(THAI) - datetime.fromisoformat(last_external))
+                        .total_seconds() >= settings["external_min_interval_seconds"])
+        for name, job in (("bars_1m", lambda: refresh_bars(store, settings["bar_symbols"], today)),
+                          ("settrade_1m", lambda: refresh_settrade(store, settings["bar_symbols"],
+                                                                   now or datetime.now(THAI))),
+                          ("external_daily", lambda: refresh_external(store, today, settings["external_lookback_days"])),
+                          ("mt5_history_cache", lambda: warm_mt5_cache(store))):
+            if name == "external_daily" and not external_due:
+                # Daily history changes at most once a day; each refresh appends a new revision.
+                STATUS["parts"][name] = {"status": "PASS", "skipped": "refreshed_recently",
+                                         "refreshed_at": last_external}
+                continue
+            try:
+                STATUS["parts"][name] = {"status": "PASS", **job()}
+                if name == "external_daily":
+                    STATUS["external_refreshed_at"] = datetime.now(THAI).isoformat()
+            except Exception as error:  # one provider failure must not stop the other
+                STATUS["parts"][name] = {"status": "FAILED", "error": f"{type(error).__name__}: {error}"[:400],
+                                         "trace": traceback.format_exc(limit=3)[-800:]}
+        failed = any(part["status"] != "PASS" for part in STATUS["parts"].values())
+        STATUS.update(state="PARTIAL" if failed else "PASS", finished_at=datetime.now(THAI).isoformat())
+        return {**STATUS}
+    finally:
+        _lock.release()
+
+
+def start_background(settings: dict[str, Any] | None = None) -> threading.Thread:
+    """Run now, then every interval, in a daemon thread that never blocks requests."""
+    settings = settings or load_settings()
+    stop = threading.Event()
+
+    def loop():
+        while not stop.is_set():
+            run_once(settings=settings)
+            stop.wait(settings["interval_seconds"])
+
+    thread = threading.Thread(target=loop, name="auto-backfill", daemon=True)
+    thread.start()
+    return thread
+
+
+def main(argv=None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--once", action="store_true", help="run one refresh and print its status")
+    parser.parse_args(argv)
+    result = run_once()
+    result.pop("trace", None)
+    print(json.dumps(result, ensure_ascii=False, default=str))
+    return 0 if result.get("state") == "PASS" else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

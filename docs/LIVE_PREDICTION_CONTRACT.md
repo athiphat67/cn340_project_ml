@@ -598,9 +598,17 @@ undefined metrics remain visible.
 Regression reports `MAE = mean(abs(prediction - actual))` and
 `RMSE = sqrt(mean((prediction - actual)^2))` in THB, with their scored sample counts. Out-of-sample
 R-squared versus B0 is `1 - SSE_model / SSE_B0`; negative values are valid. It is null when the
-matched B0 SSE denominator is zero or the matching recorded B0 cutoff anchor is unavailable. The
-existing snapshot hash cannot reconstruct that anchor; do not fabricate a previous-close B0.
-Regression baseline comparisons require a matching symbol, horizon, target date, and cutoff anchor.
+matched B0 SSE denominator is zero or the matching verified B0 cutoff anchor is unavailable. The
+existing snapshot hash alone cannot reconstruct that anchor; do not fabricate a previous-close B0.
+For retrospective dashboard comparisons, an append-only `RECONSTRUCTED_RETROSPECTIVE` baseline evidence
+record may supply an anchor only to the separately labeled Local-First review dashboard, under the
+session-time reconstruction rules in the [Local-First Prediction Final Spec](LOCAL_FIRST_PREDICTION_FINAL_SPEC.md).
+The reconstructed row is labeled `RECONSTRUCTED_RETROSPECTIVE`, retains its real source receipt time,
+and never upgrades the prediction to contemporaneously verified evidence. It does not replace a
+missing recorded B0 cutoff anchor in the research/test metric above. Dashboard comparisons still
+require the same symbol, horizon, target date, round, baseline definition/version, and actual revision.
+Captured and retrospective evidence remain distinguishable in paired N and source detail; an
+unavailable anchor remains excluded from the paired denominator with its reason shown.
 Candidate comparisons use the intersection of target dates after canonicalization, and disclose the
 matched sample count. Do not pool numeric metrics across tasks, symbols, or horizons. Counts and
 time series use the same eligible population as their displayed metrics.
@@ -648,3 +656,23 @@ history before the current dashboard filters are applied.
 This contract intentionally does not make the current feed satisfy any task's model input
 requirements. Task adapters must validate their own feature schema and cutoff rules before
 writing a prediction row.
+
+## Merged bar history source `yahoo_with_mt5_history` (2026-12-11)
+
+The Pi MT5 demo account expired, and Yahoo serves only about 30 days of 1-minute
+history, while the pinned models need 60–120 calendar days. All eight slots in
+`configs/prediction_sources.json` therefore use `yahoo_with_mt5_history`:
+
+- One source per symbol and trade date. A day with Pi MT5 regular-session bars
+  uses MT5 only; every other day uses Yahoo (`yahoo_chart_1m`) only.
+- Every record keeps its real `source`; the snapshot admits only these two member
+  sources for the merged requirement (`market_data/source_merge.py`).
+- Overlapping MT5 import datasets are reduced to the latest received revision per
+  symbol and bar before the day choice.
+- Model owners must be told that Task 3 volume ratios span both sources until the
+  20-day window holds only Yahoo days.
+- Task 3 daily history uses `merged_1m_derived` (`merged_1m_derived_ohlcv`). MT5 days
+  keep the exact Pi D1 crosscheck, a D1 mismatch is excluded, and an MT5 day with no
+  stored D1 row is aggregated and labelled `mt5-1m-derived-no-d1`. Yahoo days aggregate
+  regular-session bars (`yahoo-1m-derived`). Measured differences are in
+  [YAHOO_MT5_OVERLAP_REPORT_2026_12_11.md](YAHOO_MT5_OVERLAP_REPORT_2026_12_11.md).

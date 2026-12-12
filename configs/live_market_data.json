@@ -1,4 +1,10 @@
 {
+  "auto_backfill": {
+    "interval_seconds": 300,
+    "external_lookback_days": 160,
+    "external_min_interval_seconds": 21600,
+    "bar_symbols": ["ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"]
+  },
   "poll_seconds": 180,
   "request_timeout_seconds": 10,
   "max_yahoo_lag_seconds": 1200,

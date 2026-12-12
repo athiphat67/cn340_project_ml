@@ -230,11 +230,12 @@ function renderLocalMetrics(data){
       const replayNote=m.unverified_replay_sample_size?` · includes ${m.unverified_replay_sample_size} replay with incomplete evidence`:'';
       card.append(stats,el('p','metric-caption',task==='task2'?(m.sample_size?`${m.confusion_matrix.values[0][0]+m.confusion_matrix.values[1][1]}/${m.sample_size} correct · N=${m.sample_size}${replayNote}`:'No scoreable direction results · N=0'):`N=${m.sample_size} · lower price error is better${replayNote}`));
       const base=el('div','metric-baseline');base.append(el('strong','',b.name));
+      const anchorNote=task==='task3'&&b.reconstructed_n?` · ${b.reconstructed_n} retrospective anchors`:'';
       if(b.paired_n){
         base.append(el('span','',task==='task2'?`Accuracy ${pct(b.baseline.accuracy)} · Balanced ${pct(b.baseline.balanced_accuracy)}`:`MAE ${money(b.baseline.mae)} · RMSE ${money(b.baseline.rmse)}`));
         if(task==='task2')base.append(el('span',b.accuracy_delta_pp>0?'metric-positive':b.accuracy_delta_pp<0?'metric-negative':'',`${signed(b.accuracy_delta_pp,' pp')} vs baseline`));
-        if(b.paired_n!==m.sample_size)base.append(el('span','',`Compared on ${b.paired_n}/${m.sample_size} paired samples · paired model ${task==='task2'?pct(b.model.accuracy):money(b.model.mae)}`));
-        else base.append(el('span','',`Same ${b.paired_n} samples on both sides`));
+        if(b.paired_n!==m.sample_size)base.append(el('span','',`Compared on ${b.paired_n}/${m.sample_size} paired samples · paired model ${task==='task2'?pct(b.model.accuracy):money(b.model.mae)}${anchorNote}`));
+        else base.append(el('span','',`Same ${b.paired_n} samples on both sides${anchorNote}`));
       }else base.append(el('span','',m.sample_size?'No saved baseline anchor for these historical outputs':'Waiting for scoreable samples'));
       card.append(base);cards.append(card);
     }
@@ -268,7 +269,7 @@ function renderLocalMetrics(data){
     improve.append(el('small','metric-caption',b.paired_n?`Paired N=${b.paired_n}${b.improvement_reason==='baseline_mse_zero'?' · baseline MSE is zero':''}`:'Baseline unavailable'));
     const direction=el('div');direction.append(el('strong','',`${pct(t2.accuracy)} · N=${t2.sample_size}`),el('small','metric-caption',`Balanced ${pct(t2.balanced_accuracy)} · Base ${pct(t2.comparison.baseline.accuracy)}`));
     const price=el('div');price.append(el('strong','',`${money(t3.mae)} MAE · N=${t3.sample_size}`),el('small','metric-caption',`RMSE ${money(t3.rmse)}`));
-    if(b.paired_n)price.append(el('small','metric-caption',`Base MAE ${money(b.baseline.mae)}${b.paired_n!==t3.sample_size?' · paired model '+money(b.model.mae):''}`));
+    if(b.paired_n)price.append(el('small','metric-caption',`Base MAE ${money(b.baseline.mae)}${b.paired_n!==t3.sample_size?' · paired model '+money(b.model.mae):''}${b.reconstructed_n?' · '+b.reconstructed_n+' retrospective anchors':''}`));
     return [stock,direction,price,improve];
   });comparison.append(table(['Stock / session','Direction accuracy','Price error','MSE improvement'],cells,'Metrics by stock and session'));
   const overviewBody=el('div','metric-overview-body');
@@ -289,7 +290,7 @@ function renderLocalMetrics(data){
     const item=el('article','metric-result');item.append(el('strong','',`${thaiDate(row.trade_date)} · ${row.symbol} · ${row.round} · ${row.task==='task2'?'Direction':'Price'}`));
     item.append(el('p','',`Predict ${row.prediction??'—'} → Actual ${row.actual??'—'} · ${row.status==='scored'?(row.task==='task2'?(row.correct?'Correct':'Incorrect'):`Error ${signed(row.signed_error,' THB')}`):reason(row.reason)}`));
     if(row.actual_finality)item.append(el('span','metric-caption',`${row.actual_source} · ${row.actual_finality}`));
-    const proof=el('p','metric-evidence',`Model: ${row.actual_model} · ${row.release_id||'unknown'}\nAttempt: ${row.attempt_id||'—'}\nSnapshot: ${row.snapshot_id||'—'}\nOutcome: ${row.outcome_id||'—'}\nCandidate output: ${workbenchTime(row.candidate_at)} (${row.candidate_time_source||'unknown'})\nRecorded: ${workbenchTime(row.recorded_at)}\nActual received: ${workbenchTime(row.actual_received_at)}\nBaseline: ${row.baseline??'unavailable'}\nInput path: ${row.input_path}`);
+    const proof=el('p','metric-evidence',`Model: ${row.actual_model} · ${row.release_id||'unknown'}\nAttempt: ${row.attempt_id||'—'}\nSnapshot: ${row.snapshot_id||'—'}\nOutcome: ${row.outcome_id||'—'}\nCandidate output: ${workbenchTime(row.candidate_at)} (${row.candidate_time_source||'unknown'})\nRecorded: ${workbenchTime(row.recorded_at)}\nActual received: ${workbenchTime(row.actual_received_at)}\nBaseline: ${row.baseline??'unavailable'} (${row.baseline_status||'no evidence'})\nAnchor source: ${row.baseline_source||'—'} · event ${workbenchTime(row.baseline_event_at)}\nAnchor rule: ${row.baseline_event_time_rule||'—'} · source received ${workbenchTime(row.baseline_received_at)}\nBaseline note: ${row.baseline_reason||'—'}\nInput path: ${row.input_path}`);
     item.append(disclosure('Evidence',proof));results.append(item);
   }
   const predictionDetails=disclosure(`Prediction vs actual · ${d.slots.length}`,results);
@@ -299,7 +300,7 @@ function renderLocalMetrics(data){
   for(const row of unscored)pending.append(el('p','',`${thaiDate(row.trade_date)} · ${row.symbol} · ${row.round} · ${row.task}: ${reason(row.reason)}`));
   if(!unscored.length)pending.append(el('p','','All selected targets in this range have been evaluated.'));
   details.append(disclosure(`Needs attention · ${unscored.length}`,pending));
-  mount.replaceChildren(bar,el('p','metric-caption','Project review · current selected results, including replay · final actual preferred; provisional values labeled'),controls,overviewBody);
+  mount.replaceChildren(bar,el('p','metric-caption','Project review · current selected results, including replay · reconstructed session anchors are labeled retrospective'),controls,overviewBody);
   if(metricsMode==='cumulative'){
     const daily=el('section','metric-section');daily.append(el('h3','','Daily results'));
     daily.append(table(['Date','Direction accuracy','Price MAE','Evidence complete / replay'],d.daily.map(day=>{
@@ -310,6 +311,7 @@ function renderLocalMetrics(data){
   mount.append(details);
   document.querySelector('#metrics-next').disabled=document.querySelector('#metrics-date').value>=todayThai();
   document.querySelector('#metrics-collect').disabled=!d.slots.some(row=>row.status!=='unselected'&&(row.actual==null||row.actual_finality==='provisional'));
+  maybeAutoCollectActuals();
 }
 function setMetricsMode(mode){
   metricsMode=mode;document.querySelector('#metrics-day-controls').hidden=mode!=='daily';document.querySelector('#metrics-range-controls').hidden=mode!=='cumulative';
@@ -688,22 +690,31 @@ document.querySelector('#metrics-daily').addEventListener('click',()=>setMetrics
 document.querySelector('#metrics-cumulative').addEventListener('click',()=>setMetricsMode('cumulative'));
 for(const [id,delta] of [['metrics-prev',-1],['metrics-next',1]])document.querySelector(`#${id}`).addEventListener('click',()=>{const day=new Date(`${metricsDate.value}T00:00:00Z`);day.setUTCDate(day.getUTCDate()+delta);metricsDate.value=day.toISOString().slice(0,10);refresh();});
 document.querySelector('#round-metrics-diagnostics').addEventListener('toggle',event=>{if(event.target.open)refresh();});
-if(!reviewDeployment)document.querySelector('#metrics-collect').addEventListener('click',async()=>{
+// After the session closes, opening Metrics collects missing actuals once per day per page load.
+const autoCollectedDays=new Set();
+function sessionClosed(day){const now=new Date(),ict=new Date(now.getTime()+7*3600000),hhmm=ict.getUTCHours()*100+ict.getUTCMinutes();return day<todayThai()||(day===todayThai()&&hhmm>=1645);}
+function maybeAutoCollectActuals(){
+  if(reviewDeployment||currentPage.name!=='analysis')return;
+  const days=[...new Set((metricsDashboard?.slots||[]).filter(row=>row.status!=='unselected'&&(row.actual==null||row.actual_finality==='provisional')).map(row=>row.trade_date))].filter(day=>sessionClosed(day)&&!autoCollectedDays.has(day));
+  if(!days.length)return;days.forEach(day=>autoCollectedDays.add(day));collectActuals(days,true);
+}
+async function collectActuals(days,auto=false){
   const button=document.querySelector('#metrics-collect'),status=document.querySelector('#metrics-action-status');
-  const days=[...new Set((metricsDashboard?.slots||[]).filter(row=>row.status!=='unselected'&&(row.actual==null||row.actual_finality==='provisional')).map(row=>row.trade_date))];
-  button.disabled=true;
+  if(!days.length)return;
+  button.disabled=true;if(auto)status.textContent='Market closed · collecting actuals automatically…';
   const reports=[];
   try{
     for(let i=0;i<days.length;i++){
       status.textContent=`Collecting market actuals · ${thaiDate(days[i])} · ${i+1}/${days.length}…`;
-      const response=await fetch('/api/workbench/evaluations/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:days[i],round:'both',refresh_bars:i===0})});
+      const response=await fetch('/api/workbench/evaluations/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:days[i],round:'both',refresh_bars:false})});
       const result=await response.json();if(!response.ok)throw Error(result.error||'Actual collection failed');
-      reports.push(`${days[i]}: SET ${result.actual_catch_up?.status||'checked'}${i===0?' · MT5 '+(result.bar_refresh?.status||'checked'):''}`);
+      reports.push(`${days[i]}: SET actuals ${result.actual_catch_up?.status||'checked'}`);
     }
     status.textContent=reports.join(' · ');await refresh();
   }catch(error){status.textContent=`${error.message}. Saved results remain available; retry collection when the source is available.`;}
   finally{button.disabled=false;}
-});
+}
+if(!reviewDeployment)document.querySelector('#metrics-collect').addEventListener('click',()=>collectActuals([...new Set((metricsDashboard?.slots||[]).filter(row=>row.status!=='unselected'&&(row.actual==null||row.actual_finality==='provisional')).map(row=>row.trade_date))]));
 document.querySelector('#metrics-export').addEventListener('click',async()=>{
   const button=document.querySelector('#metrics-export'),status=document.querySelector('#metrics-action-status');
   const through=metricsMode==='daily'?metricsDate.value:localMetricsTo.value;
@@ -795,22 +806,13 @@ if(wbDate&&!reviewDeployment){
   const wbActivity=document.querySelector('#wb-activity'),wbActivityTitle=document.querySelector('#wb-activity-title'),wbActivityDetail=document.querySelector('#wb-activity-detail'),wbActivityPercent=document.querySelector('#wb-activity-percent'),wbActivityBar=document.querySelector('#wb-activity-bar'),wbActivitySteps=document.querySelector('#wb-activity-steps'),wbActivityLog=document.querySelector('#wb-activity-log'),wbActivityLogCount=document.querySelector('#wb-activity-log-count');
   const wbEvaluationMessage=document.querySelector('#wb-evaluation-message'),wbEvaluationRows=document.querySelector('#wb-evaluation-rows'),wbEvaluationMetrics=document.querySelector('#wb-evaluation-metrics'),wbCandidates=document.querySelector('#wb-candidates');
   const workbenchSelection=()=>({date:wbDate.value,round:document.querySelector('#wb-round').value,mode:document.querySelector('#wb-mode').value,input_policy:document.querySelector('#wb-input-policy').value,tasks:['task2','task3'],symbols:['ADVANC','KBANK']});
-  const localPredictionSelection=()=>({...workbenchSelection(),mode:document.querySelector('#wb-mode').value==='HISTORICAL_REPLAY'?'HISTORICAL_REPLAY':'PREVIEW'});
+  const localPredictionSelection=()=>{const chosen=document.querySelector('#wb-mode').value,mode=chosen==='AUTO'?(wbDate.value<todayThai()?'HISTORICAL_REPLAY':'PREVIEW'):chosen==='HISTORICAL_REPLAY'?'HISTORICAL_REPLAY':'PREVIEW';return {...workbenchSelection(),mode};};
   let checkedInputs=null;
   function clearInputCheck(){checkedInputs=null;wbReadiness.replaceChildren();}
   document.querySelectorAll('#wb-date,#wb-round,#wb-mode,#wb-input-policy').forEach(control=>control.addEventListener('change',clearInputCheck));
-  function updateRunModeNotes(){
-    const mode=document.querySelector('#wb-mode').value;
-    document.querySelector('#wb-one-click-mode-note').textContent=mode==='LIVE'
-      ?'One-click always attempts local prediction. Canonical LIVE is attempted only in its current-day window; otherwise the saved result is local-only and marked ineligible.'
-      :mode==='HISTORICAL_REPLAY'
-        ?'One-click uses the historical replay contract and records the result as retrospective. It is never submitted as Canonical LIVE.'
-        :'One-click fetches selected sources, then runs and saves a local prediction. Canonical LIVE is not attempted.';
-    document.querySelector('#wb-one-click').textContent=mode==='LIVE'?'Fetch, predict & check LIVE eligibility':'Fetch & predict';
-  }
-  document.querySelector('#wb-mode').addEventListener('change',updateRunModeNotes);
+  document.querySelector('#wb-mode').addEventListener('change',()=>checkInputs());
+  document.querySelector('#wb-input-policy').addEventListener('change',()=>checkInputs());
   document.querySelector('#wb-input-policy').addEventListener('change',event=>{document.querySelector('#wb-data-mode-note').textContent=event.target.value==='LATEST_AVAILABLE'?'Predict now runs locally with later available inputs; the result is retrospective and never Canonical LIVE.':"Predict now runs locally using available inputs, capped by each model's information boundary.";});
-  updateRunModeNotes();
   let activityFetchJobs=[],activityRuns=[],activityOneClickJobs=[],currentPreview=null;const activityLogs=new Map();
   function addActivityLog(id,message){
     if(!message)return;let entries=activityLogs.get(id);if(!entries){entries=[];activityLogs.set(id,entries);}
@@ -951,7 +953,7 @@ if(wbDate&&!reviewDeployment){
   async function submitOneClick(payload,jobId=null){
     const pendingKey='cn340-workbench-one-click-pending';let pending=null;try{pending=JSON.parse(sessionStorage.getItem(pendingKey)||'null');}catch(_){}
     const same=pending&&JSON.stringify(pending.payload)===JSON.stringify(payload);
-    const requestId=jobId||(same?pending.job_id:crypto.randomUUID());wbOneClickButton.disabled=true;
+    const requestId=jobId||(same?pending.job_id:crypto.randomUUID());if(wbOneClickButton)wbOneClickButton.disabled=true;
     try{sessionStorage.setItem(pendingKey,JSON.stringify({job_id:requestId,payload}));}catch(_){}
     try{
       const response=await fetch('/api/workbench/one-click',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...payload,job_id:requestId})});const job=await response.json();if(!response.ok)throw Error(job.error||'One-click submission failed');
@@ -962,7 +964,7 @@ if(wbDate&&!reviewDeployment){
         if(state&&['LOCAL_COMPLETE','LOCAL_PARTIAL','LIVE_COMPLETE','LIVE_PARTIAL','AWAITING_APPROVAL','FAILED','BLOCKED','CANCELLED'].includes(state.status)){wbMessage.textContent=`One-click ${state.status} · execution ${state.progress?.execution_mode||state.mode} · canonical ${state.progress?.canonical_submission_eligibility||'not determined'}${state.progress?.canonical_submission_reason?` · ${state.progress.canonical_submission_reason}`:''} · ${state.job_id} · Fetch ${state.progress?.fetch_status||'—'} · delivery ${state.progress?.delivery_status||state.progress?.hosted_delivery||'NOT SENT'}`;try{sessionStorage.removeItem(pendingKey);}catch(_){}await refreshOneClick();break;}
       }
     }catch(error){wbMessage.textContent=error.message;}
-    finally{wbOneClickButton.disabled=false;}
+    finally{if(wbOneClickButton)wbOneClickButton.disabled=false;}
   }
   async function refreshWorkbenchHealth(){
     const data=await fetchJson('/api/workbench/health');updateLocalWorkbenchStatus(data);wbHealth.dataset.status=data.backend==='AVAILABLE'&&data.database==='AVAILABLE'?'good':'error';wbHealth.textContent=`Backend ${data.backend} · Local database ${data.database}${data.reason?` · ${data.reason}`:''}${data.worker_active?.length?` · Active: ${data.worker_active.map(item=>`${item.kind} ${item.id}`).join(', ')}`:''}${data.runs_queued||data.fetch_queued?` · Queued: ${data.runs_queued||0} predictions / ${data.fetch_queued||0} fetches`:''}${data.recovery&&(data.recovery.runs||data.recovery.fetch_jobs||data.recovery.cancelled)?` · Recovery: ${data.recovery.runs||0} runs / ${data.recovery.fetch_jobs||0} fetches resumed; ${data.recovery.cancelled||0} cancellations finalized`:''}`;
@@ -1076,7 +1078,7 @@ if(wbDate&&!reviewDeployment){
   document.querySelector('#wb-refresh-evaluations').addEventListener('click',()=>refreshEvaluations().catch(e=>wbEvaluationMessage.textContent=e.message));
   document.querySelector('#wb-resolve-outcomes').addEventListener('click',async event=>{const button=event.currentTarget;button.disabled=true;wbEvaluationMessage.textContent='Checking trusted local actuals and evaluating saved attempts…';try{const response=await fetch('/api/workbench/evaluations/resolve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:wbDate.value,round:document.querySelector('#wb-round').value})});const result=await response.json();if(!response.ok)throw Error(result.error||'Outcome resolution failed');await refreshEvaluations();const ready=result.outcomes.filter(item=>item.status==='READY').length,blocked=result.outcomes.length-ready;wbEvaluationMessage.textContent=`Resolved ${ready} final outcomes · ${blocked} waiting/blocked · evaluated ${result.evaluation_count} saved attempts · Experimental only; verified_live_eligible=false`;}catch(error){wbEvaluationMessage.textContent=error.message;}finally{button.disabled=false;}});
   document.querySelector('#wb-health-refresh').addEventListener('click',()=>refreshWorkbenchHealth().catch(e=>wbHealth.textContent=e.message));
-  wbOneClickButton.addEventListener('click',()=>submitOneClick({...workbenchSelection(),sources:[...document.querySelectorAll('.wb-source:checked')].map(x=>x.value)}));
+  wbOneClickButton?.addEventListener('click',()=>submitOneClick({...workbenchSelection(),sources:[...document.querySelectorAll('.wb-source:checked')].map(x=>x.value)}));
   document.querySelector('#wb-sync-local-history').addEventListener('click',async event=>{
     const button=event.currentTarget,status=document.querySelector('#wb-sync-status');button.disabled=true;status.textContent='Preparing immutable Local-First history…';
     try{const response=await fetch('/api/workbench/sync',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({date:wbDate.value})});const result=await response.json();if(!response.ok)throw Error(result.error||'Local history sync failed');
@@ -1098,13 +1100,6 @@ if(wbDate&&!reviewDeployment){
   });
   document.querySelector('#wb-export-json').addEventListener('click',()=>exportWorkbench('json'));
   document.querySelector('#wb-export-csv').addEventListener('click',()=>exportWorkbench('csv'));
-  let pendingFetchId=null;
-  document.querySelector('#wb-fetch').addEventListener('click',async event=>{
-    const button=event.currentTarget;button.disabled=true;clearInputCheck();
-    try{pendingFetchId ||= crypto.randomUUID();const payload={...workbenchSelection(),job_id:pendingFetchId,sources:[...document.querySelectorAll('.wb-source:checked')].map(x=>x.value)};const response=await fetch('/api/workbench/data-jobs',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const job=await response.json();if(!response.ok)throw Error(job.error||'Fetch submission failed');wbMessage.textContent=`Fetch ${job.status} · ${job.job_id}`;for(let i=0;i<300;i++){await new Promise(resolve=>setTimeout(resolve,2000));await refreshDataJobs();const result=(await fetchJson(`/api/workbench/data-jobs?date=${encodeURIComponent(wbDate.value)}`)).jobs.find(x=>x.job_id===job.job_id);if(result&&['COMPLETE','PARTIAL','FAILED'].includes(result.status)){wbMessage.textContent=`Fetch ${result.status} · ${job.job_id}`;pendingFetchId=null;await checkInputs();break;}}}
-    catch(error){wbMessage.textContent=error.message;}
-    finally{button.disabled=false;}
-  });
   function downloadPreview(data,format){
     const rows=data.slots||[],quote=value=>'"'+String(value??'').replaceAll('"','""')+'"';let content,type,extension;
     if(format==='json'){content=JSON.stringify(data,null,2);type='application/json';extension='json';}
@@ -1168,7 +1163,7 @@ if(wbDate&&!reviewDeployment){
         if(current){const model=document.createElement('span');model.textContent=`Model · ${candidateModel(selected||{})}`;const candidateAt=document.createElement('time');candidateAt.dateTime=current.candidate_at||'';candidateAt.textContent=`Output · ${workbenchTime(current.candidate_at)} · ${candidateTimeSource(current.candidate_time_source)}`;const recordedAt=document.createElement('time');recordedAt.dateTime=current.recorded_at||current.selected_at;recordedAt.textContent=`Recorded · ${workbenchTime(current.recorded_at||current.selected_at)}`;const revision=document.createElement('span');revision.textContent=`Revision ${current.revision_no}`;selectedMeta.append(model,candidateAt,recordedAt,revision);}
         else selectedMeta.textContent=deadlinePending?'Deadline pending':'Unselected at deadline';selectedCell.append(selectedMeta);
         const actionCell=document.createElement('td');actionCell.className='wb-session-action';actionCell.dataset.label='Choose result';
-        const button=document.createElement('button');button.type='button';button.className='button-secondary wb-slot-action';button.textContent=slot.attempts.length?`Review ${slot.attempts.length} saved predictions`:'No saved predictions';button.disabled=!slot.attempts.length;button.addEventListener('click',()=>openCandidateDialog(slot));actionCell.append(button);
+        const button=document.createElement('button');button.type='button';button.className='button-secondary wb-slot-action';button.textContent=slot.attempts.length?`Change selection (${slot.attempts.length})`:'No predictions yet';button.disabled=!slot.attempts.length;button.addEventListener('click',()=>openCandidateDialog(slot));actionCell.append(button);
         row.append(slotCell,latestCell,selectedCell,actionCell);return row;
       });
       const sessionGroups=['morning','afternoon'].map(round=>{
@@ -1185,7 +1180,7 @@ if(wbDate&&!reviewDeployment){
       }).filter(Boolean);
       wbCandidates.replaceChildren(...sessionGroups);
       const unselected=slots.filter(slot=>!slot.current&&slot.attempts.length).length,noResult=slots.filter(slot=>!slot.attempts.length).length;
-      document.querySelector('#wb-next-action').textContent=[unselected&&`Select a saved prediction for ${unselected} slot${unselected===1?'':'s'}`,noResult&&`Predict for ${noResult} slot${noResult===1?'':'s'} without a result`,!unselected&&!noResult&&'Review Metrics when actuals are available'].filter(Boolean).join(' · ').replace(/^/,'Next: ');
+      document.querySelector('#wb-next-action').textContent=noResult?`${noResult} of ${slots.length} slots have no prediction yet · press Predict`:unselected?`${unselected} slots have predictions but no selected candidate · press Predict again or choose in the table`:`All ${slots.length} slots have a selected candidate · see Metrics after the market closes`;
     }catch(error){wbCandidates.textContent=`Could not load prediction slots · ${error.message}`;}
   }
   let candidateDialogSlot=null,candidateDialogAttempt=null;
@@ -1320,65 +1315,86 @@ if(wbDate&&!reviewDeployment){
     }
     table.append(body);const tableScroll=document.createElement('div');tableScroll.className='table-scroll';tableScroll.append(table);container.append(tableScroll);
   }
+  const roundThai=round=>round==='morning'?'Morning':'Afternoon';
+  const taskThaiShort=task=>task==='task2'?'Task 2 · Direction':'Task 3 · Close price';
+  function readinessState(slot){
+    if(slot.readiness==='BLOCKED')return {cls:'status-error',label:'Insufficient data',key:'blocked'};
+    if(slot.readiness==='DEGRADED'||slot.warning_text||slot.warning)return {cls:'status-warn',label:'Ready · with warning',key:'warn'};
+    return {cls:'status-good',label:'Ready',key:'ready'};
+  }
+  function renderReadinessCards(data){
+    const slots=[...(data.slots||[])].sort((a,b)=>(a.round===b.round?0:a.round==='morning'?-1:1)||a.task.localeCompare(b.task)||a.symbol.localeCompare(b.symbol));
+    const cards=slots.map(slot=>{
+      const card=document.createElement('article'),state=readinessState(slot);card.className=`wb-ready-card wb-ready-card--${state.key}`;
+      const head=document.createElement('div');head.className='wb-ready-head';
+      const title=document.createElement('strong');title.textContent=`${roundThai(slot.round)} · ${taskThaiShort(slot.task)}`;
+      const symbol=document.createElement('span');symbol.className=`wb-symbol-tag wb-symbol-tag--${slot.symbol.toLowerCase()}`;symbol.textContent=slot.symbol;
+      const pill=document.createElement('span');pill.className=`status-pill ${state.cls}`;pill.textContent=state.label;head.append(symbol,pill);
+      const reason=document.createElement('p');reason.className='wb-ready-reason';
+      reason.textContent=state.key==='blocked'?(slot.reason_text||slot.reason||'Required inputs are not available yet'):(slot.warning_text||slot.reason_text||(()=>{const weak=(slot.input_diagnostics||[]).filter(item=>item.status!=='READY');return weak.length?`Usable, but ${weak.length} input${weak.length===1?' is':'s are'} partial: ${weak.slice(0,4).map(item=>`${item.symbol} ${item.interval}`).join(', ')}${weak.length>4?'…':''}`:'All required inputs are available';})());
+      const open=slot.session_in_progress||(slot.trade_date||wbDate.value)===todayThai()&&new Date().toLocaleTimeString('en-GB',{timeZone:'Asia/Bangkok',hour12:false})<(slot.round==='morning'?'09:20':'12:30');
+      if(open)reason.textContent=(state.key==='blocked'?'Session still open, no bars for it yet. ':'Session still open: preliminary, uses data up to now. ')+(state.key==='blocked'?reason.textContent:'');
+      else if(slot.late_receipt&&state.key!=='blocked')reason.textContent+=' (Some bars arrived after the round cutoff because of the Yahoo delay; they are used.)';
+      const latest=(slot.input_diagnostics||[]).filter(item=>item.symbol===slot.symbol&&item.latest_event).map(item=>item.latest_event).sort().at(-1);
+      const meta=document.createElement('small');meta.className='wb-session-meta';meta.textContent=latest?`Latest data ${workbenchTime(latest)}`:'No data found for this symbol';
+      card.append(title,head,reason,meta);return card;
+    });
+    const counts={ready:0,warn:0,blocked:0};for(const slot of slots)counts[readinessState(slot).key]++;
+    const summary=document.createElement('p');summary.className='wb-ready-summary';
+    summary.textContent=`Checked ${workbenchTime(data.generated_at||data.as_of)} · ready ${counts.ready} · warning ${counts.warn} · insufficient ${counts.blocked}${localPredictionSelection().mode==='HISTORICAL_REPLAY'?' · past date: historical replay at each round cutoff':''}`;
+    const grid=document.createElement('div');grid.className='wb-ready-grid';grid.append(...cards);
+    wbReadiness.replaceChildren(summary,grid);
+  }
+  let readinessRequest=0;
   async function checkInputs(){
-    const button=document.querySelector('#wb-check-inputs'),predict=document.querySelector('#wb-preview');
-    clearInputCheck();const selection=localPredictionSelection(),selectionKey=JSON.stringify(selection);button.disabled=true;
-    wbReadiness.textContent='Checking available inputs…';
+    const request=++readinessRequest,button=document.querySelector('#wb-check-inputs');
+    clearInputCheck();if(button)button.disabled=true;
+    wbReadiness.textContent='Checking data readiness for all slots…';
     try{
       const response=await fetch('/api/workbench/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...localPredictionSelection(),check_only:true})});
       const data=await response.json();if(!response.ok)throw Error(data.error||'Readiness check failed');
-      if(selectionKey!==JSON.stringify(localPredictionSelection()))throw Error('Selection changed. Check readiness again.');
-      checkedInputs=data;wbReadiness.replaceChildren();
-      const historical=selection.mode==='HISTORICAL_REPLAY';
-      const title=document.createElement('h3');title.textContent=(historical?'Historical replay readiness · ':'Input readiness · ')+workbenchTime(data.as_of);wbReadiness.append(title);
-      const note=document.createElement('p');note.className='workbench-intro';note.textContent=historical?'Retrospective model inference uses the round event cutoff. Stored data may have arrived later; this does not prove it was available at the original prediction time.':'Readiness is advisory. Predict still attempts all four slots and saves each output or the reason it could not be calculated. Missing inputs below may be worth waiting for when they are important features.';wbReadiness.append(note);
-      for(const slot of data.slots){
-        const section=document.createElement('section');section.className='workbench-input-slot';
-        const heading=document.createElement('strong');heading.textContent=`${slot.round} · ${slot.symbol} · ${slot.task.toUpperCase().replace('TASK','Task ')} `;
-        const badge=document.createElement('span');badge.className='status-pill '+(slot.readiness==='GOOD'?'status-good':'status-warn');badge.textContent=slot.readiness==='GOOD'?'✓ READY':slot.readiness==='BLOCKED'?'! INPUT GAP':'! CHECK INPUTS';badge.title=slot.readiness||'UNKNOWN';section.append(heading,badge);
-        const own=(slot.input_diagnostics||[]).find(item=>item.symbol===slot.symbol&&item.source==='pi_securities_mt5'&&item.interval==='1m');
-        const summary=document.createElement('p');summary.className='workbench-intro';const warning=slot.warning?.startsWith('final_m1_missing:')?'An expected market bar is missing; supported gap handling will be used.':slot.warning;
-        const reason=slot.reason?.startsWith('As-of time must be timezone-aware')?'The requested run time is outside this model’s window; the run can still attempt the frozen contract inputs.':slot.reason;
-        summary.textContent=(own?.latest_event?'Latest market data: '+workbenchTime(own.latest_event):'No matching market data')+' · '+(reason||warning||'Inputs can be prepared for prediction.');section.append(summary);
-        const details=document.createElement('details'),label=document.createElement('summary'),list=document.createElement('ul');details.className='workbench-details';label.textContent='View input details';
-        for(const input of slot.input_diagnostics||[]){const item=document.createElement('li'),state=document.createElement('span');state.className='status-pill '+(input.status==='READY'?'status-good':['MISSING','STALE'].includes(input.status)?'status-error':'status-warn');state.textContent=(input.status==='READY'?'✓ ':['MISSING','STALE'].includes(input.status)?'✕ ':'! ')+input.status;item.append(state,document.createTextNode(` · ${input.source} / ${input.symbol} · ${input.observed_records}/${input.min_records} required · latest ${input.latest_event?workbenchTime(input.latest_event):'unavailable'}${input.session_coverage?' · missing bars '+input.session_coverage.missing_bars:''}`));list.append(item);}
-        details.append(label,list);section.append(details);wbReadiness.append(section);
-      }
-      predict.disabled=false;
-      predict.classList.add('workbench-primary');predict.classList.remove('button-secondary');
-      document.querySelector('#wb-fetch').classList.remove('workbench-primary');document.querySelector('#wb-fetch').classList.add('button-secondary');
-      wbMessage.textContent='Readiness checked. Predict is available; missing inputs are guidance, not a global gate.';
-    }catch(error){checkedInputs=null;wbReadiness.textContent=error.message;wbMessage.textContent=error.message;}
-    finally{button.disabled=false;}
+      if(request!==readinessRequest)return;
+      checkedInputs=data;renderReadinessCards(data);
+    }catch(error){if(request===readinessRequest){checkedInputs=null;wbReadiness.textContent=`Readiness check failed · ${error.message}`;}}
+    finally{if(button)button.disabled=false;}
   }
-  document.querySelector('#wb-check-inputs').addEventListener('click',checkInputs);
-  async function runPreview(button){
-    clearInputCheck();
-    const container=document.querySelector('#wb-preview-results'),label=button.textContent;button.disabled=true;button.textContent='Checking inputs and running model…';
-    container.setAttribute('aria-busy','true');container.textContent='Building one immutable snapshot, checking model readiness, and running local adapters…';
-    wbMessage.textContent='Running each slot and saving every result locally…';
+  document.querySelector('#wb-check-inputs')?.addEventListener('click',checkInputs);
+  async function refreshBackfillStatus(){
+    const node=document.querySelector('#wb-backfill-status');if(!node)return;
     try{
-      const response=await fetch('/api/workbench/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(localPredictionSelection())});
-      const data=await response.json();if(!response.ok)throw Error(data.error||'Preview failed');renderPreview(data);
-      button.classList.remove('workbench-primary');button.classList.add('button-secondary');
-      wbMessage.textContent=data.save_status==='SAVED'?'Saved '+data.saved_count+' slot attempts locally · Run '+data.run_id+'.':data.save_status==='FAILED'?'Local save failed; export remains available · '+data.run_id+'.':'Prediction complete · '+data.run_id+'.';
+      const data=await fetchJson('/api/workbench/backfill-status');
+      const bars=data.parts?.bars_1m,when=data.finished_at||data.started_at,st=data.parts?.settrade_1m;
+      const stLast=Object.values(st?.symbols||{}).map(item=>item.last_bar).filter(Boolean).sort().at(-1);
+      const stText=!st||st.skipped?'':st.status!=='PASS'||(st.settrade_status&&st.settrade_status!=='PASS'&&!stLast)?' · Settrade tail unavailable':stLast?` · Settrade tail up to ${workbenchTime(stLast)}`:'';
+      node.dataset.status=data.state==='PASS'?'good':data.state==='RUNNING'||data.state==='IDLE'?'neutral':'warning';
+      node.textContent=!data.enabled?'Automatic data refresh is off; data may be out of date'
+        :data.state==='RUNNING'?'Fetching the latest Yahoo data…'
+        :data.state==='IDLE'?'Automatic data refresh: waiting for first run'
+        :`Yahoo data refreshes automatically every 5 minutes · last ${workbenchTime(when)}${bars?.appended!=null?` · ${bars.appended} new rows`:''}${stText}${data.state==='PARTIAL'?' · part failed, retrying next run':''}`;
+    }catch(_){node.dataset.status='warning';node.textContent='Automatic data refresh status unavailable';}
+  }
+  async function runPreview(button){
+    const container=document.querySelector('#wb-preview-results'),label=button.textContent;button.disabled=true;button.textContent='Predicting… (about 1–2 minutes)';
+    container.setAttribute('aria-busy','true');
+    wbMessage.textContent='Running every slot and saving the results…';
+    try{
+      const response=await fetch('/api/workbench/preview',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...localPredictionSelection(),auto_select:true})});
+      const data=await response.json();if(!response.ok)throw Error(data.error||'Prediction failed');renderPreview(data);
+      const passed=data.slots.filter(slot=>slot.inference==='PASS').length,picked=(data.auto_selected||[]).filter(item=>!item.error).length;
+      wbMessage.textContent=data.save_status==='FAILED'?`Predicted ${passed}/${data.slots.length} slots but saving failed · ${data.save_error||''}`
+        :`Predicted ${passed}/${data.slots.length} slots · saved${picked?` · auto-selected ${picked} candidates`:''}${data.auto_select_error?` · auto-select failed: ${data.auto_select_error}`:''}`;
       await refreshWorkbench().catch(()=>{});
       await refreshCandidates();
-    }catch(error){currentPreview=null;container.textContent=error.message;wbMessage.textContent=error.message;}
+    }catch(error){currentPreview=null;wbMessage.textContent=error.message;}
     finally{button.disabled=false;button.textContent=label;container.setAttribute('aria-busy','false');}
   }
   document.querySelector('#wb-preview').addEventListener('click',event=>runPreview(event.currentTarget));
-  document.querySelector('#wb-run').addEventListener('click',async()=>{
-    try{wbMessage.textContent='Submitting local run…';const payload=localPredictionSelection();
-      const response=await fetch('/api/workbench',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});const job=await response.json();if(!response.ok)throw Error(job.error||'Run submission failed');wbMessage.textContent=`Run ${job.run_id} queued`;for(let i=0;i<240;i++){await new Promise(resolve=>setTimeout(resolve,2000));await refreshWorkbench();const run=(await (await fetch(`/api/workbench?date=${wbDate.value}`)).json()).runs.find(x=>x.run_id===job.run_id);if(run&&['COMPLETE','FAILED'].includes(run.status)){wbMessage.textContent=`Run ${job.run_id} ${run.status}`;break;}}
-    }catch(e){wbMessage.textContent=e.message;}
-  });
-  wbDate.addEventListener('change',()=>{dateInput.value=wbDate.value;refresh();refreshWorkbench().catch(e=>wbMessage.textContent=e.message);refreshOneClick().catch(e=>wbMessage.textContent=e.message);refreshEvaluations().catch(e=>wbEvaluationMessage.textContent=e.message);refreshCandidates();refreshLocalSync();});
-  dateInput.addEventListener('change',()=>{updatePredictionDatePagination();if(location.hash.startsWith('#/predictions')&&dateInput.value!==wbDate.value){wbDate.value=dateInput.value;refreshCandidates();refreshWorkbench();refreshOneClick();refreshEvaluations();refreshLocalSync();}});
+  wbDate.addEventListener('change',()=>{dateInput.value=wbDate.value;checkInputs();refresh();refreshWorkbench().catch(e=>wbMessage.textContent=e.message);refreshOneClick().catch(e=>wbMessage.textContent=e.message);refreshEvaluations().catch(e=>wbEvaluationMessage.textContent=e.message);refreshCandidates();refreshLocalSync();});
+  dateInput.addEventListener('change',()=>{updatePredictionDatePagination();if(location.hash.startsWith('#/predictions')&&dateInput.value!==wbDate.value){wbDate.value=dateInput.value;checkInputs();refreshCandidates();refreshWorkbench();refreshOneClick();refreshEvaluations();refreshLocalSync();}});
   document.querySelector('#prediction-date-previous').addEventListener('click',()=>shiftPredictionDate(-1));
   document.querySelector('#prediction-date-next').addEventListener('click',()=>shiftPredictionDate(1));
-  document.querySelector('#wb-round').addEventListener('change',()=>{document.querySelector('#round-slot-round').value=document.querySelector('#wb-round').value==='both'?'':document.querySelector('#wb-round').value;refreshCandidates();});
-  renderPredictionOverview();loadWorkbenchPrices();refreshWorkbench().catch(e=>wbMessage.textContent=e.message);refreshEvaluations().catch(e=>wbEvaluationMessage.textContent=e.message);refreshDataJobs().catch(()=>{});refreshOneClick().catch(()=>{});refreshCandidates();refreshWorkbenchHealth().catch(e=>wbHealth.textContent=e.message);refreshLocalSync();setInterval(()=>refreshWorkbenchHealth().catch(()=>{}),15000);
+  document.querySelector('#wb-round').addEventListener('change',()=>{document.querySelector('#round-slot-round').value=document.querySelector('#wb-round').value==='both'?'':document.querySelector('#wb-round').value;checkInputs();refreshCandidates();});
+  renderPredictionOverview();loadWorkbenchPrices();refreshWorkbench().catch(e=>wbMessage.textContent=e.message);refreshEvaluations().catch(e=>wbEvaluationMessage.textContent=e.message);refreshDataJobs().catch(()=>{});refreshOneClick().catch(()=>{});refreshCandidates();refreshWorkbenchHealth().catch(e=>wbHealth.textContent=e.message);refreshLocalSync();checkInputs();refreshBackfillStatus();setInterval(()=>refreshWorkbenchHealth().catch(()=>{}),15000);setInterval(refreshBackfillStatus,30000);
 }
 
 function shiftPredictionDate(offset){

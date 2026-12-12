@@ -67,7 +67,7 @@ def _daily(symbols: tuple[str, ...], source: str, reference_kind: str, fields: t
         kind="daily_references", symbols=symbols, source=source, interval="1d",
         lookback_days=lookback_days, fields=fields, min_records=min_records,
         sessions=("external_daily",) if source == "yahoo_finance" else
-                 ("derived_daily",) if source == "mt5_1m_derived" else ("official_close",),
+                 ("derived_daily",) if source in {"mt5_1m_derived", "merged_1m_derived"} else ("official_close",),
         qualities=(quality,), reference_kind=reference_kind, optional=optional,
         price_bases=("raw",) if source == "yahoo_finance" else ("as_published", "raw"),
         allow_same_day=allow_same_day,
@@ -95,11 +95,11 @@ def _requirements(task: str, round_name: str, symbol: str) -> tuple[InputRequire
     if peer_symbols:
         requirements.append(_bars(peer_symbols, 120, optional=True, sessions=task3_sessions))
     if round_name == "morning":
-        requirements.append(_daily((symbol,), "mt5_1m_derived", "mt5_1m_derived_ohlcv",
+        requirements.append(_daily((symbol,), "merged_1m_derived", "merged_1m_derived_ohlcv",
                                    ("open", "high", "low", "close", "volume"),
                                    lookback_days=120, min_records=21, quality="degraded"))
     else:
-        requirements.append(_daily((symbol,), "mt5_1m_derived", "mt5_1m_derived_ohlcv",
+        requirements.append(_daily((symbol,), "merged_1m_derived", "merged_1m_derived_ohlcv",
                                    ("open", "high", "low", "close", "volume"),
                                    lookback_days=120, min_records=21, quality="degraded"))
     requirements.append(_daily(TASK3_EXTERNAL, "yahoo_finance", "yahoo_external_daily",
@@ -149,16 +149,25 @@ def _bar_frame(snapshot: InputSnapshot, symbols: tuple[str, ...] | None = None, 
     columns = ("symbol", "timestamp", "bar_end", "available_at", "open", "high", "low", "close", "volume", "is_complete", "is_imputed")
     if not include_imputed:
         return pd.DataFrame(rows, columns=columns)
+    from ..market_data.source_merge import MEMBER_SOURCES
     for record in records:
         if record.session in {"morning", "afternoon"}:
-            groups.setdefault((record.symbol, record.source, record.trade_date, record.session), []).append(record)
+            # Merged member sources share one session grid (Settrade only fills the tail).
+            source = MEMBER_SOURCES if record.source in MEMBER_SOURCES else record.source
+            groups.setdefault((record.symbol, source, record.trade_date, record.session), []).append(record)
     for (symbol, source, day, session), source_records in groups.items():
         session_start, session_end = session_bounds(date.fromisoformat(day), session)
         start = datetime.combine(date.fromisoformat(day), session_start, tzinfo=THAI)
         end = datetime.combine(date.fromisoformat(day), session_end, tzinfo=THAI)
+        # Leading-bar carry: the latest real bar of this symbol before the session,
+        # from either merged member source (their closes agree; see overlap report).
+        earlier = [r for r in records if r.symbol == symbol and r.event_end <= start
+                   and r.event_end <= snapshot.event_cutoff_at and r.received_at <= snapshot.receipt_cutoff_at
+                   and r.ingested_at <= snapshot.receipt_cutoff_at and r.complete and not r.is_imputed]
+        carry = max(earlier, key=lambda r: r.event_end, default=None)
         filled = prepare_session_bars(source_records, symbol=symbol, source=source, session=session,
             start=start, end=end, event_cutoff=snapshot.event_cutoff_at,
-            receipt_cutoff=snapshot.receipt_cutoff_at)
+            receipt_cutoff=snapshot.receipt_cutoff_at, carry=carry)
         for bar in filled:
             if not bar.imputed:
                 continue
@@ -178,7 +187,7 @@ def _daily_frames(snapshot: InputSnapshot):
         if record.kind != "daily_references":
             continue
         values = dict(record.fields)
-        if record.reference_kind in {"official_daily_ohlcv", "mt5_1m_derived_ohlcv"}:
+        if record.reference_kind in {"official_daily_ohlcv", "mt5_1m_derived_ohlcv", "merged_1m_derived_ohlcv"}:
             official.append({"symbol": record.symbol, "trade_date": record.trade_date,
                              "available_at": record.received_at.isoformat(), **values})
         elif record.reference_kind == "yahoo_external_daily":
@@ -241,11 +250,17 @@ class Task2MorningAdapter:
 
     def prepare(self, snapshot: InputSnapshot, _release: RoundRelease) -> dict[str, Any]:
         import pandas as pd
-        rows = _bar_frame(snapshot, include_imputed=False)
-        if rows.empty or rows.is_imputed.any():
-            # Synthetic rows are not observations; the handoff applies its own bounded gap policy.
-            rows = rows.loc[~rows.is_imputed].copy()
         symbol = snapshot.slot_identity[2]
+        rows = _bar_frame(snapshot, include_imputed=True)
+        rows = rows.loc[rows.symbol.eq(symbol)].copy()
+        # Team policy (data engineer, 2026-12-11): every slot must produce a forecast, so
+        # no-trade minutes are handed over as team-filled bars (previous close, volume 0).
+        # The vendored handoff drops is_imputed rows and enforces observed endpoints; the
+        # adapter hands filled rows over as usable. A warning is raised only when the
+        # real bars alone would have failed that training gate (see _training_gate_warning).
+        real_bars = rows.loc[~rows.is_imputed].copy()
+        filled_count = int(rows.is_imputed.sum())
+        rows["is_imputed"] = False
         root = self.candidate_root.parents[2]
         if str(root) not in sys.path:
             sys.path.insert(0, str(root))
@@ -253,9 +268,10 @@ class Task2MorningAdapter:
         manifest = module.load_manifest(symbol, root=self.candidate_root)
         manifest = json.loads(json.dumps(manifest))
         manifest["label_and_execution_sessions"]["morning"]["cutoff"] = snapshot.event_cutoff_at.astimezone(THAI).strftime("%H:%M:%S")
-        return {"module": module, "bars": rows.loc[rows.symbol.eq(symbol)].copy(),
+        return {"module": module, "bars": rows,
                 "calendar": pd.Series(_calendar_dates(date.fromisoformat(snapshot.slot_identity[1]), count=21)),
-                "manifest": manifest, "symbol": symbol, "day": snapshot.slot_identity[1]}
+                "manifest": manifest, "symbol": symbol, "day": snapshot.slot_identity[1],
+                "real_bars": real_bars, "filled_count": filled_count}
 
     def predict(self, prepared: dict[str, Any], context: RoundSlot) -> Task2Result:
         import torch
@@ -268,7 +284,43 @@ class Task2MorningAdapter:
                       if key in result}
             raise ModelAdapterError("Task 2 Morning handoff returned no signal: " +
                                     json.dumps(detail, sort_keys=True, default=str))
-        return Task2Result(result["decision"], float(result["score_up"]))
+        return Task2ResNetResult(result["decision"], float(result["score_up"]),
+                                 _training_gate_warning(prepared, context))
+
+
+def _training_gate_warning(prepared: dict[str, Any], context: RoundSlot) -> str | None:
+    """Warn only when the real bars alone fail the vendored STFT training gate.
+
+    Within that gate (endpoints observed, >=90% observed, gaps <=2 minutes) the
+    vendored code forward-fills the same previous close, so team-filled bars give
+    identical model input and no warning is needed.
+    """
+    if "real_bars" not in prepared or not prepared.get("filled_count"):
+        return None
+    try:
+        import pandas as pd
+        build = importlib.import_module("task2.build_session_stft")
+        module, manifest, day = prepared["module"], prepared["manifest"], prepared["day"]
+        cutoff, _ = module.decision_times(manifest, day, "morning", context.inference_start_at.isoformat())
+        dates = module.history_dates(prepared["calendar"], day)
+        observed = module.observed_snapshot(prepared["real_bars"], manifest["symbol"], dates, cutoff,
+                                            availability_cutoff=context.receipt_cutoff_at.isoformat())
+        if observed.empty:
+            return "outside_training_gate:no_observed_bars"
+        # Same window as the vendored signed_map for a morning forecast.
+        bounds = manifest["label_and_execution_sessions"]["afternoon"]
+        history_date = dates[-2]
+        ends = pd.DatetimeIndex(pd.to_datetime(observed["bar_end"], utc=True)).tz_convert(build.TIMEZONE)
+        build.session_returns(
+            pd.Series(observed["close"].to_numpy(dtype=float), index=ends),
+            block_start=pd.Timestamp(f"{history_date} {bounds['entry']}", tz=build.TIMEZONE),
+            history_end=pd.Timestamp(f"{history_date} {bounds['exit']}", tz=build.TIMEZONE),
+            cutoff=cutoff, settings=build.Settings(**manifest["spectrogram"]))
+    except Exception as error:  # noqa: BLE001 - includes the vendored InsufficientHistory
+        if type(error).__name__ == "InsufficientHistory":
+            return "outside_training_gate:" + str(error).replace(" ", "_")
+        return "training_gate_check_unavailable:" + type(error).__name__
+    return None
 
 
 @dataclass(frozen=True)
@@ -296,7 +348,8 @@ class Task2MorningResNetAdapter(Task2MorningAdapter):
                 event_cutoff=prepared['event_cutoff'], availability_cutoff=prepared['receipt_cutoff'],
                 package=self.candidate_root / 'advanc_resnet50_shadow')
             if result['status'] == 'forecast':
-                return Task2ResNetResult(result['decision'], result['score_up'], None,
+                return Task2ResNetResult(result['decision'], result['score_up'],
+                    _training_gate_warning(prepared, context),
                     {'actual_model': 'ADVANC_resnet50_close_to_close_ticket04',
                      'package_id': result['contract'], 'history_date': result['history_date'],
                      'event_cutoff': prepared['event_cutoff'], 'receipt_cutoff': prepared['receipt_cutoff']})
@@ -305,7 +358,8 @@ class Task2MorningResNetAdapter(Task2MorningAdapter):
             reason = type(error).__name__ + ': ' + str(error)[:300]
         fallback = super().predict(prepared, context)
         return Task2ResNetResult(fallback.label, fallback.probability_up,
-            'ResNet unavailable; previous approved model used: ' + reason,
+            '; '.join(filter(None, ['ResNet unavailable; previous approved model used: ' + reason,
+                                    getattr(fallback, 'input_warning', None)])),
             {'actual_model': 'task2-signed-stft-shadow-v1', 'fallback_reason': reason})
 
 
@@ -380,9 +434,18 @@ class Task3V9Adapter:
         daily, external = _daily_frames(snapshot)
         day, symbol = snapshot.slot_identity[1], snapshot.slot_identity[2]
         target = [r for r in snapshot.records if r.kind == "bars" and r.symbol == symbol]
-        if len({r.source for r in target}) > 1:
+        sources = {r.source for r in target}
+        # Contract yahoo_with_mt5_history (2026-12-11) joins MT5 and Yahoo by whole
+        # trade date; any other mix inside one day stays rejected.
+        per_day = {}
+        for r in target:
+            per_day.setdefault(r.trade_date, set()).add(r.source)
+        # Settrade fills only the delayed tail of a Yahoo day (source_merge, 2026-12-12).
+        if len(sources) > 1 and (not sources <= {"pi_securities_mt5", "yahoo_chart_1m", "settrade_open_api_1m"}
+                                 or any(len(day_sources) > 1 and day_sources != {"yahoo_chart_1m", "settrade_open_api_1m"}
+                                        for day_sources in per_day.values())):
             raise SnapshotError("task3_mixed_m1_volume_sources")
-        if target and target[0].source == "pi_securities_mt5" and len({r.trade_date for r in target}) < 21:
+        if target and "pi_securities_mt5" in sources and len(per_day) < 21:
             raise SnapshotError("input_coverage_missing:mt5_target_21_trading_days")
         if snapshot.slot_identity[-1] == "afternoon" and not any(r.trade_date == day for r in target):
             raise SnapshotError("input_coverage_missing:task3_current_morning")

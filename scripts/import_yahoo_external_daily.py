@@ -154,6 +154,8 @@ def main():
     parser.add_argument('--end', default='2026-11-10', help='exclusive end date')
     parser.add_argument('--manifest', type=Path)
     parser.add_argument('--apply', action='store_true')
+    parser.add_argument('--target', choices=('hosted', 'local'), default='hosted',
+                        help='hosted uses SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY; local uses the loopback database')
     args = parser.parse_args()
     if args.fetch:
         if args.apply or args.manifest:
@@ -165,7 +167,11 @@ def main():
     rows, rejected = prepare(args.manifest)
     manifest_data = json.loads(args.manifest.read_text())
     if args.apply:
-        store = SupabaseStorage(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SERVICE_ROLE_KEY'])
+        if args.target == 'local':
+            from src.live_fetcher.operations.local_data import local_storage
+            store = local_storage()
+        else:
+            store = SupabaseStorage(os.environ['SUPABASE_URL'], os.environ['SUPABASE_SERVICE_ROLE_KEY'])
         for i in range(0, len(rows), 250):
             store._request('POST', 'yahoo_external_daily', query=[('on_conflict','symbol,trade_date,retrieved_at')],
                            rows=rows[i:i+250], prefer='resolution=ignore-duplicates,return=minimal')

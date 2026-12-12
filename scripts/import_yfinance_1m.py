@@ -26,22 +26,29 @@ def main() -> int:
                         help="directory containing ADVANC_M1.csv and KBANK_M1.csv")
     parser.add_argument("--apply", action="store_true",
                         help="append validated bars to Supabase; default is dry-run")
+    parser.add_argument("--target", choices=("hosted", "local"), default="hosted",
+                        help="hosted uses SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY; "
+                             "local uses the loopback Local-First database")
     args = parser.parse_args()
 
     try:
         rows, report = prepare_import(args.manifest, args.csv_dir)
         appended = None
         if args.apply:
-            missing = [name for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")
-                       if not os.environ.get(name)]
-            if missing:
-                parser.error("missing required environment variables: " + ", ".join(missing))
-            storage = SupabaseStorage(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
+            if args.target == "local":
+                from src.live_fetcher.operations.local_data import local_storage
+                storage = local_storage()
+            else:
+                missing = [name for name in ("SUPABASE_URL", "SUPABASE_SERVICE_ROLE_KEY")
+                           if not os.environ.get(name)]
+                if missing:
+                    parser.error("missing required environment variables: " + ", ".join(missing))
+                storage = SupabaseStorage(os.environ["SUPABASE_URL"], os.environ["SUPABASE_SERVICE_ROLE_KEY"])
             appended = import_to_supabase(rows, storage=storage)
     except (OSError, ValueError, RuntimeError) as error:
         parser.exit(1, f"Import validation failed: {type(error).__name__}: {error}\n")
 
-    result = {**report, "mode": "apply" if args.apply else "dry_run"}
+    result = {**report, "mode": "apply" if args.apply else "dry_run", "target": args.target}
     if appended is not None:
         result["rows_appended"] = appended
     print(json.dumps(result, separators=(",", ":"), ensure_ascii=False))

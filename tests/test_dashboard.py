@@ -202,8 +202,8 @@ class DashboardTests(unittest.TestCase):
 
     def test_local_workbench_keeps_its_own_readiness_action(self) -> None:
         page = (ROOT / "public/index.html").read_text()
-        self.assertIn('id="wb-check-inputs"', page)
         self.assertIn('id="wb-readiness-results"', page)
+        self.assertIn('id="wb-check-inputs"', page)  # kept under developer options; readiness runs on open
         self.assertNotIn('data-system-nav="readiness"', page)
         self.assertNotIn('data-view="readiness"', page)
 
@@ -1553,8 +1553,8 @@ class DashboardTests(unittest.TestCase):
         page=(ROOT/"public"/"index.html").read_text()
         app=(ROOT/"public"/"dashboard"/"app.js").read_text()
 
-        self.assertIn("Predict now always runs locally",page)
-        self.assertIn("Try Canonical LIVE when eligible · otherwise local-only",page)
+        self.assertIn("Predict always runs locally and saves every slot",page)
+        self.assertIn("Auto · past dates use historical replay",page)
         self.assertIn("const localPredictionSelection=()=>",app)
         self.assertIn("canonical_submission_eligibility",app)
         self.assertIn("Execution error",app)

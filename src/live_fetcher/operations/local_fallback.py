@@ -175,11 +175,20 @@ def save_pi_fetch_artifact(fetch_id, rows, *, root=ROOT):
     return str(path.relative_to(root))
 
 
+LOOPBACK_HOSTS = frozenset({'localhost', '127.0.0.1', '::1'})
+
+
+def local_database_hosts():
+    """Loopback plus service names declared in CN340_LOCAL_DB_HOSTS (e.g. compose 'db,rest')."""
+    extra = {h.strip().lower() for h in os.environ.get('CN340_LOCAL_DB_HOSTS', '').split(',') if h.strip()}
+    return LOOPBACK_HOSTS | extra
+
+
 def ensure_isolated_database(url):
     """Persistence rehearsal is deliberately restricted to local database URLs."""
     from urllib.parse import urlparse
     host = (urlparse(url).hostname or '').lower()
-    if host not in {'localhost', '127.0.0.1', '::1'}:
+    if host not in local_database_hosts():
         raise ValueError('Pi persistence rehearsal requires a loopback SUPABASE_URL')
 
 
@@ -207,10 +216,10 @@ def required_mt5_symbols(day, round_name, tasks=None, symbols=None):
         if ready.release is None:
             continue
         for requirement in ready.release.inputs:
-            if (requirement.kind == 'bars' and requirement.source == 'pi_securities_mt5'):
+            if (requirement.kind == 'bars' and requirement.source in {'pi_securities_mt5', 'yahoo_with_mt5_history'}):
                 required.update(requirement.symbols)
             elif (requirement.kind == 'daily_references'
-                    and requirement.source == 'mt5_1m_derived'):
+                    and requirement.source in DERIVED_DAILY_SOURCES):
                 required.update(requirement.symbols)
     # Keep an unavailable handoff diagnostic path conservative. A missing model
     # contract must not make its required data disappear from the input report.
@@ -222,14 +231,18 @@ def mt5_records_from_storage(store, *, now, date_from=None, date_to=None, symbol
     start = date_from or (now.astimezone(THAI).date() - timedelta(days=120)).isoformat()
     end = date_to or now.astimezone(THAI).date().isoformat()
     selected_symbols = tuple(symbols) if symbols is not None else MT5_SYMBOLS
-    rows = store.pi_mt5_bars(selected_symbols, start, end, intervals=('1m',), include_imputed=False)
+    rows = store.pi_mt5_bars(selected_symbols, start, end, intervals=('1m',), include_imputed=True)
     daily = store.pi_mt5_bars(('ADVANC', 'KBANK'), start, end,
                               intervals=('1d',), include_imputed=False)
     # Preserve revisions until the snapshot applies its receipt/ingestion cutoff.
     # A later refresh must not erase an earlier eligible observation.
     from ..prediction.source_policy import mt5_input_record
-    records = [mt5_input_record(row, row['dataset_id'], volume_unit='shares') for row in rows
-               if row['is_complete'] and datetime.fromisoformat(row['received_at'].replace('Z', '+00:00')) <= now]
+    observed_rows = [row for row in rows if row['is_complete'] and not row['is_imputed']
+                     and datetime.fromisoformat(row['received_at'].replace('Z', '+00:00')) <= now]
+    records = [mt5_input_record(row, row['dataset_id'], volume_unit='shares') for row in observed_rows]
+    from scripts.import_mt5_batch_e import fill_bounded
+    synthetic = fill_bounded(observed_rows)
+    records.extend(mt5_input_record(row, row['dataset_id'], volume_unit='shares') for row in synthetic)
     d1 = [{
         'symbol': row['symbol'], 'trade_date': row['trade_date'],
         **{name: float(row[name]) for name in ('open', 'high', 'low', 'close')},
@@ -378,6 +391,64 @@ def derive_mt5_daily(records, d1_rows):
     return result
 
 
+MERGED_DAILY_SOURCE = 'merged_1m_derived'
+MERGED_DAILY_KIND = 'merged_1m_derived_ohlcv'
+DERIVED_DAILY_SOURCES = frozenset({'mt5_1m_derived', MERGED_DAILY_SOURCE})
+
+
+def mt5_d1_rows(rows):
+    """Shape stored Pi D1 rows for the exact M1-to-D1 crosscheck."""
+    return [{'symbol': row['symbol'], 'trade_date': row['trade_date'],
+             **{name: float(row[name]) for name in ('open', 'high', 'low', 'close')},
+             'real_volume': int(row['volume']), 'received_at_utc': row['received_at'],
+             'ingested_at': row.get('recorded_at', row['received_at'])}
+            for row in rows if row['is_complete']]
+
+
+def derive_merged_daily(records, d1_rows):
+    """MT5 days keep the exact Pi D1 crosscheck; Yahoo days aggregate regular-session bars.
+
+    A Yahoo day has no closing-auction bar, so its close is the last continuous-session
+    trade and its volume excludes the auction. An MT5 day with no stored D1 row is
+    aggregated unchecked. Each row records its origin in revision_id.
+    """
+    from ..market_data.source_merge import latest_mt5_revisions
+    mt5 = latest_mt5_revisions(r for r in records if r['source'] == 'pi_securities_mt5' and not r['is_imputed'])
+    result = [{**row, 'source': MERGED_DAILY_SOURCE, 'reference_kind': MERGED_DAILY_KIND}
+              for row in derive_mt5_daily(mt5, d1_rows)]
+    crosschecked = {(r['symbol'], r['trade_date']) for r in result}
+    d1_days = {(r['symbol'], r['trade_date']) for r in d1_rows}
+    groups = {}
+    for row in mt5:
+        key = (row['symbol'], row['trade_date'])
+        # A Pi D1 mismatch stays excluded; a day without any D1 row is labelled unchecked.
+        if row['symbol'] in {'ADVANC', 'KBANK'} and key not in crosschecked and key not in d1_days:
+            groups.setdefault(('mt5-1m-derived-no-d1', *key), []).append(row)
+    for row in records:
+        if (row['source'] == 'yahoo_chart_1m' and row['symbol'] in {'ADVANC', 'KBANK'}
+                and not row['is_imputed'] and row.get('session') in {'morning', 'afternoon'}):
+            groups.setdefault(('yahoo-1m-derived', row['symbol'], row['trade_date']), []).append(row)
+    for (origin, symbol, day), rows in groups.items():
+        rows.sort(key=lambda row: instant(row['event_start']))
+        fields = {'open': rows[0]['fields']['open'], 'high': max(r['fields']['high'] for r in rows),
+                  'low': min(r['fields']['low'] for r in rows), 'close': rows[-1]['fields']['close'],
+                  'volume': sum(r['fields']['volume'] for r in rows)}
+        end = max(instant(r['event_end']) for r in rows)
+        received = max(instant(r['received_at']) for r in rows)
+        ingested = max(instant(r['ingested_at']) for r in rows)
+        digest = hashlib.sha256(json.dumps({'symbol': symbol, 'trade_date': day, 'fields': fields,
+            'm1_hashes': [r['content_hash'] for r in rows]}, sort_keys=True, separators=(',', ':'),
+            allow_nan=False).encode()).hexdigest()
+        result.append(dict(kind='daily_references', data_kind='daily_reference', symbol=symbol,
+            provider_symbol=symbol, source=MERGED_DAILY_SOURCE, interval='1d', trade_date=day,
+            event_start=end.isoformat(), event_end=end.isoformat(), received_at=received.isoformat(),
+            ingested_at=max(received, ingested).isoformat(), timestamp_convention='reference_event',
+            price_basis='raw', fields=fields, units={n: 'shares' if n == 'volume' else 'THB' for n in fields},
+            content_hash=digest, revision_id=f'{origin}:{digest}', revision_no=0, complete=True,
+            session='derived_daily', quality='degraded', reference_kind=MERGED_DAILY_KIND, is_imputed=False))
+    return result
+
+
 def local_xd_evidence_records(symbols, date_range, received_by, *, path=None):
     """Read date-scoped, symbol-scoped no-XD evidence into immutable preview records.
 
@@ -514,10 +585,28 @@ class LocalProvider:
         # closing auction labels for KBANK peer features.
         return result
 
+    def _merged_daily(self, symbols, date_range, received_by):
+        """Daily OHLCV from the one-source-per-day minute history (contract 2026-12-11)."""
+        start = datetime.combine(date_range[0], time.min, tzinfo=THAI)
+        end = datetime.combine(date_range[1], time.max, tzinfo=THAI)
+        bars = self.bars.read_bars(symbols, '1m', (start, end), received_by, source='yahoo_with_mt5_history')
+        if bars.complete is not True or not bars.provenance:
+            return bars
+        d1 = list(self.mt5_d1)
+        if hasattr(self.daily, 'pi_mt5_bars'):
+            first = max(date_range[0], date_range[1] - timedelta(days=120))
+            d1.extend(mt5_d1_rows(self.daily.pi_mt5_bars(tuple(s for s in symbols if s in {'ADVANC', 'KBANK'}),
+                first.isoformat(), date_range[1].isoformat(), intervals=('1d',), include_imputed=False)))
+        d1 = [row for row in d1 if instant(row['received_at_utc']) <= instant(received_by)]
+        rows = derive_merged_daily(bars.records, d1)
+        return InputRead(tuple(rows), bars.provenance + ':daily-derived', True)
+
     def read_daily_references(self, symbols, date_range, received_by, *, source):
         if source == 'local_xd_evidence':
             rows = local_xd_evidence_records(symbols, date_range, received_by)
             return InputRead(tuple(rows), 'local-settrade-x-calendar:scoped-ledger-check', True)
+        if source == MERGED_DAILY_SOURCE:
+            return self._merged_daily(symbols, date_range, received_by)
         if source == 'mt5_1m_derived':
             records = list(self.raw_bars.records)
             if self.bars is not self.raw_bars:
@@ -612,8 +701,9 @@ def validate_task3_daily_history(snapshot, slot, policy):
         current = previous_trading_day(current, calendar)
         expected.append(current.isoformat())
     observed = {r.trade_date for r in snapshot.records if r.kind == 'daily_references'
-                and r.symbol == slot.symbol and r.source == 'mt5_1m_derived'
-                and r.reference_kind == 'mt5_1m_derived_ohlcv'}
+                and r.symbol == slot.symbol
+                and (r.source, r.reference_kind) in {('mt5_1m_derived', 'mt5_1m_derived_ohlcv'),
+                                                     (MERGED_DAILY_SOURCE, MERGED_DAILY_KIND)}}
     missing = sorted(set(expected) - observed)
     if missing:
         raise SnapshotError('task3_mt5_derived_daily_missing_or_d1_mismatch:' + ','.join(missing))
@@ -629,8 +719,9 @@ def validate_wait_freshness(snapshot, slot, policy):
         day = slot.trade_date
         expected_end = slot.event_cutoff_at
     matches = [r for r in snapshot.records if r.kind == 'bars' and r.symbol == slot.symbol
-               and r.source == 'pi_securities_mt5' and r.trade_date == day.isoformat()
-               and not r.is_imputed and r.complete]
+               and r.source in {'pi_securities_mt5', 'yahoo_chart_1m', 'settrade_open_api_1m'}
+               and r.trade_date == day.isoformat()
+               and r.complete]
     session_start = datetime.combine(day, time(14) if slot.round == 'morning' else time(10), tzinfo=THAI)
     if not any(session_start < r.event_end <= expected_end for r in matches):
         raise SnapshotError('target_final_expected_m1_unobserved:bar_open=' +
@@ -645,9 +736,13 @@ def _input_diagnostics(snapshot, requirements, slot, *, accepted_sources=None, p
     accepted_sources = accepted_sources if isinstance(accepted_sources, dict) else {}
     diagnostics = []
     for requirement in requirements:
+        # The merged contract stores each bar under its real member source.
+        from ..market_data.source_merge import MERGED_SOURCE, MEMBER_SOURCES
+        sources = ({requirement.source} | MEMBER_SOURCES if requirement.source == MERGED_SOURCE
+                   else {requirement.source})
         for symbol in requirement.symbols:
             rows = [record for record in snapshot.records
-                    if record.kind == requirement.kind and record.source == requirement.source
+                    if record.kind == requirement.kind and record.source in sources
                     and record.symbol == symbol and record.interval == requirement.interval
                     and record.session in requirement.sessions
                     and (requirement.reference_kind is None
@@ -692,7 +787,7 @@ def _input_diagnostics(snapshot, requirements, slot, *, accepted_sources=None, p
                 if status == 'READY':
                     status = 'PARTIAL'
             elif (rows and requirement.kind == 'daily_references' and
-                  requirement.source == 'mt5_1m_derived'):
+                  requirement.source in DERIVED_DAILY_SOURCES):
                 if policy is None:
                     freshness_reason = 'daily_freshness_unverified'
                     if status == 'READY':
@@ -742,6 +837,8 @@ def preflight(provider, round_name, day, now, *, registry=None, policy=None,
                   'task': slot.task, 'symbol': slot.symbol, 'round': slot.round, 'freshness': 'BLOCKED',
                   'mode': input_policy, 'input_policy': input_policy,
                   'snapshot': 'BLOCKED', 'adapter': 'BLOCKED', 'inference': 'BLOCKED', 'execution_started_at': datetime.now(THAI).isoformat()}
+        if not historical_replay and now < slot.event_cutoff_at:
+            result['session_in_progress'] = True
         try:
             if enforce_deadline and datetime.now(THAI) >= slot.deadline_at:
                 raise ValueError('deadline_expired')
@@ -757,7 +854,10 @@ def preflight(provider, round_name, day, now, *, registry=None, policy=None,
             latest_receipts = input_policy == 'LATEST_AVAILABLE'
             event_cutoff = (min(now, datetime.combine(slot.trade_date, time.max, tzinfo=THAI))
                             if latest_receipts else min(now, slot.event_cutoff_at))
-            receipt_cutoff = now if historical_replay or latest_receipts else min(now, slot.receipt_cutoff_at)
+            # Team policy (2026-12-11): Yahoo arrives ~30 min late, so the
+            # receipt cutoff is the click time. The event cutoff still bounds
+            # the snapshot, so no bar that happened after the round is used.
+            receipt_cutoff = now
             snap = build_snapshot(provider, slot, ready.release.inputs,
                 event_cutoff_at=event_cutoff,
                 receipt_cutoff_at=receipt_cutoff,
@@ -790,6 +890,9 @@ def preflight(provider, round_name, day, now, *, registry=None, policy=None,
             gap_warning = validate_wait_freshness(snap, slot, policy)
             if gap_warning:
                 result.update(warning=gap_warning, input_quality='DEGRADED')
+            late = [r.received_at for r in snap.records if r.kind == 'bars' and r.received_at > slot.receipt_cutoff_at]
+            if late and not historical_replay:
+                result['late_receipt'] = max(late).isoformat()
             result['freshness'] = 'PASS'
             if slot.task == 'task3':
                 validate_task3_daily_history(snap, slot, policy)

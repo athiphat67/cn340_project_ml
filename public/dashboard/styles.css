@@ -957,3 +957,21 @@ footer strong { color: var(--text); }
 
 .metric-toolbar #metrics-range-controls { grid-template-columns:repeat(2,minmax(0,1fr)); width:min(100%,400px); margin:0; }
 .metric-date-nav input { padding:8px 11px; border:1px solid var(--border); border-radius:9px; background:var(--surface-control); }
+
+/* Simplified Predictions page: readiness cards, backfill strip, primary action */
+.wb-backfill-strip { margin: 10px 0 4px; padding: 8px 12px; border: 1px solid var(--border-soft); border-left: 3px solid var(--muted); border-radius: 8px; background: var(--surface-soft); color: var(--muted); font-size: .9rem; }
+.wb-backfill-strip[data-status="good"] { border-left-color: var(--accent); color: var(--text); }
+.wb-backfill-strip[data-status="warning"] { border-left-color: var(--warning); }
+.wb-ready-summary { margin: 0 0 10px; color: var(--muted); font-size: .9rem; }
+.wb-ready-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.wb-ready-card { display: grid; gap: 6px; align-content: start; padding: 12px; border: 1px solid var(--border-soft); border-top: 3px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
+.wb-ready-card--ready { border-top-color: #3fbf7f; }
+.wb-ready-card--warn { border-top-color: var(--warning); }
+.wb-ready-card--blocked { border-top-color: var(--danger); }
+.wb-ready-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.wb-ready-reason { margin: 0; font-size: .92rem; line-height: 1.4; }
+#wb-preview { min-width: 160px; font-size: 1rem; }
+.wb-message:empty { display: none; }
+.wb-message { margin: 8px 0; font-weight: 600; }
+@media (max-width: 1100px) { .wb-ready-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .wb-ready-grid { grid-template-columns: minmax(0, 1fr); } }

@@ -150,6 +150,26 @@ class YahooHistoricalSupabaseImportTests(unittest.TestCase):
         with self.assertRaisesRegex(ImportValidationError, "row count does not match"):
             prepare_import(self.manifest, self.csv_dir, calendar=AlwaysTradingCalendar())
 
+    def test_peer_only_manifest_is_accepted(self):
+        payload = manifest_payload()
+        payload["symbols"] = {"TISCO": {"ticker": "TISCO.BK", "valid_session_bars": 1}}
+        self.manifest.write_text(json.dumps(payload), encoding="utf-8")
+        write_csv(self.csv_dir / "TISCO_M1.csv", [csv_row(self.first, symbol="TISCO")])
+        rows, report = prepare_import(self.manifest, self.csv_dir, calendar=AlwaysTradingCalendar())
+        self.assertEqual({row["symbol"] for row in rows}, {"TISCO"})
+        self.assertEqual(set(report["symbols"]), {"TISCO"})
+
+    def test_unsupported_or_empty_symbol_sets_fail_closed(self):
+        payload = manifest_payload()
+        payload["symbols"]["PTT"] = {"ticker": "PTT.BK", "valid_session_bars": 1}
+        self.manifest.write_text(json.dumps(payload), encoding="utf-8")
+        with self.assertRaisesRegex(ImportValidationError, "unsupported symbols: PTT"):
+            prepare_import(self.manifest, self.csv_dir, calendar=AlwaysTradingCalendar())
+        payload["symbols"] = {}
+        self.manifest.write_text(json.dumps(payload), encoding="utf-8")
+        with self.assertRaisesRegex(ImportValidationError, "no supported symbols"):
+            prepare_import(self.manifest, self.csv_dir, calendar=AlwaysTradingCalendar())
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -57,3 +57,31 @@ def test_reject_duplicate_and_cross_day_session():
 def test_reference_grid_tracks_historical_afternoon_session():
     assert session_bounds(datetime(2024, 3, 22).date(), "afternoon") == (time(14, 30), time(16, 30))
     assert session_bounds(datetime(2024, 3, 25).date(), "afternoon") == (time(14), time(16, 30))
+
+
+def _prior(close, minutes_before=1, received=None):
+    record = bar(-minutes_before, close=close, received=received)
+    return record
+
+
+def test_missing_leading_bar_takes_previous_close_from_carry():
+    result = prepare([bar(1, close=105), bar(2), bar(3)], carry=_prior(99))
+    assert [r.imputed for r in result] == [True, False, False, False]
+    assert (result[0].open, result[0].close, result[0].volume) == (99, 99, 0)
+
+
+def test_no_carry_keeps_leading_gap_unfilled():
+    result = prepare([bar(1), bar(2), bar(3)])
+    assert [r.start for r in result][0] == START + timedelta(minutes=1)
+
+
+def test_carry_received_after_cutoff_is_ignored():
+    late = _prior(99, received=START + timedelta(minutes=10))
+    result = prepare([bar(1), bar(2), bar(3)], carry=late)
+    assert result[0].start == START + timedelta(minutes=1)
+
+
+def test_carry_inside_the_session_is_ignored():
+    result = prepare([bar(1), bar(2), bar(3)], carry=bar(0, close=50))
+    # bar(0) is not before START, so it is not a carry; it is also absent from records.
+    assert result[0].start == START + timedelta(minutes=1)

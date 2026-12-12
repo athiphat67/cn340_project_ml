@@ -148,7 +148,7 @@ def _contains_trading_date(start: date, end_exclusive: date, calendar: SetTradin
 
 def coverage_reports(
     rows: list[dict[str, Any]], start: date, end_exclusive: date,
-    calendar: SetTradingCalendar,
+    calendar: SetTradingCalendar, symbols: tuple[str, ...] = SYMBOLS,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     expected = expected_minutes(start, end_exclusive, calendar)
     by_symbol_day: dict[tuple[str, date], set[datetime]] = {}
@@ -158,7 +158,7 @@ def coverage_reports(
         by_symbol_day.setdefault((row["symbol"], day), set()).add(stamp)
     missing_rows = []
     reports = []
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         exp_total = observed_total = 0
         days_with_data = days_complete = 0
         for day, minutes in expected.items():
@@ -204,20 +204,24 @@ def collect(
     download: Callable[..., pd.DataFrame], *, end_date: date, raw_root: Path,
     calendar: SetTradingCalendar | None = None,
     sleeper: Callable[[float], None] = time_module.sleep,
+    symbols: tuple[str, ...] = SYMBOLS, start_date: date | None = None,
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """Fetch one immutable raw run and return candles plus collection manifest."""
     today = datetime.now(THAI).date()
     if end_date > today or (today - end_date).days >= RETENTION_DAYS:
         raise ValueError(f"end date must be within the provider's most recent {RETENTION_DAYS} calendar days")
     start, end_exclusive = collection_window(end_date, today=today)
+    if start_date is not None:
+        # Incremental refresh: never earlier than Yahoo's retention window.
+        start = min(max(start, start_date), end_date)
     cal = calendar or load_calendar()
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     raw_dir = raw_root / run_id
     raw_dir.mkdir(parents=True, exist_ok=False)
     all_rows: list[dict[str, Any]] = []
-    symbols: dict[str, Any] = {}
+    symbol_reports: dict[str, Any] = {}
     chunks = request_chunks(start, end_exclusive)
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         ticker = f"{symbol}.BK"
         symbol_dir = raw_dir / symbol
         symbol_dir.mkdir()
@@ -243,11 +247,11 @@ def collect(
         except Exception as exc:
             rows, validation = [], {"validation_error": f"{type(exc).__name__}: {exc}", "provider_rows": len(combined), "invalid_rows": 0, "duplicate_timestamps": 0}
         all_rows.extend(rows)
-        symbols[symbol] = {"ticker": ticker, "chunks": chunks_report, **validation,
+        symbol_reports[symbol] = {"ticker": ticker, "chunks": chunks_report, **validation,
                            "valid_session_bars": len(rows),
                            "request_failures": sum("error" in chunk for chunk in chunks_report)}
     all_rows.sort(key=lambda row: (row["timestamp"], row["symbol"]))
-    day_reports, missing_rows = coverage_reports(all_rows, start, end_exclusive, cal)
+    day_reports, missing_rows = coverage_reports(all_rows, start, end_exclusive, cal, symbols)
     manifest = {
         "run_id": run_id, "source": "Yahoo Finance via yfinance", "interval": "1m",
         "timezone": "Asia/Bangkok", "retrieved_at": datetime.now(THAI).isoformat(),
@@ -256,17 +260,19 @@ def collect(
         "max_request_chunk_calendar_days": MAX_CHUNK_DAYS, "rows_are_provider_candles_only": True,
         "gaps_synthesized": False, "calendar_source": cal.source, "calendar_market": cal.market,
         "warning": "Yahoo intraday retention is limited and data may be delayed, incomplete, rate-limited, or revised.",
-        "symbols": symbols, "coverage": day_reports, "raw_run_dir": str(raw_dir),
+        "symbols": symbol_reports, "coverage": day_reports, "raw_run_dir": str(raw_dir),
     }
     raw_dir.joinpath("manifest.json").write_text(json.dumps(manifest, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return all_rows, {"manifest": manifest, "missing_minutes": missing_rows, "start": start, "end_exclusive": end_exclusive}
 
 
-def write_outputs(rows: list[dict[str, Any]], result: dict[str, Any], output_dir: Path) -> None:
-    """Write CSV evidence and interactive per-symbol candlestick HTML charts."""
+def write_outputs(rows: list[dict[str, Any]], result: dict[str, Any], output_dir: Path, *,
+                  charts: bool = True) -> None:
+    """Write CSV evidence and, unless disabled, interactive per-symbol candlestick charts."""
     output_dir.mkdir(parents=True, exist_ok=True)
+    symbols = tuple(result["manifest"]["symbols"])
     columns = ["symbol", "source_symbol", "source", "interval", "timestamp", "timestamp_utc", "trade_date", "open", "high", "low", "close", "volume"]
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         pd.DataFrame([row for row in rows if row["symbol"] == symbol], columns=columns).to_csv(output_dir / f"{symbol}_M1.csv", index=False)
     pd.DataFrame(result["missing_minutes"], columns=["symbol", "trade_date", "timestamp"]).to_csv(output_dir / "missing_minutes.csv", index=False)
     coverage = result["manifest"]["coverage"]
@@ -281,9 +287,11 @@ def write_outputs(rows: list[dict[str, Any]], result: dict[str, Any], output_dir
     (output_dir / "completeness_report.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
 
     import plotly.graph_objects as go
+    if not charts:
+        return
     chart_dir = output_dir / "charts"
     chart_dir.mkdir(exist_ok=True)
-    for symbol in SYMBOLS:
+    for symbol in symbols:
         bars = [row for row in rows if row["symbol"] == symbol]
         fig = go.Figure(go.Candlestick(
             x=[row["timestamp"] for row in bars], open=[row["open"] for row in bars],

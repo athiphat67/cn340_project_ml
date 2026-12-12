@@ -20,7 +20,8 @@ def mt5_input_record(row, dataset_id, *, volume_unit="source_units"):
         fields=fields, units={k: volume_unit if k == "volume" else "THB" for k in fields},
         content_hash=hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest(),
         revision_id=f'{dataset_id}:{row["raw_sha256"]}:{row["source_row_number"]}', revision_no=0,
-        complete=True, session=row["session"], quality="degraded", reference_kind=None, is_imputed=False)
+        complete=True, session=row["session"], quality="degraded", reference_kind=None,
+        is_imputed=bool(row.get("is_imputed", False)))
 
 
 def compare_ohlc(left, right, *, tolerance=1e-5):
@@ -93,8 +94,12 @@ def configure_registry(registry, policy, source_policy, *, execution_mode="LIVE"
             continue
         source = entry.get("source")
         reason = None
-        if source not in {"yahoo_chart_1m", "pi_securities_mt5"}:
+        if source not in {"yahoo_chart_1m", "pi_securities_mt5", "yahoo_with_mt5_history"}:
             reason = "source_not_supported"
+        elif source == "yahoo_with_mt5_history":
+            if (entry.get("release_id") != ready.release.release_id or entry.get("approved") is not True
+                    or not (isinstance(entry.get("owner_approval"), str) and entry["owner_approval"].strip())):
+                reason = "merged_history_source_unapproved"
         elif source == "pi_securities_mt5":
             required = ("owner_approval", "timezone_evidence", "alignment_evidence")
             if (entry.get("release_id") != ready.release.release_id
@@ -111,7 +116,8 @@ def configure_registry(registry, policy, source_policy, *, execution_mode="LIVE"
             registry.register(slot.task, slot.round, slot.symbol, state=ReleaseState.BLOCKED, reason=reason)
             continue
         inputs = tuple(replace(req, source=source,
-                        units=(("volume", "shares"),) if source == "pi_securities_mt5" and slot.task == "task3" else req.units)
+                        units=(("volume", "shares"),) if source in {"pi_securities_mt5", "yahoo_with_mt5_history"}
+                        and slot.task == "task3" else req.units)
                        if req.kind == "bars" else req
                        for req in ready.release.inputs)
         registry.register(slot.task, slot.round, slot.symbol,

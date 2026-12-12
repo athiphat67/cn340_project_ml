@@ -41,14 +41,30 @@ def _project_python():
     return str(_PYTHON)
 
 
+def _psql_command() -> list[str]:
+    """psql over TCP when CN340_WORKBENCH_PG_DSN is set (Docker compose), else docker exec.
+
+    Both paths accept only a loopback host or a service name listed in
+    CN340_LOCAL_DB_HOSTS, which prevents hosted/production writes.
+    """
+    def local_only(url):
+        try:
+            local_data.pipeline.ensure_isolated_database(url)
+        except ValueError:
+            raise RuntimeError("workbench writes require the approved local database") from None
+    local_only(os.environ.get("CN340_LOCAL_SUPABASE_URL", local_data.LOCAL_URL))
+    options = ["-v", "ON_ERROR_STOP=1", "-At"]
+    dsn = os.environ.get("CN340_WORKBENCH_PG_DSN")
+    if dsn:
+        if not dsn.startswith(("postgresql://", "postgres://")):
+            raise RuntimeError("CN340_WORKBENCH_PG_DSN must be a postgresql:// URL")
+        local_only(dsn)
+        return ["psql", dsn, *options]  # password via PGPASSWORD, never in the DSN
+    return ["docker", "exec", "-i", _DB, "psql", "-U", "postgres", "-d", "postgres", *options]
+
+
 def _psql(sql: str) -> str:
-    # The fixed container name and loopback check prevent hosted/production writes.
-    if os.environ.get("CN340_LOCAL_SUPABASE_URL", local_data.LOCAL_URL) not in {
-        local_data.LOCAL_URL, "http://localhost:55441", "http://[::1]:55441"
-    }:
-        raise RuntimeError("workbench writes require the approved loopback database")
-    result = subprocess.run(["docker", "exec", "-i", _DB, "psql", "-U", "postgres", "-d", "postgres", "-v", "ON_ERROR_STOP=1", "-At"],
-                            input=sql, text=True, capture_output=True, timeout=30)
+    result = subprocess.run(_psql_command(), input=sql, text=True, capture_output=True, timeout=30)
     if result.returncode:
         raise RuntimeError("local workbench database operation failed: " + result.stderr[-500:])
     return result.stdout.strip()
@@ -163,6 +179,31 @@ def ensure_schema():
         created_at timestamptz not null default clock_timestamp());
       alter table public.workbench_one_click_jobs add column if not exists cancel_requested_at timestamptz;
       """)
+    _psql("""create table if not exists public.workbench_baseline_evidence(
+        baseline_evidence_id uuid primary key,
+        attempt_id uuid not null references public.workbench_attempts(attempt_id),
+        contract_version text not null, trade_date date not null,
+        round text not null check(round in ('morning','afternoon')),
+        task text not null check(task='task3'),
+        symbol text not null check(symbol in ('ADVANC','KBANK')),
+        baseline_id text not null, baseline_version text not null,
+        revision_no integer not null check(revision_no > 0),
+        baseline_value numeric,
+        evidence_status text not null check(evidence_status in ('RECONSTRUCTED_RETROSPECTIVE','UNAVAILABLE')),
+        derivation_version text not null,
+        anchor_source text, source_record_id text, source_hash text,
+        anchor_trade_date date, anchor_event_at timestamptz,
+        anchor_event_time_rule text not null,
+        source_received_at timestamptz,
+        model_event_cutoff_at timestamptz, model_receipt_cutoff_at timestamptz,
+        reason text, details jsonb not null default '{}'::jsonb,
+        created_at timestamptz not null default clock_timestamp(),
+        unique(attempt_id,baseline_id,derivation_version,revision_no),
+        check(baseline_value is null or baseline_value > 0),
+        check(source_hash is null or source_hash ~ '^[0-9a-f]{64}$'));
+      create index if not exists workbench_baseline_evidence_slot_idx
+        on public.workbench_baseline_evidence(trade_date,round,symbol,revision_no desc);
+      """)
 
 
 def _sql(value): return str(value).replace("'", "''")
@@ -242,7 +283,8 @@ def create_one_click(day, round_name, mode='PREVIEW', tasks=None, symbols=None,
         raise ValueError('invalid one-click selection')
     tasks=['task2','task3'] if tasks is None else tasks
     symbols=['ADVANC','KBANK'] if symbols is None else symbols
-    sources=['pi_mt5','yahoo'] if sources is None else sources
+    # Pi MT5 is opt-in since the demo account expired; stored history still serves the models.
+    sources=['yahoo'] if sources is None else sources
     if not isinstance(tasks,list) or not tasks or len(tasks)!=len(set(tasks)) or set(tasks)-{'task2','task3'}:
         raise ValueError('invalid task selection')
     if not isinstance(symbols,list) or not symbols or len(symbols)!=len(set(symbols)) or set(symbols)-{'ADVANC','KBANK'}:
@@ -925,6 +967,10 @@ def preview_snapshot(day, round_name, tasks=None, symbols=None, input_policy='RO
                 _psql(f"update public.workbench_runs set status='FAILED',finished_at=clock_timestamp(),error='{_sql(error_text)}' where run_id='{run_id}'")
             except Exception:
                 pass
+    from .reason_text import describe
+    for row in rows:
+        row['reason_text']=describe(row.get('reason') or row.get('execution_error'))
+        row['warning_text']=describe(row.get('warning') or (row.get('output') or {}).get('input_warning'))
     preview_id=str(uuid4())
     result={'mode':'LOCAL_PREVIEW',
             'execution_mode':'HISTORICAL_REPLAY' if mode == 'HISTORICAL_REPLAY' else 'LOCAL_PREVIEW',
@@ -1327,6 +1373,25 @@ def select_candidate(day, round_name, task, symbol, attempt_id, expected_revisio
     current=next((line for line in reversed(output) if line.startswith('{')),None)
     if current is None: raise RuntimeError('candidate selection readback failed')
     return json.loads(current)
+
+
+def auto_select_latest(day, round_name='both'):
+    """Select the newest successful attempt for every slot that has no candidate yet.
+
+    Slots that already have a candidate keep it; the user changes it in the dialog.
+    """
+    selected=[]
+    for slot in candidate_choices(day, round_name)['slots']:
+        if slot['current'] is not None or not slot['attempts']:
+            continue
+        latest=slot['attempts'][0]
+        try:
+            selected.append(select_candidate(day, slot['round'], slot['task'], slot['symbol'],
+                                             latest['attempt_id'], 0, confirm=True))
+        except Exception as error:  # e.g. a concurrent selection; report, keep the other slots
+            selected.append({'round':slot['round'],'task':slot['task'],'symbol':slot['symbol'],
+                             'error':str(error)[:200]})
+    return selected
 
 
 def mock_preview_readback(run_id):

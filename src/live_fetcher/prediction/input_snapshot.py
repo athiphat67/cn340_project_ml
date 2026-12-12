@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, fields as dataclass_fields
 from datetime import date, datetime, timedelta
 import hashlib
 import json
@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Mapping, Protocol
 
 from ..market_data.contracts import SnapshotRecord
+from ..market_data.source_merge import MEMBER_SOURCES, MERGED_SOURCE
 from .prediction_schedule import RoundSlot, THAI
 
 
@@ -122,6 +123,14 @@ class InputSnapshot:
     snapshot_id: str
 
 
+def _record_payload(record: SnapshotRecord) -> dict:
+    """Same JSON as ``asdict`` (fields hold only primitives and tuples), without deep copies."""
+    return {name: getattr(record, name) for name in _RECORD_FIELDS}
+
+
+_RECORD_FIELDS = tuple(field.name for field in dataclass_fields(SnapshotRecord))
+
+
 def _record(raw: Mapping) -> SnapshotRecord:
     values = dict(raw)
     # Pi storage-only diagnostics are carried beside normalized records for
@@ -177,14 +186,22 @@ def _record(raw: Mapping) -> SnapshotRecord:
     return record
 
 
+def _accepted_sources(source: str) -> frozenset[str]:
+    """A merged contract admits its member sources; every other source admits itself."""
+    return MEMBER_SOURCES if source == MERGED_SOURCE else frozenset({source})
+
+
 def build_snapshot(provider: InputProvider, slot: RoundSlot, requirements: tuple[InputRequirement, ...],
                    *, event_cutoff_at: datetime, receipt_cutoff_at: datetime,
                    historical_replay: bool = False, exploratory_latest: bool = False) -> InputSnapshot:
-    """Build a live point-in-time snapshot or an explicit event-time replay."""
+    """Build a live point-in-time snapshot or an explicit event-time replay.
+
+    Receipts may arrive after the slot's receipt cutoff (Yahoo lags ~30 min);
+    the event cutoff alone bounds which bars may be used.
+    """
     event_cutoff_at, receipt_cutoff_at = instant(event_cutoff_at), instant(receipt_cutoff_at)
     if (type(historical_replay) is not bool or type(exploratory_latest) is not bool
             or (not exploratory_latest and event_cutoff_at > slot.event_cutoff_at)
-            or (not historical_replay and not exploratory_latest and receipt_cutoff_at > slot.receipt_cutoff_at)
             or event_cutoff_at > receipt_cutoff_at or not requirements):
         raise SnapshotError("invalid_snapshot_boundary")
     selected: dict[tuple, SnapshotRecord] = {}
@@ -210,13 +227,15 @@ def build_snapshot(provider: InputProvider, slot: RoundSlot, requirements: tuple
                     and instant(raw["ingested_at"]) <= receipt_cutoff_at):
                 continue
             # The shared morning deadline excludes observations at 09:20 itself.
+            # A caller that asks for the slot's own receipt cutoff keeps the strict rule;
+            # the workbench passes the click time and relies on the event cutoff.
+            strict = not historical_replay and receipt_cutoff_at <= instant(slot.receipt_cutoff_at)
             if slot.round == "morning" and not exploratory_latest and (
                     instant(raw["event_end"]) >= instant(slot.event_cutoff_at)
-                    or (not historical_replay and not exploratory_latest and (
-                        instant(raw["received_at"]) >= instant(slot.receipt_cutoff_at)
-                        or instant(raw["ingested_at"]) >= instant(slot.receipt_cutoff_at)))):
+                    or (strict and (instant(raw["received_at"]) >= instant(slot.receipt_cutoff_at)
+                                    or instant(raw["ingested_at"]) >= instant(slot.receipt_cutoff_at)))):
                 continue
-            if (raw["kind"] != requirement.kind or raw["source"] != requirement.source
+            if (raw["kind"] != requirement.kind or raw["source"] not in _accepted_sources(requirement.source)
                     or raw["symbol"] not in requirement.symbols or raw["interval"] != requirement.interval
                     or raw.get("session") not in requirement.sessions
                     or (requirement.kind == "daily_references" and (
@@ -255,6 +274,6 @@ def build_snapshot(provider: InputProvider, slot: RoundSlot, requirements: tuple
     records = tuple(sorted(selected.values(), key=lambda row: tuple(str(v) for v in row.identity)))
     payload = {"slot": slot.identity, "event_cutoff_at": event_cutoff_at.isoformat(),
                "receipt_cutoff_at": receipt_cutoff_at.isoformat(),
-               "records": [asdict(record) for record in records], "coverage": coverage}
+               "records": [_record_payload(record) for record in records], "coverage": coverage}
     digest = hashlib.sha256(json.dumps(payload, sort_keys=True, default=str, allow_nan=False).encode()).hexdigest()
     return InputSnapshot(slot.identity, event_cutoff_at, receipt_cutoff_at, records, tuple(coverage), digest)

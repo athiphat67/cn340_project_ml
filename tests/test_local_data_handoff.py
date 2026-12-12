@@ -8,27 +8,17 @@ from src.live_fetcher.operations import local_data
 
 def test_stored_preview_uses_database_inputs_and_never_fetches_mt5(monkeypatch):
     local = SimpleNamespace(base_url='http://127.0.0.1:55441/rest/v1')
-    remote_row = {'symbol': 'ADVANC', 'trade_date': '2026-11-06', 'retrieved_at': '2026-11-07T00:00:00Z', 'source': 'yahoo_finance'}
-    local_row = {'symbol': 'ADVANC', 'trade_date': '2026-11-05', 'retrieved_at': '2026-11-07T00:00:00Z', 'source': 'yahoo_finance'}
-    class ExternalStorage:
-        base_url = 'https://configured.supabase.co/rest/v1'
-        def yahoo_external_daily_rows(self, *_): return [remote_row]
-        def read_daily_references(self, symbols, date_range, received_by, *, source='set_web_daily'):
-            return self.yahoo_external_daily_rows(symbols, *date_range)
-    external = ExternalStorage()
     monkeypatch.setattr(local_data, 'local_storage', lambda: local)
     monkeypatch.setattr(local_data, 'external_storage', lambda: pytest.fail('Hosted dependency in isolated preview'))
-    monkeypatch.setattr(local_data.pipeline, 'mt5_records_from_storage', lambda store, **_: (
-        [{'kind': 'bars', 'symbol': 'ADVANC'}], [{'symbol': 'ADVANC'}]) if store is local else None)
-    monkeypatch.setattr(local_data.pipeline, 'derive_mt5_daily', lambda *_: [])
+    monkeypatch.setattr(local_data.pipeline, 'mt5_records_from_storage',
+                        lambda *_, **__: pytest.fail('MT5 preload replaced by per-slot merged reads'))
     monkeypatch.setattr(local_data.pipeline, 'fetch_mt5', lambda *_: pytest.fail('unexpected live fetch'))
-    monkeypatch.setattr('src.live_fetcher.operations.workbench.local_yahoo_rows', lambda *_: [local_row])
     emitted = []
     monkeypatch.setattr(local_data.pipeline, 'emit', emitted.append)
     def preflight(provider, *_, **kwargs):
-        assert provider.daily.base_url == local.base_url
-        assert provider.daily.yahoo_external_daily_rows(['ADVANC'], '2026-11-01', '2026-11-09') == [local_row]
-        assert provider.raw_bars.records == [{'kind': 'bars', 'symbol': 'ADVANC'}]
+        # Bars and daily references both come from the loopback store.
+        assert provider.daily is local and provider.bars is local
+        assert not provider.raw_bars.records
         assert kwargs['historical_replay'] is True
         return [{'inference': 'PASS', 'input_quality': 'DEGRADED'}]
     monkeypatch.setattr(local_data.pipeline, 'preflight', preflight)

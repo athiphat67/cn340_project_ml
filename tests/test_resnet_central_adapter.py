@@ -105,4 +105,4 @@ def test_tomorrow_resnet_is_admitted_by_actual_source_policy():
     ready=registry.resolve(slot,policy)
     assert ready.state.value=='READY'
     assert ready.release.release_id=='task2-advanc-resnet50-central-v1'
-    assert ready.release.inputs[0].source=='pi_securities_mt5'
+    assert ready.release.inputs[0].source=='yahoo_with_mt5_history'

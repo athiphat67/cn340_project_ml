@@ -30,18 +30,25 @@ class PreparedBar:
     origin: SnapshotRecord
 
 
-def prepare_session_bars(records: Iterable[SnapshotRecord], *, symbol: str, source: str,
+def prepare_session_bars(records: Iterable[SnapshotRecord], *, symbol: str, source: str | frozenset[str],
                          session: str, start: datetime, end: datetime,
-                         event_cutoff: datetime, receipt_cutoff: datetime) -> tuple[PreparedBar, ...]:
-    """Fill M1 gaps inside one explicit session; the caller owns model eligibility."""
+                         event_cutoff: datetime, receipt_cutoff: datetime,
+                         carry: SnapshotRecord | None = None) -> tuple[PreparedBar, ...]:
+    """Fill M1 gaps inside one explicit session; the caller owns model eligibility.
+
+    ``carry`` is the last real bar before ``start`` (team policy: a missing leading
+    bar takes the previous close with volume 0). It must itself meet both cutoffs.
+    """
     start, end, event_cutoff, receipt_cutoff = map(instant, (start, end, event_cutoff, receipt_cutoff))
+    # ``source`` may name several merged member sources (Yahoo + Settrade tail).
+    sources = {source} if isinstance(source, str) else set(source)
     minute = timedelta(minutes=1)
     if (start >= end or start.date() != (end - minute).date()
             or any(t.second or t.microsecond for t in (start, end))):
         raise SnapshotError("invalid_session_bounds")
     observed = {}
     for record in records:
-        if (record.kind != "bars" or record.symbol != symbol or record.source != source
+        if (record.kind != "bars" or record.symbol != symbol or record.source not in sources
                 or record.interval != "1m" or record.session != session):
             continue
         begin, finish = instant(record.event_start), instant(record.event_end)
@@ -54,6 +61,11 @@ def prepare_session_bars(records: Iterable[SnapshotRecord], *, symbol: str, sour
         observed[begin] = record
     result = []
     previous = None
+    if (carry is not None and carry.kind == "bars" and carry.symbol == symbol and carry.complete
+            and instant(carry.event_end) <= start and instant(carry.event_end) <= event_cutoff
+            and instant(carry.received_at) <= receipt_cutoff and instant(carry.ingested_at) <= receipt_cutoff
+            and "close" in dict(carry.fields)):
+        previous = carry
     current = start
     while current + minute <= min(end, event_cutoff):
         record = observed.get(current)

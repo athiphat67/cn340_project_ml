@@ -36,8 +36,12 @@ def local_storage():
     key = os.environ.get('CN340_LOCAL_SUPABASE_SERVICE_ROLE_KEY')
     if key and os.environ.get('CN340_LOCAL_WORKBENCH') != '1':
         return SupabaseStorage(url, key, mt5_volume_unit='shares')
-    env = json.loads(docker('inspect', '--format', '{{json .Config.Env}}', REST))
-    secret = next(value.partition('=')[2] for value in env if value.startswith('PGRST_JWT_SECRET='))
+    # In Docker compose the app receives the PostgREST secret directly; on a
+    # developer machine it is read from the running REST container.
+    secret = os.environ.get('CN340_LOCAL_JWT_SECRET')
+    if not secret:
+        env = json.loads(docker('inspect', '--format', '{{json .Config.Env}}', REST))
+        secret = next(value.partition('=')[2] for value in env if value.startswith('PGRST_JWT_SECRET='))
 
     def sign():
         encode = lambda obj: base64.urlsafe_b64encode(json.dumps(obj, separators=(',', ':')).encode()).rstrip(b'=')
@@ -116,29 +120,16 @@ def preview(day, round_name, *, historical_replay=False, task=None, symbol=None,
     selected_tasks = [task] if task else None
     selected_symbols = [symbol] if symbol else None
     mt5_symbols = pipeline.required_mt5_symbols(day, round_name, selected_tasks, selected_symbols)
-    pipeline.emit({'stage': 'MT5_HISTORY_READ', 'status': 'RUNNING',
-                   'symbols': mt5_symbols, 'interval': '1m', 'lookback_days': 120})
-    bars, d1 = pipeline.mt5_records_from_storage(local, now=datetime.now(UTC), symbols=mt5_symbols)
+    # Contract yahoo_with_mt5_history: every slot reads its own window of stored
+    # MT5 history plus Yahoo bars from the loopback database; no MT5 terminal call.
+    provider = pipeline.LocalProvider([], local, historical_bars=local)
     history_read = time.monotonic()
-    if not bars or not d1:
-        raise RuntimeError('persisted Pi M1/D1 history is empty')
-    class LocalYahooCache:
-        base_url = local.base_url
-        read_daily_references = SupabaseStorage.read_daily_references
-
-        def yahoo_external_daily_rows(self, selected, first, last):
-            from .workbench import local_yahoo_rows
-            return local_yahoo_rows(selected, first, last)
-
-    external = LocalYahooCache()
-    provider = pipeline.LocalProvider(bars, external, mt5_d1=d1)
     pipeline.emit({'stage': 'PERSISTED_INPUTS', 'pi_storage': local.base_url,
-                   'external_storage': external.base_url, 'external_source': 'yahoo_finance',
-                   'm1_rows': len(bars), 'd1_rows': len(d1), 'network_fetch': False,
+                   'external_storage': local.base_url, 'external_source': 'yahoo_finance',
+                   'bar_source': 'yahoo_with_mt5_history', 'm1_rows': 'per-slot', 'network_fetch': False,
                    'mt5_symbols': mt5_symbols,
                    'storage_connect_seconds': round(storage_connected - storage_started, 3),
-                   'mt5_history_read_seconds': round(history_read - storage_connected, 3),
-                   'm1_d1_crosscheck_days': len(pipeline.derive_mt5_daily(bars, d1))})
+                   'mt5_history_read_seconds': round(history_read - storage_connected, 3)})
     results = pipeline.preflight(provider, round_name, day, as_of or datetime.now(pipeline.THAI),
                                  historical_replay=historical_replay, task=task, symbol=symbol,
                                  input_policy=input_policy, readiness_only=readiness_only)
@@ -179,10 +170,6 @@ def run_live_round(day, round_name, tasks, symbols, *, on_slot=None, defer_deliv
         raise RuntimeError('live_delivery_deadline_expired')
 
     local = local_storage()
-    mt5_symbols = pipeline.required_mt5_symbols(day, round_name, tasks, symbols)
-    bars, d1 = pipeline.mt5_records_from_storage(local, now=datetime.now(UTC), symbols=mt5_symbols)
-    if not bars or not d1:
-        raise RuntimeError('persisted Pi M1/D1 history is empty')
     source_storage = external_storage()
 
     class WorkbenchYahooOverlay:
@@ -201,7 +188,11 @@ def run_live_round(day, round_name, tasks, symbols, *, on_slot=None, defer_deliv
             return type(source_storage).read_daily_references(
                 self, selected, date_range, received_by, source=source)
 
-    provider = pipeline.LocalProvider(bars, WorkbenchYahooOverlay(), mt5_d1=d1)
+        def pi_mt5_bars(self, *args, **kwargs):
+            return local.pi_mt5_bars(*args, **kwargs)
+
+    # Bars come from the loopback merged history; no MT5 terminal call (contract 2026-12-11).
+    provider = pipeline.LocalProvider([], WorkbenchYahooOverlay(), historical_bars=local)
     registry = configure_registry(build_batch_e_registry(policy), policy,
                                   load_source_policy(), trade_date=day)
     directory = configured_outbox_path()

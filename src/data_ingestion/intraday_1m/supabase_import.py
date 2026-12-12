@@ -152,9 +152,12 @@ def prepare_import(manifest_path: Path, csv_dir: Path, *, calendar=None) -> tupl
     reported_symbols = manifest.get("symbols")
     if not isinstance(reported_symbols, dict):
         raise ImportValidationError("manifest has no symbol coverage metadata")
+    unsupported = sorted(set(reported_symbols) - set(IMPORT_SYMBOLS))
+    if unsupported:
+        raise ImportValidationError("manifest contains unsupported symbols: " + ", ".join(unsupported))
     selected_symbols = tuple(symbol for symbol in IMPORT_SYMBOLS if symbol in reported_symbols)
-    if not {"ADVANC", "KBANK"}.issubset(selected_symbols):
-        raise ImportValidationError("manifest must contain the initial ADVANC and KBANK symbols")
+    if not selected_symbols:
+        raise ImportValidationError("manifest contains no supported symbols")
     for symbol in selected_symbols:
         if reported_symbols[symbol].get("ticker") != f"{symbol}.BK":
             raise ImportValidationError(f"manifest ticker mismatch for {symbol}")

@@ -285,7 +285,7 @@ def test_isolated_preview_returns_outputs_without_database_mutation(monkeypatch)
     result=workbench.preview_snapshot('2026-11-10','morning',['task2'],['ADVANC'],check_only=True)
     assert result['database_results_written'] is False
     assert len(result['slots'])==4
-    assert result['slots'][0]==row and sum(slot['inference']=='BLOCKED' for slot in result['slots'])==3
+    assert result['slots'][0]=={**row,'reason_text':None,'warning_text':None} and sum(slot['inference']=='BLOCKED' for slot in result['slots'])==3
 
 
 def test_preview_autosaves_success_and_failed_attempts_with_one_run_id(monkeypatch):

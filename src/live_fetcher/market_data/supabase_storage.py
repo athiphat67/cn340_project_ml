@@ -7,6 +7,8 @@ import logging
 import math
 import re
 import time as monotonic_time
+from bisect import bisect_left, bisect_right
+from pathlib import Path
 from datetime import date, datetime, time, timedelta
 from typing import Any, Callable
 from urllib.error import HTTPError, URLError
@@ -16,6 +18,12 @@ from zoneinfo import ZoneInfo
 
 from .. import SOURCE, SYMBOLS
 
+
+
+PROVIDER_BAR_SOURCES = frozenset({"yahoo_chart_1m", "settrade_open_api_1m"})
+PI_MT5_CACHE_DIR = Path(__file__).resolve().parents[3] / "outputs/cache"
+_PI_MT5_MEMORY: dict[tuple[str, str], Any] = {}
+_PI_MT5_FINGERPRINT: dict[str, tuple[float, str]] = {}
 
 class StorageError(RuntimeError):
     """A sanitized database access failure."""
@@ -87,7 +95,7 @@ class SupabaseStorage:
         if isinstance(result, list) and len(result) == 1:
             result = result[0]
         if not isinstance(result, dict) or any(not isinstance(result.get(key), list)
-            for key in ("runs", "attempts", "selection_events", "outcomes")):
+            for key in ("runs", "attempts", "selection_events", "outcomes", "baseline_evidence")):
             raise StorageError("Supabase Local-First review read is incomplete")
         return result
 
@@ -218,11 +226,13 @@ class SupabaseStorage:
             self._count_cycle_rows(rows)
 
     def provider_bar_rows(self, symbol: str, *, trade_date: str | None = None,
-                          limit: int = 500) -> list[dict[str, Any]]:
-        """Read latest Yahoo revisions for a bounded day, without mixing snapshot rows."""
+                          limit: int = 500, source: str = "yahoo_chart_1m") -> list[dict[str, Any]]:
+        """Read latest provider revisions for a bounded day, without mixing snapshot rows."""
         if symbol not in (*SYMBOLS, "KKP", "TISCO"):
             raise ValueError("unsupported provider bar symbol")
-        query = [("select", "*"), ("source", "eq.yahoo_chart_1m"), ("symbol", f"eq.{symbol}")]
+        if source not in PROVIDER_BAR_SOURCES:
+            raise ValueError("unsupported provider bar source")
+        query = [("select", "*"), ("source", f"eq.{source}"), ("symbol", f"eq.{symbol}")]
         if trade_date:
             query.append(("trade_date", f"eq.{date.fromisoformat(trade_date).isoformat()}"))
         query.extend([("order", "timestamp.desc"), ("limit", str(max(1, min(int(limit), 500))))])
@@ -232,14 +242,15 @@ class SupabaseStorage:
         """Append changed content, including A→B→A revisions; never rewrite receipt evidence."""
         from .feed_policy import stamp
 
-        groups: dict[tuple[str, str], list[dict]] = {}
+        groups: dict[tuple[str, str, str], list[dict]] = {}
         for row in rows:
-            if row.get("source") != "yahoo_chart_1m" or row.get("symbol") not in (*SYMBOLS, "KKP", "TISCO"):
+            if row.get("source") not in PROVIDER_BAR_SOURCES or row.get("symbol") not in (*SYMBOLS, "KKP", "TISCO"):
                 raise ValueError("unsupported provider bar source")
-            groups.setdefault((row["symbol"], row["trade_date"]), []).append(row)
+            groups.setdefault((row["source"], row["symbol"], row["trade_date"]), []).append(row)
         changes = []
-        for (symbol, day), values in groups.items():
-            current = {stamp(r["timestamp"]): r for r in self.provider_bar_rows(symbol, trade_date=day)}
+        for (source, symbol, day), values in groups.items():
+            current = {stamp(r["timestamp"]): r for r in self.provider_bar_rows(symbol, trade_date=day,
+                       **({} if source == "yahoo_chart_1m" else {"source": source}))}
             for row in values:
                 key = stamp(row["timestamp"])
                 old = current.get(key)
@@ -516,14 +527,22 @@ class SupabaseStorage:
         from ..prediction.input_snapshot import InputRead
         if source == "pi_securities_mt5":
             return self._read_mt5_inputs(symbols, interval, event_range, received_by)
+        if source == "yahoo_with_mt5_history":
+            from .source_merge import merge_by_trade_date
+            mt5 = self._read_mt5_inputs(symbols, interval, event_range, received_by)
+            yahoo = self.read_bars(symbols, interval, event_range, received_by, source="yahoo_chart_1m")
+            settrade = self.read_bars(symbols, interval, event_range, received_by, source="settrade_open_api_1m")
+            return InputRead(merge_by_trade_date(mt5.records, yahoo.records, settrade.records),
+                             f"{mt5.provenance}+{yahoo.provenance}+{settrade.provenance}:one-source-per-day+settrade-tail",
+                             mt5.complete is True and yahoo.complete is True and settrade.complete is True)
         allowed = {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"}
-        if source != "yahoo_chart_1m" or interval != "1m" or not symbols or any(s not in allowed for s in symbols):
+        if source not in PROVIDER_BAR_SOURCES or interval != "1m" or not symbols or any(s not in allowed for s in symbols):
             raise ValueError("unapproved round input source or interval")
         start, end = event_range
         cutoff = received_by.isoformat()
         def fetch_page(offset,metadata):
             query=[("select", "symbol,source_symbol,source,trade_date,timestamp,bar_end,open,high,low,close,volume,received_at,recorded_at,content_hash,data_kind,quality,is_complete"),
-                ("symbol", f"in.({','.join(symbols)})"), ("source", "eq.yahoo_chart_1m"),
+                ("symbol", f"in.({','.join(symbols)})"), ("source", f"eq.{source}"),
                 ("timestamp", f"gte.{start.isoformat()}"), ("bar_end", f"lte.{end.isoformat()}"),
                 ("received_at", f"lte.{cutoff}"), ("recorded_at", f"lte.{cutoff}"),
                 ("order", "symbol.asc,timestamp.asc,received_at.desc"), ("limit", "500"), ("offset",str(offset))]
@@ -545,7 +564,7 @@ class SupabaseStorage:
             content_hash=row["content_hash"],revision_id=f'{row["timestamp"]}:{row["received_at"]}',
             revision_no=counts[key]-index,complete=row["is_complete"],session=session,quality=row["quality"],
             reference_kind=None,is_imputed=False))
-        return InputRead(tuple(records), "market_bars_1m:yahoo_chart_1m", True)
+        return InputRead(tuple(records), f"market_bars_1m:{source}", True)
 
     def _read_mt5_inputs(self, symbols, interval, event_range, received_by):
         """Read pinned history or the append-only Pi fetch stream; never join Yahoo."""
@@ -928,24 +947,87 @@ class SupabaseStorage:
         if start > end or (end - start).days > 120:
             raise ValueError("Pi MT5 read range must contain at most 121 calendar days")
 
-        def fetch_page(offset: int, metadata: dict[str, str]):
-            query = [
-                ("select", "dataset_id,source,symbol,interval,timestamp,bar_end,trade_date,open,high,low,close,volume,tick_volume,spread,session,is_imputed,is_complete,origin_timestamp,raw_file,raw_sha256,source_row_number,source_timezone,timezone_verified,received_at,recorded_at"),
-                ("source", "eq.pi_securities_mt5"),
-                ("symbol", f"in.({','.join(symbols)})"),
-                ("interval", f"in.({','.join(intervals)})"),
-                ("trade_date", f"gte.{start.isoformat()}"),
-                ("trade_date", f"lte.{end.isoformat()}"),
-            ]
-            if not include_imputed:
-                query.append(("is_imputed", "eq.false"))
-            query.extend([("order", "symbol.asc,interval.asc,timestamp.asc,dataset_id.asc"),
-                          ("limit", "1000"), ("offset", str(offset))])
-            return self._request("GET", "mt5_batch_e_bars", query=query,
-                                 prefer="count=exact", response_headers=metadata) or []
+        rows = []
+        cached = self._pi_mt5_cache()
+        for symbol in sorted(symbols):  # same order as the server query used to return
+            for interval in sorted(intervals):
+                series = cached.get((symbol, interval))
+                if not series:
+                    continue
+                days, values = series
+                lo, hi = bisect_left(days, start.isoformat()), bisect_right(days, end.isoformat())
+                rows.extend(row for row in values[lo:hi] if include_imputed or not row["is_imputed"])
+        return [dict(row) for row in rows]
 
-        return self._complete_pages(fetch_page,
-            lambda row: (row.get("dataset_id"), row.get("symbol"), row.get("interval"), row.get("timestamp")))
+    def _pi_mt5_fingerprint(self) -> str:
+        """Row count and newest receipt of the Pi stream; any append changes it."""
+        checked = _PI_MT5_FINGERPRINT.get(self.base_url)
+        if checked and monotonic_time.monotonic() - checked[0] < 60:
+            return checked[1]
+        metadata: dict[str, str] = {}
+        newest = self._request("GET", "mt5_batch_e_bars", query=[("select", "recorded_at"),
+            ("source", "eq.pi_securities_mt5"), ("order", "recorded_at.desc"), ("limit", "1")],
+            prefer="count=exact", response_headers=metadata) or []
+        total = metadata.get("content-range", "").rpartition("/")[2]
+        fingerprint = f"{total}:{newest[0]['recorded_at'] if newest else 'empty'}"
+        _PI_MT5_FINGERPRINT[self.base_url] = (monotonic_time.monotonic(), fingerprint)
+        return fingerprint
+
+    def _pi_mt5_cache(self) -> dict[tuple[str, str], tuple[list[str], list[dict[str, Any]]]]:
+        """All Pi stream revisions, read once per fingerprint and kept on disk.
+
+        The stream is append-only and has been frozen since the demo account expired,
+        so one full read replaces hundreds of paged reads per prediction run. Every
+        revision is kept, so receipt-cutoff filtering downstream is unchanged.
+        """
+        import gzip, hashlib, pickle
+        fingerprint = self._pi_mt5_fingerprint()
+        key = (self.base_url, fingerprint)
+        if key in _PI_MT5_MEMORY:
+            return _PI_MT5_MEMORY[key]
+        name = hashlib.sha256(f"{self.base_url}|{fingerprint}".encode()).hexdigest()[:20]
+        path = PI_MT5_CACHE_DIR / f"pi_mt5_{name}.pkl.gz"
+        grouped = None
+        if path.is_file():
+            try:
+                with gzip.open(path, "rb") as stream:
+                    stored = pickle.load(stream)
+                if stored.get("fingerprint") == fingerprint:
+                    grouped = stored["grouped"]
+            except Exception:
+                grouped = None
+        if grouped is None:
+            def fetch_page(offset: int, metadata: dict[str, str]):
+                return self._request("GET", "mt5_batch_e_bars", query=[
+                    ("select", "dataset_id,source,symbol,interval,timestamp,bar_end,trade_date,open,high,low,close,volume,session,is_imputed,is_complete,raw_sha256,source_row_number,source_timezone,received_at,recorded_at"),
+                    ("source", "eq.pi_securities_mt5"),
+                    ("order", "symbol.asc,interval.asc,timestamp.asc,dataset_id.asc"),
+                    ("limit", "1000"), ("offset", str(offset))],
+                    prefer="count=exact", response_headers=metadata) or []
+            rows = self._complete_pages(fetch_page,
+                lambda row: (row.get("dataset_id"), row.get("symbol"), row.get("interval"), row.get("timestamp")))
+            grouped = {}
+            for row in rows:  # already ordered by symbol, interval, timestamp, dataset_id
+                days, values = grouped.setdefault((row["symbol"], row["interval"]), ([], []))
+                days.append(row["trade_date"])
+                values.append(row)
+            for days, values in grouped.values():
+                if days != sorted(days):
+                    raise IncompleteStorageRead("Pi MT5 stream order is inconsistent")
+            _PI_MT5_FINGERPRINT.pop(self.base_url, None)
+            if self._pi_mt5_fingerprint() != fingerprint:
+                raise IncompleteStorageRead("Pi MT5 stream changed during the cache read")
+            try:
+                PI_MT5_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+                temporary = path.with_suffix(".tmp")
+                with gzip.open(temporary, "wb", compresslevel=3) as stream:
+                    pickle.dump({"fingerprint": fingerprint, "grouped": grouped}, stream, protocol=5)
+                temporary.replace(path)
+            except OSError:
+                pass  # the in-memory copy still serves this process
+        _PI_MT5_MEMORY.clear()
+        _PI_MT5_MEMORY[key] = grouped
+        return grouped
 
     def latest_pi_mt5_timestamp(self, symbol: str, interval: str) -> str | None:
         """Return the latest complete persisted bar used to resume an incremental fetch."""

@@ -602,7 +602,7 @@ def test_historical_replay_relaxes_only_adapter_receipt_cutoff(monkeypatch, hist
     assert len(results) == 4 and all(row['inference'] == 'PASS' for row in results), results
     assert all(context.event_cutoff_at == slot.event_cutoff_at
                for context, slot in zip(seen, slots, strict=True))
-    expected_receipt = now if historical_replay else slots[0].receipt_cutoff_at
+    expected_receipt = now  # receipt cutoff is the click time (team policy 2026-12-11)
     assert all(context.receipt_cutoff_at == expected_receipt for context in seen)
 
 
@@ -759,9 +759,10 @@ def test_late_local_inference_uses_contract_clock_and_keeps_snapshot_cutoffs(mon
                      registry=registry,policy=load_round_policy())
     assert all(row['inference']=='PASS' and row['verified_live_eligible'] is False for row in result)
     assert all(s.inference_start_at==datetime(2026,11,10,9,22,tzinfo=THAI) for s in seen)
-    assert all(s.receipt_cutoff_at==datetime(2026,11,10,9,20,tzinfo=THAI) for s in seen)
+    # Receipts are bounded by the click time; the event cutoff still blocks future bars.
+    assert all(s.receipt_cutoff_at==now for s in seen)
     assert all(b['event_cutoff_at']==datetime(2026,11,10,9,20,tzinfo=THAI) and
-               b['receipt_cutoff_at']==datetime(2026,11,10,9,20,tzinfo=THAI) for b in bounds)
+               b['receipt_cutoff_at']==now for b in bounds)
     assert all(row['temporal_classification']=='LATE_ROUND_AS_OF' for row in result)
 
 

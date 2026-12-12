@@ -254,6 +254,12 @@ class Application:
                 return self._json(400, {"status": "error", "error": str(error)})
             except Exception as error:
                 return self._json(503, {"status": "unavailable", "error": f"Review data unavailable: {type(error).__name__}"})
+        if route == "/api/workbench/backfill-status":
+            if method != "GET": return self._json(405, {"error": "Method not allowed"})
+            from .auto_backfill import STATUS
+            import os
+            enabled = os.environ.get("CN340_LOCAL_WORKBENCH") == "1" and os.environ.get("CN340_AUTO_BACKFILL", "1") != "0"
+            return self._json(200, {"enabled": enabled, **STATUS})
         if route == "/api/workbench/health":
             if method != "GET": return self._json(405, {"error": "Method not allowed"})
             from . import workbench
@@ -368,10 +374,19 @@ class Application:
             from . import workbench
             try:
                 payload=json.loads(body or b'{}')
+                settrade=None
+                from os import environ as _env  # a later local `import os` shadows the module here
+                if _env.get('CN340_LOCAL_WORKBENCH')=='1' and payload.get('date')==datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
+                    from .auto_backfill import refresh_settrade_now
+                    settrade=refresh_settrade_now()  # pull the delayed tail just before reading inputs
                 result=workbench.preview_snapshot(payload.get('date',''),payload.get('round','morning'),
                     payload.get('tasks'),payload.get('symbols'),payload.get('input_policy','ROUND_AS_OF'),
                     mode=payload.get('mode','PREVIEW'),
                     check_only=payload.get('check_only') is True,readiness_id=payload.get('readiness_id'))
+                if settrade is not None: result['settrade_refresh']=settrade
+                if payload.get('auto_select') is True and not result.get('check_only'):
+                    try: result['auto_selected']=workbench.auto_select_latest(result['trade_date'],payload.get('round','both'))
+                    except Exception as error: result['auto_select_error']=str(error)[:300]
                 return self._json(200,result)
             except (ValueError, TypeError, AttributeError) as error:
                 return self._json(400,{'error':str(error)})
@@ -683,6 +698,11 @@ def main() -> None:
         print(f"workbench recovery: {workbench.recover()}")
     except Exception as error:
         print(f"workbench recovery deferred: {str(error)[:300]}")
+    if os.environ.get("CN340_LOCAL_WORKBENCH") == "1" and os.environ.get("CN340_AUTO_BACKFILL", "1") != "0":
+        # Refresh Yahoo inputs in the background; requests never wait for it.
+        from .auto_backfill import start_background
+        start_background()
+        print("auto backfill started")
     port = int(os.environ.get("PORT", "7860"))
     if not 1 <= port <= 65535:
         raise SystemExit("PORT must be between 1 and 65535")
