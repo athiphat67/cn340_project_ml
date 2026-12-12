@@ -306,7 +306,7 @@ assert set(build_default_providers(root)) == {('task2','next_day'), ('task3','in
 app = Application(object(), lambda: {}, 'fixture-only')
 for path in (root / 'public').rglob('*'):
     if path.is_file():
-        route = '/' if path.name == 'index.html' else '/' + path.relative_to(root / 'public').as_posix()
+        route = '/review' if path.name == 'index.html' else '/' + path.relative_to(root / 'public').as_posix()
         status, _, body = app.handle('GET', route, {})
         assert status == 200 and body == path.read_bytes(), route
 import joblib
@@ -382,7 +382,8 @@ for path in (deployment.BUNDLE, deployment.BASELINE):
                 "from pathlib import Path; from src.live_fetcher.operations.server import Application; "
                 "from src.live_fetcher.prediction.model_adapters import build_default_providers; "
                 "from src.live_fetcher.prediction.prediction_schedule import load_round_policy, round_slots_for_date; "
-                "assert Application(object(), lambda: {}, 'secret').handle('GET', '/', {})[2] == Path('public/index.html').read_bytes(); "
+                "assert Application(object(), lambda: {}, 'secret').handle('GET', '/review', {})[2] == Path('public/index.html').read_bytes(); "
+                "assert Application(object(), lambda: {}, 'secret').handle('GET', '/', {})[2] == Path('public/dashboard/v2/index.html').read_bytes(); "
                 "assert Application(object(), lambda: {}, 'secret').handle('GET', '/dashboard/app.js', {})[2] == Path('public/dashboard/app.js').read_bytes(); "
                 "assert len(round_slots_for_date(__import__('datetime').date(2026, 11, 9), policy=load_round_policy())) == 8; "
                 "assert set(build_default_providers()) == {('task2','next_day'),('task3','intraday'),('task3','next_day')}",

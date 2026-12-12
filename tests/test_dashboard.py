@@ -593,9 +593,9 @@ class DashboardTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_local_root_serves_the_vercel_dashboard_file(self) -> None:
+    def test_local_review_route_serves_the_vercel_dashboard_file(self) -> None:
         app = Application(object(), lambda: {}, "secret")
-        status, content_type, body = app.handle("GET", "/", {})
+        status, content_type, body = app.handle("GET", "/review", {})
 
         self.assertEqual(status, 200)
         self.assertEqual(content_type, "text/html; charset=utf-8")

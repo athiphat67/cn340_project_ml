@@ -29,9 +29,9 @@ def read_candles(storage, query: dict[str, list[str]], *, now=None, local_pi=Fal
         limit = max(1, min(int(query.get("limit", ["120"])[0]), 500))
         if local_pi or os.environ.get("CN340_LOCAL_WORKBENCH") == "1":
             rows = _read_local_pi(storage, symbol, interval, trade_date, query, limit, request_now)
+            origin, data_kind = _local_origin(rows, interval)
             return 200, {"status":"ok", "symbol":symbol, "interval":interval,
-                "source":"pi_securities_mt5", "data_kind":"pi_mt5_bar" if interval == "1m" else "pi_mt5_aggregate",
-                "candles":rows}
+                "source":origin, "data_kind":data_kind, "candles":rows}
         if interval == "1d":
             if source != "set_web_daily":
                 raise ValueError("unsupported daily source")
@@ -98,10 +98,9 @@ def _read_local_pi(storage, symbol, interval, trade_date, query, limit, now):
         old = canonical.get(key)
         if old is None or (row.get("received_at", ""), row.get("recorded_at", "")) > (old.get("received_at", ""), old.get("recorded_at", "")):
             canonical[key] = row
-    rows = sorted(canonical.values(), key=lambda row: row["timestamp"])
+    rows = _merge_with_provider_bars(storage, symbol, start_day, end_day, canonical.values(), now)
     if interval == "1m":
-        return [{**row, "source":"pi_securities_mt5", "health":"degraded", "quality_flags":["PI_MT5"]}
-                for row in rows[-limit:]]
+        return rows[-limit:]
     minutes = int(interval[:-1]); buckets = defaultdict(list)
     for row in rows:
         stamp = datetime.fromisoformat(row["timestamp"].replace("Z", "+00:00")).astimezone(THAI)
@@ -110,18 +109,64 @@ def _read_local_pi(storage, symbol, interval, trade_date, query, limit, now):
     result=[]
     for bucket, values in sorted(buckets.items()):
         values.sort(key=lambda row:row["timestamp"])
+        origins = {row["source"] for row in values}
+        flags = sorted({flag for row in values for flag in row["quality_flags"]})
         expected_end=bucket+timedelta(minutes=minutes)
         if expected_end > now.astimezone(THAI) or len(values) != minutes:
             continue
-        result.append({"symbol":symbol,"source":"pi_securities_mt5","interval":interval,
+        result.append({"symbol":symbol,"source":origins.pop() if len(origins) == 1 else "mixed_1m","interval":interval,
             "timestamp":bucket.isoformat(),"bar_end":expected_end.isoformat(),"trade_date":bucket.date().isoformat(),
             "open":values[0]["open"],"high":max(float(row["high"]) for row in values),
             "low":min(float(row["low"]) for row in values),"close":values[-1]["close"],
-            "volume":sum(float(row["volume"]) for row in values),"health":"degraded",
+            "volume":sum(float(row["volume"]) for row in values),"health":values[0]["health"],
             "expected_observations":minutes,"actual_observations":len(values),
-            "missing_observations":0,"quality_flags":["PI_MT5"],
+            "missing_observations":0,"quality_flags":flags,
             "is_complete":True,"received_at":max((r.get("received_at","") for r in values),default=None)})
     return result[-limit:]
+
+
+_PROVIDER_FLAGS = {"yahoo_chart_1m": ["YAHOO_UNVERIFIED"], "settrade_open_api_1m": ["SETTRADE_OPEN_API"]}
+
+
+def _merge_with_provider_bars(storage, symbol, start_day, end_day, mt5_rows, now):
+    """1m rows per trade date: MT5 first, else Yahoo, then the Settrade tail (source_merge rule)."""
+    from src.live_fetcher.market_data.source_merge import merge_by_trade_date, MT5_SOURCE
+    mt5_rows = list(mt5_rows)
+    mt5 = [{"symbol": symbol, "trade_date": row["trade_date"], "event_start": row["timestamp"],
+            "received_at": row["received_at"], "ingested_at": row["recorded_at"],
+            "revision_id": f'{row["timestamp"]}:{row["received_at"]}',
+            "session": row.get("session") or "morning",  # unlabelled stored rows count as regular
+            "source": MT5_SOURCE, "_row": row} for row in mt5_rows]
+    provider = {"yahoo_chart_1m": [], "settrade_open_api_1m": []}
+    if hasattr(storage, "read_bars"):
+        window = (datetime.combine(start_day, datetime.min.time(), THAI),
+                  datetime.combine(end_day + timedelta(days=1), datetime.min.time(), THAI))
+        for name in provider:
+            provider[name] = storage.read_bars((symbol,), "1m", window, now, source=name).records
+    merged = merge_by_trade_date(mt5, provider["yahoo_chart_1m"], provider["settrade_open_api_1m"])
+    rows = []
+    for record in merged:
+        if record["source"] == MT5_SOURCE:
+            rows.append({**record["_row"], "source": MT5_SOURCE, "health": "degraded", "quality_flags": ["PI_MT5"]})
+        elif record.get("complete", True):
+            rows.append({"symbol": symbol, "source": record["source"], "interval": "1m",
+                "timestamp": record["event_start"], "bar_end": record["event_end"],
+                "trade_date": record["trade_date"], **record["fields"],
+                "health": record.get("quality") or "unknown",
+                "quality_flags": _PROVIDER_FLAGS.get(record["source"], []),
+                "is_complete": True, "received_at": record["received_at"], "recorded_at": record["ingested_at"]})
+    return sorted(rows, key=lambda row: row["timestamp"])
+
+
+def _local_origin(rows, interval):
+    """Honest top-level source and data_kind for local candle rows."""
+    origins = {row["source"] for row in rows}
+    if not origins or origins == {"pi_securities_mt5"}:
+        return "pi_securities_mt5", "pi_mt5_bar" if interval == "1m" else "pi_mt5_aggregate"
+    if interval == "1d" or len(origins) == 1:
+        origin = next(iter(origins))
+        return origin, "provider_1m_bar" if interval == "1m" else "provider_aggregate"
+    return "yahoo_with_mt5_history", "merged_1m_bar" if interval == "1m" else "merged_aggregate"
 
 
 class handler(BaseHTTPRequestHandler):

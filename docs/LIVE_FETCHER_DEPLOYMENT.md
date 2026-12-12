@@ -436,7 +436,11 @@ curl --fail -X POST \
 
 `GET /` and `GET /health` read stored Settrade observations only. The old local `POST /fetch` and Vercel `POST /api/fetch` endpoints return HTTP 410; they do not contact Oanor. The Settrade worker reads its quote pages and writes observations to Supabase.
 
-The dashboard shell is `public/index.html`; its stylesheet and JavaScript modules
+The local server opens the simple Predict / Results page from
+`public/dashboard/v2/` at `/`. The older page below is the one Vercel hosts for
+read-only review; locally it is at `/review`.
+
+The review dashboard shell is `public/index.html`; its stylesheet and JavaScript modules
 live under `public/dashboard/`. Vercel serves these files directly from `public/`,
 and the local server exposes them under `/dashboard/` with CSS and JavaScript
 content types. The Docker image copies the complete `public/` directory. The local server supports

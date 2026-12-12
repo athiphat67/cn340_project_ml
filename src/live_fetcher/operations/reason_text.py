@@ -32,7 +32,8 @@ def describe(code: str | None) -> str | None:
     if template is None:
         return text
     if prefix == "outside_training_gate":
-        arg = _GATE_TEXT.get(arg.split(":")[0], arg)
+        code = arg.split(":")[0]
+        arg = _GATE_TEXT.get("endpoint" if code.endswith("endpoint") else code, arg.replace("_", " "))
     elif prefix == "input_coverage_missing":
         arg = arg.split(":")[0] or "a required symbol"
     return template.format(arg=arg)

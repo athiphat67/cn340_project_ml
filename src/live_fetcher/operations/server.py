@@ -25,8 +25,10 @@ STALE_AFTER_SECONDS = 180
 TRADING_CALENDAR = load_calendar()
 MARKET_DATA_SOURCE = "settrade_web"
 
+# The hosted Vercel review site serves this page; locally it is at /review.
 DASHBOARD_PATH = Path(__file__).resolve().parents[3] / "public" / "index.html"
 DASHBOARD_ASSET_ROOT = DASHBOARD_PATH.parent / "dashboard"
+V2_INDEX_PATH = DASHBOARD_ASSET_ROOT / "v2" / "index.html"
 
 
 def utc_now() -> datetime:
@@ -257,7 +259,6 @@ class Application:
         if route == "/api/workbench/backfill-status":
             if method != "GET": return self._json(405, {"error": "Method not allowed"})
             from .auto_backfill import STATUS
-            import os
             enabled = os.environ.get("CN340_LOCAL_WORKBENCH") == "1" and os.environ.get("CN340_AUTO_BACKFILL", "1") != "0"
             return self._json(200, {"enabled": enabled, **STATUS})
         if route == "/api/workbench/health":
@@ -375,8 +376,7 @@ class Application:
             try:
                 payload=json.loads(body or b'{}')
                 settrade=None
-                from os import environ as _env  # a later local `import os` shadows the module here
-                if _env.get('CN340_LOCAL_WORKBENCH')=='1' and payload.get('date')==datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
+                if os.environ.get('CN340_LOCAL_WORKBENCH')=='1' and payload.get('date')==datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
                     from .auto_backfill import refresh_settrade_now
                     settrade=refresh_settrade_now()  # pull the delayed tail just before reading inputs
                 result=workbench.preview_snapshot(payload.get('date',''),payload.get('round','morning'),
@@ -499,12 +499,18 @@ class Application:
                 return self._json(200,result)
             except (ValueError,json.JSONDecodeError) as error: return self._json(400,{"error":str(error)})
             except Exception as error: return self._json(503,{"error":str(error)[:500]})
-        if method == "GET" and route == "/":
+        if method == "GET" and route == "/review":
             try:
                 dashboard = DASHBOARD_PATH.read_bytes()
             except OSError:
                 return self._json(503, {"status": "error", "error": "Dashboard unavailable"})
             return 200, "text/html; charset=utf-8", dashboard
+        if method == "GET" and route == "/":
+            try:
+                page = V2_INDEX_PATH.read_bytes()
+            except OSError:
+                return self._json(503, {"status": "error", "error": "Dashboard v2 unavailable"})
+            return 200, "text/html; charset=utf-8", page
         if method == "GET" and route.startswith("/dashboard/"):
             relative_path = unquote(route.removeprefix("/dashboard/"))
             try:

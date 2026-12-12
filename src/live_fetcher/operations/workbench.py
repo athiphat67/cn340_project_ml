@@ -1205,6 +1205,7 @@ def save_selected_preview(preview_id, selected_slots, *, confirm=False, stage_de
 
 def candidate_choices(day, round_name='both'):
     """Return saved successful attempts and the latest local candidate per logical slot."""
+    from .reason_text import describe
     parsed=date.fromisoformat(day)
     if parsed.isoformat()!=day: raise ValueError('invalid candidate date')
     if round_name not in {'morning','afternoon','both'}: raise ValueError('invalid candidate round')
@@ -1245,6 +1246,7 @@ def candidate_choices(day, round_name='both'):
                 or ('attempt_finished_at' if result.get('attempt_finished_at') else
                     'execution_finished_at' if result.get('execution_finished_at') else 'output_time_unavailable')),
             'input_warning':output.get('input_warning') or result.get('warning') or result.get('reason'),
+            'warning_text':describe(output.get('input_warning') or result.get('warning') or result.get('reason')),
             'temporal_classification':result.get('temporal_classification')})
     histories={}
     for line in selected.splitlines():
