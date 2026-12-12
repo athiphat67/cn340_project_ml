@@ -1,8 +1,9 @@
 """Keep the loopback database current from Yahoo without blocking the dashboard.
 
 On server start, and then every ``interval_seconds``, fetch Yahoo 1-minute bars from
-the latest stored trade date onward and refresh Yahoo external daily history. Both
-imports are idempotent, so a repeated or overlapping run appends nothing new.
+the latest stored trade date onward and refresh Yahoo external daily history, then
+check SET for XD dates once a day. All imports are idempotent, so a repeated or
+overlapping run appends nothing new.
 Rows keep their real receipt time, so a round never sees data received after its
 cutoff (see ``input_snapshot.build_snapshot``).
 """
@@ -23,6 +24,8 @@ ROOT = Path(__file__).resolve().parents[3]
 CONFIG_PATH = ROOT / "configs/live_market_data.json"
 DEFAULTS = {"interval_seconds": 300, "external_lookback_days": 160, "external_min_interval_seconds": 21600,
             "bar_symbols": ["ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"]}
+
+XD_RETRY = timedelta(minutes=30)
 
 STATUS: dict[str, Any] = {"state": "IDLE"}
 _lock = threading.Lock()
@@ -101,6 +104,22 @@ def refresh_settrade_now(*, now: datetime | None = None) -> dict[str, Any]:
         return {"error": f"{type(error).__name__}: {error}"[:300]}
 
 
+def refresh_xd_ledger(now: datetime) -> dict[str, Any]:
+    """Official XD list, once a day; after a failure wait before opening SET's pages again."""
+    from ..market_data import set_xd_ledger
+
+    last_failure = STATUS.get("xd_failed_at")
+    if last_failure and now - datetime.fromisoformat(last_failure) < XD_RETRY:
+        raise RuntimeError(f"SET rights page failed at {last_failure[11:16]}; retrying later")
+    try:
+        result = set_xd_ledger.refresh(now)
+    except Exception:
+        STATUS["xd_failed_at"] = now.isoformat()
+        raise
+    STATUS.pop("xd_failed_at", None)
+    return result
+
+
 def warm_mt5_cache(store) -> dict[str, Any]:
     """Build the on-disk Pi MT5 history cache once, so the first Predict click is fast."""
     if not hasattr(store, "_pi_mt5_cache"):
@@ -127,6 +146,7 @@ def run_once(store=None, *, now: datetime | None = None, settings: dict[str, Any
                           ("settrade_1m", lambda: refresh_settrade(store, settings["bar_symbols"],
                                                                    now or datetime.now(THAI))),
                           ("external_daily", lambda: refresh_external(store, today, settings["external_lookback_days"])),
+                          ("xd_ledger", lambda: refresh_xd_ledger(now or datetime.now(THAI))),
                           ("mt5_history_cache", lambda: warm_mt5_cache(store))):
             if name == "external_daily" and not external_due:
                 # Daily history changes at most once a day; each refresh appends a new revision.

@@ -17,6 +17,7 @@ import tempfile
 import time as sleep_clock
 from uuid import uuid4
 
+from ..market_data import set_xd_ledger
 from ..prediction.batch_e_adapters import build_batch_e_registry
 from ..prediction.durable_outbox import DurablePredictionOutbox
 from ..prediction.input_snapshot import InputRead, InputRequirement, RecordsInputProvider, SnapshotError, _record, build_snapshot, instant
@@ -603,6 +604,9 @@ class LocalProvider:
 
     def read_daily_references(self, symbols, date_range, received_by, *, source):
         if source == 'local_xd_evidence':
+            rows = set_xd_ledger.records(symbols, date_range, instant(received_by))
+            if rows:
+                return InputRead(tuple(rows), 'set-rights-benefits:daily-check', True)
             rows = local_xd_evidence_records(symbols, date_range, received_by)
             return InputRead(tuple(rows), 'local-settrade-x-calendar:scoped-ledger-check', True)
         if source == MERGED_DAILY_SOURCE:

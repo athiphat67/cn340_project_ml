@@ -1,9 +1,16 @@
 from datetime import date, datetime
 
+import pytest
+
 from src.live_fetcher.operations import auto_backfill
 from src.live_fetcher.prediction.prediction_schedule import THAI
 
 SETTINGS = {"interval_seconds": 300, "external_lookback_days": 160, "bar_symbols": ["ADVANC", "KBANK"]}
+
+
+@pytest.fixture(autouse=True)
+def no_browser(monkeypatch):
+    monkeypatch.setattr(auto_backfill, "refresh_xd_ledger", lambda now: {"skipped": "test"})
 
 
 def test_one_failing_part_does_not_stop_the_other(monkeypatch):
