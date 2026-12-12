@@ -14,6 +14,7 @@ from datetime import date, datetime, time, timedelta
 import hashlib
 import json
 import math
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -22,7 +23,7 @@ from zoneinfo import ZoneInfo
 
 ROOT = Path(__file__).resolve().parents[3]
 LEDGER_PATH = ROOT / "outputs/xd_ledger/checks.jsonl"
-COLLECTOR_PYTHON = ROOT / ".venv-collector/bin/python"
+COLLECTOR_PYTHON = Path(os.environ.get("CN340_SET_PYTHON") or ROOT / ".venv-collector/bin/python")
 SYMBOLS = ("ADVANC", "KBANK")
 PAGE_URL = "https://www.set.or.th/en/market/product/stock/quote/{symbol}/rights-benefits"
 PAGE_TIMEOUT_MS = 20_000

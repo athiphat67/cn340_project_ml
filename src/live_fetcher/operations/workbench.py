@@ -20,7 +20,7 @@ from ..prediction.prediction_schedule import THAI, load_local_first_policy, load
 from . import local_data
 
 _ROOT = Path(__file__).resolve().parents[3]
-_PYTHON = _ROOT / ".venv/bin/python"
+_PYTHON = Path(os.environ.get("CN340_PYTHON") or _ROOT / ".venv/bin/python")
 _DB = local_data.DB
 _POOL = ThreadPoolExecutor(max_workers=1, thread_name_prefix="workbench")
 _LOCK = Lock()
@@ -37,7 +37,7 @@ class LiveExecutionBlocked(RuntimeError):
 
 def _project_python():
     if not _PYTHON.is_file():
-        raise RuntimeError('project Python 3.11 environment is missing at .venv/bin/python')
+        raise RuntimeError('project Python 3.11 environment is missing at ' + str(_PYTHON))
     return str(_PYTHON)
 
 

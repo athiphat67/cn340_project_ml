@@ -27,6 +27,29 @@
         "2026-12-10",
         "2026-12-31"
       ]
+    },
+    "2027": {
+      "source_url": "https://www.set.or.th/en/about/event-calendar/holiday?year=2027",
+      "closed_dates": [
+        "2027-01-01",
+        "2027-02-22",
+        "2027-04-06",
+        "2027-04-13",
+        "2027-04-14",
+        "2027-04-15",
+        "2027-05-03",
+        "2027-05-04",
+        "2027-05-20",
+        "2027-06-03",
+        "2027-07-19",
+        "2027-07-28",
+        "2027-08-12",
+        "2027-10-13",
+        "2027-10-25",
+        "2027-12-06",
+        "2027-12-10",
+        "2027-12-31"
+      ]
     }
   },
   "version": "set-legacy-2026-v1",
@@ -34,7 +57,7 @@
     "set-reviewed-2026-11-08": {
       "reviewed_on": "2026-11-08",
       "evidence_url": "https://www.set.or.th/en/about/event-calendar/holiday",
-      "notes": "SET 2026 list (amended 16 June 2026): March 3 closed; July 30 open; October 16 closed. Legacy top-level years retained unchanged.",
+      "notes": "SET 2026 list (amended 16 June 2026): March 3 closed; July 30 open; October 16 closed. Legacy top-level years retained unchanged. SET 2027 list added 2026-12-12.",
       "years": {
         "2026": {
           "source_url": "https://www.set.or.th/en/about/event-calendar/holiday",
@@ -59,6 +82,29 @@
             "2026-12-07",
             "2026-12-10",
             "2026-12-31"
+          ]
+        },
+        "2027": {
+          "source_url": "https://www.set.or.th/en/about/event-calendar/holiday?year=2027",
+          "closed_dates": [
+            "2027-01-01",
+            "2027-02-22",
+            "2027-04-06",
+            "2027-04-13",
+            "2027-04-14",
+            "2027-04-15",
+            "2027-05-03",
+            "2027-05-04",
+            "2027-05-20",
+            "2027-06-03",
+            "2027-07-19",
+            "2027-07-28",
+            "2027-08-12",
+            "2027-10-13",
+            "2027-10-25",
+            "2027-12-06",
+            "2027-12-10",
+            "2027-12-31"
           ]
         }
       }

@@ -31,7 +31,7 @@ class TradingCalendarTests(unittest.TestCase):
 
     def test_unknown_year_fails_closed(self) -> None:
         with self.assertRaises(CalendarUnavailable):
-            next_set_trading_day(date(2026, 12, 31), calendar=self.calendar)
+            next_set_trading_day(date(2027, 12, 31), calendar=self.calendar)
 
     def test_previous_session_skips_weekend_and_holiday(self) -> None:
         self.assertEqual(

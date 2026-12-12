@@ -286,9 +286,9 @@ def write_outputs(rows: list[dict[str, Any]], result: dict[str, Any], output_dir
         summary.append(f"- **{item['symbol']}**: {item['status']}, {item['observed_minutes']}/{item['expected_minutes']} expected minutes ({fraction}); {item['trading_days_with_data']}/{item['trading_days_expected']} trading days with data.")
     (output_dir / "completeness_report.md").write_text("\n".join(summary) + "\n", encoding="utf-8")
 
-    import plotly.graph_objects as go
     if not charts:
         return
+    import plotly.graph_objects as go
     chart_dir = output_dir / "charts"
     chart_dir.mkdir(exist_ok=True)
     for symbol in symbols:

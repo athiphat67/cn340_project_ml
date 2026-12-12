@@ -1,0 +1,51 @@
+name: cn340
+
+services:
+  db:
+    build: { context: ../.., dockerfile: deploy/local_pack/Dockerfile, target: db }
+    image: cn340-db
+    environment:
+      POSTGRES_PASSWORD: cn340-local-pack
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck:
+      # TCP on purpose: the temporary server used during the first restore has no TCP port.
+      test: pg_isready -q -h 127.0.0.1 -U postgres
+      interval: 3s
+      retries: 60
+    restart: unless-stopped
+
+  rest:
+    image: postgrest/postgrest:v12.2.3
+    environment:
+      PGRST_SERVER_PORT: 3000
+      PGRST_DB_URI: postgres://authenticator:cn340-local-pack@db:5432/postgres
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_ANON_ROLE: anon
+      PGRST_JWT_SECRET: &jwt cn340-local-pack-only-never-a-hosted-secret
+    depends_on: { db: { condition: service_healthy } }
+    restart: unless-stopped
+
+  app:
+    build: { context: ../.., dockerfile: deploy/local_pack/Dockerfile, target: app }
+    image: cn340-app
+    init: true
+    environment:
+      CN340_LOCAL_WORKBENCH: "1"
+      CN340_LOCAL_SUPABASE_URL: http://127.0.0.1:55441
+      SUPABASE_URL: http://127.0.0.1:55441
+      CN340_LOCAL_REST_URL: http://rest:3000
+      CN340_LOCAL_DB_HOSTS: db,rest
+      CN340_LOCAL_JWT_SECRET: *jwt
+      CN340_WORKBENCH_PG_DSN: postgresql://postgres@db:5432/postgres
+      PGPASSWORD: cn340-local-pack
+      CN340_PYTHON: /usr/local/bin/python
+      CN340_SET_PYTHON: /usr/local/bin/python
+      CN340_BIND_HOST: 0.0.0.0
+    ports: ["127.0.0.1:${CN340_HOST_PORT:-7860}:7860"]
+    volumes:
+      - outputs:/app/outputs
+      - data:/app/data
+    depends_on: { db: { condition: service_healthy }, rest: { condition: service_started } }
+    restart: unless-stopped
+
+volumes: { db: {}, outputs: {}, data: {} }

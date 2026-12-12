@@ -7,6 +7,7 @@ import hashlib
 from io import BytesIO
 import json
 import math
+import os
 import subprocess
 from pathlib import Path
 from uuid import uuid4
@@ -111,7 +112,7 @@ def _catch_up_set_history(store, day: date, now: datetime, *, fetcher=None):
     if now.astimezone(THAI) <= final_cutoff:
         return {"status": "NOT_DUE"}
     fetcher = fetcher or (lambda: local_fallback.fetch_set_daily(
-        str(_ROOT / ".venv-collector/bin/python"), through_date=day))
+        os.environ.get("CN340_SET_PYTHON") or str(_ROOT / ".venv-collector/bin/python"), through_date=day))
     try:
         records, errors = fetcher()
     except Exception as error:

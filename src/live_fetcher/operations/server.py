@@ -712,7 +712,8 @@ def main() -> None:
     port = int(os.environ.get("PORT", "7860"))
     if not 1 <= port <= 65535:
         raise SystemExit("PORT must be between 1 and 65535")
-    server = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    # A container must listen on all interfaces; compose publishes it on loopback only.
+    server = ThreadingHTTPServer((os.environ.get("CN340_BIND_HOST", "127.0.0.1"), port), Handler)
     print(f"live_fetcher listening on port {port}")
     server.serve_forever()
 

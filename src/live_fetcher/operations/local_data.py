@@ -21,6 +21,8 @@ from .dispatch import storage as external_storage
 DB = 'cn340-m2-durable-db'
 REST = 'cn340-m2-durable-rest'
 LOCAL_URL = 'http://127.0.0.1:55441'
+# PostgREST behind the prefix proxy; Docker compose points this at its own service.
+REST_URL = os.environ.get('CN340_LOCAL_REST_URL', 'http://127.0.0.1:55440')
 
 
 def docker(*args):
@@ -85,7 +87,7 @@ class PrefixProxy(BaseHTTPRequestHandler):
         body = self.rfile.read(int(self.headers.get('Content-Length', '0'))) if self.command == 'POST' else None
         headers = {key: value for key, value in self.headers.items()
                    if key.lower() in {'authorization', 'apikey', 'accept', 'content-type', 'prefer'}}
-        request = Request('http://127.0.0.1:55440' + self.path[len('/rest/v1'):],
+        request = Request(REST_URL + self.path[len('/rest/v1'):],
                           data=body, headers=headers, method=self.command)
         try:
             try:
@@ -226,6 +228,7 @@ def main(argv=None):
             lifecycle(args.action)
             pipeline.emit({'stage': 'LOCAL_DATABASE', 'status': 'STARTED', 'volume': 'cn340-m2-durable-data'})
         elif args.action == 'serve':
+            pipeline.ensure_isolated_database(REST_URL)
             ThreadingHTTPServer(('127.0.0.1', 55441), PrefixProxy).serve_forever()
         elif args.action == 'status':
             local = local_storage()

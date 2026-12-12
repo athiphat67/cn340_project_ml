@@ -194,7 +194,9 @@ def test_calendar_versions_do_not_reinterpret_legacy():
         round_slots_for_date(DAY, calendar=legacy)
     with pytest.raises(CalendarUnavailable):
         load_calendar(version="unreviewed")
-    for day in (date(2027, 1, 2), date(2027, 1, 4)):
+    assert len(round_slots_for_date(date(2027, 1, 4))) == 8
+    assert not legacy.is_trading_day(date(2027, 2, 22)) and not reviewed.is_trading_day(date(2027, 2, 22))
+    for day in (date(2028, 1, 1), date(2028, 1, 4)):
         with pytest.raises(CalendarUnavailable):
             round_slots_for_date(day)
 
