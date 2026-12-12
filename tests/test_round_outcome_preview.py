@@ -148,3 +148,42 @@ def test_outcome_rpc_readback_reconciles_exact_isolated_candidate():
     assert result[0]['readback'] == 'PASS'
     assert result[0]['status'] == 'recorded'
     assert len(store.saved) == 1
+
+
+def _yahoo(row, **fields):
+    return {**row, 'source': 'yahoo_chart_1m', 'fields': {**row['fields'], **fields}}
+
+
+def _slot(rows, task, round_name):
+    return next(r for r in rows if (r['task'], r['symbol'], r['round']) == (task, 'ADVANC', round_name))
+
+
+def test_morning_uses_yahoo_when_mt5_has_no_bars_that_day():
+    from src.live_fetcher.dashboard.round_evaluation import validate_round_outcome
+    rows = preview_outcomes([_yahoo(bar('10:00', '10:01')), _yahoo(bar('12:29', '12:30'))], [],
+        date(2026, 11, 9), datetime(2026, 11, 9, 17, tzinfo=THAI))
+    for task in ('task2', 'task3'):
+        row = _slot(rows, task, 'morning')
+        assert row['status'] == 'READY' and row['actual_value'] == 101
+        assert row['actual_source'] == 'yahoo_chart_1m'
+        assert 'Yahoo' in row['outcome']['provenance']['finality_basis']
+        assert validate_round_outcome(row['outcome'])[1] is None
+    assert _slot(rows, 'task2', 'morning')['reference_source'] == 'yahoo_chart_1m'
+
+
+def test_morning_never_mixes_yahoo_into_a_day_with_mt5_bars():
+    rows = preview_outcomes([bar('10:00', '10:01'), _yahoo(bar('12:29', '12:30'), close=999.)], [],
+        date(2026, 11, 9), datetime(2026, 11, 9, 17, tzinfo=THAI))
+    assert _slot(rows, 'task3', 'morning')['reason'] == 'actual_not_available'
+
+
+def test_afternoon_reference_uses_first_yahoo_bar_when_mt5_has_none():
+    official = dict(symbol='ADVANC', trade_date='2026-11-09', source='set_web_daily',
+        received_at='2026-11-09T17:00:00+07:00', content_hash='b' * 64, fields={'close': 101.})
+    rows = preview_outcomes([_yahoo(bar('12:29', '12:30')), {**_yahoo(bar('14:00', '14:01')),
+        'received_at': '2026-11-09T14:31:00+07:00'}], [official],
+        date(2026, 11, 9), datetime(2026, 11, 9, 18, tzinfo=THAI))
+    row = _slot(rows, 'task2', 'afternoon')
+    assert row['status'] == 'READY' and row['actual_source'] == 'set_web_daily'
+    assert row['reference_source'] == 'yahoo_chart_1m' and row['reference_value'] == 100.
+    assert row['reference_start'] == '2026-11-09T14:00:00+07:00'

@@ -177,12 +177,22 @@ def _stored_set_history_is_final(store, day: date) -> bool:
     return True
 
 
+def _stored_yahoo_bars(store, day: date, now: datetime):
+    """Stored Yahoo minute bars for one day; preview_outcomes decides whether they may be used."""
+    if not hasattr(store, "read_bars"):
+        return []
+    start = datetime.combine(day, datetime.min.time(), THAI)
+    return store.read_bars(("ADVANC", "KBANK"), "1m", (start, start + timedelta(days=1)), now,
+                           source="yahoo_chart_1m").records
+
+
 def _load_truth(day: date, now: datetime, *, store=None, catch_up=None):
-    """Use persisted local Pi evidence and local official SET daily rows only."""
+    """Use stored minute bars (MT5, plus Yahoo for days MT5 does not cover) and official SET daily rows."""
     store = store or local_data.local_storage()
     bars, d1 = local_fallback.mt5_records_from_storage(store, now=now,
         date_from=day.isoformat(), date_to=day.isoformat())
     derived = local_fallback.derive_mt5_daily(bars, d1)
+    bars = [*bars, *_stored_yahoo_bars(store, day, now)]
     daily = []
     daily_error = None
     for symbol in ("ADVANC", "KBANK"):

@@ -7,11 +7,20 @@ from ..prediction.prediction_schedule import THAI, load_round_policy, round_slot
 from ..dashboard.round_evaluation import build_round_outcome
 
 
-def _latest_bar_revisions(bars, symbol, day):
+MT5_SOURCE = 'pi_securities_mt5'
+YAHOO_SOURCE = 'yahoo_chart_1m'
+
+
+def _day_source(bars, symbol, day):
+    """One source per symbol-day: MT5 when it has real bars that day, otherwise Yahoo."""
+    return MT5_SOURCE if _latest_bar_revisions(bars, symbol, day) else YAHOO_SOURCE
+
+
+def _latest_bar_revisions(bars, symbol, day, source=MT5_SOURCE):
     revisions = {}
     for row in bars:
         if (row['symbol'] != symbol or row['trade_date'] != day.isoformat()
-                or row['source'] != 'pi_securities_mt5' or not row['complete'] or row['is_imputed']):
+                or row['source'] != source or not row['complete'] or row['is_imputed']):
             continue
         event = datetime.fromisoformat(row['event_start']).astimezone(THAI)
         received = datetime.fromisoformat(row['received_at']).astimezone(THAI)
@@ -27,7 +36,10 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
     policy = load_round_policy()
     results = []
     for slot in round_slots_for_date(day, policy=policy):
-        candidates = _latest_bar_revisions(bars, slot.symbol, day)
+        # Yahoo's first afternoon bar is 14:00 and MT5's can be 13:55, so the afternoon reference open
+        # can differ by a tick between sources. Accepted by the data owner on 2026-12-12; the source is
+        # recorded with every outcome.
+        candidates = _latest_bar_revisions(bars, slot.symbol, day, _day_source(bars, slot.symbol, day))
         end = datetime.combine(day, time(12, 30) if slot.round == 'morning' else time(16, 30), tzinfo=THAI)
         result = {'contract_version': slot.contract_version, 'trade_date': slot.trade_date.isoformat(),
                   'task': slot.task, 'symbol': slot.symbol, 'round': slot.round,
@@ -125,7 +137,7 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
         target = policy.target(slot.task, slot.round)
         provenance = {'source': actual['source'], 'received_at': actual['received_at'],
             'content_hash': actual['content_hash'], 'finality': 'final',
-            'finality_basis': ('exact completed Pi MT5 M1 bar at the 12:30 ICT target-session end'
+            'finality_basis': (f"exact completed {'Pi MT5' if actual['source'] == MT5_SOURCE else 'Yahoo'} M1 bar at the 12:30 ICT target-session end"
                                if slot.round == 'morning' else 'official SET daily close'),
             'policy_version': policy.contract_version, 'actual_approved': True,
             'finality_evidence': finality_evidence,

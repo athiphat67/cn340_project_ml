@@ -42,27 +42,40 @@ function scoreCard(title, stats, scores) {
   const small = scores?.metric_status === 'SMALL_SAMPLE'
     ? el('p', { class: 'muted', text: `Only ${size} scored ${size === 1 ? 'result' : 'results'}; too few to judge the model.` })
     : null;
-  return el('section', { class: 'card' }, el('h2', { text: title }), el('div', { class: 'stat-grid' }, ...stats), small);
+  return el('section', { class: 'card' }, el('h2', { text: title }), el('div', { class: 'stat-grid' }, ...stats), small, leftOutNote(scores));
 }
 
 const baselineNote = (comparison) => `${comparison?.name || 'Baseline'}, n = ${comparison?.paired_n ?? 0}`;
 
+// Model and baseline are compared on the same results: those that have a baseline.
+function pairedScores(scores) {
+  const comparison = scores?.comparison;
+  return comparison?.paired_n ? { ...comparison.model, sample_size: comparison.paired_n } : scores;
+}
+
+function leftOutNote(scores) {
+  const missing = (scores?.sample_size ?? 0) - (scores?.comparison?.paired_n ?? 0);
+  return missing > 0 ? el('p', { class: 'muted', text: `${missing} scored results have no baseline and are left out of these figures.` }) : null;
+}
+
 function directionCard(scores) {
   const comparison = scores?.comparison;
-  const n = `n = ${scores?.sample_size ?? 0}`;
+  const model = pairedScores(scores);
+  const n = `n = ${model?.sample_size ?? 0}`;
   return scoreCard('Direction', [
-    stat('Accuracy', percent(scores?.accuracy), n),
+    stat('Accuracy', percent(model?.accuracy), n),
     stat('Baseline accuracy', percent(comparison?.baseline?.accuracy), baselineNote(comparison)),
-    stat('Balanced accuracy', percent(scores?.balanced_accuracy), n),
+    stat('Balanced accuracy', percent(model?.balanced_accuracy), n),
   ], scores);
 }
 
 function priceCard(scores) {
   const comparison = scores?.comparison;
-  const n = `n = ${scores?.sample_size ?? 0}`;
+  const model = pairedScores(scores);
+  const n = `n = ${model?.sample_size ?? 0}`;
   return scoreCard('Close price', [
-    stat('MAE, THB', number(scores?.mae), n),
-    stat('RMSE, THB', number(scores?.rmse), n),
+    stat('MAE, THB', number(model?.mae), n),
+    stat('RMSE, THB', number(model?.rmse), n),
     stat('Baseline MAE', number(comparison?.baseline?.mae), baselineNote(comparison)),
     stat('Baseline RMSE', number(comparison?.baseline?.rmse), baselineNote(comparison)),
   ], scores);
