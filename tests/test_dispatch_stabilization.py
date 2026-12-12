@@ -66,6 +66,30 @@ def test_owner_approved_task2_two_clock_admission_reuses_pinned_calculations(mon
         adapter.predict(prepared, slot)
 
 
+def test_task2_afternoon_replay_uses_the_same_us_sessions_as_the_live_run(monkeypatch):
+    """Replaying a day later must not make a newer US session count as known."""
+    from dataclasses import replace
+    import numpy as np
+    import pandas as pd
+    snap, slot = _snapshot([_record(), *public_references()])
+    adapter = Task2AfternoonAdapter()
+    prepared = adapter.prepare(snap, build_batch_e_registry().resolve(slot, POLICY).release)
+    module, seen = prepared['module'], []
+    days = pd.bdate_range(end=DAY, periods=30)  # the trade date's own US session is still in the future
+    frame = pd.DataFrame({'observed_date': days.strftime('%Y-%m-%d'), 'close': np.linspace(90., 110., len(days)),
+                          'available_at': pd.Timestamp(at('12:00:00'))})
+    real = module.market_features
+    monkeypatch.setattr(module, 'market_features', lambda *a: seen.append(real(*a)[1]) or (np.zeros(12), []))
+    monkeypatch.setattr(module, 'load_model', lambda *a: {'train_end':'2026-10-01','threshold':.5})
+    monkeypatch.setattr(module, 'probability', lambda *a: np.array([.6]))
+    for delay in (0, 1, 5):
+        late = slot.receipt_cutoff_at + __import__('datetime').timedelta(days=delay)
+        rows = frame.assign(available_at=pd.Timestamp(late)) if delay else frame
+        adapter.predict({**prepared, 'markets': {'SP500': rows, 'NASDAQCOM': rows}},
+                        replace(slot, receipt_cutoff_at=late))
+    assert seen[0] == seen[1] == seen[2] and not seen[0][0]['missing']
+
+
 def test_supported_single_slot_selection_and_reporting():
     slot = next(s for s in round_slots_for_date(DAY) if s.task == 'task3' and s.symbol == 'ADVANC' and s.round == 'afternoon')
     reports = []

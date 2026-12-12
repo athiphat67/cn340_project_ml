@@ -11,7 +11,8 @@ cutoff (see ``input_snapshot.build_snapshot``).
 from __future__ import annotations
 
 import argparse
-from datetime import date, datetime, timedelta
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
+from datetime import date, datetime, time, timedelta
 import json
 from pathlib import Path
 import threading
@@ -23,12 +24,17 @@ from ..prediction.prediction_schedule import THAI
 ROOT = Path(__file__).resolve().parents[3]
 CONFIG_PATH = ROOT / "configs/live_market_data.json"
 DEFAULTS = {"interval_seconds": 300, "external_lookback_days": 160, "external_min_interval_seconds": 21600,
+            # Bangkok times just after New York closes and after Tokyo and Hong Kong open (Yahoo lags ~20 min).
+            "external_refresh_times": ["04:30", "07:30", "08:50", "09:10"],
             "bar_symbols": ["ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"]}
 
 XD_RETRY = timedelta(minutes=30)
 
 STATUS: dict[str, Any] = {"state": "IDLE"}
 _lock = threading.Lock()
+_click_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="click-refresh")
+CLICK_TIMEOUT_SECONDS = 25
+CLICK_REUSE_SECONDS = 60
 
 
 def load_settings(path: Path = CONFIG_PATH) -> dict[str, Any]:
@@ -91,6 +97,55 @@ def refresh_settrade(store, symbols: list[str], now: datetime) -> dict[str, Any]
     return {"settrade_status": result.pop("status"), **result}
 
 
+def external_due(now: datetime, settings: dict[str, Any]) -> bool:
+    """Due after the minimum interval, or once a scheduled time has passed since the last refresh."""
+    last = STATUS.get("external_refreshed_at")
+    if last is None:
+        return True
+    last = datetime.fromisoformat(last)
+    if (now - last).total_seconds() >= settings["external_min_interval_seconds"]:
+        return True
+    today = now.astimezone(THAI).date()
+    return any(last < datetime.combine(today, time.fromisoformat(value), tzinfo=THAI) <= now
+               for value in settings["external_refresh_times"])
+
+
+def refresh_yahoo_now(*, store=None, now: datetime | None = None, settings: dict[str, Any] | None = None) -> dict[str, Any]:
+    """Newest Yahoo bars before a Predict click. Never raises and never delays the click beyond the timeout."""
+    from ..prediction.trading_calendar import load_calendar
+
+    now = now or datetime.now(THAI)
+    settings = {**DEFAULTS, **(settings or load_settings())}
+
+    def job():
+        with _lock:  # a background run may be fetching the same bars; wait for it, then reuse its result
+            result = {}
+            last = STATUS.get("bars_refreshed_at")
+            if last and (datetime.now(THAI) - datetime.fromisoformat(last)).total_seconds() < CLICK_REUSE_SECONDS:
+                result["bars_1m"] = {"skipped": "refreshed_recently"}
+            else:
+                result["bars_1m"] = refresh_bars(target, settings["bar_symbols"], now.astimezone(THAI).date())
+                STATUS["bars_refreshed_at"] = datetime.now(THAI).isoformat()
+            if external_due(now, settings):
+                result["external_daily"] = refresh_external(target, now.astimezone(THAI).date(),
+                                                            settings["external_lookback_days"])
+                STATUS["external_refreshed_at"] = datetime.now(THAI).isoformat()
+            return result
+
+    try:
+        if not load_calendar().is_trading_day(now.astimezone(THAI).date()):
+            return {"skipped": "not_a_trading_day"}
+        if store is None:
+            from .local_data import local_storage
+            store = local_storage()
+        target = store
+        return _click_pool.submit(job).result(timeout=CLICK_TIMEOUT_SECONDS)
+    except FutureTimeout:
+        return {"skipped": "still_refreshing"}  # predict with the stored bars; the refresh keeps running
+    except Exception as error:
+        return {"error": f"{type(error).__name__}: {error}"[:300]}
+
+
 def refresh_settrade_now(*, now: datetime | None = None) -> dict[str, Any]:
     """Just-in-time tail refresh before a Predict click; errors are returned, not raised."""
     try:
@@ -133,30 +188,30 @@ def run_once(store=None, *, now: datetime | None = None, settings: dict[str, Any
     if not _lock.acquire(blocking=False):
         return {**STATUS}
     try:
-        settings = settings or load_settings()
+        settings = {**DEFAULTS, **(settings or load_settings())}
         if store is None:
             from .local_data import local_storage
             store = local_storage()
         today = (now or datetime.now(THAI)).astimezone(THAI).date()
         STATUS.update(state="RUNNING", started_at=datetime.now(THAI).isoformat(), parts={})
         last_external = STATUS.get("external_refreshed_at")
-        external_due = (last_external is None or (datetime.now(THAI) - datetime.fromisoformat(last_external))
-                        .total_seconds() >= settings["external_min_interval_seconds"])
+        refresh_overseas = external_due(now or datetime.now(THAI), settings)
         for name, job in (("bars_1m", lambda: refresh_bars(store, settings["bar_symbols"], today)),
                           ("settrade_1m", lambda: refresh_settrade(store, settings["bar_symbols"],
                                                                    now or datetime.now(THAI))),
                           ("external_daily", lambda: refresh_external(store, today, settings["external_lookback_days"])),
                           ("xd_ledger", lambda: refresh_xd_ledger(now or datetime.now(THAI))),
                           ("mt5_history_cache", lambda: warm_mt5_cache(store))):
-            if name == "external_daily" and not external_due:
-                # Daily history changes at most once a day; each refresh appends a new revision.
+            if name == "external_daily" and not refresh_overseas:
+                # Each refresh appends a new revision, so fetch only when new values can exist.
                 STATUS["parts"][name] = {"status": "PASS", "skipped": "refreshed_recently",
                                          "refreshed_at": last_external}
                 continue
             try:
                 STATUS["parts"][name] = {"status": "PASS", **job()}
-                if name == "external_daily":
-                    STATUS["external_refreshed_at"] = datetime.now(THAI).isoformat()
+                if name in ("external_daily", "bars_1m"):
+                    STATUS["external_refreshed_at" if name == "external_daily" else "bars_refreshed_at"] = (
+                        datetime.now(THAI).isoformat())
             except Exception as error:  # one provider failure must not stop the other
                 STATUS["parts"][name] = {"status": "FAILED", "error": f"{type(error).__name__}: {error}"[:400],
                                          "trace": traceback.format_exc(limit=3)[-800:]}

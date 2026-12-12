@@ -3,6 +3,7 @@
     "interval_seconds": 300,
     "external_lookback_days": 160,
     "external_min_interval_seconds": 21600,
+    "external_refresh_times": ["04:30", "07:30", "08:50", "09:10"],
     "bar_symbols": ["ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"]
   },
   "poll_seconds": 180,

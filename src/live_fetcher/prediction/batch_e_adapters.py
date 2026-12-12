@@ -409,9 +409,14 @@ class Task2AfternoonAdapter:
         if own.empty:
             raise SnapshotError("input_coverage_missing:task2_target_before_receipt_cutoff")
         x, mask = module.partial_signals(own)
-        public, _ = module.market_features(prepared["markets"], day,
-            "market_close" if symbol == "ADVANC" else "conservative",
-            pd.Timestamp(context.receipt_cutoff_at), symbol == "KBANK")
+        # The snapshot already admitted these rows. The package also uses this cutoff to decide which
+        # US session counts as known, so a replay run later must not move it past the trade date.
+        clock = min(pd.Timestamp(context.receipt_cutoff_at),
+                    pd.Timestamp(datetime.combine(day.date(), time(23, 59), tzinfo=THAI)))
+        markets = {name: frame.assign(available_at=frame["available_at"].clip(upper=clock))
+                   for name, frame in prepared["markets"].items()}
+        public, _ = module.market_features(markets, day,
+            "market_close" if symbol == "ADVANC" else "conservative", clock, symbol == "KBANK")
         if symbol == "KBANK":
             peer = np.concatenate([module.peer_features(admitted.loc[admitted.symbol.eq(s)]) for s in module.PEERS])
             features = np.r_[peer, public]

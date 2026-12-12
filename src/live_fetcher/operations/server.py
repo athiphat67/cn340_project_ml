@@ -375,15 +375,16 @@ class Application:
             from . import workbench
             try:
                 payload=json.loads(body or b'{}')
-                settrade=None
+                settrade=yahoo=None
                 if os.environ.get('CN340_LOCAL_WORKBENCH')=='1' and payload.get('date')==datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
-                    from .auto_backfill import refresh_settrade_now
+                    from .auto_backfill import refresh_settrade_now,refresh_yahoo_now
+                    yahoo=refresh_yahoo_now()
                     settrade=refresh_settrade_now()  # pull the delayed tail just before reading inputs
                 result=workbench.preview_snapshot(payload.get('date',''),payload.get('round','morning'),
                     payload.get('tasks'),payload.get('symbols'),payload.get('input_policy','ROUND_AS_OF'),
                     mode=payload.get('mode','PREVIEW'),
                     check_only=payload.get('check_only') is True,readiness_id=payload.get('readiness_id'))
-                if settrade is not None: result['settrade_refresh']=settrade
+                if settrade is not None: result['settrade_refresh'],result['yahoo_refresh']=settrade,yahoo
                 if payload.get('auto_select') is True and not result.get('check_only'):
                     try: result['auto_selected']=workbench.auto_select_latest(result['trade_date'],payload.get('round','both'))
                     except Exception as error: result['auto_select_error']=str(error)[:300]
