@@ -248,6 +248,14 @@ def _fetch_page(page, symbol: str, start_date: date, end_date: date,
     # Waiting on the first `table` can therefore time out while the real table is visible.
     visible_tables = page.locator("table:visible")
     visible_tables.first.wait_for(state="visible", timeout=PAGE_TIMEOUT_MS)
+    # A fresh page can show an empty placeholder plus this link. The hydrated
+    # six-month table (and its pagination control) appears only after it is clicked.
+    try:
+        back_to_six_months = page.get_by_text("Back to 6 months", exact=True)
+        if back_to_six_months.count():
+            back_to_six_months.first.click(timeout=PAGE_TIMEOUT_MS)
+    except Exception as error:
+        raise RuntimeError("SET history page could not open the six-month history table") from error
     page_size_control = page.locator(".set-pagination .multiselect:visible").first
     try:
         page_size_control.wait_for(state="visible", timeout=PAGE_TIMEOUT_MS)

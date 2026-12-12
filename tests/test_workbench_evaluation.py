@@ -335,6 +335,7 @@ def test_metrics_use_explicit_deadline_and_current_candidate_and_do_not_count_re
                 'provenance': {'source': 'set_web_daily', 'finality': 'final', 'received_at': '2026-11-10T02:00:00+00:00'}}},
     ]
     def fake_psql(sql):
+        if "from public.workbench_baseline_evidence" in sql: return ''
         if "from public.workbench_evaluations" in sql: return ''
         if "from public.workbench_outcomes" in sql:
             return '\n'.join(json.dumps(row) for row in outcomes)
@@ -446,7 +447,7 @@ def test_metrics_range_api_reads_all_ledgers_with_date_bounds(monkeypatch):
     monkeypatch.setattr(workbench_evaluation.workbench,'_psql',lambda sql: calls.append(sql) or '')
     payload=workbench_evaluation.read(None,'2026-11-09','2026-11-10')
     assert payload['metrics']==[] and payload['metric_coverage']['current_flexible']['target_slots']==0
-    assert len(calls)==4
+    assert len(calls)==5
     assert all("between '2026-11-09' and '2026-11-10'" in sql for sql in calls)
 
 
@@ -466,7 +467,7 @@ def test_all_time_local_metrics_apply_an_inclusive_through_date(monkeypatch):
     monkeypatch.setattr(workbench_evaluation.workbench,'_psql',lambda sql: calls.append(sql) or '')
     payload=workbench_evaluation.read(through_text='2026-11-11')
     assert payload['metrics']==[]
-    assert len(calls)==4
+    assert len(calls)==5
     assert all("<='2026-11-11'" in sql for sql in calls)
 
 

@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="เดโมไล่เส้นทางข้อมูลย้อนหลัง การฝึกโมเดล การรับ input การสร้าง feature การทำนาย การบันทึก และ metric ของ CN340">
+<title>CN340 · Data Pipeline Walkthrough</title>
+<style>
+:root{--ink:#172a3b;--sub:#586878;--muted:#778797;--paper:#f4f2ed;--card:#fffefa;--line:#d9dedf;--navy:#162b3d;--navy2:#213d50;--accent:#db664a;--accent2:#f1c07b;--teal:#23796d;--red:#ae4f49;--blue:#477a9b;--wash:#f7e7e0;--soft:#eaf0ed;--shadow:0 10px 28px #162b3d0e}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif}button,select,input{font:inherit}button{cursor:pointer}.wrap{width:min(1440px,calc(100% - 36px));margin:auto}.hero{background:var(--navy);color:#fff;padding:30px 0 26px}.hero-top{display:flex;justify-content:space-between;gap:20px;align-items:center}.brand{font-size:12px;font-weight:800;letter-spacing:.14em;color:#e9b59f}.hero-tag{font-size:12px;color:#c7d0d7}.hero h1{font-size:clamp(30px,4.7vw,52px);line-height:1.08;max-width:970px;margin:18px 0 10px;letter-spacing:-.035em}.hero p{max-width:900px;color:#d5dee5;margin:0}.hero-note{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:22px}.note{padding:13px 15px;border:1px solid #ffffff30;background:#ffffff0b;border-radius:12px;font-size:13px;color:#e2e9ee}.note strong{display:block;color:#fff;margin-bottom:3px}.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end;margin-top:20px}.control{display:grid;gap:5px;font-size:12px;color:#c8d4dd}.control select{min-width:260px;border-radius:9px;border:1px solid #c4d0d8;background:#fff;color:var(--ink);padding:10px 12px}.trace-pill{align-self:center;border:1px solid #fff4;background:#fff1;border-radius:999px;padding:7px 11px;font-size:12px;color:#f7ddd2}.main{padding-top:22px;padding-bottom:36px}.progress-card,.card{background:var(--card);border:1px solid var(--line);border-radius:15px;box-shadow:var(--shadow)}.progress-card{padding:16px 17px;margin-bottom:15px}.progress-head{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}.progress-head strong{font-size:14px}.progress-count{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}.progress{height:5px;background:#e6e9e7;border-radius:99px;overflow:hidden}.progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .25s}.flow-scroll{overflow:auto;padding:12px 0 2px}.flow{display:grid;grid-template-columns:repeat(12,minmax(142px,1fr));gap:7px;min-width:1100px}.flow button{border:1px solid var(--line);background:#fff;border-radius:10px;text-align:left;padding:10px 11px;min-height:76px;color:var(--ink)}.flow button:hover{border-color:#c68a76}.flow button[aria-current="step"]{border:2px solid var(--accent);background:#fff7f3;padding:9px 10px}.flow button[data-state="done"] .flow-num{color:var(--teal)}.flow-num{display:block;color:var(--muted);font-size:10px;font-weight:800;letter-spacing:.08em}.flow-name{display:block;font-size:12px;line-height:1.25;font-weight:750;margin-top:4px}.flow-phase{display:block;font-size:10px;color:var(--muted);margin-top:4px}.controls-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-top:11px}.controls-row button{border:1px solid var(--line);background:#fff;border-radius:8px;color:var(--ink);padding:8px 12px;font-weight:650;font-size:13px}.controls-row button.primary{background:var(--navy);color:#fff;border-color:var(--navy)}.controls-row button:disabled{opacity:.4;cursor:not-allowed}.hint{font-size:11px;color:var(--muted);margin-left:auto}.layout{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,.8fr);gap:15px;align-items:start}.card{padding:18px;margin-bottom:14px}.stage-kicker{font-size:11px;font-weight:850;letter-spacing:.1em;text-transform:uppercase;color:var(--accent)}.stage-head{display:flex;justify-content:space-between;gap:14px;align-items:start}.stage-head h2{font-size:clamp(22px,3vw,31px);line-height:1.18;margin:6px 0 8px}.phase-tag{white-space:nowrap;background:#f0eee8;border-radius:999px;padding:5px 9px;color:#655e52;font-size:11px;font-weight:700}.stage-summary{color:var(--sub);max-width:850px;margin:0 0 15px}.state-box{border-left:4px solid var(--teal);background:var(--soft);border-radius:0 10px 10px 0;padding:12px 14px;margin:12px 0 15px}.state-box strong{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:#306d63;margin-bottom:3px}.state-box p{margin:0}.two-col{display:grid;grid-template-columns:1fr 1fr;gap:10px}.mini{background:#f8f7f2;border:1px solid #e9e6dd;border-radius:11px;padding:12px}.mini b{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:#697582;margin-bottom:5px}.mini p{margin:0;font-size:13px}.section-title{display:flex;justify-content:space-between;gap:12px;align-items:center;margin:18px 0 9px}.section-title h3{font-size:15px;margin:0}.section-title span{font-size:11px;color:var(--muted)}.chips{display:flex;gap:6px;flex-wrap:wrap}.chip{background:#f1f2ee;border:1px solid #e0e3df;border-radius:999px;padding:4px 8px;font-size:11px;color:#3f505b}.failure{border-left:4px solid var(--accent2);background:#fff5e7;border-radius:0 9px 9px 0;padding:11px 13px;margin-top:14px;font-size:13px}.failure b{display:block;margin-bottom:3px}.code{font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;background:#f3f3ef;border-radius:9px;padding:11px;color:#344958}.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:10px}table{border-collapse:collapse;width:100%;font-size:12px;min-width:640px}th,td{padding:9px 10px;border-bottom:1px solid #e6e9e6;text-align:left;vertical-align:top}th{position:sticky;top:0;background:#eef1ee;color:#52626d;font-size:10px;text-transform:uppercase;letter-spacing:.05em;white-space:nowrap}tr:last-child td{border-bottom:0}td:first-child{font-weight:700;color:#283b49}.side-title{font-size:15px;margin:0 0 10px}.metric-box{background:var(--navy);color:#fff;border-radius:12px;padding:14px 15px}.metric-box small{display:block;color:#becbd3;font-size:10px;text-transform:uppercase;letter-spacing:.07em}.metric-box strong{display:block;font-size:24px;margin:3px 0}.metric-box p{font-size:12px;color:#d6dfe4;margin:0}.key-list{display:grid;gap:7px}.key-row{display:grid;grid-template-columns:112px 1fr;gap:8px;padding:7px 0;border-top:1px solid #e7e8e2;font-size:12px}.key-row b{color:#697783;font-size:11px}.key-row span{overflow-wrap:anywhere}.timeline{display:grid;gap:0}.timeline-event{position:relative;border-left:2px solid #d9dedb;margin-left:5px;padding:0 0 12px 14px;color:#8a969d;font-size:12px}.timeline-event:before{content:"";position:absolute;left:-5px;top:4px;width:8px;height:8px;border-radius:50%;background:#c7ceca}.timeline-event.is-done{border-left-color:#67a096;color:#52656a}.timeline-event.is-done:before{background:var(--teal)}.timeline-event.is-active{color:var(--ink);font-weight:700}.timeline-event.is-active:before{background:var(--accent);box-shadow:0 0 0 3px #f6e0d8}.timeline-event b{display:block;font-size:11px;color:inherit}.source-note{font-size:11px;color:var(--muted);line-height:1.5}.badge{display:inline-flex;gap:5px;align-items:center;border-radius:999px;padding:4px 8px;font-size:10px;font-weight:800;background:#ecefeb;color:#48625a}.badge.warn{background:#fff0d5;color:#86520d}.badge.red{background:#f9e1de;color:#93423b}.freshness{display:grid;gap:9px}.freshness-row{border:1px solid var(--line);border-radius:10px;padding:11px}.freshness-row strong{display:block;font-size:12px}.freshness-row p{margin:3px 0 0;font-size:12px;color:var(--sub)}.freshness-row.collector{border-left:4px solid var(--blue)}.freshness-row.snapshot{border-left:4px solid var(--accent)}.evidence-banner{background:#fff7f3;border:1px solid #f1d4ca;border-radius:12px;padding:12px 14px;margin-bottom:14px}.evidence-banner strong{color:#9b4a38}.evidence-banner p{font-size:12px;margin:4px 0 0;color:#5e5652}.subtle{color:var(--muted)}.filter-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:9px}.filter-row select,.filter-row input{border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 10px;color:var(--ink);font-size:12px}.filter-row input{min-width:200px}.feature-name{font:700 12px ui-monospace,SFMono-Regular,Menlo,monospace;color:#9b4a38}.q-card{background:#f2f2ed;border-radius:11px;padding:12px 14px;margin-top:13px}.q-card strong{font-size:11px;color:#68757c;text-transform:uppercase;letter-spacing:.06em}.q-card p{margin:4px 0 0}.no-data{padding:12px;background:#f5f1e9;border-radius:9px;color:#665b4b;font-size:12px}.footer{padding:3px 0 25px;font-size:11px;color:var(--muted)}a{color:#406d8b}@media(max-width:900px){.layout{grid-template-columns:1fr}.hero-note{grid-template-columns:1fr}.hint{margin-left:0;width:100%}}@media(max-width:560px){.wrap{width:min(100% - 22px,1440px)}.hero{padding-top:22px}.hero-top{align-items:start;flex-direction:column;gap:4px}.control,.control select{width:100%}.controls-row button{flex:1}.card{padding:14px}.two-col{grid-template-columns:1fr}.stage-head{display:block}.phase-tag{display:inline-flex;margin-top:5px}.key-row{grid-template-columns:95px 1fr}}@media print{body{background:#fff}.hero{background:#fff;color:var(--ink);padding:15px 0}.hero p,.hero-tag,.note{color:var(--sub)}.hero-note,.toolbar,.progress-card,.side-panel{display:none!important}.wrap{width:100%}.layout{display:block}.card{box-shadow:none;break-inside:avoid}.table-wrap{overflow:visible}table{min-width:0;font-size:9px}th,td{padding:5px}.footer{display:none}}
+</style>
+</head>
+<body>
+<header class="hero">
+  <div class="wrap">
+    <div class="hero-top"><div class="brand">CN340 · DATA ENGINEERING DEFENSE</div><div class="hero-tag">LOCAL WALKTHROUGH · OFFLINE AFTER BUILD</div></div>
+    <h1>ตามข้อมูลให้ถึงต้นทาง<br>แล้วไล่ต่อจนตอบได้ว่าเกิดอะไรขึ้น</h1>
+    <p>เดินทีละ state ตั้งแต่ historical rows → train → model release → fetch → snapshot/readiness → adapter/features → predict → save/deliver → actual/metrics พร้อมเปิดดู field contract, เวลาที่ใช้ตัดข้อมูล, error branch และไฟล์ source</p>
+    <div class="hero-note">
+      <div class="note"><strong>หลักฐานที่อ่านได้จริง</strong><span id="realEvidenceNote">กำลังอ่านข้อมูลประกอบ</span></div>
+      <div class="note"><strong>โหมดสาธิต</strong>หน้าเว็บนี้เล่น state transition จากข้อมูลที่ฝังไว้ใน bundle ไม่มีการเรียก provider หรือเขียนฐานข้อมูลเมื่อกดปุ่ม</div>
+    </div>
+    <div class="toolbar">
+      <label class="control">เลือกร่องรอยหรือกรณีจำลอง<select id="scenario"></select></label>
+      <span id="tracePill" class="trace-pill">STATIC DEMO</span>
+    </div>
+  </div>
+</header>
+<main class="wrap main">
+  <div class="evidence-banner" id="evidenceBanner"></div>
+  <section class="progress-card" aria-label="ตัวควบคุมการเดิน pipeline">
+    <div class="progress-head"><strong>Pipeline timeline · กด state เพื่อเปิดรายละเอียด หรือเดินตามลำดับ</strong><span id="progressCount" class="progress-count"></span></div>
+    <div class="progress"><i id="progressFill"></i></div>
+    <div class="flow-scroll"><nav id="flow" class="flow" aria-label="สถานะทั้งหมดของ pipeline"></nav></div>
+    <div class="controls-row">
+      <button id="reset" type="button">เริ่มใหม่</button>
+      <button id="back" type="button">← ก่อนหน้า</button>
+      <button id="play" type="button">▶ เล่นต่อเนื่อง</button>
+      <button id="showPredict" type="button" title="ไปยัง state ที่แสดงผล attempt ซึ่งฝังอยู่ใน demo">เปิด state Predict / output</button>
+      <button id="next" type="button" class="primary">ถัดไป: state ถัดไป →</button>
+      <span class="hint">คีย์บอร์ด: ← / → เปลี่ยน state · space เล่น/หยุด</span>
+    </div>
+  </section>
+
+  <div class="layout">
+    <section>
+      <article id="stage" class="card" aria-live="polite"></article>
+      <article id="fieldPanel" class="card"></article>
+      <article id="scenarioRows" class="card"></article>
+    </section>
+    <aside class="side-panel">
+      <article class="card">
+        <h2 class="side-title">สถานะของ sample</h2>
+        <div id="evidence"></div>
+      </article>
+      <article class="card">
+        <h2 class="side-title">เส้นเวลา run นี้</h2>
+        <div id="timeline" class="timeline"></div>
+        <p class="source-note">State ที่ยังมาไม่ถึงจะแสดงเป็นขั้นถัดไป; สถานะจริงของ attempt จะแสดงตาม record ที่ฝังใน bundle</p>
+      </article>
+      <article class="card">
+        <h2 class="side-title">อ่าน freshness ให้ถูกคำถาม</h2>
+        <div id="freshness" class="freshness"></div>
+      </article>
+      <article class="card">
+        <h2 class="side-title">คำตอบสั้นที่ควรพูด</h2>
+        <div id="answer" class="q-card"></div>
+      </article>
+    </aside>
+  </div>
+</main>
+<footer class="wrap footer">สร้างจาก config, source code และ local readback ที่ระบุในหน้า · ตรวจ release/time contract ของวันสอบก่อนอ้างเป็นสถานะปัจจุบัน · กด Print เพื่อพิมพ์ state ที่เปิดอยู่</footer>
+<script>
+const DATA = /* WALKTHROUGH_DATA */ null;
+const $ = function(id){ return document.getElementById(id); };
+let active = 0;
+let selected = 0;
+let timer = null;
+let featureRound = "";
+let featureTask = "";
+const esc = function(value){
+  return String(value === null || value === undefined ? "" : value).replace(/[&<>"']/g,function(c){
+    return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];
+  });
+};
+const trace = function(){ return DATA.actual_trace || {}; };
+const attempt = function(){ return trace().attempt || null; };
+const currentScenario = function(){ return DATA.scenarios[selected]; };
+const step = function(){ return DATA.steps[active]; };
+const stateFor = function(s,st){ return (s.state && s.state[st.id]) || "ยังไม่มี state note สำหรับสถานการณ์นี้"; };
+function compact(value){
+  if(value === null || value === undefined || value === "") return "—";
+  if(Array.isArray(value)) return value.join(", ");
+  if(typeof value === "object") return JSON.stringify(value);
+  return String(value);
+}
+function keyTable(items){
+  return "<div class='key-list'>" + items.map(function(item){
+    return "<div class='key-row'><b>" + esc(item[0]) + "</b><span>" + esc(compact(item[1])) + "</span></div>";
+  }).join("") + "</div>";
+}
+function table(headers, rows){
+  if(!rows || rows.length === 0) return "<div class='no-data'>ยังไม่มี field ที่บันทึกไว้สำหรับ state นี้</div>";
+  return "<div class='table-wrap'><table><thead><tr>" +
+    headers.map(function(h){return "<th>" + esc(h) + "</th>";}).join("") +
+    "</tr></thead><tbody>" +
+    rows.map(function(row){return "<tr>" + row.map(function(c){return "<td>" + esc(compact(c)) + "</td>";}).join("") + "</tr>";}).join("") +
+    "</tbody></table></div>";
+}
+function recordFields(group){
+  return DATA.field_guides[group] || [];
+}
+function guideRows(group){
+  return recordFields(group).map(function(x){ return [x.field,x.source,x.type,x.meaning]; });
+}
+function actualInputRows(){
+  const a = attempt();
+  if(!a) return [];
+  return (a.required_inputs || []).map(function(x){
+    return [x.kind,x.source,(x.symbols || []).join(", "),x.interval,(x.fields || []).join(", "),
+      JSON.stringify(x.units || []),x.optional ? "optional" : "required",x.min_records,x.lookback_days,
+      (x.qualities || []).join(", "),(x.price_bases || []).join(", ")];
+  });
+}
+function actualDiagnosticRows(){
+  const a = attempt();
+  if(!a) return [];
+  return (a.input_diagnostics || []).map(function(x){
+    return [x.kind,x.source,x.symbol,x.interval,(x.fields || []).join(", "),x.status,
+      x.observed_records,x.degraded_records,x.imputed_records,x.latest_event,x.latest_receipt,
+      x.missing_records_to_minimum,x.source_accepted,x.freshness_reason];
+  });
+}
+function featureRows(taskName,roundName){
+  const rows = taskName === "task2" ? DATA.task2_registry[roundName] :
+    DATA.feature_registry.filter(function(x){return x.round === roundName;});
+  return rows.map(function(x){
+    return [x.name,x.formula,x.source,x.available,x.models.join(", "),x.illustration];
+  });
+}
+function renderFieldPanel(){
+  const st = step();
+  const isLocal = currentScenario().id === "local";
+  let body = "";
+  let title = "Field contract ของ stage นี้";
+  let note = "";
+  if(st.fields.indexOf("actual_") === 0 && !isLocal){
+    const s = currentScenario();
+    title = "Input/output ของ scenario branch";
+    body = table(s.rows && s.rows[0] ? s.rows[0] : ["field","value","meaning"],
+      s.rows && s.rows.length ? s.rows.slice(1) : []);
+    note = "branch นี้เป็นตัวอย่างเชิงพฤติกรรม; ไม่มีการอ่าน actual attempt หรือเรียก backend.";
+  }else if(st.fields === "actual_requirements"){
+    title = "InputRequirement ที่อ่านได้จาก attempt";
+    body = table(["kind","source","symbol(s)","interval","fields","units","required?","min rows","lookback d","quality","price basis"],actualInputRows());
+    note = "คอลัมน์เหล่านี้คือข้อกำหนดของ release ใน attempt นี้; field values ของ raw rows ไม่ได้ถูกฝังใน trace.";
+  }else if(st.fields === "actual_diagnostics"){
+    title = "Input diagnostics ต่อ source";
+    body = table(["kind","source","symbol","interval","fields","status","rows","degraded","imputed","latest event","latest receipt","missing to min","accepted","freshness reason"],actualDiagnosticRows());
+    note = "ตัวอย่างจริงช่วยแยก status ต่อ source; input DEGRADED ไม่ได้แปลว่า inference ต้อง fail เสมอ.";
+  }else if(st.fields === "feature_registry"){
+    const slot = trace().slot || {};
+    const taskName = featureTask || (String(slot.task || "task3").toLowerCase());
+    const roundName = featureRound || slot.round || "morning";
+    const taskLabel = taskName === "task2" ? "Task 2" : "Task 3";
+    title = "Feature / input registry · " + taskLabel + " " + (roundName === "morning" ? "Morning" : "Afternoon");
+    const taskOptions = "<option value='task2'>Task 2</option><option value='task3'>Task 3</option>";
+    const roundOptions = taskName === "task2"
+      ? "<option value='morning'>Morning · 7 registry entries</option><option value='afternoon'>Afternoon · 43 registry entries</option>"
+      : "<option value='morning'>Morning · HuberLite · 14 fields</option><option value='afternoon'>Afternoon · HGB · 24 fields</option>";
+    const headers = taskName === "task2"
+      ? ["input / feature block","สูตรหรือวิธีสร้าง","source","cutoff / eligibility","model / cohort","evidence"]
+      : ["feature","สูตรที่ใช้","source","known / eligible time","model","ตัวอย่างคำนวณ (สมมติ)"];
+    body = "<div class='filter-row'><label>งาน <select id='featureTask'>" + taskOptions + "</select></label><label>รอบ <select id='featureRound'>" + roundOptions + "</select></label><input id='featureSearch' type='search' placeholder='ค้นชื่อ feature / source'></div>" +
+      "<div id='featureTable'>" + table(headers,featureRows(taskName,roundName)) + "</div>";
+    if(taskName === "task2"){
+      const profile = DATA.task2_profile[roundName];
+      const count = DATA.task2_registry[roundName].length;
+      body += "<div class='q-card'><strong>Task 2 model / adapter contract</strong><p><b>Model:</b> " + esc(profile.models) +
+        "</p><p><b>Threshold:</b> " + esc(profile.thresholds) + "</p><p><b>Input:</b> " + esc(profile.input) +
+        "</p><p><b>Transform:</b> " + esc(profile.transform) + "</p><p><b>Fallback / missing:</b> " + esc(profile.fallback) + "</p>" +
+        (profile.source_note ? "<p>" + esc(profile.source_note) + "</p>" : "") + "</div>";
+      note = "Task 2 แสดง field-level contract จาก adapter/model source จำนวน " + count + " registry entries; ตัวเลขนี้ไม่ใช่ความกว้างของ tensor และไม่ใช่ค่าจาก attempt จริง.";
+    }else{
+      const fallback = DATA.fallback_registry[roundName];
+      body += "<div class='q-card'><strong>Task 3 fallback contract</strong><p><b>" + esc(fallback.primary) +
+        "</b> → " + esc(fallback.fallback) + " เมื่อ " + esc(fallback.when) +
+        ". Columns: " + esc(fallback.features) + ". Output: " + esc(fallback.prediction) + "</p>" +
+        (fallback.peer_am_formula ? "<p>" + esc(fallback.peer_am_formula) + "</p>" : "") + "</div>";
+      note = "สูตรอ้างอิง release v9.2/v9; ตัวอย่างคำนวณเป็น fixture สมมติ ไม่ใช่ค่าจาก attempt. Runtime ปัจจุบันรับ daily OHLCV จาก mt5_1m_derived_ohlcv และ XD จาก local_xd_evidence; ห้ามเรียก derived source นี้ว่า official daily. Numeric feature vector ของ attempt จริงไม่ได้ถูก persist.";
+    }
+  }else if(st.fields === "clock_rules"){
+    const c = DATA.runtime_contract;
+    const s = currentScenario();
+    const slot = s.id === "local" ? (trace().slot || {}) : {};
+    const a = s.id === "local" ? (attempt() || {}) : {};
+    const r = c.rounds[(slot.round || "morning")];
+    const rows = [
+      ["Collector health threshold",c.collector_freshness.max_yahoo_lag_seconds + " วินาที","health status ของ feed; ดู DELAYED/STALE"],
+      ["Preparation",r.preparation,"เวลาเตรียมงาน"],
+      ["Event cutoff",slot.event_cutoff_at || r.event_cutoff,"ตัดตามเวลาของข้อมูลในตลาด"],
+      ["Receipt cutoff",slot.receipt_cutoff_at || r.receipt_cutoff,"ตัดตามเวลาที่ระบบรับ/ingest"],
+      ["Snapshot as-of",a.input_event_cutoff_at || "ไม่มี attempt","เวลาที่ใช้สร้าง snapshot ของ run"],
+      ["Inference start",slot.inference_start_at || r.inference_start,"ตาม contract ของ slot"],
+      ["Deadline",slot.deadline_at || r.deadline,"deadline exclusive ตาม contract"],
+      ["Observed status","freshness=" + (a.freshness || "—") + " · quality=" + (a.input_quality || "—"),"อ่านเป็นคนละมิติ"],
+      ["Scenario state",stateFor(s,step()),"รายละเอียดที่กรณีนี้แสดง"]
+    ];
+    body = table(["นาฬิกา / field","ค่า","ความหมาย"],rows);
+    note = c.important;
+  }else if(st.fields === "training_row"){
+    const profile = DATA.training_profile;
+    body = table(["field","source","type","หน้าที่"],guideRows(st.fields)) +
+      "<div class='q-card'><strong>Training snapshot ของ release ที่เลือก</strong>" +
+      keyTable([
+        ["model",profile.model],
+        ["train_end / fitted_at",profile.train_end + " / " + profile.fitted_at],
+        ["training window",profile.training_window],
+        ["primary feature order",profile.primary_features],
+        ["target",profile.target],
+        ["preprocessing",profile.transforms],
+        ["inverse transform",profile.inverse]
+      ]) + "</div>";
+    note = "ค่า fit state ถูกเรียนจาก training window แล้วเก็บใน bundle; runtime นำค่าเดิมมาใช้.";
+  }else if(st.fields === "release"){
+    const profile = DATA.training_profile;
+    const a = isLocal ? (attempt() || {}) : {};
+    const model = a.model || {};
+    body = table(["field","source","type","หน้าที่"],guideRows(st.fields)) +
+      "<div class='q-card'><strong>Release ที่เลือกใน trace</strong>" +
+      keyTable([
+        ["release_id",a.release_id || profile.release_id],
+        ["actual_model",model.actual_model || profile.model],
+        ["training end / fitted at",profile.train_end + " / " + profile.fitted_at],
+        ["primary features",profile.primary_features],
+        ["training artifact",model.model_file || "bundle/models.joblib"],
+        ["SHA-256",model.model_file_sha256 || "ยังไม่มีใน trace"]
+      ]) + "</div>";
+    note = "ไม่รวม weights ใน static bundle; ใช้ release/hash เพื่อชี้ว่า model file ใดถูกโหลด.";
+  }else if(st.fields === "actual_output"){
+    const a = attempt() || {};
+    const m = a.model || {};
+    const o = a.output || {};
+    const b = m.baseline || {};
+    const inputPath = m.input_path || {};
+    const equityBars = ((inputPath.equity || {}).bars || {});
+    const external = inputPath.external_daily || {};
+    const externalSummary = Object.keys(external).map(function(symbol){
+      const item = external[symbol] || {};
+      return symbol + ": " + item.state + (item.received_at ? " @ " + item.received_at : "");
+    }).join("; ");
+    body = table(["field","value ที่บันทึก","ความหมาย"],[
+      ["execution_mode",a.execution_mode,"LOCAL_PREVIEW / replay / mode ที่บันทึก"],
+      ["inference",a.inference,"สถานะของ model call"],
+      ["actual_model",m.actual_model,"estimator ที่รันจริง"],
+      ["release_id",a.release_id || m.release_id,"model bundle version"],
+      ["target M1 history",equityBars.records,"จำนวน bar records ที่อ้างใน model metadata"],
+      ["target source / quality",(equityBars.sources || []).join(", ") + " / " + (equityBars.qualities || []).join(", "),"provenance และ quality ของ target history"],
+      ["same-day external",externalSummary,"สถานะ/receipt ของตลาดที่เข้าฟีเจอร์"],
+      ["XD / S50",(inputPath.xd || {}).state + " / " + (inputPath.s50 || {}).state,"evidence state และ dependency ของ release"],
+      ["anchor",b.anchor,"จุดอ้างอิงของ Task 3 morning"],
+      ["baseline",b.value,"ราคาไม่เปลี่ยนจาก anchor"],
+      ["predicted_close",o.predicted_close,"ราคาทำนายหลัง inverse transform/tick rounding"],
+      ["input_warning",o.input_warning || a.warning,"warning ที่ผูกกับ attempt"],
+      ["snapshot_id",a.snapshot_id,"hash ของ selected snapshot"],
+      ["model_file_sha256",m.model_file_sha256,"hash ของน้ำหนักที่บันทึก"]
+    ]);
+    note = "หากมีเพียง tick-rounded prediction จะย้อนหา yhat หรือ feature vector ที่แน่นอนไม่ได้.";
+  }else if(st.fields === "actual_persist"){
+    const a = attempt() || {};
+    const sl = trace().slot || {};
+    body = table(["field","value","ความหมาย"],[
+      ["data_scope",trace().data_scope,"local_workbench_experimental"],
+      ["run_id",a.run_id,"การประมวลผลชุดหนึ่ง"],
+      ["attempt_id",a.attempt_id,"ผลของ task × symbol × round"],
+      ["attempt status",a.status,"สถานะการบันทึก attempt"],
+      ["persistence_status",sl.persistence_status,"หลักฐาน local save/readback"],
+      ["result_status",sl.result_status,"classification ของ output ตาม local policy"],
+      ["evaluation_eligibility",sl.evaluation_eligibility,"local experimental only"],
+      ["selection","ไม่ได้ capture ใน bundle","attempt ไม่เท่ากับ candidate ที่ถูกเลือก; หน้านี้ไม่ได้ตรวจ selection endpoint"],
+      ["delivery / sync","ไม่ได้ capture ใน bundle","หน้านี้ไม่ได้ตรวจ delivery receipt หรือ hosted sync endpoint"]
+    ]);
+    note = trace().evidence_note || "";
+  }else if(st.fields === "actual_metrics"){
+    const sl = trace().slot || {};
+    body = table(["field","value","การตีความ"],[
+      ["target_definition_id",sl.target_definition_id,"target ที่ actual ต้องตรง"],
+      ["actual","ไม่ได้ capture ใน bundle","trace นี้ไม่ได้รวม actual source/finality record"],
+      ["candidate selection","ไม่ได้ capture ใน bundle","metrics ต้องอิง selected candidate; trace นี้ไม่ได้รวม selection record"],
+      ["N","ไม่ได้คำนวณ","bundle ไม่ได้ดึง evaluation pairing มาตรวจ"],
+      ["metric status","ไม่ได้คำนวณใน bundle","อย่าอนุมานว่า backend ไม่มี evaluation"],
+      ["next event","รับ actual → validate → join → resolve evaluation","ทำหลัง target event จบ"]
+    ]);
+    note = "bundle นี้ไม่ได้ capture actual และ selected-candidate records จึงไม่คำนวณ accuracy / MAE / RMSE; ข้อความนี้ไม่ยืนยันว่า workbench ไม่มี records เหล่านั้น.";
+  }else{
+    body = table(["field","source","type","หน้าที่"],guideRows(st.fields));
+    note = "field guide นี้อธิบาย schema/วิธีอ่าน; ตัวเลขจากกรณีจำลองติดป้ายว่าเป็นตัวอย่าง.";
+  }
+  $("fieldPanel").innerHTML = "<div class='section-title'><h3>" + esc(title) + "</h3><span>" +
+    esc(st.fields === "feature_registry" ? "คลิก/ค้นหาเพื่อไล่ทีละคอลัมน์" : "input → check → output") +
+    "</span></div>" + body + (note ? "<p class='source-note'>" + esc(note) + "</p>" : "");
+  const roundSelect = $("featureRound");
+  if(roundSelect){
+    roundSelect.value = featureRound || ((trace().slot || {}).round) || "morning";
+    roundSelect.onchange = function(){featureRound = roundSelect.value;renderFieldPanel();};
+    const taskSelect = $("featureTask");
+    taskSelect.value = featureTask || (String((trace().slot || {}).task || "task3").toLowerCase());
+    taskSelect.onchange = function(){featureTask = taskSelect.value;featureRound = "morning";renderFieldPanel();};
+    const search = $("featureSearch");
+    search.oninput = function(){
+      const term = search.value.toLowerCase();
+      const currentTask = taskSelect.value;
+      const sourceRows = currentTask === "task2" ? DATA.task2_registry[roundSelect.value] :
+        DATA.feature_registry.filter(function(x){return x.round === roundSelect.value;});
+      const filtered = sourceRows.filter(function(x){
+        return (x.name + " " + x.formula + " " + x.source).toLowerCase().includes(term);
+      });
+      const headers = currentTask === "task2"
+        ? ["input / feature block","สูตรหรือวิธีสร้าง","source","cutoff / eligibility","model / cohort","evidence"]
+        : ["feature","สูตรที่ใช้","source","known / eligible time","model","ตัวอย่างคำนวณ (สมมติ)"];
+      $("featureTable").innerHTML = table(headers,filtered.map(function(x){
+        return [x.name,x.formula,x.source,x.available,x.models.join(", "),x.illustration];
+      }));
+    };
+  }
+}
+function render(){
+  const s = currentScenario();
+  const st = step();
+  const a = attempt();
+  const isLocal = s.id === "local";
+  $("scenario").innerHTML = DATA.scenarios.map(function(x,i){
+    return "<option value='" + i + "'>" + esc(x.name) + "</option>";
+  }).join("");
+  $("scenario").value = String(selected);
+  $("realEvidenceNote").textContent = trace().attempt
+    ? "มี local PREVIEW ที่บันทึกแล้ว: " + ((trace().slot || {}).trade_date || "") + " · " +
+      ((trace().slot || {}).symbol || "") + " · output และ diagnostics ฝังเป็น read-only snapshot"
+    : "ยังไม่มี saved attempt ใน snapshot; ปุ่มเล่นใช้กรณีจำลองที่ฝังไว้";
+  $("tracePill").textContent = s.id === "local" ? "LOCAL PREVIEW · STATIC READBACK" : "SCENARIO SIMULATION · STATIC";
+  $("evidenceBanner").innerHTML = "<strong>" + esc(s.badge) + "</strong><p>" + esc(s.caveat) + "</p>";
+  $("flow").innerHTML = DATA.steps.map(function(x,i){
+    const done = i < active;
+    return "<button type='button' data-i='" + i + "' data-state='" + (done ? "done" : "upcoming") +
+      "' aria-current='" + (i === active ? "step" : "false") + "'><span class='flow-num'>" +
+      String(i+1).padStart(2,"0") + " · " + esc(x.phase) + "</span><span class='flow-name'>" +
+      esc(x.name) + "</span><span class='flow-phase'>" + esc(x.subtitle) + "</span></button>";
+  }).join("");
+  $("flow").querySelectorAll("button").forEach(function(b){
+    b.onclick = function(){stopPlay();active = Number(b.dataset.i);render();};
+  });
+  $("progressCount").textContent = "STATE " + String(active+1).padStart(2,"0") + " / " + DATA.steps.length;
+  $("progressFill").style.width = ((active+1) / DATA.steps.length * 100) + "%";
+  $("back").disabled = active === 0;
+  $("next").disabled = active === DATA.steps.length - 1;
+  $("stage").innerHTML =
+    "<div class='stage-head'><div><div class='stage-kicker'>" + esc(st.phase) + " · " +
+    String(active+1).padStart(2,"0") + "</div><h2>" + esc(st.name) + "</h2></div><span class='phase-tag'>" +
+    esc(st.subtitle) + "</span></div><p class='stage-summary'>" + esc(st.summary) + "</p>" +
+    "<div class='state-box'><strong>สถานะใน scenario นี้</strong><p>" + esc(stateFor(s,st)) + "</p></div>" +
+    "<div class='two-col'><div class='mini'><b>รับเข้า</b><p>" + esc(st.input) + "</p></div>" +
+    "<div class='mini'><b>ผ่าน check แล้วส่งออก</b><p>" + esc(st.output) + "</p></div></div>" +
+    "<div class='section-title'><h3>Gate ที่ต้องตอบให้ได้</h3><span>" + esc(st.owner) + "</span></div>" +
+    "<div class='chips'>" + st.checks.map(function(x){return "<span class='chip'>" + esc(x) + "</span>";}).join("") + "</div>" +
+    "<div class='failure'><b>ถ้าไม่ผ่าน state นี้</b>" + esc(st.failure) + "</div>" +
+    "<div class='section-title'><h3>เปิด source ตามจุดนี้</h3><span>source of truth</span></div><div class='code'>" +
+    esc(st.code) + "</div>";
+  renderFieldPanel();
+  const slot = trace().slot || {};
+  const model = a && a.model ? a.model : {};
+  const baseline = model.baseline || {};
+  const output = a && a.output ? a.output : {};
+  let scenarioTableRows = s.rows && s.rows.length ? s.rows.slice(1) : [];
+  if(isLocal && a){
+    const localRead = a.local_input_read || {};
+    scenarioTableRows = [
+      ["captured at",trace().captured_at,"เวลาที่ bundle อ่าน local API แบบ GET"],
+      ["snapshot_id",a.snapshot_id,"hash ของ snapshot ที่ใช้กับ attempt"],
+      ["snapshot records",a.records,"จำนวน records ใน snapshot ที่ attempt เก็บ"],
+      ["local M1 / D1 read",localRead.m1_rows + " / " + localRead.d1_rows,"จำนวนที่อ่านจาก local history ระหว่าง run"],
+      ["readiness / quality",a.readiness + " / " + a.input_quality,"diagnostics ของ inference attempt"],
+      ["prediction / baseline",output.predicted_close + " / " + baseline.value + " THB","ค่าที่บันทึกหลัง adapter/model"],
+      ["actual / metric","ไม่ได้ capture / ไม่คำนวณ","bundle นี้ไม่รวม actual, selection หรือ evaluation readback"]
+    ];
+  }
+  $("scenarioRows").innerHTML = "<div class='section-title'><h3>ข้อมูลประกอบของ scenario</h3><span>" +
+    esc(isLocal ? "local readback + field evidence" : s.badge) + "</span></div>" +
+    table(s.rows && s.rows[0] ? s.rows[0] : ["field","value","meaning"],scenarioTableRows);
+  $("evidence").innerHTML = isLocal && a ? (
+    "<div class='metric-box'><small>บันทึกใน local attempt · output</small><strong>" +
+    esc(output.predicted_close !== undefined ? output.predicted_close + " THB" :
+      output.prediction_label || "มี attempt") + "</strong><p>baseline " +
+    esc(baseline.value !== undefined ? baseline.value + " THB" : "—") +
+    " · model " + esc(model.actual_model || "—") + "</p></div>" +
+    keyTable([
+      ["Date / slot",slot.trade_date + " · " + slot.symbol + " · " + slot.task + " · " + slot.round],
+      ["Readiness",slot.readiness_state + " / input " + (a.input_quality || "—")],
+      ["Freshness",a.freshness || "—"],
+      ["Inference / save",(a.inference || "—") + " / " + (slot.persistence_status || "—")],
+      ["Release",a.release_id || model.release_id || "—"],
+      ["Snapshot ID",a.snapshot_id || "—"],
+      ["Verified live",a.verified_live_eligible],
+      ["Evaluation",slot.evaluation_eligibility]
+    ]) +
+    "<p class='source-note'>Attempt " + esc(a.attempt_id || "—") + " · captured " +
+    esc(trace().captured_at || "—") + "</p>"
+  ) : "<div class='metric-box'><small>scenario state · ไม่มี backend call</small><strong>" +
+      esc(isLocal ? "ยังไม่มี saved attempt" : s.badge) + "</strong><p>" +
+      esc(isLocal ? "capture-local ใช้ GET เท่านั้น และไม่สั่ง fetch/predict" : s.summary) +
+      "</p></div><p class='source-note'>สถานะและตัวเลขของ scenario จำลองเป็นภาพอธิบาย ส่วน local evidence แสดงเมื่อเลือกแถว PREVIEW</p>";
+  $("timeline").innerHTML = DATA.steps.map(function(x,i){
+    const klass = i < active ? "is-done" : i === active ? "is-active" : "";
+    return "<div class='timeline-event " + klass + "'><b>" + esc(String(i+1).padStart(2,"0") + " · " + x.name) +
+      "</b><span>" + esc(stateFor(s,x)) + "</span></div>";
+  }).join("");
+  const c = DATA.runtime_contract;
+  const lag = c.collector_freshness.max_yahoo_lag_seconds;
+  const morning = c.rounds.morning;
+  const afternoon = c.rounds.afternoon;
+  $("freshness").innerHTML =
+    "<div class='freshness-row collector'><strong>1 · Collector health · " + lag + " วินาที</strong><p>" +
+    esc(c.collector_freshness.description) + " ดู status ของ feed ระหว่างตลาดเปิด</p></div>" +
+    "<div class='freshness-row snapshot'><strong>2 · Model snapshot cutoff แยกตามรอบ</strong><p>เช้า: event " +
+    esc(morning.event_cutoff) + "; receipt " + esc(morning.receipt_cutoff) +
+    ". บ่าย: event " + esc(afternoon.event_cutoff) + "; receipt " +
+    esc(afternoon.receipt_cutoff) + ".</p></div>" +
+    (currentScenario().id === "local" && a ? "<p class='source-note'>Sample ที่เลือก: snapshot " +
+      esc(a.freshness) + "; input quality " + esc(a.input_quality) +
+      ". สถานะสองตัวนี้วัดคนละมิติ.</p>" : "") +
+    "<p class='source-note'>" + esc(c.important) + "</p>";
+  const answerMap = {
+    history:"ผมเก็บ raw input และ provenance ก่อนสร้าง dataset เพื่อให้ rebuild ได้และรู้ว่าแต่ละแถวมาจากไหน",
+    normalize:"ผมแยกเวลา event, received และ ingested พร้อม revision/quality; การ normalize ไม่ได้ทำให้ข้อมูลกลายเป็น official โดยอัตโนมัติ",
+    dataset:"ผมตัดข้อมูลตามเวลาที่รู้ได้ก่อนสร้าง X แล้วสร้าง target แยกจาก X ด้วย target contract เดียวกัน",
+    training:"ผมแบ่งตามเวลาและ fit preprocessing จาก train เท่านั้น; validation ใช้เลือก ส่วน test กันไว้รายงาน",
+    release:"runtime โหลด release ที่ pin task/symbol/round และใช้ feature order กับ preprocessing ที่ฝึกมาแล้ว",
+    fetch:"ผมแสดง status แยก source และตรวจ readback; fetch สำเร็จยังไม่เท่ากับ input ผ่าน model",
+    cutoff:"ผมเทียบ event, received และ ingested กับ cutoff แยกกัน; bar เก่าหรือ receipt หลัง boundary อาจถูกปฏิเสธ",
+    readiness:"GOOD/DEGRADED/BLOCKED เป็น diagnostics; readiness ไม่ได้รัน inference และไม่รับรองความแม่นยำ",
+    features:"adapter ใช้ feature builder ที่ตรงกับ release; สำหรับ attempt นี้ผมแสดงสูตรจริง เพราะไม่ได้ persist numeric feature vector",
+    inference:"ผมแสดง actual model, output unit, anchor และ baseline; tick-rounded output ใช้ย้อนหา feature vector ไม่ได้",
+    persist:"attempt, candidate, delivery และ sync เป็น event แยกกัน; แสดงเฉพาะขั้นที่มี readback evidence",
+    metrics:"ต้องมี actual และ selected candidate ที่จับคู่ตาม target; ถ้า capture นี้ไม่มี evaluation evidence ให้บอกว่าไม่คำนวณและระบุเหตุผล อย่าเดา N"
+  };
+  $("answer").innerHTML = "<strong>ถ้าถูกถามเรื่อง " + esc(st.name) + "</strong><p>" +
+    esc(answerMap[st.id] || "") + "</p>";
+}
+function stopPlay(){
+  if(timer !== null){clearInterval(timer);timer = null;}
+  $("play").textContent = "▶ เล่นต่อเนื่อง";
+}
+function advance(){
+  if(active >= DATA.steps.length - 1){stopPlay();return;}
+  active += 1;render();
+  if(active >= DATA.steps.length - 1) stopPlay();
+}
+$("scenario").onchange = function(e){stopPlay();selected = Number(e.target.value);active = 0;featureTask = "";featureRound = "";render();};
+$("back").onclick = function(){stopPlay();if(active>0){active-=1;render();}};
+$("next").onclick = function(){stopPlay();advance();};
+$("showPredict").onclick = function(){
+  stopPlay();
+  active = DATA.steps.findIndex(function(x){return x.id === "inference";});
+  if(active < 0) active = DATA.steps.length - 1;
+  render();
+};
+$("reset").onclick = function(){stopPlay();active=0;render();};
+$("play").onclick = function(){
+  if(timer !== null){stopPlay();return;}
+  if(active >= DATA.steps.length-1) active=0;
+  timer = setInterval(advance,2500);
+  $("play").textContent = "Ⅱ หยุด";
+  render();
+};
+document.addEventListener("keydown",function(e){
+  if(["INPUT","SELECT","TEXTAREA"].includes(document.activeElement.tagName)) return;
+  if(e.code === "Space" && document.activeElement.tagName === "BUTTON") return;
+  if(e.key === "ArrowRight"){stopPlay();advance();}
+  if(e.key === "ArrowLeft"){stopPlay();if(active>0){active-=1;render();}}
+  if(e.code === "Space"){e.preventDefault();$("play").click();}
+});
+render();
+</script>
+</body>
+</html>

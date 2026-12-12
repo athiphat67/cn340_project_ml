@@ -43,19 +43,13 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
         if slot.round == 'morning':
             actual = next((r for r in candidates if datetime.fromisoformat(r['event_end']) == end
                            and datetime.fromisoformat(r['received_at']) > end), None)
-            verified = next((r for r in d1_crosschecked_daily if r['symbol'] == slot.symbol
-                             and r['trade_date'] == day.isoformat()
-                             and r['source'] == 'mt5_1m_derived'), None)
-            finality_at = datetime.combine(day, time(16, 40), tzinfo=THAI)
-            verified_event_end = (datetime.fromisoformat(verified['event_end']).astimezone(THAI)
-                                  if verified and verified.get('event_end') else None)
-            verified_receipt = (datetime.fromisoformat(verified['received_at']).astimezone(THAI)
-                                if verified and verified.get('received_at') else None)
-            preliminary = bool(actual is not None and (verified_event_end is None or verified_event_end < end
-                or verified_receipt is None or verified_receipt <= finality_at or now <= finality_at))
-            if not preliminary and actual is not None:
-                finality_evidence = {'source': verified['source'], 'received_at': verified['received_at'],
-                                     'content_hash': verified['content_hash'], 'event_end': verified['event_end']}
+            if actual is not None:
+                # This target is the observed morning close itself. A later daily
+                # aggregate is useful corroboration, but must not gate whether the
+                # exact, completed target-session bar can be scored.
+                finality_evidence = {'source': actual['source'], 'received_at': actual['received_at'],
+                    'content_hash': actual['content_hash'], 'event_end': actual['event_end'],
+                    'finality_basis': 'exact completed M1 bar at the 12:30 ICT target-session end'}
         else:
             actuals = [r for r in daily if r['symbol'] == slot.symbol and r['trade_date'] == day.isoformat()
                        and r['source'] == 'set_web_daily'
@@ -131,7 +125,7 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
         target = policy.target(slot.task, slot.round)
         provenance = {'source': actual['source'], 'received_at': actual['received_at'],
             'content_hash': actual['content_hash'], 'finality': 'final',
-            'finality_basis': ('Pi MT5 M1/D1 OHLCV parity verified after 16:40 ICT'
+            'finality_basis': ('exact completed Pi MT5 M1 bar at the 12:30 ICT target-session end'
                                if slot.round == 'morning' else 'official SET daily close'),
             'policy_version': policy.contract_version, 'actual_approved': True,
             'finality_evidence': finality_evidence,

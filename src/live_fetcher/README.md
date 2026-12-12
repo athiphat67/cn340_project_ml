@@ -231,6 +231,32 @@ Playwright dependency is required. Applying migration 009 and running the
 command with `--apply` writes to Supabase; that step requires separate approval.
 Keep the dashboard behind access protection before serving the stored history.
 
+### Retrospective Task 3 baseline anchors
+
+The local Metrics evaluator can compare historical selected predictions with a
+no-change baseline after prediction logs exist. Morning uses the previous SET
+session close; Afternoon uses the observed Pi M1 close from the bar ending at
+12:30 ICT. The backfill keeps the source event time and actual receipt time,
+labels reconstructed anchors `RECONSTRUCTED_RETROSPECTIVE`, and never reads
+actual outcomes while deriving them:
+
+```bash
+.venv-collector/bin/python -m src.live_fetcher.operations.backfill_task3_baselines \
+  --from-date YYYY-MM-DD --through-date YYYY-MM-DD
+```
+
+This previews by default. Add `--apply` to append baseline evidence and any
+missing prior-session SET close to the isolated loopback workbench database.
+The Metrics page then pairs model and baseline errors on the same selected
+samples and shows how many anchors were reconstructed. Retrospective anchors
+do not prove that a prediction or its source data was available on time. The
+Local-First sync envelope carries the append-only baseline-evidence revisions
+beside runs, attempts, candidate events, actual revisions, and bounded market
+bars; it does not dump the local PostgreSQL database or transmit credentials.
+Hosted migration 024 exposes evidence from the newest envelope per target date
+through the protected review RPC, and the review evaluator uses the latest
+baseline revision for each selected Task 3 attempt.
+
 The GitHub Actions workflow `Refresh SET daily history` runs Monday through
 Friday at 07:17 Asia/Bangkok and refreshes only `daily_market_history` from the
 visible SET pages. It does not append `daily_outcomes`. The schedule runs only

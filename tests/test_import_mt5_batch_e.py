@@ -11,7 +11,7 @@ def write_mt5(path: Path, lines):
     path.write_text('\t'.join(HEADERS) + '\n' + '\n'.join(lines) + '\n')
 
 
-def test_fills_only_bounded_gaps_within_session_and_preserves_observations(tmp_path):
+def test_forward_fills_gaps_and_session_tail_without_changing_observations(tmp_path):
     path = tmp_path / 'ADVANC_M1_test_data.csv'
     def bar(t, close):
         return f'2026.11.06\t{t}\t{close}\t{close}\t{close}\t{close}\t1\t5\t1'
@@ -22,7 +22,7 @@ def test_fills_only_bounded_gaps_within_session_and_preserves_observations(tmp_p
     filled=fill_bounded(rows)
     times={r['timestamp'][11:16] for r in filled}
     assert '10:01' in times and '14:02' in times
-    assert '09:56' not in times and '14:00' not in times and '14:04' not in times
+    assert '09:56' not in times and '14:00' not in times and '14:04' in times and '16:29' in times
     row=next(r for r in filled if r['timestamp'][11:16]=='10:01')
     assert row['open']==row['high']==row['low']==row['close']=='101'
     assert row['volume']==row['tick_volume']=='0' and row['is_imputed']

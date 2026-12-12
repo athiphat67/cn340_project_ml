@@ -158,6 +158,25 @@ def _catch_up_set_history(store, day: date, now: datetime, *, fetcher=None):
     return {"status": "READBACK_VERIFIED", "rows": len(fetched)}
 
 
+def _stored_set_history_is_final(store, day: date) -> bool:
+    """Use already-imported official closes before starting another browser fetch."""
+    for symbol in ("ADVANC", "KBANK"):
+        rows = store.daily_market_rows(symbol, day.isoformat(), day.isoformat(), limit=1)
+        if len(rows) != 1:
+            return False
+        row = rows[0]
+        try:
+            received = datetime.fromisoformat(row["retrieved_at"].replace("Z", "+00:00"))
+            close = float(row["close"])
+        except (KeyError, TypeError, ValueError):
+            return False
+        if (row.get("source") != "set_web_daily" or row.get("price_basis") != "as_published"
+                or len(row.get("raw_sha256") or "") != 64 or not math.isfinite(close) or close <= 0
+                or received.astimezone(THAI).date() <= day):
+            return False
+    return True
+
+
 def _load_truth(day: date, now: datetime, *, store=None, catch_up=None):
     """Use persisted local Pi evidence and local official SET daily rows only."""
     store = store or local_data.local_storage()
@@ -274,8 +293,11 @@ def resolve(day_text: str, round_name: str = "both", *, refresh_bars=False):
         except (OSError, ValueError, subprocess.TimeoutExpired) as error:
             bar_refresh = {"status": "FETCH_FAILED", "reason": type(error).__name__}
     store = local_data.local_storage()
-    catch_up = (_catch_up_set_history(store, day, now)
-                if round_name in {"afternoon", "both"} else {"status": "NOT_REQUESTED"})
+    if round_name in {"afternoon", "both"} and _stored_set_history_is_final(store, day):
+        catch_up = {"status": "READBACK_VERIFIED", "rows": 2, "source": "stored_set_daily_history"}
+    else:
+        catch_up = (_catch_up_set_history(store, day, now)
+                    if round_name in {"afternoon", "both"} else {"status": "NOT_REQUESTED"})
     outcomes = _load_truth(day, now, store=store, catch_up=catch_up)
     if round_name != "both":
         outcomes = [row for row in outcomes if row["round"] == round_name]
@@ -644,19 +666,37 @@ def _cohort_metrics(day, attempt_rows, selection_rows, outcome_rows):
 def summarize_payload(payload: dict):
     """Calculate Local-First review metrics from an immutable sync payload."""
     runs = {row["run_id"]: row for row in payload.get("runs", [])}
+    latest_baseline = {}
+    for evidence in payload.get("baseline_evidence", []):
+        if not isinstance(evidence, dict) or not evidence.get("attempt_id"):
+            continue
+        try:
+            revision = int(evidence.get("revision_no", 0))
+        except (TypeError, ValueError):
+            continue
+        rank = (revision, str(evidence.get("created_at") or ""))
+        previous = latest_baseline.get(evidence["attempt_id"])
+        if previous is None or rank > previous[0]:
+            latest_baseline[evidence["attempt_id"]] = (rank, evidence)
     attempts = []
     for row in payload.get("attempts", []):
         run = runs.get(row.get("run_id"), {})
-        attempts.append({**row, "run_mode": run.get("mode"), "run_created_at": run.get("created_at")})
+        evidence_entry = latest_baseline.get(row.get("attempt_id"))
+        result = row.get("result")
+        if evidence_entry and (row.get("slot") or {}).get("task") == "task3":
+            result = {**(result if isinstance(result, dict) else {}),
+                "retrospective_baseline": evidence_entry[1]}
+        attempts.append({**row, "result": result,
+            "run_mode": run.get("mode"), "run_created_at": run.get("created_at")})
     metrics, coverage = _cohort_metrics(None, attempts,
         payload.get("selection_events", []), payload.get("outcomes", []))
     return {"metrics": metrics, "coverage": coverage,
         "dashboard": _dashboard_summary(attempts, payload.get("selection_events", []), payload.get("outcomes", []))}
 
 
-def _baseline_value(result, task, round_name):
+def _baseline_info(result, task, round_name):
     if task == "task2":
-        return "Not Up"
+        return {"value": "Not Up", "status": "CAPTURED", "anchor_source": "fixed baseline"}
     output = result.get("output") or {}
     metadata = result.get("model_metadata") or output.get("model_metadata") or {}
     baseline = metadata.get("baseline") or {}
@@ -666,8 +706,36 @@ def _baseline_value(result, task, round_name):
             and baseline.get("snapshot_id") == result.get("snapshot_id")
             and result.get("snapshot_id") and not isinstance(value, bool)
             and isinstance(value, (int, float)) and math.isfinite(value) and value > 0):
-        return value
-    return None
+        return {"value": value, "status": "CAPTURED", "anchor_source": "prediction metadata",
+            "anchor_event_at": baseline.get("event_cutoff_at"),
+            "anchor_received_at": baseline.get("receipt_cutoff_at"),
+            "baseline_id": baseline.get("definition")}
+    reconstructed = result.get("retrospective_baseline") or {}
+    reconstructed_value = reconstructed.get("baseline_value")
+    if (reconstructed.get("baseline_id") == "no_change_tick_v1"
+            and reconstructed.get("round") == round_name
+            and reconstructed.get("evidence_status") == "RECONSTRUCTED_RETROSPECTIVE"
+            and not isinstance(reconstructed_value, bool)
+            and isinstance(reconstructed_value, (int, float))
+            and math.isfinite(reconstructed_value) and reconstructed_value > 0):
+        return {"value": float(reconstructed_value), "status": "RECONSTRUCTED_RETROSPECTIVE",
+            "anchor_source": reconstructed.get("anchor_source"),
+            "anchor_event_at": reconstructed.get("anchor_event_at"),
+            "anchor_event_time_rule": reconstructed.get("anchor_event_time_rule"),
+            "anchor_received_at": reconstructed.get("source_received_at"),
+            "baseline_id": reconstructed.get("baseline_id"),
+            "baseline_reason": reconstructed.get("reason"),
+            "source_hash": reconstructed.get("source_hash")}
+    if reconstructed.get("evidence_status") == "UNAVAILABLE":
+        return {"value": None, "status": "UNAVAILABLE",
+            "baseline_reason": reconstructed.get("reason"),
+            "anchor_source": reconstructed.get("anchor_source"),
+            "baseline_id": reconstructed.get("baseline_id")}
+    return {"value": None, "status": None}
+
+
+def _baseline_value(result, task, round_name):
+    return _baseline_info(result, task, round_name).get("value")
 
 
 def _dashboard_totals(rows):
@@ -706,6 +774,15 @@ def _dashboard_totals(rows):
         comparison = {"name": "Always Not Up" if task == "task2" else "No-change · SET tick",
             "paired_n": len(paired), "unavailable_n": len(samples)-len(paired),
             "model": paired_model, "baseline": baseline}
+        if task == "task3":
+            comparison["captured_n"] = sum(row.get("baseline_status") == "CAPTURED" for row in paired)
+            comparison["reconstructed_n"] = sum(
+                row.get("baseline_status") == "RECONSTRUCTED_RETROSPECTIVE" for row in paired)
+            reasons = defaultdict(int)
+            for row in samples:
+                if row["baseline"] is None:
+                    reasons[row.get("baseline_reason") or "anchor_evidence_missing"] += 1
+            comparison["unavailable_reasons"] = dict(reasons)
         if task == "task2":
             comparison["accuracy_delta_pp"] = (100 * (paired_model["accuracy"]-baseline["accuracy"]) if paired else None)
         else:
@@ -762,13 +839,20 @@ def _dashboard_summary(attempt_rows, selection_rows, outcome_rows):
                   "awaiting_actual" if not actual_valid else "scored")
         model, _, path, profile = _input_profile(result)
         raw_prediction = (result.get("output") or {}).get("label" if task == "task2" else "predicted_close")
+        baseline_info = _baseline_info(result, task, round_name)
         row = {"trade_date": day, "round": round_name, "task": task, "symbol": symbol,
             "status": status, "reason": (None if status == "scored" else
                 "prediction_release_or_snapshot_missing" if status == "incomplete_prediction" else
                 "candidate_not_selected" if status == "unselected" else
                 (outcomes[identity][0].get("reason") if outcomes[identity] else None) or "actual_not_available"),
             "prediction": prediction if valid else raw_prediction, "actual": actual,
-            "baseline": _baseline_value(result, task, round_name),
+            "baseline": baseline_info["value"], "baseline_status": baseline_info.get("status"),
+            "baseline_source": baseline_info.get("anchor_source"),
+            "baseline_event_at": baseline_info.get("anchor_event_at"),
+            "baseline_event_time_rule": baseline_info.get("anchor_event_time_rule"),
+            "baseline_received_at": baseline_info.get("anchor_received_at"),
+            "baseline_hash": baseline_info.get("source_hash"),
+            "baseline_reason": baseline_info.get("baseline_reason"),
             "probability_up": (result.get("output") or {}).get("probability_up"),
             "actual_source": selected_actual[0][0] if selected_actual else None,
             "actual_finality": selected_actual[0][1] if selected_actual else None,
@@ -826,7 +910,9 @@ def metrics_xlsx(dashboard: dict) -> bytes:
         "Candidate output time", "Recorded at", "Reason", "Model", "Input path", "Attempt ID",
         "Release ID", "Snapshot ID", "Actual SHA-256", "Reference SHA-256", "Daily Task 2 accuracy",
         "Daily Task 2 balanced accuracy", "Daily Task 3 MAE (THB)", "Daily Task 3 RMSE (THB)",
-        "Daily Task 3 MSE improvement (%)"]
+        "Daily Task 3 MSE improvement (%)", "Baseline evidence status", "Baseline source",
+        "Anchor event time", "Anchor event rule", "Anchor received at", "Baseline source SHA-256",
+        "Baseline note"]
     daily.append(daily_headers)
     daily_totals = {day: _dashboard_totals([row for row in rows if row.get("trade_date") == day])
                     for day in {row.get("trade_date") for row in rows}}
@@ -857,13 +943,17 @@ def metrics_xlsx(dashboard: dict) -> bytes:
             daily_totals[row.get("trade_date")]["task2"].get("balanced_accuracy"),
             daily_totals[row.get("trade_date")]["task3"].get("mae"),
             daily_totals[row.get("trade_date")]["task3"].get("rmse"),
-            daily_totals[row.get("trade_date")]["task3"]["comparison"].get("mse_improvement_pct")])
+            daily_totals[row.get("trade_date")]["task3"]["comparison"].get("mse_improvement_pct"),
+            row.get("baseline_status"), row.get("baseline_source"), row.get("baseline_event_at"),
+            row.get("baseline_event_time_rule"), row.get("baseline_received_at"), row.get("baseline_hash"),
+            row.get("baseline_reason")])
 
     cumulative = workbook.create_sheet("Cumulative")
     summary_headers = ["Scope", "Symbol", "Session", "Task", "N included in metric", "N selected", "N waiting actual",
         "N incomplete evidence", "N replay included", "Accuracy", "Balanced accuracy", "Precision (Up)",
         "Recall (Up)", "F1 (Up)", "MAE (THB)", "RMSE (THB)", "MSE improvement vs baseline (%)",
-        "Baseline accuracy", "Baseline MAE (THB)", "Baseline RMSE (THB)", "Paired N"]
+        "Baseline accuracy", "Baseline MAE (THB)", "Baseline RMSE (THB)", "Paired N",
+        "Captured anchor N", "Retrospective anchor N", "Unpaired N"]
     cumulative.append(summary_headers)
     group_specs = [("Overall", None, None)]
     group_specs.extend(("Symbol", symbol, None) for symbol in ("ADVANC", "KBANK"))
@@ -885,7 +975,8 @@ def metrics_xlsx(dashboard: dict) -> bytes:
                 metric.get("accuracy"), metric.get("balanced_accuracy"), metric.get("precision_up"),
                 metric.get("recall_up"), metric.get("f1_up"), metric.get("mae"), metric.get("rmse"),
                 comparison.get("mse_improvement_pct"), baseline.get("accuracy"), baseline.get("mae"),
-                baseline.get("rmse"), comparison.get("paired_n", 0)])
+                baseline.get("rmse"), comparison.get("paired_n", 0), comparison.get("captured_n", 0),
+                comparison.get("reconstructed_n", 0), comparison.get("unavailable_n", 0)])
 
     for sheet in (daily, cumulative):
         sheet.freeze_panes = "A2"
@@ -967,6 +1058,23 @@ def read(day_text: str | None = None, from_text: str | None = None, to_text: str
     attempt_sql = ("select json_build_object('attempt_id',a.attempt_id,'run_id',a.run_id,'slot',a.slot,'status',a.status,'result',a.result,'attempt_saved_at',a.created_at,'run_mode',r.mode,'run_created_at',r.created_at) "
         "from public.workbench_attempts a join public.workbench_runs r on r.run_id=a.run_id " + attempt_filter + " order by a.created_at desc")
     attempt_rows = [json.loads(line) for line in workbench._psql(attempt_sql).splitlines() if line]
+    baseline_sql = ("select json_build_object('baseline_evidence_id',baseline_evidence_id,'attempt_id',attempt_id,"
+        "'contract_version',contract_version,'trade_date',trade_date,'round',round,'task',task,'symbol',symbol,"
+        "'baseline_id',baseline_id,'baseline_version',baseline_version,'revision_no',revision_no,"
+        "'baseline_value',baseline_value,'evidence_status',evidence_status,'derivation_version',derivation_version,"
+        "'anchor_source',anchor_source,'source_record_id',source_record_id,'source_hash',source_hash,"
+        "'anchor_trade_date',anchor_trade_date,'anchor_event_at',anchor_event_at,"
+        "'anchor_event_time_rule',anchor_event_time_rule,'source_received_at',source_received_at,"
+        "'reason',reason,'details',details,'created_at',created_at) "
+        "from public.workbench_baseline_evidence" + row_filter + " order by attempt_id,revision_no desc,created_at desc")
+    baseline_rows = [json.loads(line) for line in workbench._psql(baseline_sql).splitlines() if line]
+    latest_baseline_by_attempt = {}
+    for item in baseline_rows:
+        latest_baseline_by_attempt.setdefault(item["attempt_id"], item)
+    for attempt in attempt_rows:
+        sidecar = latest_baseline_by_attempt.get(attempt["attempt_id"])
+        if sidecar and attempt.get("slot", {}).get("task") == "task3":
+            (attempt.get("result") or {})["retrospective_baseline"] = sidecar
     selection_filter = row_filter
     selection_sql = ("select json_build_object('selection_event_id',selection_event_id,'trade_date',trade_date,'round',round,'task',task,'symbol',symbol,'revision_no',revision_no,'attempt_id',attempt_id,'selected_at',selected_at,'recorded_at',coalesce(recorded_at,selected_at),'candidate_at',candidate_at,'candidate_time_source',candidate_time_source) "
         "from public.workbench_candidate_selection_events " + selection_filter + " order by trade_date,round,task,symbol,revision_no")

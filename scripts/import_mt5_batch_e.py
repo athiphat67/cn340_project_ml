@@ -114,14 +114,33 @@ def fill_bounded(rows: list[dict]) -> list[dict]:
     filled = []
     for group in groups.values():
         group.sort(key=lambda r: r['timestamp'])
+        day = datetime.fromisoformat(group[0]['timestamp']).date()
+        session_end = datetime.combine(day, time(12, 30) if group[0]['session'] == 'morning'
+                                       else time(16, 30), tzinfo=THAI)
+        last_complete = None
         for previous, following in zip(group, group[1:]):
-            if not previous['is_complete']: continue
+            if not previous['is_complete']:
+                continue
+            last_complete = previous
             origin = datetime.fromisoformat(previous['timestamp'])
             next_time = datetime.fromisoformat(following['timestamp'])
             current = origin + timedelta(minutes=1)
             while current < next_time:
                 close = previous['close']
                 filled.append({**previous, 'timestamp': current.isoformat(),
+                    'bar_end': (current+timedelta(minutes=1)).isoformat(),
+                    'open': close, 'high': close, 'low': close, 'close': close,
+                    'volume': '0', 'tick_volume': '0', 'spread': '0', 'is_imputed': True,
+                    'origin_timestamp': origin.isoformat()})
+                current += timedelta(minutes=1)
+        if group[-1]['is_complete']:
+            last_complete = group[-1]
+        if last_complete:
+            origin = datetime.fromisoformat(last_complete['timestamp'])
+            current = origin + timedelta(minutes=1)
+            while current < session_end:
+                close = last_complete['close']
+                filled.append({**last_complete, 'timestamp': current.isoformat(),
                     'bar_end': (current+timedelta(minutes=1)).isoformat(),
                     'open': close, 'high': close, 'low': close, 'close': close,
                     'volume': '0', 'tick_volume': '0', 'spread': '0', 'is_imputed': True,
@@ -163,7 +182,7 @@ def prepare(files: dict[str, Path], output_root: Path, raw_root: Path, *, observ
         'raw_files': {s:{'name':p.name,'sha256':hashes[s]} for s,p in files.items()},
         'bars_sha256': sha(combined), 'rows': len(observed)+len(filled), 'observed':len(observed), 'imputed':len(filled),
         'counts':{s:{k:counts[(s,k)] for k in ('observed','imputed')} for s in SYMBOLS},
-        'policy':'fill only bounded gaps within 10:00-12:30 or 14:00-16:30 using last observed close; volume 0; no M30 fill',
+        'policy':'forward-fill gaps and trailing minutes after the first complete observed bar within 10:00-12:30 or 14:00-16:30; volume 0; no leading or M30 fill',
         'last_export_bar':'marked incomplete; export finalization time is unverified',
         'availability':'received_at is preparation time, not historical availability',
         'futures_contract':'S50F27; front-month equivalence and required 16:15/16:45 alignment unverified'}

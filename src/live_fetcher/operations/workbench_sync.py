@@ -43,6 +43,25 @@ def _canonical(value):
     return json.dumps(value, separators=(",", ":"), sort_keys=True, allow_nan=False)
 
 
+def _local_baseline_evidence(start: str, through: str) -> list[dict]:
+    """Return append-only retrospective anchors as a separate sync payload section."""
+    if workbench._psql("select to_regclass('public.workbench_baseline_evidence')") in {"", "null"}:
+        return []
+    raw = workbench._psql(
+        "select json_build_object('baseline_evidence_id',baseline_evidence_id,'attempt_id',attempt_id,"
+        "'contract_version',contract_version,'trade_date',trade_date,'round',round,'task',task,'symbol',symbol,"
+        "'baseline_id',baseline_id,'baseline_version',baseline_version,'revision_no',revision_no,"
+        "'baseline_value',baseline_value,'evidence_status',evidence_status,'derivation_version',derivation_version,"
+        "'anchor_source',anchor_source,'source_record_id',source_record_id,'source_hash',source_hash,"
+        "'anchor_trade_date',anchor_trade_date,'anchor_event_at',anchor_event_at,"
+        "'anchor_event_time_rule',anchor_event_time_rule,'source_received_at',source_received_at,"
+        "'model_event_cutoff_at',model_event_cutoff_at,'model_receipt_cutoff_at',model_receipt_cutoff_at,"
+        "'reason',reason,'details',details,'created_at',created_at) "
+        f"from public.workbench_baseline_evidence where trade_date between '{start}' and '{through}' "
+        "order by trade_date,round,symbol,attempt_id,revision_no,created_at")
+    return [json.loads(line) for line in raw.splitlines() if line]
+
+
 def _hosted_storage():
     url=os.environ.get("CN340_HOSTED_SUPABASE_URL","")
     key=os.environ.get("CN340_HOSTED_SUPABASE_SERVICE_ROLE_KEY","")
@@ -94,6 +113,7 @@ def prepare(day):
     if not raw:
         raise RuntimeError("local sync snapshot is empty")
     payload = json.loads(raw)
+    payload["baseline_evidence"] = _local_baseline_evidence(day, day)
     if not payload["runs"]:
         raise ValueError("no local prediction runs for this date")
     modes = {run["mode"] for run in payload["runs"]}
@@ -145,6 +165,7 @@ def prepare_review_range(from_day: str, through_day: str):
     if not raw:
         raise RuntimeError("local review snapshot read failed")
     payload = json.loads(raw)
+    payload["baseline_evidence"] = _local_baseline_evidence(from_day, through_day)
     # Reuse the exact Local evaluator and formulas; this is a pure projection.
     from . import workbench_evaluation
     dashboard = workbench_evaluation.summarize_payload(payload)

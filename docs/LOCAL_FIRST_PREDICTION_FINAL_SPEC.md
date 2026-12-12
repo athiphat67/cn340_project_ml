@@ -5,6 +5,13 @@
 
 วันที่: 10 พฤศจิกายน 2026 · ทุกเวลาที่แสดงแก่ผู้ใช้เป็น Asia/Bangkok (ICT)
 
+Policy amendment วันที่ 13 พฤศจิกายน 2026 (ทีมอนุมัติ): อนุญาตการประเมิน baseline ย้อนหลัง
+เมื่อสร้างและตรวจหลักฐาน point-in-time แยกจาก prediction เดิมตามข้อ 7.4
+
+Policy amendment วันที่ 14 พฤศจิกายน 2026 (ผู้ใช้อนุมัติ): evaluator ย้อนหลังใช้ราคาที่ตรงกับ
+จุดเวลาใน SET session ได้ แม้ดึงราคานั้นเข้าระบบหลังวันทำนาย โดยเก็บเวลา receipt จริงและติดป้าย
+`retrospective`; กติกานี้ใช้กับการวัดผลเท่านั้น ไม่เปลี่ยน cutoff หรือข้อมูลที่โมเดลใช้ทำนาย
+
 สถานะ: **Local Fetch → Predict → Save → Candidate ทำงานในเครื่อง / S50 ไม่จำเป็นสำหรับ active bundle / XD scoped acceptance ปิดสำหรับช่วงโปรเจกต์ 9–13 พ.ย. ตามหลักฐานที่รับจริง**
 
 เอกสารนี้เป็นข้อกำหนดรวมสำหรับงาน Local-First รอบถัดไป ครอบคลุม Task 2/3, ADVANC/KBANK และรอบ Morning/Afternoon ใช้ข้อตกลงใน session นี้เป็นฐาน ไม่เปิดคำถาม policy เดิมซ้ำ สิ่งที่เป็นข้อเสนอทางเทคนิคระบุไว้ชัด และต้องตรวจ implementation กับหลักฐานจริงก่อนประกาศว่างานเสร็จ
@@ -283,7 +290,10 @@ target_trade_date, target_round, requested_as_of, inference_started_at, inferenc
 
 เปิด backend แล้วตรวจวันเป้าหมายที่มี prediction/candidate แต่ยังไม่มี actual ทั้งรอบเช้า/บ่าย ตามเก็บแบบ bounded และ retry ได้ ต้องมีวันที่ยังขาดให้ติดตามต่อ ไม่จำกัดเงียบ ๆ แค่สิบวันแล้วทำวันเก่าหาย หาก offline ให้ใช้ข้อมูลเดิมและแสดงสิ่งที่ยังรอ ไม่ทำ startup fetch แบบ synchronous จนปุ่ม Predict ใช้ไม่ได้
 
-Morning ใช้ observed M1 open/close ตาม target และ source ที่อนุมัติ ผลเบื้องต้นเกิดได้หลังจบภาคเช้า Current resolver มี finality gate M1/D1 parity หลัง 16:40 ให้คงประวัติ/เหตุผลนี้ไว้ และแยก provisional จนหลักฐาน final ผ่าน ไม่ปลอมว่า final ก่อนเวลาโดยแก้ชื่อ status
+Morning ใช้ observed M1 open/close ตาม target และ source ที่อนุมัติ เมื่อแท่ง target ปิดตรง 12:30,
+เป็นแท่ง complete/non-imputed และได้รับหลัง event end แล้ว actual ของ morning session ถือเป็น final
+โดยไม่ต้องรอ D1 parity หลัง 16:40; D1 parity เก็บเป็นหลักฐานเสริมได้ แต่ไม่ block metric ของแท่ง
+target โดยตรง เวลา event และ actual ยังคงเป็นเวลาของ session จริง
 
 Afternoon ใช้ close จากแท่ง Pi MT5 M1 ที่เริ่ม 16:35 และจบ 16:36 ICT เป็น provisional ได้เมื่อแท่ง complete, ไม่ imputed และรับเข้าระบบหลังแท่งปิด โดยเก็บ source, receipt, hash และเวลาแท่งไว้ ไม่รอ D1 parity สำหรับ fallback นี้ หากยังไม่มีแท่ง 16:35 ให้คง pending ไม่แทนด้วยแท่งใกล้เคียง เมื่อ visible SET historical-trading มี official close ของวันและ symbol แล้ว ให้ใช้ SET เป็น final โดย append outcome/evaluation revision ใหม่ ไม่เขียนทับ provisional เดิม; ค่า final ต้องรวม closing auction ตาม source contract
 
@@ -321,9 +331,11 @@ Official actual ใหม่ไม่แก้ MT5 actual เก่าทับ 
   anchor inputs, snapshot ID and event/receipt cutoffs in `model_metadata.baseline`.
   An unverified morning XD assumption does not publish a verified baseline.
 - Historical predictions/actuals remain immutable. If an old output has no captured
-  baseline anchor, model scores remain available where otherwise eligible, but its
-  baseline comparison is unavailable. Missing release/snapshot evidence remains a
-  separate incomplete-prediction status; no identifiers are invented.
+  baseline anchor, model scores remain available where otherwise eligible. Its baseline
+  comparison may use a separately appended `RECONSTRUCTED_RETROSPECTIVE` baseline evidence
+  record only as permitted in Section 7.4; otherwise it stays unavailable. Missing
+  release/snapshot evidence remains a separate incomplete-prediction status; no
+  identifiers are invented.
 - Team-approved replay rows with an actual but missing release/snapshot are included
   in the main descriptive Task 2/3 metrics and N. They remain counted as incomplete
   evidence, are labeled in the KPI, and are excluded from verified-evidence counts.
@@ -350,6 +362,50 @@ Official actual ใหม่ไม่แก้ MT5 actual เก่าทับ 
   and balanced accuracy, price MAE/RMSE and paired baseline availability. Stock/session
   comparison, daily drill-down, expandable statistics/evidence and unresolved items
   reuse the current dashboard. Timing/contract diagnostics and legacy remain folded.
+
+### 7.4 Retrospective baseline reconstruction — policy amendments, 13–14 Nov
+
+Retrospective measurement is allowed to improve historical coverage, but it must remain
+visibly separate from the prediction and actual records made at the time. It does not turn
+a reconstructed anchor into contemporaneously captured evidence or prove live delivery.
+
+- Baselines use additive definitions identified by `baseline_id` and `baseline_version`.
+  Task 3 `no_change_tick_v1` uses `to_tick(C_prev - D)` for morning and `to_tick(P)` for
+  afternoon. A retrospective evaluation chooses the price at the named market-session
+  point: prior SET daily close at 16:30 ICT for morning, and the observed Pi M1 close of
+  the bar ending at 12:30 ICT for afternoon. Apply the registered SET tick rule. This
+  market-event timestamp is the anchor; a later database receipt does not make it a
+  future bar or a model input.
+- A baseline row has one status: `CAPTURED` (saved with the prediction),
+  `RECONSTRUCTED_RETROSPECTIVE` (recovered later from the matching session event), or
+  `UNAVAILABLE` (the matching event price is absent or conflicting). Record slot identity,
+  baseline definition/version, value, derivation version, source record ID/hash, event
+  time or session rule, source receipt time, any original prediction cutoffs that exist,
+  tick rule, creation time, and a reason. Store rows in the append-only baseline-evidence
+  ledger; never amend a prediction or outcome.
+- The evaluator may use a later-received historical bar when its event time exactly
+  matches the defined session anchor. Preserve the real `received_at`; do not claim the
+  source was available to the model at its original cutoff. Model inference still obeys
+  its original feature event/receipt cutoffs and may not read future bars. A snapshot hash
+  alone is not source evidence. The target actual and bars after the defined anchor point
+  may not be used to derive the anchor.
+- If the session event price, source identity, tick rule, or required morning XD value is
+  absent or conflicting, store `UNAVAILABLE` with a specific reason such as
+  `session_anchor_missing`, `source_conflict`, `corporate_action_value_missing`, or
+  `tick_rule_missing`. Do not substitute the target actual or a later session price.
+- Comparison uses the same selected model prediction, symbol, horizon, round, target
+  date, and actual revision on both sides. Report model and baseline MAE/RMSE in THB,
+  MSE improvement when its denominator is non-zero, paired N, eligible prediction N,
+  coverage, and unavailable counts by reason. A zero baseline MSE or empty paired set
+  produces a null improvement with its reason.
+- Label reconstructed results `retrospective` and show captured/reconstructed counts.
+  These measurements do not certify an on-time prediction or live delivery. They are
+  descriptive unless the evaluated dates were held out from model, feature, and threshold
+  selection. Once a team member uses these results to choose or tune a model, the dates
+  become development evidence and cannot also be described as an untouched test set.
+- The reconstruction procedure must not read target actuals while deriving anchors.
+  Join actual revisions only after the baseline rows are frozen. Keep original
+  predictions, candidate selections, and actual revisions unchanged.
 
 ## 8. Gap Analysis ของระบบปัจจุบัน
 
@@ -458,6 +514,7 @@ P0–P5 เป็น core release ทั้งหมด ไม่ใช่ featu
 | AC26 | UI หลักมีวัน/รอบ, input freshness ที่บอกเวลา, Fetch, Predict, สี่ผล, Candidate, save/sync และ actual/metrics; Legacy แยกเมนู; health/read API ไม่ทำ DDL/backfill |
 | AC27 | Browser และ CLI end-to-end ทั้งสองรอบ พร้อม screenshots/readback ที่ตรวจได้; จำลอง offline, source partial, local-save failure, restart และ duplicate sync; mock PASS ไม่อ้างเป็น live provider/hosted PASS |
 | AC28 | ก่อนปิด release ตรวจ syntax/import Python 3.11, relevant regression, CI-equivalent checks เมื่อ runtime เปลี่ยน, JS syntax, diff check และ status; ทุกไฟล์ที่เปลี่ยนมีเหตุผลและไม่มี unrelated changes |
+| AC29 | Historical baseline backfill writes only append-only `RECONSTRUCTED_RETROSPECTIVE` / `UNAVAILABLE` evidence rows alongside captured anchors; reconstruction uses exact session event times and tick evidence while retaining later receipt time, does not read actuals, and feeds exact paired samples; the UI shows paired N and retrospective anchor coverage; prediction/actual bytes remain unchanged |
 
 AC07/AC10 ต้องมี external evidence จึงจะประกาศ source readiness ผ่านได้ แต่ failure ของสองข้อนี้ไม่ลบความสามารถเก็บผล fallback/experimental ตาม AC01–AC06 เอกสารและ UI ต้องบอก acceptance ที่ยังไม่ผ่านอย่างเฉพาะเจาะจง
 

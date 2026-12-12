@@ -1,6 +1,19 @@
 # CN340 Review Dashboard — Deploy Handoff
 
-วันที่บันทึก: 12 พฤศจิกายน 2026 · เวลาอ้างอิง Asia/Bangkok
+วันที่จัดทำครั้งแรก: 12 พฤศจิกายน 2026 · เวลาอ้างอิง Asia/Bangkok
+
+## Production ล่าสุด — 14 พฤศจิกายน 2026
+
+ส่วนนี้เป็นสถานะปัจจุบันและ supersede ข้อความ deployment/evaluation ที่เก่ากว่าในเอกสาร; sections ที่ลงวันที่ด้านล่างเก็บไว้เป็นประวัติการทำงาน
+
+- **Deployment:** Production เป็น `READY` ที่ [https://cn340-project-ml.vercel.app](https://cn340-project-ml.vercel.app) — Vercel deployment `dpl_2xWLab5QJxeQK2vpWzudDxaHG1YA` (`cn340-project-itdx2h8uw-richgithub.vercel.app`). Deploy โดยตรงจาก Vercel CLI ด้วยไฟล์ runtime ใน working tree; Vercel ไม่มี Git source SHA สำหรับ deployment นี้. ไม่มี commit หรือ push จากรอบนี้
+- **การเข้าถึงและตรวจหลัง deploy:** หน้า Production และ `GET /api/review` ตอบ HTTP 200 โดยไม่ต้องล็อกอิน. เปิด Metrics ใน browser หลัง deploy และตรวจ API สำหรับช่วง 15 ต.ค.–14 พ.ย.; API ระบุ source data ล่าสุด 14 พ.ย. 2026 เวลา 16:09 ICT. หน้าเป็น read-only review; ไม่ใช่ระบบ sync แบบ realtime
+- **Coverage:** เลือกครบ 40/40 slots; Actual final 40, provisional 0, waiting for actual 0 และ unselected 0. มี 36 slots ที่ prediction evidence ครบ; อีก 4 slots เป็น replay ที่ release/snapshot evidence ไม่ครบ แต่รวมคำนวณตามกติกาที่อนุมัติ (replay included 4/4)
+- **Task 3 เทียบ baseline:** ADVANC paired N=10, captured anchors 4, reconstructed retrospective anchors 6, unavailable 0 — model MAE 1.232 THB / RMSE 2.100 เทียบ baseline MAE 1.200 / RMSE 2.098. KBANK paired N=10, captured 4, reconstructed 6, unavailable 0 — model MAE 1.864 / RMSE 3.189 เทียบ baseline MAE 2.100 / RMSE 3.240. รวมสองหุ้น paired N=20 และ retrospective anchors 12
+- **ข้อจำกัดของผล:** N=10 ต่อหุ้นยังเป็นผลเชิงพรรณนาและต่ำกว่าคำแนะนำ 30 samples ที่ evaluator แสดง; 4 replay slots ยังขาด release/snapshot evidence แม้ถูกนับใน metric. การ refresh Local → Supabase เป็นแบบ explicit/on-demand; เวลา source ด้านบนคือเวลาของข้อมูลล่าสุด ไม่ใช่คำรับรองว่า mirror เพิ่ง sync
+- **Build และ checks:** Vercel Cloud Build สำเร็จและ Production READY; builder ใช้ Python 3.12 และ uv 0.13.5. Pre-deploy targeted suite ผ่าน 64 tests และ 4 subtests; `node --check` และ `git diff --check` ผ่าน. ไม่ได้รัน full repository suite รอบนี้. Local Vercel build ไม่ได้รันเพราะเครื่องไม่มี `uv`
+- **Repository กับ Production:** static assets `public/index.html`, `public/dashboard/app.js`, `deploy_config.js`, `metrics_view.js` และ `styles.css` ตรงกับไฟล์ที่ Production เสิร์ฟ (SHA-256 ตรงกัน). API behavior บน Production ส่ง paired N และ anchor counts ตามข้างต้น. Tests, documentation และ migration ไม่ใช่ browser assets; migration 024 ใช้กับ Supabase แยกแล้ว. Branch `feature/data-live-fetcher` ตรงกับ upstream ที่ติดตาม แต่มี working-tree changes ที่ยังไม่ commit; Production จึงเป็น snapshot จาก local files ไม่ใช่ deployment ที่ผูกกับ commit
+- **Vercel bypass credential:** การตรวจ protection เคยแสดง automation bypass credential ใน output. ไม่ใส่ค่า credential ในเอกสารหรือ source. ให้สร้าง secret ใหม่ใน Vercel Project Settings → Deployment Protection → Protection Bypass for Automation, เปลี่ยนค่าใน trusted automation ที่ใช้งาน, แล้ว revoke/delete secret เดิมและตรวจว่า secret เดิมใช้ไม่ได้. หากเปลี่ยน secret ที่เลือกเป็น `VERCEL_AUTOMATION_BYPASS_SECRET` ให้ redeploy เพื่อให้ deployment ใช้ค่าใหม่; หากไม่มี automation ใช้ bypass นี้ ให้ revoke secret เดิมได้โดยไม่ต้องเผยแพร่ค่าให้ใคร. ดู [Vercel Protection Bypass for Automation](https://vercel.com/docs/deployment-protection/methods-to-bypass-deployment-protection/protection-bypass-automation)
 
 ## เป้าหมายของ Owner
 
