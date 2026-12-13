@@ -377,7 +377,7 @@ local preview/replay อาจได้ output พร้อมเวลาจร
 | Fetch/persist/run | `src/live_fetcher/operations/workbench.py`, `local_data.py`, `local_fallback.py` | Fetch statuses, readback, run/slot failure and saved attempts |
 | Delivery / sync | `src/live_fetcher/operations/workbench_delivery.py`, `workbench_sync.py` | Delivery guards, hash, hosted readback, retry status |
 | Actual + metrics | `round_outcome_preview.py`, `workbench_evaluation.py`, `api/metrics.py` | Actual finality/revisions, candidate selection, pairing, metrics and pending reason |
-| Human walkthrough | `docs/DATA_ENGINEERING_SYSTEM_WALKTHROUGH_TH.md`, `docs/LOCAL_FIRST_PREDICTION_FINAL_SPEC.md`, `src/live_fetcher/README.md` | System narrative, operational decisions and known limitations; check current code/config for timing details |
+| Human walkthrough | `docs/DATA_ENGINEERING_SYSTEM_WALKTHROUGH_TH.md`, `docs/archive/LOCAL_FIRST_PREDICTION_FINAL_SPEC.md`, `src/live_fetcher/README.md` | System narrative, operational decisions and known limitations; check current code/config for timing details |
 
 เมื่อ source code กับ narrative doc ขัดกัน ให้อ้าง contract/config และ implementation ที่ release ปัจจุบันใช้ พร้อมแจ้งว่ามีเอกสารเก่า ไม่เลือกตัวเลขเวลาจากความจำ
 
