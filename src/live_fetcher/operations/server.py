@@ -20,6 +20,13 @@ from ..market_data.feed_policy import hybrid_enabled
 from ..prediction.trading_calendar import CalendarError, load_calendar
 
 
+def local_origins() -> set[str]:
+    """Browser origins of this machine's dashboard: the port the browser uses, which
+    differs from PORT when Docker maps another host port (CN340_PUBLIC_PORT)."""
+    port = os.environ.get("CN340_PUBLIC_PORT") or os.environ.get("PORT", "7860")
+    return {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}
+
+
 THAI_TIMEZONE = ZoneInfo(TIMEZONE)
 STALE_AFTER_SECONDS = 180
 TRADING_CALENDAR = load_calendar()
@@ -273,7 +280,7 @@ class Application:
                 except Exception as error: return self._json(503,{"error":f"Hosted read-only check failed: {type(error).__name__}: {str(error)[:300]}"})
             if method != "POST": return self._json(405,{"error":"Method not allowed"})
             supplied=headers.get('x-fetch-secret','');origin=headers.get('origin','')
-            if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+            if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in local_origins():
                 return self._json(401,{"error":"Unauthorized"})
             try:
                 payload=json.loads(body or b'{}')
@@ -291,7 +298,7 @@ class Application:
                         "verified_live_eligible":False})
                 if method != "POST": return self._json(405,{"error":"Method not allowed"})
                 supplied=headers.get("x-fetch-secret","");origin=headers.get("origin","")
-                if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in local_origins():
                     return self._json(401,{"error":"Unauthorized"})
                 payload=json.loads(body or b"{}")
                 if not isinstance(payload,dict): raise ValueError("JSON object required")
@@ -314,7 +321,7 @@ class Application:
                 if route.endswith("/resolve"):
                     if method != "POST": return self._json(405, {"error": "Method not allowed"})
                     supplied=headers.get("x-fetch-secret","");origin=headers.get("origin","")
-                    if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                    if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in local_origins():
                         return self._json(401,{"error":"Unauthorized"})
                     payload=json.loads(body or b'{}')
                     if not isinstance(payload,dict): raise ValueError("JSON object required")
@@ -360,7 +367,7 @@ class Application:
             from . import workbench
             if method!='POST': return self._json(405,{'error':'Method not allowed'})
             supplied=headers.get('x-fetch-secret','');origin=headers.get('origin','')
-            if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+            if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in local_origins():
                 return self._json(401,{'error':'Unauthorized'})
             try:
                 payload=json.loads(body or b'{}')
@@ -370,7 +377,7 @@ class Application:
             except Exception as error: return self._json(503,{'error':str(error)[:500]})
         if route == "/api/workbench/preview":
             if method != 'POST': return self._json(405, {'error':'Method not allowed'})
-            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+            if headers.get('origin','') not in local_origins():
                 return self._json(401, {'error':'Unauthorized'})
             from . import workbench
             try:
@@ -400,7 +407,7 @@ class Application:
                     return self._json(200,workbench.candidate_choices(query.get('date',[''])[0],
                         query.get('round',['both'])[0]))
                 if method != 'POST': return self._json(405,{'error':'Method not allowed'})
-                if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+                if headers.get('origin','') not in local_origins():
                     return self._json(401,{'error':'Unauthorized'})
                 payload=json.loads(body or b'{}')
                 if not isinstance(payload,dict): raise ValueError('JSON object required')
@@ -418,7 +425,7 @@ class Application:
                     return self._json(200,{"outbox":workbench_sync.read(query.get("date",[None])[0]),
                         "hosted_write_enabled":os.environ.get("CN340_LOCAL_FIRST_SYNC_ENABLED")=="YES"})
                 if method != "POST": return self._json(405,{"error":"Method not allowed"})
-                if headers.get('origin','') not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                if headers.get('origin','') not in local_origins():
                     return self._json(401,{"error":"Unauthorized"})
                 payload=json.loads(body or b'{}')
                 if not isinstance(payload,dict): raise ValueError("JSON object required")
@@ -428,7 +435,7 @@ class Application:
             except Exception as error: return self._json(503,{"error":str(error)[:500]})
         if route == "/api/workbench/preview/save-selected":
             if method != 'POST': return self._json(405, {'error':'Method not allowed'})
-            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+            if headers.get('origin','') not in local_origins():
                 return self._json(401, {'error':'Unauthorized'})
             from . import workbench
             try:
@@ -440,7 +447,7 @@ class Application:
             except Exception as error: return self._json(503,{'error':str(error)[:500]})
         if route == "/api/workbench/preview/retry-save":
             if method != 'POST': return self._json(405, {'error':'Method not allowed'})
-            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+            if headers.get('origin','') not in local_origins():
                 return self._json(401, {'error':'Unauthorized'})
             from . import workbench
             try:
@@ -451,7 +458,7 @@ class Application:
             except Exception as error: return self._json(503,{'error':str(error)[:500]})
         if route == "/api/workbench/preview/mock-readback":
             if method != 'POST': return self._json(405, {'error':'Method not allowed'})
-            if headers.get('origin','') not in {'http://127.0.0.1:7860','http://localhost:7860'}:
+            if headers.get('origin','') not in local_origins():
                 return self._json(401, {'error':'Unauthorized'})
             from . import workbench
             try:
@@ -468,9 +475,7 @@ class Application:
                 if method == "POST":
                     supplied = headers.get("x-fetch-secret", "")
                     origin = headers.get("origin", "")
-                    if not hmac.compare_digest(supplied, self.fetch_secret) and origin not in {
-                        "http://127.0.0.1:7860", "http://localhost:7860"
-                    }:
+                    if not hmac.compare_digest(supplied, self.fetch_secret) and origin not in local_origins():
                         return self._json(401, {"error": "Unauthorized"})
                     payload = json.loads(body or b"{}")
                     if not isinstance(payload, dict): raise ValueError("JSON object required")
@@ -489,7 +494,7 @@ class Application:
                     return self._json(200,{"jobs":workbench.read_fetch(query.get("date",[None])[0])})
                 if method != "POST": return self._json(405,{"error":"Method not allowed"})
                 supplied=headers.get("x-fetch-secret","");origin=headers.get("origin","")
-                if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in {"http://127.0.0.1:7860","http://localhost:7860"}:
+                if not hmac.compare_digest(supplied,self.fetch_secret) and origin not in local_origins():
                     return self._json(401,{"error":"Unauthorized"})
                 payload=json.loads(body or b"{}")
                 if not isinstance(payload,dict): raise ValueError("JSON object required")

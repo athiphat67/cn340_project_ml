@@ -41,6 +41,7 @@ services:
       CN340_PYTHON: /usr/local/bin/python
       CN340_SET_PYTHON: /usr/local/bin/python
       CN340_BIND_HOST: 0.0.0.0
+      CN340_PUBLIC_PORT: "${CN340_HOST_PORT:-7860}"
     ports: ["127.0.0.1:${CN340_HOST_PORT:-7860}:7860"]
     volumes:
       - outputs:/app/outputs

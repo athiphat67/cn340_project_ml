@@ -14,5 +14,5 @@ until python -m src.live_fetcher.operations.local_data status >/tmp/data-api.log
     fi
     sleep 2
 done
-echo "Ready: open http://localhost:7860"
+echo "Ready: open http://localhost:${CN340_PUBLIC_PORT:-7860}"
 exec python -m src.live_fetcher.operations.server

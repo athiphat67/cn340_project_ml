@@ -4,6 +4,9 @@ On server start, and then every ``interval_seconds``, fetch Yahoo 1-minute bars 
 the latest stored trade date onward and refresh Yahoo external daily history, then
 check SET for XD dates once a day. All imports are idempotent, so a repeated or
 overlapping run appends nothing new.
+Raw files go under ``outputs/auto_backfill``: a run that appends nothing keeps none,
+and files older than ``raw_keep_days`` are removed, so a pack left running does not
+fill the disk.
 Rows keep their real receipt time, so a round never sees data received after its
 cutoff (see ``input_snapshot.build_snapshot``).
 """
@@ -15,6 +18,7 @@ from concurrent.futures import ThreadPoolExecutor, TimeoutError as FutureTimeout
 from datetime import date, datetime, time, timedelta
 import json
 from pathlib import Path
+import shutil
 import threading
 import traceback
 from typing import Any
@@ -23,7 +27,8 @@ from ..prediction.prediction_schedule import THAI
 
 ROOT = Path(__file__).resolve().parents[3]
 CONFIG_PATH = ROOT / "configs/live_market_data.json"
-DEFAULTS = {"interval_seconds": 300, "external_lookback_days": 160, "external_min_interval_seconds": 21600,
+AUTO_DIR = ROOT / "outputs/auto_backfill"
+DEFAULTS = {"interval_seconds": 300, "external_lookback_days": 160, "external_min_interval_seconds": 21600, "raw_keep_days": 3,
             # Bangkok times just after New York closes and after Tokyo and Hong Kong open (Yahoo lags ~20 min).
             "external_refresh_times": ["04:30", "07:30", "08:50", "09:10"],
             "bar_symbols": ["ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"]}
@@ -58,15 +63,20 @@ def refresh_bars(store, symbols: list[str], today: date) -> dict[str, Any]:
     latest = [_latest_date(store, "market_bars_1m", "trade_date", s, "yahoo_chart_1m") for s in symbols]
     # Re-read the latest stored day: it may have been captured mid-session.
     start = min(latest) if all(latest) else None
-    rows, result = collect(yf.download, end_date=today, raw_root=ROOT / "data/raw/yfinance_1m",
+    rows, result = collect(yf.download, end_date=today, raw_root=AUTO_DIR / "raw",
                            symbols=tuple(symbols), start_date=start)
     manifest = result["manifest"]
-    csv_dir = ROOT / "outputs/auto_backfill" / manifest["run_id"]
+    raw_dir = Path(manifest["raw_run_dir"])
+    csv_dir = AUTO_DIR / "csv" / manifest["run_id"]
     write_outputs(rows, result, csv_dir, charts=False)
-    prepared, _ = prepare_import(Path(manifest["raw_run_dir"]) / "manifest.json", csv_dir)
+    prepared, _ = prepare_import(raw_dir / "manifest.json", csv_dir)
     appended = import_to_supabase(prepared, storage=store)
+    if not appended:
+        # Nothing new reached the database, so these files only repeat stored rows.
+        for folder in (raw_dir, csv_dir):
+            shutil.rmtree(folder, ignore_errors=True)
     return {"run_id": manifest["run_id"], "from": manifest["requested_start"],
-            "rows": len(prepared), "appended": appended}
+            "rows": len(prepared), "appended": appended, "kept_files": bool(appended)}
 
 
 def refresh_external(store, today: date, lookback_days: int) -> dict[str, Any]:
@@ -74,7 +84,7 @@ def refresh_external(store, today: date, lookback_days: int) -> dict[str, Any]:
 
     latest = [_latest_date(store, "yahoo_external_daily", "trade_date", s) for s in SYMBOLS]
     start = (min(latest) - timedelta(days=5)) if all(latest) else today - timedelta(days=lookback_days)
-    manifest = Path(fetch_run(ROOT / "data/raw/yahoo_external_daily", start.isoformat(),
+    manifest = Path(fetch_run(AUTO_DIR / "external", start.isoformat(),
                               (today + timedelta(days=1)).isoformat()))
     rows, rejected = prepare(manifest)
     for i in range(0, len(rows), 250):
@@ -95,6 +105,22 @@ def refresh_settrade(store, symbols: list[str], now: datetime) -> dict[str, Any]
         return {"skipped": "not_a_trading_day"}
     result = settrade_openapi.refresh(store, symbols, day)
     return {"settrade_status": result.pop("status"), **result}
+
+
+def prune_raw(now: datetime, keep_days: int, root: Path | None = None) -> int:
+    """Remove backfill run folders older than ``keep_days``; return how many were removed."""
+    root = root or AUTO_DIR
+    cutoff = now.timestamp() - keep_days * 86400
+    removed = 0
+    if not root.is_dir():
+        return 0
+    # Run folders sit in raw/, csv/ and external/; older layouts kept them at the top level.
+    for group in [root, *(root / name for name in ("raw", "csv", "external"))]:
+        for folder in group.iterdir() if group.is_dir() else ():
+            if folder.is_dir() and folder.name not in ("raw", "csv", "external") and folder.stat().st_mtime < cutoff:
+                shutil.rmtree(folder, ignore_errors=True)
+                removed += 1
+    return removed
 
 
 def external_due(now: datetime, settings: dict[str, Any]) -> bool:
@@ -201,7 +227,9 @@ def run_once(store=None, *, now: datetime | None = None, settings: dict[str, Any
                                                                    now or datetime.now(THAI))),
                           ("external_daily", lambda: refresh_external(store, today, settings["external_lookback_days"])),
                           ("xd_ledger", lambda: refresh_xd_ledger(now or datetime.now(THAI))),
-                          ("mt5_history_cache", lambda: warm_mt5_cache(store))):
+                          ("mt5_history_cache", lambda: warm_mt5_cache(store)),
+                          ("prune_raw", lambda: {"removed": prune_raw(now or datetime.now(THAI),
+                                                                      settings["raw_keep_days"])})):
             if name == "external_daily" and not refresh_overseas:
                 # Each refresh appends a new revision, so fetch only when new values can exist.
                 STATUS["parts"][name] = {"status": "PASS", "skipped": "refreshed_recently",

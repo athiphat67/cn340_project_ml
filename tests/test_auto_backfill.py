@@ -9,8 +9,9 @@ SETTINGS = {"interval_seconds": 300, "external_lookback_days": 160, "bar_symbols
 
 
 @pytest.fixture(autouse=True)
-def no_browser(monkeypatch):
+def no_browser(monkeypatch, tmp_path):
     monkeypatch.setattr(auto_backfill, "refresh_xd_ledger", lambda now: {"skipped": "test"})
+    monkeypatch.setattr(auto_backfill, "AUTO_DIR", tmp_path / "auto_backfill")
 
 
 def test_one_failing_part_does_not_stop_the_other(monkeypatch):
@@ -120,3 +121,60 @@ def test_click_failure_or_slow_yahoo_never_stops_the_prediction(monkeypatch, cli
 def test_click_on_a_holiday_fetches_nothing(monkeypatch, click):
     monkeypatch.setattr(auto_backfill, "refresh_bars", lambda *a: (_ for _ in ()).throw(AssertionError("fetched")))
     assert click(at(12, 10, 0)) == {"skipped": "not_a_trading_day"}
+
+
+def _fake_run(monkeypatch, appended):
+    """refresh_bars with a fake Yahoo download that writes one raw and one csv folder."""
+    import src.data_ingestion.intraday_1m.collector as collector
+    import src.data_ingestion.intraday_1m.supabase_import as importer
+    monkeypatch.setattr(auto_backfill, "_latest_date", lambda *a, **k: date(2026, 12, 11))
+    def fake_collect(download, *, end_date, raw_root, symbols, start_date):
+        raw = raw_root / "run1"
+        raw.mkdir(parents=True)
+        (raw / "manifest.json").write_text("{}")
+        return [], {"manifest": {"run_id": "run1", "raw_run_dir": str(raw), "requested_start": "2026-12-11"}}
+    monkeypatch.setattr(collector, "collect", fake_collect)
+    monkeypatch.setattr(collector, "write_outputs",
+                        lambda rows, result, csv_dir, charts: csv_dir.mkdir(parents=True))
+    monkeypatch.setattr(importer, "prepare_import", lambda manifest, csv_dir: ([{"row": 1}], None))
+    monkeypatch.setattr(importer, "import_to_supabase", lambda rows, storage: appended)
+    return auto_backfill.refresh_bars(object(), ["ADVANC"], date(2026, 12, 11))
+
+
+def test_a_run_that_appends_nothing_keeps_no_files(monkeypatch):
+    result = _fake_run(monkeypatch, appended=0)
+    assert result["kept_files"] is False
+    assert not (auto_backfill.AUTO_DIR / "raw" / "run1").exists()
+    assert not (auto_backfill.AUTO_DIR / "csv" / "run1").exists()
+
+
+def test_a_run_with_new_rows_keeps_its_files(monkeypatch):
+    result = _fake_run(monkeypatch, appended=5)
+    assert result["kept_files"] is True
+    assert (auto_backfill.AUTO_DIR / "raw" / "run1" / "manifest.json").exists()
+    assert (auto_backfill.AUTO_DIR / "csv" / "run1").is_dir()
+
+
+def test_prune_removes_only_folders_older_than_keep_days(tmp_path):
+    import os
+    root = tmp_path / "auto"
+    now = datetime(2026, 12, 15, 12, 0, tzinfo=THAI)
+    old = now.timestamp() - 4 * 86400
+    folders = {name: root / name for name in ("raw/old", "raw/new", "csv/old", "external/old", "legacy_run")}
+    for path in folders.values():
+        path.mkdir(parents=True)
+    for name in ("raw/old", "csv/old", "external/old", "legacy_run"):
+        os.utime(folders[name], (old, old))
+    (root / "note.txt").write_text("not a run folder")
+    assert auto_backfill.prune_raw(now, 3, root) == 4
+    assert folders["raw/new"].exists() and (root / "note.txt").exists()
+    assert all((root / name).is_dir() for name in ("raw", "csv", "external"))
+    assert auto_backfill.prune_raw(now, 3, tmp_path / "missing") == 0
+
+
+def test_run_once_prunes_old_files(monkeypatch):
+    monkeypatch.setattr(auto_backfill, "refresh_bars", lambda *_: {"rows": 0})
+    monkeypatch.setattr(auto_backfill, "refresh_external", lambda *_: {"rows": 0})
+    monkeypatch.setattr(auto_backfill, "warm_mt5_cache", lambda store: {})
+    status = auto_backfill.run_once(object(), now=datetime(2026, 12, 11, 9, 0, tzinfo=THAI), settings=SETTINGS)
+    assert status["parts"]["prune_raw"] == {"status": "PASS", "removed": 0}
