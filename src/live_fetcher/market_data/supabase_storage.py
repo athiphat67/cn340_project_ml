@@ -20,7 +20,7 @@ from .. import SOURCE, SYMBOLS
 
 
 
-PROVIDER_BAR_SOURCES = frozenset({"yahoo_chart_1m", "settrade_open_api_1m"})
+PROVIDER_BAR_SOURCES = frozenset({"yahoo_chart_1m", "settrade_open_api_1m", "set_web_chart_1m"})
 PI_MT5_CACHE_DIR = Path(__file__).resolve().parents[3] / "outputs/cache"
 _PI_MT5_MEMORY: dict[tuple[str, str], Any] = {}
 _PI_MT5_FINGERPRINT: dict[str, tuple[float, str]] = {}
@@ -532,9 +532,11 @@ class SupabaseStorage:
             mt5 = self._read_mt5_inputs(symbols, interval, event_range, received_by)
             yahoo = self.read_bars(symbols, interval, event_range, received_by, source="yahoo_chart_1m")
             settrade = self.read_bars(symbols, interval, event_range, received_by, source="settrade_open_api_1m")
-            return InputRead(merge_by_trade_date(mt5.records, yahoo.records, settrade.records),
-                             f"{mt5.provenance}+{yahoo.provenance}+{settrade.provenance}:one-source-per-day+settrade-tail",
-                             mt5.complete is True and yahoo.complete is True and settrade.complete is True)
+            set_web = self.read_bars(symbols, interval, event_range, received_by, source="set_web_chart_1m")
+            return InputRead(merge_by_trade_date(mt5.records, yahoo.records, settrade.records, set_web.records),
+                             f"{mt5.provenance}+{yahoo.provenance}+{settrade.provenance}+{set_web.provenance}"
+                             ":one-source-per-day+tail",
+                             all(part.complete is True for part in (mt5, yahoo, settrade, set_web)))
         allowed = {"ADVANC", "KBANK", "BBL", "KTB", "SCB", "TTB", "KKP", "TISCO"}
         if source not in PROVIDER_BAR_SOURCES or interval != "1m" or not symbols or any(s not in allowed for s in symbols):
             raise ValueError("unapproved round input source or interval")

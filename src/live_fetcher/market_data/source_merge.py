@@ -19,7 +19,9 @@ MERGED_SOURCE = "yahoo_with_mt5_history"
 MT5_SOURCE = "pi_securities_mt5"
 YAHOO_SOURCE = "yahoo_chart_1m"
 SETTRADE_SOURCE = "settrade_open_api_1m"
-MEMBER_SOURCES = frozenset({MT5_SOURCE, YAHOO_SOURCE, SETTRADE_SOURCE})
+SET_WEB_SOURCE = "set_web_chart_1m"
+TAIL_SOURCES = frozenset({SETTRADE_SOURCE, SET_WEB_SOURCE})
+MEMBER_SOURCES = frozenset({MT5_SOURCE, YAHOO_SOURCE, *TAIL_SOURCES})
 _REGULAR_SESSIONS = frozenset({"morning", "afternoon"})
 
 
@@ -42,8 +44,12 @@ def latest_mt5_revisions(records: Iterable[Mapping[str, Any]]) -> list[Mapping[s
 
 def merge_by_trade_date(mt5: Iterable[Mapping[str, Any]],
                         yahoo: Iterable[Mapping[str, Any]],
-                        settrade: Iterable[Mapping[str, Any]] = ()) -> tuple[Mapping[str, Any], ...]:
-    """MT5 for days MT5 covers, Yahoo otherwise, then Settrade after the last primary bar."""
+                        settrade: Iterable[Mapping[str, Any]] = (),
+                        set_web: Iterable[Mapping[str, Any]] = ()) -> tuple[Mapping[str, Any], ...]:
+    """MT5 for days MT5 covers, Yahoo otherwise, then the tail after the last primary bar.
+
+    The tail is Settrade, plus SET web bars for minutes Settrade does not have.
+    """
     mt5 = latest_mt5_revisions(mt5)
     mt5_days = {(r["symbol"], r["trade_date"]) for r in mt5 if r.get("session") in _REGULAR_SESSIONS}
     chosen = [r for r in mt5 if (r["symbol"], r["trade_date"]) in mt5_days]
@@ -53,7 +59,10 @@ def merge_by_trade_date(mt5: Iterable[Mapping[str, Any]],
         key, start = (r["symbol"], r["trade_date"]), _instant(r["event_start"])
         if key not in last_primary or start > last_primary[key]:
             last_primary[key] = start
-    chosen.extend(r for r in settrade
+    settrade = list(settrade)
+    covered = {(r["symbol"], _instant(r["event_start"])) for r in settrade}
+    tail = settrade + [r for r in set_web if (r["symbol"], _instant(r["event_start"])) not in covered]
+    chosen.extend(r for r in tail
                   if (r["symbol"], r["trade_date"]) not in last_primary
                   or _instant(r["event_start"]) > last_primary[(r["symbol"], r["trade_date"])])
     return tuple(sorted(chosen, key=lambda r: (r["symbol"], _instant(r["event_start"]), str(r["source"]))))

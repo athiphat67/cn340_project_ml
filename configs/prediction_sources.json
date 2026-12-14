@@ -5,7 +5,8 @@
     "mt5_1m_derived": "degraded",
     "yahoo_finance": "degraded",
     "yahoo_chart_1m": "degraded",
-    "settrade_open_api_1m": "degraded"
+    "settrade_open_api_1m": "degraded",
+    "set_web_chart_1m": "degraded"
   },
   "slots": {
     "task2/morning/ADVANC": {

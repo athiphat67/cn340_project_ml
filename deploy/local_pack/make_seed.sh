@@ -37,6 +37,12 @@ delete from workbench_runs where run_id = '$id';
 commit;
 SQL
 done
+# SET's terms allow personal, non-commercial use only, so the SET web chart minutes stay
+# out of the pack; each pack fetches its own (src/live_fetcher/market_data/set_web_chart.py).
+docker exec -i "$work_db" psql -q -v ON_ERROR_STOP=1 -U postgres <<SQL
+set session_replication_role = replica;
+delete from public.market_bars_1m where source = 'set_web_chart_1m';
+SQL
 docker exec "$work_db" pg_dump -U postgres -Fc -Z 9 postgres > "$seed.new/cn340.dump"
 
 # The MT5 history cache saves about 100 s on the first start; only the newest file matches the data.

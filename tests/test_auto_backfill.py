@@ -11,6 +11,7 @@ SETTINGS = {"interval_seconds": 300, "external_lookback_days": 160, "bar_symbols
 @pytest.fixture(autouse=True)
 def no_browser(monkeypatch, tmp_path):
     monkeypatch.setattr(auto_backfill, "refresh_xd_ledger", lambda now: {"skipped": "test"})
+    monkeypatch.setattr(auto_backfill, "refresh_set_web", lambda *a, **k: {"skipped": "test"})
     monkeypatch.setattr(auto_backfill, "AUTO_DIR", tmp_path / "auto_backfill")
 
 

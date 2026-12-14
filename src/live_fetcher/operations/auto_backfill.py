@@ -107,6 +107,24 @@ def refresh_settrade(store, symbols: list[str], now: datetime) -> dict[str, Any]
     return {"settrade_status": result.pop("status"), **result}
 
 
+SET_WEB_HOURS = (time(10, 0), time(16, 45))  # the chart has nothing new outside trading hours
+
+
+def refresh_set_web(store, symbols: list[str], now: datetime, *, reader=None) -> dict[str, Any]:
+    """SET website chart tail during trading hours; one headless browser for all symbols."""
+    from ..market_data import set_web_chart
+    from ..prediction.trading_calendar import load_calendar
+
+    now = now.astimezone(THAI)
+    if not load_calendar().is_trading_day(now.date()):
+        return {"skipped": "not_a_trading_day"}
+    if not SET_WEB_HOURS[0] <= now.time().replace(tzinfo=None) <= SET_WEB_HOURS[1]:
+        return {"skipped": "outside_trading_hours"}
+    result = set_web_chart.refresh(store, symbols, now.date(), reader=reader)
+    last = [item.get("last_bar") for item in result["symbols"].values() if item.get("last_bar")]
+    return {"set_web_status": result.pop("status"), "last_bar": max(last) if last else None, **result}
+
+
 def prune_raw(now: datetime, keep_days: int, root: Path | None = None) -> int:
     """Remove backfill run folders older than ``keep_days``; return how many were removed."""
     root = root or AUTO_DIR
@@ -185,6 +203,19 @@ def refresh_settrade_now(*, now: datetime | None = None) -> dict[str, Any]:
         return {"error": f"{type(error).__name__}: {error}"[:300]}
 
 
+def refresh_set_web_now(*, now: datetime | None = None) -> dict[str, Any]:
+    """SET web tail just before a Predict click; errors are returned, not raised."""
+    try:
+        from .local_data import local_storage
+        settings = load_settings()
+        result = refresh_set_web(local_storage(), settings["bar_symbols"], now or datetime.now(THAI))
+        STATUS.setdefault("parts", {})["set_web_1m"] = {"status": "PASS", **result,
+                                                        "refreshed_at": datetime.now(THAI).isoformat()}
+        return result
+    except Exception as error:
+        return {"error": f"{type(error).__name__}: {error}"[:300]}
+
+
 def refresh_xd_ledger(now: datetime) -> dict[str, Any]:
     """Official XD list, once a day; after a failure wait before opening SET's pages again."""
     from ..market_data import set_xd_ledger
@@ -225,6 +256,8 @@ def run_once(store=None, *, now: datetime | None = None, settings: dict[str, Any
         for name, job in (("bars_1m", lambda: refresh_bars(store, settings["bar_symbols"], today)),
                           ("settrade_1m", lambda: refresh_settrade(store, settings["bar_symbols"],
                                                                    now or datetime.now(THAI))),
+                          ("set_web_1m", lambda: refresh_set_web(store, settings["bar_symbols"],
+                                                                 now or datetime.now(THAI))),
                           ("external_daily", lambda: refresh_external(store, today, settings["external_lookback_days"])),
                           ("xd_ledger", lambda: refresh_xd_ledger(now or datetime.now(THAI))),
                           ("mt5_history_cache", lambda: warm_mt5_cache(store)),
@@ -258,6 +291,9 @@ def _log_activity(parts: dict[str, Any]) -> None:
     bars = parts.get("bars_1m", {})
     text = (f"Backfill: Yahoo +{bars.get('appended', 0)} bars" if bars.get("status") == "PASS"
             else "Backfill: Yahoo failed")
+    set_web = parts.get("set_web_1m", {})
+    if set_web.get("status") == "PASS" and not set_web.get("skipped"):
+        text += f", SET web +{set_web.get('appended', 0)} bars"
     if parts.get("external_daily", {}).get("status") == "PASS" and not parts["external_daily"].get("skipped"):
         text += ", overseas indices refreshed"
     failed = [name for name, part in parts.items() if part["status"] != "PASS"]

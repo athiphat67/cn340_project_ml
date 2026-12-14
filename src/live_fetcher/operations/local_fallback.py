@@ -18,6 +18,7 @@ import time as sleep_clock
 from uuid import uuid4
 
 from ..market_data import set_xd_ledger
+from ..market_data.source_merge import MEMBER_SOURCES
 from ..prediction.batch_e_adapters import build_batch_e_registry
 from ..prediction.durable_outbox import DurablePredictionOutbox
 from ..prediction.input_snapshot import InputRead, InputRequirement, RecordsInputProvider, SnapshotError, _record, build_snapshot, instant
@@ -731,7 +732,7 @@ def validate_wait_freshness(snapshot, slot, policy):
         day = slot.trade_date
         expected_end = slot.event_cutoff_at
     matches = [r for r in snapshot.records if r.kind == 'bars' and r.symbol == slot.symbol
-               and r.source in {'pi_securities_mt5', 'yahoo_chart_1m', 'settrade_open_api_1m'}
+               and r.source in MEMBER_SOURCES
                and r.trade_date == day.isoformat()
                and r.complete]
     session_start = datetime.combine(day, time(14) if slot.round == 'morning' else time(10), tzinfo=THAI)

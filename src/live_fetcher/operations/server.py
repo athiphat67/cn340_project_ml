@@ -396,15 +396,18 @@ class Application:
                 with activity.job('check' if check_only else 'predict') if not check_only else _no_job():
                     if not check_only:
                         activity.log(f'Predict {label}: started', 'info')
-                    settrade=yahoo=None
+                    settrade=yahoo=set_web=None
                     if os.environ.get('CN340_LOCAL_WORKBENCH')=='1' and payload.get('date')==datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
-                        from .auto_backfill import refresh_settrade_now,refresh_yahoo_now
+                        from .auto_backfill import refresh_set_web_now,refresh_settrade_now,refresh_yahoo_now
                         if not check_only: activity.log('Yahoo: fetching the newest 1-minute bars…')
                         yahoo=refresh_yahoo_now()
                         settrade=refresh_settrade_now()  # pull the delayed tail just before reading inputs
                         if not check_only:
                             activity.log(*activity.describe_yahoo(yahoo))
                             activity.log(activity.describe_settrade(settrade))
+                            activity.log('SET web: reading the newest minutes from set.or.th…')
+                            set_web=refresh_set_web_now()  # a browser start is too slow for every readiness check
+                            activity.log(*activity.describe_set_web(set_web))
                     elif not check_only:
                         activity.log('Past date: using stored bars only (no refresh)')
                     result=workbench.preview_snapshot(payload.get('date',''),payload.get('round','morning'),
@@ -412,6 +415,7 @@ class Application:
                         mode=payload.get('mode','PREVIEW'),
                         check_only=check_only,readiness_id=payload.get('readiness_id'))
                     if settrade is not None: result['settrade_refresh'],result['yahoo_refresh']=settrade,yahoo
+                    if set_web is not None: result['set_web_refresh']=set_web
                     if payload.get('auto_select') is True and not result.get('check_only'):
                         try: result['auto_selected']=workbench.auto_select_best(result['trade_date'],payload.get('round','both'))
                         except Exception as error: result['auto_select_error']=str(error)[:300]

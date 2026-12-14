@@ -125,11 +125,12 @@ def _read_local_pi(storage, symbol, interval, trade_date, query, limit, now):
     return result[-limit:]
 
 
-_PROVIDER_FLAGS = {"yahoo_chart_1m": ["YAHOO_UNVERIFIED"], "settrade_open_api_1m": ["SETTRADE_OPEN_API"]}
+_PROVIDER_FLAGS = {"yahoo_chart_1m": ["YAHOO_UNVERIFIED"], "settrade_open_api_1m": ["SETTRADE_OPEN_API"],
+                   "set_web_chart_1m": ["SET_WEB_CHART"]}
 
 
 def _merge_with_provider_bars(storage, symbol, start_day, end_day, mt5_rows, now):
-    """1m rows per trade date: MT5 first, else Yahoo, then the Settrade tail (source_merge rule)."""
+    """1m rows per trade date: MT5 first, else Yahoo, then the Settrade/SET web tail (source_merge rule)."""
     from src.live_fetcher.market_data.source_merge import merge_by_trade_date, MT5_SOURCE
     mt5_rows = list(mt5_rows)
     mt5 = [{"symbol": symbol, "trade_date": row["trade_date"], "event_start": row["timestamp"],
@@ -137,13 +138,14 @@ def _merge_with_provider_bars(storage, symbol, start_day, end_day, mt5_rows, now
             "revision_id": f'{row["timestamp"]}:{row["received_at"]}',
             "session": row.get("session") or "morning",  # unlabelled stored rows count as regular
             "source": MT5_SOURCE, "_row": row} for row in mt5_rows]
-    provider = {"yahoo_chart_1m": [], "settrade_open_api_1m": []}
+    provider = {"yahoo_chart_1m": [], "settrade_open_api_1m": [], "set_web_chart_1m": []}
     if hasattr(storage, "read_bars"):
         window = (datetime.combine(start_day, datetime.min.time(), THAI),
                   datetime.combine(end_day + timedelta(days=1), datetime.min.time(), THAI))
         for name in provider:
             provider[name] = storage.read_bars((symbol,), "1m", window, now, source=name).records
-    merged = merge_by_trade_date(mt5, provider["yahoo_chart_1m"], provider["settrade_open_api_1m"])
+    merged = merge_by_trade_date(mt5, provider["yahoo_chart_1m"], provider["settrade_open_api_1m"],
+                                  provider["set_web_chart_1m"])
     rows = []
     for record in merged:
         if record["source"] == MT5_SOURCE:

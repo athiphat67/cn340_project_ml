@@ -117,6 +117,22 @@ def describe_settrade(result: dict[str, Any] | None) -> str:
     return f"Settrade: {result.get('settrade_status', 'done')}"
 
 
+def describe_set_web(result: dict[str, Any] | None) -> tuple[str, str]:
+    if not result:
+        return "SET web: not used", "info"
+    if result.get("error"):
+        return f"SET web: failed ({result['error']}), using Yahoo only", "warn"
+    if result.get("skipped"):
+        return f"SET web: skipped ({result['skipped'].replace('_', ' ')})", "info"
+    symbols = result.get("symbols") or {}
+    bad = [name for name, item in symbols.items() if item.get("status") != "PASS"]
+    last = (result.get("last_bar") or "")[11:16]
+    text = f"SET web: {result.get('appended', 0)} new bars" + (f", up to {last}" if last else "")
+    if bad:
+        return f"{text}; not used for {', '.join(bad)}", "warn"
+    return text, "info"
+
+
 def describe_check(label: str, result: dict[str, Any], seconds: float) -> str:
     slots = result.get("slots") or []
     ready = sum(1 for row in slots if row.get("readiness") in ("GOOD", "DEGRADED"))

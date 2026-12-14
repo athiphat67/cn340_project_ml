@@ -445,9 +445,10 @@ class Task3V9Adapter:
         per_day = {}
         for r in target:
             per_day.setdefault(r.trade_date, set()).add(r.source)
-        # Settrade fills only the delayed tail of a Yahoo day (source_merge, 2026-12-12).
-        if len(sources) > 1 and (not sources <= {"pi_securities_mt5", "yahoo_chart_1m", "settrade_open_api_1m"}
-                                 or any(len(day_sources) > 1 and day_sources != {"yahoo_chart_1m", "settrade_open_api_1m"}
+        # Settrade and SET web fill only the delayed tail of a Yahoo day (source_merge).
+        from ..market_data.source_merge import MEMBER_SOURCES, TAIL_SOURCES, YAHOO_SOURCE
+        if len(sources) > 1 and (not sources <= MEMBER_SOURCES
+                                 or any(len(day_sources) > 1 and not day_sources <= {YAHOO_SOURCE, *TAIL_SOURCES}
                                         for day_sources in per_day.values())):
             raise SnapshotError("task3_mixed_m1_volume_sources")
         if target and "pi_securities_mt5" in sources and len(per_day) < 21:
