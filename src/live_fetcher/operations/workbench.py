@@ -7,6 +7,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import tempfile
+import threading
 import time
 import csv
 from io import StringIO
@@ -1050,15 +1052,15 @@ def _run_preview_command(command,day,round_name,tasks,symbols):
     # A complete local MT5 history can span many PostgREST pages. Give one
     # batched inference enough time to finish; each HTTP page still has its own
     # short storage timeout and failures are returned per slot by preflight.
-    completed=subprocess.run(command,cwd=_ROOT,capture_output=True,text=True,timeout=600)
+    stdout,stderr=_stream_preview(command)
     rows={}
     failure=None
     local_input_read=None
     selected_rounds=('morning','afternoon') if round_name=='both' else (round_name,)
-    for line in completed.stdout.splitlines():
+    for line in stdout.splitlines():
         try: row=json.loads(line)
         except json.JSONDecodeError: continue
-        if not isinstance(row,dict): continue
+        if not isinstance(row,dict) or 'progress' in row: continue
         if row.get('stage')=='PERSISTED_INPUTS':
             local_input_read={key:row.get(key) for key in (
                 'mt5_symbols','m1_rows','d1_rows','storage_connect_seconds','mt5_history_read_seconds')}
@@ -1068,12 +1070,49 @@ def _run_preview_command(command,day,round_name,tasks,symbols):
                 and row.get('task') in tasks and row.get('symbol') in symbols):
             rows[(row['round'],row['task'],row['symbol'])]=row
     results=[rows.get((selected_round,task,symbol)) or _failed_slot(day,selected_round,task,symbol,
-                failure or completed.stderr[-400:] or 'No diagnostics returned for this slot')
+                failure or stderr[-400:] or 'No diagnostics returned for this slot')
             for selected_round in selected_rounds for task in tasks for symbol in symbols]
     if local_input_read:
         for result in results:
             result['local_input_read']=local_input_read
     return results
+
+
+def _stream_preview(command,timeout=600):
+    """Run the preview subprocess and pass its progress lines to the dashboard's
+    activity log as they arrive. Same result as subprocess.run(..., timeout=600)."""
+    from . import activity
+    if not activity.active():  # readiness checks and scripts: no live log needed
+        completed=subprocess.run(command,cwd=_ROOT,capture_output=True,text=True,timeout=timeout)
+        return completed.stdout,completed.stderr
+    with tempfile.TemporaryFile(mode='w+') as errors:
+        process=subprocess.Popen(command,cwd=_ROOT,stdout=subprocess.PIPE,stderr=errors,text=True,
+                                 env={**os.environ,'CN340_PROGRESS':'1'})
+        timed_out=[]
+        timer=threading.Timer(timeout,lambda:(timed_out.append(True),process.kill()))
+        timer.start()
+        lines=[]
+        try:
+            for line in process.stdout:
+                lines.append(line)
+                if activity.active():
+                    _log_progress_line(activity,line)
+            process.wait()
+        finally:
+            timer.cancel()
+        if timed_out:
+            raise subprocess.TimeoutExpired(command,timeout)
+        errors.seek(0)
+        return ''.join(lines),errors.read()
+
+
+def _log_progress_line(activity,line):
+    try: row=json.loads(line)
+    except json.JSONDecodeError: return
+    if not isinstance(row,dict): return
+    if row.get('progress')=='slot_started': activity.slot_started(row)
+    elif row.get('progress')=='slot_finished': activity.slot_finished(row,row.get('seconds') or 0)
+    elif row.get('stage')=='PERSISTED_INPUTS': activity.log('Connected to the local database; reading stored bars per slot')
 
 
 def _failed_slot(day,round_name,task,symbol,reason):

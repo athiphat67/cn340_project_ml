@@ -40,6 +40,14 @@ def emit(row):
         _LOG.flush()
 
 
+def progress(event, **fields):
+    """Live step for the dashboard's mini log (stdout only, never the run log).
+    The parent sets CN340_PROGRESS=1; these lines carry no trade_date, so they
+    are never mistaken for slot results."""
+    if os.environ.get('CN340_PROGRESS') == '1':
+        print(json.dumps({'progress': event, **fields}, default=str, separators=(',', ':')), flush=True)
+
+
 def start_log():
     """Keep preview evidence separate from production and protect local output."""
     global _LOG
@@ -841,6 +849,8 @@ def preflight(provider, round_name, day, now, *, registry=None, policy=None,
                   'task': slot.task, 'symbol': slot.symbol, 'round': slot.round, 'freshness': 'BLOCKED',
                   'mode': input_policy, 'input_policy': input_policy,
                   'snapshot': 'BLOCKED', 'adapter': 'BLOCKED', 'inference': 'BLOCKED', 'execution_started_at': datetime.now(THAI).isoformat()}
+        slot_started = sleep_clock.monotonic()
+        progress('slot_started', task=slot.task, symbol=slot.symbol, round=slot.round)
         if not historical_replay and now < slot.event_cutoff_at:
             result['session_in_progress'] = True
         try:
@@ -923,6 +933,7 @@ def preflight(provider, round_name, day, now, *, registry=None, policy=None,
                 result['inference'] = 'NOT_RUN'
                 result['readiness'] = 'DEGRADED' if result.get('input_quality') == 'DEGRADED' else 'GOOD'
                 result['execution_finished_at'] = datetime.now(THAI).isoformat()
+                _progress_finished(result, slot_started)
                 results.append(result)
                 continue
             output = ready.adapter.predict(prepared, inference_slot)
@@ -935,8 +946,17 @@ def preflight(provider, round_name, day, now, *, registry=None, policy=None,
         except Exception as error:
             result['reason'] = str(error)
         result['execution_finished_at'] = datetime.now(THAI).isoformat()
+        _progress_finished(result, slot_started)
         results.append(result)
     return results
+
+
+def _progress_finished(result, started):
+    output = result.get('output') or {}
+    progress('slot_finished', task=result['task'], symbol=result['symbol'], round=result['round'],
+             inference=result['inference'], seconds=round(sleep_clock.monotonic() - started, 2),
+             reason=result.get('reason'), warning=result.get('warning'),
+             output={key: output[key] for key in ('label', 'probability_up', 'predicted_close') if key in output})
 
 
 def verify_isolated_outbox(results):

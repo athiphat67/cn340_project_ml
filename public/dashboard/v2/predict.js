@@ -110,10 +110,24 @@ function buildChart(candles) {
 export function mount(root, ctx) {
   const state = { date: latestWeekday(today()), round: 'both' };
   const data = { slots: new Map(), readiness: new Map(), checking: false, running: false, runDate: null, elapsed: 0,
-    run: null, notice: null, freshness: 'Checking price refresh…' };
+    run: null, notice: null, freshness: 'Checking price refresh…', log: [], logSeq: 0 };
   const dialogState = { key: null, candles: null, selected: null, token: 0 };
   let alive = true;
   let runTimer = null;
+  let logTimer = null;
+  const LOG_KEEP = 200;
+  async function pollActivity() {
+    try {
+      const feed = await getJson(`/api/workbench/activity?since=${data.logSeq}`);
+      if (!alive) return;
+      if (feed.last < data.logSeq) data.log = []; // the server restarted
+      data.logSeq = feed.last;
+      if (feed.lines.length) {
+        data.log = data.log.concat(feed.lines).slice(-LOG_KEEP);
+        renderLog();
+      }
+    } catch (_) { /* the log is a convenience; predictions do not depend on it */ }
+  }
   const stale = (snap) => !alive || snap.date !== state.date || snap.round !== state.round;
   const modeFor = (date) => (date < today() ? 'HISTORICAL_REPLAY' : 'PREVIEW');
   const readinessFor = (round, task, symbol) => data.readiness.get(slotKey(round, task, symbol));
@@ -192,6 +206,8 @@ export function mount(root, ctx) {
     data.elapsed = 0;
     data.run = null;
     runTimer = setInterval(() => { data.elapsed += 1; renderRun(); }, 1000);
+    logTimer = setInterval(pollActivity, 700);
+    logBox.open = true;
     render();
     try {
       const result = await postJson('/api/workbench/preview', {
@@ -203,8 +219,10 @@ export function mount(root, ctx) {
       data.run = { date: snap.date, text: `${fmtDate(snap.date)}: predictions failed`, problems: [error.message], error: true };
     }
     clearInterval(runTimer);
+    clearInterval(logTimer);
     data.running = false;
     if (!alive) return;
+    await pollActivity();
     render();
     if (!stale(snap)) loadCandidates(snap);
   }
@@ -365,6 +383,16 @@ export function mount(root, ctx) {
   const freshnessLine = el('p', { class: 'muted' });
   const runLine = el('div', { role: 'status', 'aria-live': 'polite' });
   const gridHost = el('div', { class: 'predict-grid' });
+  const logLines = el('div', { class: 'term', role: 'log', 'aria-live': 'polite', 'aria-label': 'System log' });
+  const logBox = el('details', { class: 'activity' }, el('summary', { text: 'System log' }), logLines);
+  function renderLog() {
+    const nearBottom = logLines.scrollHeight - logLines.scrollTop - logLines.clientHeight < 40;
+    logLines.replaceChildren(...(data.log.length ? data.log.map((line) => el('div', { class: `term-line term-${line.level}` },
+      el('span', { class: 'term-time', text: line.at }),
+      el('span', { class: 'term-src', text: line.source }),
+      el('span', { text: line.text }))) : [el('div', { class: 'term-line term-info', text: 'No activity yet. Press Predict to see each step here.' })]));
+    if (nearBottom || data.running) logLines.scrollTop = logLines.scrollHeight;
+  }
   function renderFreshness() { freshnessLine.textContent = data.freshness; }
   function renderRun() {
     predictButton.textContent = data.running ? 'Predicting…' : 'Predict';
@@ -391,14 +419,17 @@ export function mount(root, ctx) {
     el('div', { class: 'controls' }, prevButton, dateInput, nextButton,
       el('div', { class: 'segmented', role: 'group', 'aria-label': 'Round' }, roundButtons),
       predictButton, exportButton),
-    freshnessLine, runLine, gridHost, dialog);
+    freshnessLine, runLine, logBox, gridHost, dialog);
+  renderLog();
   refresh();
   pollFreshness();
-  const pollTimer = setInterval(pollFreshness, 60000);
+  pollActivity();
+  const pollTimer = setInterval(() => { pollFreshness(); if (!data.running) pollActivity(); }, 60000);
   return function cleanup() {
     alive = false;
     clearInterval(pollTimer);
     clearInterval(runTimer);
+    clearInterval(logTimer);
     if (dialog.open) dialog.close();
   };
 }

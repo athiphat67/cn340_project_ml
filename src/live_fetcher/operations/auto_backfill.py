@@ -245,9 +245,25 @@ def run_once(store=None, *, now: datetime | None = None, settings: dict[str, Any
                                          "trace": traceback.format_exc(limit=3)[-800:]}
         failed = any(part["status"] != "PASS" for part in STATUS["parts"].values())
         STATUS.update(state="PARTIAL" if failed else "PASS", finished_at=datetime.now(THAI).isoformat())
+        _log_activity(STATUS["parts"])
         return {**STATUS}
     finally:
         _lock.release()
+
+
+def _log_activity(parts: dict[str, Any]) -> None:
+    """One line per background run for the dashboard's mini log."""
+    from . import activity
+
+    bars = parts.get("bars_1m", {})
+    text = (f"Backfill: Yahoo +{bars.get('appended', 0)} bars" if bars.get("status") == "PASS"
+            else "Backfill: Yahoo failed")
+    if parts.get("external_daily", {}).get("status") == "PASS" and not parts["external_daily"].get("skipped"):
+        text += ", overseas indices refreshed"
+    failed = [name for name, part in parts.items() if part["status"] != "PASS"]
+    if failed:
+        text += f"; failed: {', '.join(failed)}"
+    activity.log(text, "warn" if failed else "info", source="backfill")
 
 
 def start_background(settings: dict[str, Any] | None = None) -> threading.Thread:

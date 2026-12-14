@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime, time
 import hmac
+from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
@@ -18,6 +19,11 @@ from .runtime import make_storage, missing_environment, run_predict
 from ..market_data.supabase_storage import StorageError, SupabaseStorage
 from ..market_data.feed_policy import hybrid_enabled
 from ..prediction.trading_calendar import CalendarError, load_calendar
+
+
+@contextmanager
+def _no_job():
+    yield
 
 
 def local_origins() -> set[str]:
@@ -379,27 +385,55 @@ class Application:
             if method != 'POST': return self._json(405, {'error':'Method not allowed'})
             if headers.get('origin','') not in local_origins():
                 return self._json(401, {'error':'Unauthorized'})
-            from . import workbench
+            from . import activity, workbench
+            payload={}
+            started=datetime.now(UTC)
             try:
                 payload=json.loads(body or b'{}')
-                settrade=yahoo=None
-                if os.environ.get('CN340_LOCAL_WORKBENCH')=='1' and payload.get('date')==datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
-                    from .auto_backfill import refresh_settrade_now,refresh_yahoo_now
-                    yahoo=refresh_yahoo_now()
-                    settrade=refresh_settrade_now()  # pull the delayed tail just before reading inputs
-                result=workbench.preview_snapshot(payload.get('date',''),payload.get('round','morning'),
-                    payload.get('tasks'),payload.get('symbols'),payload.get('input_policy','ROUND_AS_OF'),
-                    mode=payload.get('mode','PREVIEW'),
-                    check_only=payload.get('check_only') is True,readiness_id=payload.get('readiness_id'))
-                if settrade is not None: result['settrade_refresh'],result['yahoo_refresh']=settrade,yahoo
-                if payload.get('auto_select') is True and not result.get('check_only'):
-                    try: result['auto_selected']=workbench.auto_select_latest(result['trade_date'],payload.get('round','both'))
-                    except Exception as error: result['auto_select_error']=str(error)[:300]
+                if not isinstance(payload,dict): raise ValueError('JSON object required')
+                check_only=payload.get('check_only') is True
+                label=f"{payload.get('round','morning')} {payload.get('date','')}"
+                with activity.job('check' if check_only else 'predict') if not check_only else _no_job():
+                    if not check_only:
+                        activity.log(f'Predict {label}: started', 'info')
+                    settrade=yahoo=None
+                    if os.environ.get('CN340_LOCAL_WORKBENCH')=='1' and payload.get('date')==datetime.now(ZoneInfo('Asia/Bangkok')).date().isoformat():
+                        from .auto_backfill import refresh_settrade_now,refresh_yahoo_now
+                        if not check_only: activity.log('Yahoo: fetching the newest 1-minute bars…')
+                        yahoo=refresh_yahoo_now()
+                        settrade=refresh_settrade_now()  # pull the delayed tail just before reading inputs
+                        if not check_only:
+                            activity.log(*activity.describe_yahoo(yahoo))
+                            activity.log(activity.describe_settrade(settrade))
+                    elif not check_only:
+                        activity.log('Past date: using stored bars only (no refresh)')
+                    result=workbench.preview_snapshot(payload.get('date',''),payload.get('round','morning'),
+                        payload.get('tasks'),payload.get('symbols'),payload.get('input_policy','ROUND_AS_OF'),
+                        mode=payload.get('mode','PREVIEW'),
+                        check_only=check_only,readiness_id=payload.get('readiness_id'))
+                    if settrade is not None: result['settrade_refresh'],result['yahoo_refresh']=settrade,yahoo
+                    if payload.get('auto_select') is True and not result.get('check_only'):
+                        try: result['auto_selected']=workbench.auto_select_latest(result['trade_date'],payload.get('round','both'))
+                        except Exception as error: result['auto_select_error']=str(error)[:300]
+                    seconds=(datetime.now(UTC)-started).total_seconds()
+                    if check_only:
+                        activity.log(activity.describe_check(label,result,seconds),source='check')
+                    else:
+                        text,level=activity.describe_saved(result,seconds)
+                        activity.log(text,level)
                 return self._json(200,result)
             except (ValueError, TypeError, AttributeError) as error:
+                if payload.get('check_only') is not True: activity.log(f'Predict failed: {str(error)[:200]}','error')
                 return self._json(400,{'error':str(error)})
             except Exception as error:
+                if payload.get('check_only') is not True: activity.log(f'Predict failed: {str(error)[:200]}','error')
                 return self._json(503,{'error':str(error)[:400]})
+        if route == "/api/workbench/activity":
+            if method != 'GET': return self._json(405, {'error':'Method not allowed'})
+            from . import activity
+            try: since=int(query.get('since',['0'])[0])
+            except ValueError: return self._json(400,{'error':'since must be an integer'})
+            return self._json(200,activity.since(since))
         if route == "/api/workbench/candidates":
             from . import workbench
             try:
