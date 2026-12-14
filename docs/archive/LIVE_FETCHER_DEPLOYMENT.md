@@ -9,7 +9,7 @@ serves the dashboard/API. Both hosts must target the same reviewed Supabase
 project. Existing Settrade-only mode remains the API default.
 
 1. Migration 010 has already been applied to the existing Supabase project. Review
-   [`011_collection_attempts.sql`](../supabase/migrations/011_collection_attempts.sql)
+   [`011_collection_attempts.sql`](../../supabase/migrations/011_collection_attempts.sql)
    and apply it through the approved database path. The hybrid `--check` command
    includes `market_collection_attempts`, so readiness will fail until migration
    011 is present. Collection itself can continue without attempt logging, but
@@ -38,14 +38,14 @@ project. Existing Settrade-only mode remains the API default.
    this final operational acceptance.
 
 The trial freshness threshold is 20 minutes, configured in
-[`live_market_data.json`](../configs/live_market_data.json). Yahoo bars and
+[`live_market_data.json`](../../configs/live_market_data.json). Yahoo bars and
 derived candles remain degraded and are not automatically admitted to frozen
 ML feature contracts. Yahoo is not a replacement for the verified SET outcome
 importer. No migration, cloud configuration or database writes occur merely by
 adding these source files. The legacy Settrade deployment details follow.
 
 Local verification on 2026-10-19 passed 273 targeted tests and 28 subtests,
-including [`test_hybrid_collector.py`](../src/live_fetcher/test_hybrid_collector.py).
+including [`test_hybrid_collector.py`](../../src/live_fetcher/test_hybrid_collector.py).
 Collector dependencies installed and passed `pip check` in a new Python 3.11
 environment, and the local Docker image built with Chromium. Migration 010
 was tested in an isolated PostgreSQL 16 container for SQL syntax, latest-revision
@@ -131,10 +131,10 @@ cloud service has not been created: Free has not passed this workload, and paid
 compute or another host requires a separate hosting decision. The gold service
 was not modified.
 
-Changed implementation: [`yfinance_source.py`](../src/live_fetcher/market_data/yfinance_source.py)
-and [`settrade_browser.py`](../src/live_fetcher/market_data/settrade_browser.py).
-Regression coverage: [`test_hybrid_collector.py`](../src/live_fetcher/test_hybrid_collector.py)
-and [`test_settrade_browser.py`](../src/live_fetcher/test_settrade_browser.py).
+Changed implementation: [`yfinance_source.py`](../../src/live_fetcher/market_data/yfinance_source.py)
+and [`settrade_browser.py`](../../src/live_fetcher/market_data/settrade_browser.py).
+Regression coverage: [`test_hybrid_collector.py`](../../src/live_fetcher/test_hybrid_collector.py)
+and [`test_settrade_browser.py`](../../src/live_fetcher/test_settrade_browser.py).
 
 The Settrade browser worker reads quote snapshots for the seven-symbol context
 (`ADVANC,KBANK,BBL,KTB,SCB,TRUE,TTB`), persists minute observations in Supabase,
@@ -165,7 +165,7 @@ revision per model slot. It further requires the existing strict live-model
 eligibility audit. Task 2 compares the official close with its stored previous close; Task 3 reports
 close-price MAE and RMSE. Missing actuals or eligible matches return an explicit
 unavailable state. The append-only outcome importer and scheduled/manual GitHub
-Actions workflow are described in [`../src/live_fetcher/README.md`](../src/live_fetcher/README.md#verified-daily-outcomes).
+Actions workflow are described in [`../src/live_fetcher/README.md`](../../src/live_fetcher/README.md#verified-daily-outcomes).
 They fetch the public page after the target session, skip the current Bangkok
 date, use the reviewed calendar to require the exact previous session, and
 preserve `NULL` previous closes when that prior row is missing. Task 2 then
@@ -189,7 +189,7 @@ populated outcomes and the deployed dashboard reads that database.
 
 ### Local Vercel package verification
 
-The root [`.vercelignore`](../.vercelignore) uses a deny-by-default
+The root [`.vercelignore`](../../.vercelignore) uses a deny-by-default
 [allowlist](https://vercel.com/docs/deployments/vercel-ignore#allowlist).
 It permits the API handlers and Python 3.12 pin, dashboard HTML/CSS/JavaScript,
 reviewed SET calendar, live-fetcher Python modules, and the Task 2 next-session
@@ -341,14 +341,14 @@ and current scripts import the grouped modules directly.
 
 ## 1. Prepare Supabase
 
-Review and apply [`../supabase/migrations/001_live_market_data.sql`](../supabase/migrations/001_live_market_data.sql),
-then [`../supabase/migrations/002_live_market_data_5m.sql`](../supabase/migrations/002_live_market_data_5m.sql),
-then [`../supabase/migrations/003_live_pipeline_tables.sql`](../supabase/migrations/003_live_pipeline_tables.sql),
-then [`../supabase/migrations/004_prediction_contract.sql`](../supabase/migrations/004_prediction_contract.sql),
-then migrations [`006_live_data_quality.sql`](../supabase/migrations/006_live_data_quality.sql),
-[`007_manual_mt5_staging.sql`](../supabase/migrations/007_manual_mt5_staging.sql),
-[`008_source_aware_storage.sql`](../supabase/migrations/008_source_aware_storage.sql),
-and [`009_daily_market_history.sql`](../supabase/migrations/009_daily_market_history.sql)
+Review and apply [`../supabase/migrations/001_live_market_data.sql`](../../supabase/migrations/001_live_market_data.sql),
+then [`../supabase/migrations/002_live_market_data_5m.sql`](../../supabase/migrations/002_live_market_data_5m.sql),
+then [`../supabase/migrations/003_live_pipeline_tables.sql`](../../supabase/migrations/003_live_pipeline_tables.sql),
+then [`../supabase/migrations/004_prediction_contract.sql`](../../supabase/migrations/004_prediction_contract.sql),
+then migrations [`006_live_data_quality.sql`](../../supabase/migrations/006_live_data_quality.sql),
+[`007_manual_mt5_staging.sql`](../../supabase/migrations/007_manual_mt5_staging.sql),
+[`008_source_aware_storage.sql`](../../supabase/migrations/008_source_aware_storage.sql),
+and [`009_daily_market_history.sql`](../../supabase/migrations/009_daily_market_history.sql)
 to the intended Supabase project. They create:
 
 - `public.observations`
@@ -363,7 +363,7 @@ Migration 005 is a historical schema change that permits seven input-context sym
 observations and candle tables; it is not needed to run the current Task 2/3 prediction runtime.
 Prediction and outcome rows remain limited to `ADVANC` and `KBANK`.
 
-[`../supabase/migrations/012_retire_task1.sql`](../supabase/migrations/012_retire_task1.sql) is a
+[`../supabase/migrations/012_retire_task1.sql`](../../supabase/migrations/012_retire_task1.sql) is a
 draft proposal that blocks new Task 1 predictions, audit writes, and outcome labels while retaining
 historical records. It is not included in the setup sequence and must not be applied without separate
 database approval.
@@ -464,7 +464,7 @@ Vercel Hobby serves the dashboard and Python APIs. Its server-side environment
 must contain `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, and `FETCH_ENDPOINT_SECRET` for prediction and clock endpoints in both Production
 and Preview. Never expose the service-role key or endpoint secret to browser
 JavaScript. The Vercel branch deployment is the URL in
-[`../supabase/scheduler_free.sql`](../supabase/scheduler_free.sql).
+[`../supabase/scheduler_free.sql`](../../supabase/scheduler_free.sql).
 
 Use the existing **Supabase Free** project as the clock: enable `pg_cron`,
 `pg_net`, and Vault in its dashboard; store the **existing** Vercel
@@ -562,7 +562,7 @@ or command-line arguments containing their values. Apply the reviewed database
 migrations and authorize production writes separately before starting collection.
 The worker requires outbound HTTPS, not a public inbound application port.
 
-Install the [systemd service example](../deploy/systemd/cn340-settrade.service)
+Install the [systemd service example](../../deploy/systemd/cn340-settrade.service)
 after confirming that Docker is `/usr/bin/docker` on the VM:
 
 ```bash
@@ -799,7 +799,7 @@ produce a complete candle.
 ## 6. Trading calendar
 
 The prediction scheduler uses the reviewed SET calendar snapshot in
-[`../configs/set_trading_calendar.json`](../configs/set_trading_calendar.json), sourced from
+[`../configs/set_trading_calendar.json`](../../configs/set_trading_calendar.json), sourced from
 the official SET annual calendar. A new year must be reviewed and added before it is used;
 an unknown year fails closed instead of guessing a next trading day. The live policy in
 `src/live_fetcher/prediction/prediction_schedule.py` derives target dates, task/horizon timing, and expected
@@ -809,7 +809,7 @@ slot identities from that calendar and the frozen release cutoffs.
 
 Hybrid collector attempts are summarized once per observed polling cycle in an
 idempotent batch to `market_collection_attempts`. The additive migration is
-[`011_collection_attempts.sql`](../supabase/migrations/011_collection_attempts.sql).
+[`011_collection_attempts.sql`](../../supabase/migrations/011_collection_attempts.sql).
 It is not applied by this change. Apply it only after separate database
 approval; the read-only `collector_host --check --collector hybrid` readiness
 check requires the table, but the collector itself continues if attempt logging

@@ -58,6 +58,19 @@ python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv 
 
 เมื่อทำงานเสร็จ สามารถออกจาก virtual environment ด้วยคำสั่ง `deactivate`
 
+## ระบบทำนาย live (ส่วน data engineering)
+
+ระบบที่ส่งมอบคือ Docker pack ที่รันทั้งหมดบนเครื่องเดียว (ฐานข้อมูล, API และหน้าเว็บ)
+ทำนายครบ 8 slot ต่อวัน: Task 2/Task 3 × รอบเช้า/บ่าย × ADVANC/KBANK
+
+| ต้องการ | ดูที่ |
+|---|---|
+| เปิดใช้ระบบ | [`deploy/local_pack/`](deploy/local_pack/) |
+| ไฟล์ไหนคือตัวหลัก ไฟล์ไหนเป็น legacy | [`src/live_fetcher/README.md`](src/live_fetcher/README.md) |
+| สัญญาข้อมูลและรอบเวลา | [`docs/LIVE_PREDICTION_CONTRACT.md`](docs/LIVE_PREDICTION_CONTRACT.md) |
+| เว็บรีวิวบน Vercel (อ่านอย่างเดียว) | [`docs/REVIEW_DASHBOARD_DEPLOY_HANDOFF.md`](docs/REVIEW_DASHBOARD_DEPLOY_HANDOFF.md) |
+| เอกสารเก่าก่อนเดือนธันวาคม 2026 | [`docs/archive/`](docs/archive/) |
+
 ## 1. โจทย์ของโปรเจกต์
 
 ระบบที่ใช้งานอยู่ทำนายหุ้นแต่ละตัวด้วย 2 งาน:

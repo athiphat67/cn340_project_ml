@@ -120,9 +120,9 @@ independently recalculated from its scored slots. Python 3.11 CI imports, full
 CI was attempted and stopped during collection at the pre-existing missing module
 `src.data_ingestion.intraday_30m.normalize_itick_30m`; it is not reported as green.
 
-Evidence: [Desktop](../outputs/local_fallback/metrics_acceptance_20261111T162759Z/desktop.png),
-[Mobile](../outputs/local_fallback/metrics_acceptance_20261111T162759Z/mobile.png),
-[API snapshot](../outputs/local_fallback/metrics_acceptance_20261111T162759Z/dashboard.json).
+Evidence: [Desktop](../../outputs/local_fallback/metrics_acceptance_20261111T162759Z/desktop.png),
+[Mobile](../../outputs/local_fallback/metrics_acceptance_20261111T162759Z/mobile.png),
+[API snapshot](../../outputs/local_fallback/metrics_acceptance_20261111T162759Z/dashboard.json).
 Changed files for this checkpoint:
 
 - `src/live_fetcher/operations/workbench_evaluation.py`: selected summary, baseline pairing, explicit MT5 refresh.
@@ -154,7 +154,7 @@ and content hash into snapshots. Target/previous-session no-XD therefore yields
 D=0 and xd=0 without an XD Missing/Degraded reason. Other data gaps remain visible.
 Regression exercises actual Task 3 models for all four slots with isolated,
 date-shifted bundled CSV fixtures; these runs are tests, not future forecasts.
-See [XD ledger verification](XD_LEDGER_VERIFICATION.md) for the evidence blocks.
+See [XD ledger verification](../XD_LEDGER_VERIFICATION.md) for the evidence blocks.
 
 Verification: `test_local_fallback.py`, `test_batch_e_adapters.py` and
 `test_local_data_handoff.py`: **92 passed in 4.86s**. Python 3.11 dependency

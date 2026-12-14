@@ -82,17 +82,6 @@ experiments/
 *.sqlite3-journal
 /scratch/
 
-# Local evidence and fallback state from the live-feed deployment sandbox
-deployment_test/config.local.yaml
-deployment_test/logs/*
-!deployment_test/logs/.gitkeep
-deployment_test/cache/*
-!deployment_test/cache/.gitkeep
-deployment_test/captures/*
-!deployment_test/captures/.gitkeep
-deployment_test/output/*
-!deployment_test/output/.gitkeep
-
 # v3 generated build output and predictions (produced by build_splits_30m and runs)
 src/task2/v3_arch/data-30m-splits/
 src/task2/v3_arch/predictions/

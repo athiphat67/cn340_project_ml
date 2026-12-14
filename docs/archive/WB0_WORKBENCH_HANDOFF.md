@@ -7,7 +7,7 @@ Baseline accepted: 2026-11-10 ICT. This is a development handoff, not approval t
 
 1. [M1/M2 Final Development Handoff](M1_M2_FINAL_HANDOFF.md) — accepted commands, local services, contracts, and outstanding live gates.
 2. [M1 Training–Inference Baseline](M1_TRAINING_INFERENCE_BASELINE.md) — data parity, preprocessing, source limitations, and inference compatibility.
-3. [Repository instructions](../AGENTS.md) — preserve the uncommitted tree; keep production operations separately authorized.
+3. [Repository instructions](../../AGENTS.md) — preserve the uncommitted tree; keep production operations separately authorized.
 
 Do not repeat M1/M2 or full-repository audits without contradictory evidence or a new failure. The handoff documents and current CLI are the source of truth for M1/M2 behavior. Recheck only that the documented local services, selected inputs, and source cache are available before a run.
 

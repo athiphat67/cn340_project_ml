@@ -104,7 +104,7 @@ The user explicitly approved these four changes on November 8, 2026:
 1. Disabled only Supabase cron job **1** (`cn340-predictions`) using
    `cron.alter_job(1, active := false)`. A follow-up query confirmed it is
    inactive and its definition/schedule remain present.
-2. Applied [migration 013](../supabase/migrations/013_two_round_contract.sql)
+2. Applied [migration 013](../../supabase/migrations/013_two_round_contract.sql)
    with SHA-256
    `e68ef489cc906a0140e7c0c3f682cf631814a56c20a99b97f06efa3569bfdb89` through
    SQL Editor. It returned success. Catalog checks confirmed the three tables

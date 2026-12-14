@@ -71,7 +71,7 @@ Policy amendment วันที่ 14 พฤศจิกายน 2026 (ผู�
 
 ### 3.1 Target เดิม
 
-อ้างอิง [contract ปัจจุบัน](LIVE_PREDICTION_CONTRACT.md) และ [target config](../configs/prediction_rounds.json) ความหมายและ target ID ต่อไปนี้ไม่เปลี่ยน:
+อ้างอิง [contract ปัจจุบัน](../LIVE_PREDICTION_CONTRACT.md) และ [target config](../../configs/prediction_rounds.json) ความหมายและ target ID ต่อไปนี้ไม่เปลี่ยน:
 
 | Task / รอบ | Target ID | Actual และ reference |
 |---|---|---|
@@ -141,7 +141,7 @@ Daily input ที่ต้องการ open วันนี้ ให้ร�
 
 ### 4.3 S50: ทางเชื่อมที่ต้องทำ ไม่เริ่มค้นจากศูนย์
 
-พบ [แพ็กเกจข้อมูลเดิม](../outputs/s50_future_m1_delivery_20261019/manifest.json) และ [รายงานวิธีจัดข้อมูล](../outputs/s50_future_m1_delivery_20261019/REPORT.md): S50Z26/S50H27/S50M27 รวม 72,121 แถว แยกสัญญา ไม่ใช่ continuous series สิ้นสุด 2026-09-04 มีแท่งเริ่ม 16:54 และ raw checksums ตรงทั้งสามไฟล์ นอกจากนี้มี [S50F27 M30 export](../data/raw/mt5_batch_e/f20ffe8c70788b5bb87c2f50e9c06b50958ff952e692ff13ddc0563e16dc65f2/S50F27_M30_202610291000_202611061630.csv) 64 แถว (2026-10-29–2026-11-06) และมี live Pi probe ที่เก็บ S50F27 M1/M30 เพิ่มเติม จุดเริ่มต้นสำหรับ mapping จึงมีทั้ง Z26/H27/F27/M27 อยู่แล้ว ไม่ต้องค้น provider หรือชุดสัญญาใหม่
+พบ [แพ็กเกจข้อมูลเดิม](../../outputs/s50_future_m1_delivery_20261019/manifest.json) และ [รายงานวิธีจัดข้อมูล](../../outputs/s50_future_m1_delivery_20261019/REPORT.md): S50Z26/S50H27/S50M27 รวม 72,121 แถว แยกสัญญา ไม่ใช่ continuous series สิ้นสุด 2026-09-04 มีแท่งเริ่ม 16:54 และ raw checksums ตรงทั้งสามไฟล์ นอกจากนี้มี [S50F27 M30 export](../../data/raw/mt5_batch_e/f20ffe8c70788b5bb87c2f50e9c06b50958ff952e692ff13ddc0563e16dc65f2/S50F27_M30_202610291000_202611061630.csv) 64 แถว (2026-10-29–2026-11-06) และมี live Pi probe ที่เก็บ S50F27 M1/M30 เพิ่มเติม จุดเริ่มต้นสำหรับ mapping จึงมีทั้ง Z26/H27/F27/M27 อยู่แล้ว ไม่ต้องค้น provider หรือชุดสัญญาใหม่
 
 feature fut_post ใช้ log(fut_1655 / fut_1645) ของวันซื้อขายก่อนหน้า ไม่ใช่การรอราคาซื้อขายถึง 17:15 เวลา 17:15 เป็น known_at ที่ bundle กำหนด ปกติ TFEX ปิด 16:55 แต่สัญญาที่หมดอายุปิด 16:30 ต้องใช้วันซื้อขายและการ roll ที่ถูกต้อง
 
@@ -180,7 +180,7 @@ feature fut_post ใช้ log(fut_1655 / fut_1645) ของวันซื้�
 
 ### 4.5 XD เฉพาะวันที่จำเป็น
 
-**11 พ.ย. scoped acceptance: CLOSED** — ภาพ SET X Calendar และ Rights & Benefits ทั้งสองหุ้นเก็บใน [XD Ledger](XD_LEDGER_VERIFICATION.md) พร้อม URL/hash และ receipt 11 พ.ย. 22:16:39 ICT. หลักฐานยืนยันย้อนหลังว่าช่วง 9–13 พ.ย. ไม่ปรากฏ XD และใช้รองรับ D=0/xd=0 สำหรับ forecast ที่ยังเหลือ 12–13 พ.ย. ได้ตั้งแต่ receipt นี้; ไม่ยกระดับ availability ของ snapshot เก่าก่อนตรวจ. วันซื้อขายก่อนหน้าถูกตรวจ coverage ด้วย และประกาศใหม่ภายหลังต้อง supersede หลักฐาน no-event.
+**11 พ.ย. scoped acceptance: CLOSED** — ภาพ SET X Calendar และ Rights & Benefits ทั้งสองหุ้นเก็บใน [XD Ledger](../XD_LEDGER_VERIFICATION.md) พร้อม URL/hash และ receipt 11 พ.ย. 22:16:39 ICT. หลักฐานยืนยันย้อนหลังว่าช่วง 9–13 พ.ย. ไม่ปรากฏ XD และใช้รองรับ D=0/xd=0 สำหรับ forecast ที่ยังเหลือ 12–13 พ.ย. ได้ตั้งแต่ receipt นี้; ไม่ยกระดับ availability ของ snapshot เก่าก่อนตรวจ. วันซื้อขายก่อนหน้าถูกตรวจ coverage ด้วย และประกาศใหม่ภายหลังต้อง supersede หลักฐาน no-event.
 
 สำหรับ feature ล่าสุดตามโค้ด v9 ตรวจ XD ของวันเป้าหมาย D และวันซื้อขาย SET ก่อนหน้า เพราะมีทั้ง anchor/xd ปัจจุบันและ on_prev; replay หลายวันใช้ union ของวันเหล่านี้ ไม่บังคับตรวจสิบปีเพื่อทำนายหนึ่งวัน
 
@@ -195,7 +195,7 @@ feature fut_post ใช้ log(fut_1655 / fut_1645) ของวันซื้�
 | ADVANC | 2026-08-06 12:57 | 2026-08-19 | 8.69 |
 | KBANK | 2026-08-27 12:55 | 2026-09-09 | 2.00 |
 
-ดูแหล่งทางการในหัวข้อ 12 ตัวอย่างนี้ยืนยันว่าหา event/announcement time ได้ ไม่ใช่การยืนยัน no-XD สำหรับทุกวันที่จะทำนาย หลักฐานเดิมใน [XD verification](XD_LEDGER_VERIFICATION.md) ตรวจ 2026-11-10 เวลา 09:47 จึงย้อนอ้างเป็น receipt ก่อน 09:00 ไม่ได้
+ดูแหล่งทางการในหัวข้อ 12 ตัวอย่างนี้ยืนยันว่าหา event/announcement time ได้ ไม่ใช่การยืนยัน no-XD สำหรับทุกวันที่จะทำนาย หลักฐานเดิมใน [XD verification](../XD_LEDGER_VERIFICATION.md) ตรวจ 2026-11-10 เวลา 09:47 จึงย้อนอ้างเป็น receipt ก่อน 09:00 ไม่ได้
 
 ผลตรวจหลักฐานเดิมและ Pi MT5/Yahoo read-only probe วันที่ 2026-11-10 สรุปไว้ใน [P1b Source Evidence Review](P1B_SOURCE_EVIDENCE_REVIEW_2026_11_10.md): Pi ส่ง S50 history ได้แล้ว แต่ยังไม่ผ่าน `S501!` roll/endpoint parity; Yahoo first-seen receipts ยืนยันการรับ field ในเครื่องเท่านั้น; XD no-event check มีขอบเขตเฉพาะช่วงวันที่ที่ระบุ เอกสารนี้ไม่เปลี่ยน model contract หรือทำให้ source ที่ยังไม่ผ่าน parity กลายเป็น verified
 
@@ -260,7 +260,7 @@ Reuse workbench delivery/outbox, stable request keys, retry และ exact read
 | Late inference | Canonical LIVE submission ไม่รับผลหลัง deadline; Local Preview/Replay เก็บ output จริงพร้อม timing และ eligibility แยกกัน | ห้ามทิ้ง prediction เพียงเพราะส่ง Canonical ไม่ทัน |
 | Late sync | dispatcher ปฏิเสธหลัง deadline / ข้ามวัน | ส่ง history ได้ คงเวลารันและ server receipt จริง |
 
-หลักฐานคือ [local-first policy](../configs/local_first_policy.json), [prediction_rounds.json](../configs/prediction_rounds.json), [policy loader](../src/live_fetcher/prediction/prediction_schedule.py), [LIVE runner](../src/live_fetcher/prediction/prediction_runner.py), [local data dispatcher](../src/live_fetcher/operations/local_data.py), [one-click workbench](../src/live_fetcher/operations/workbench.py) และ [migration 013](../supabase/migrations/013_two_round_contract.sql). Workbench แยก execution จาก submission แล้ว: เมื่อ LIVE one-click อยู่นอกวัน/รอบ/หน้าต่าง canonical จะเรียก Local Preview/Replay และเก็บสถานะว่าไม่ eligible; เมื่ออยู่ในหน้าต่างเดิมจะคง LIVE path เดิม ส่วน Hosted readiness ใช้กำหนดการส่ง ไม่ใช่เงื่อนไขให้ Local prediction เริ่มทำงาน
+หลักฐานคือ [local-first policy](../../configs/local_first_policy.json), [prediction_rounds.json](../../configs/prediction_rounds.json), [policy loader](../../src/live_fetcher/prediction/prediction_schedule.py), [LIVE runner](../../src/live_fetcher/prediction/prediction_runner.py), [local data dispatcher](../../src/live_fetcher/operations/local_data.py), [one-click workbench](../../src/live_fetcher/operations/workbench.py) และ [migration 013](../../supabase/migrations/013_two_round_contract.sql). Workbench แยก execution จาก submission แล้ว: เมื่อ LIVE one-click อยู่นอกวัน/รอบ/หน้าต่าง canonical จะเรียก Local Preview/Replay และเก็บสถานะว่าไม่ eligible; เมื่ออยู่ในหน้าต่างเดิมจะคง LIVE path เดิม ส่วน Hosted readiness ใช้กำหนดการส่ง ไม่ใช่เงื่อนไขให้ Local prediction เริ่มทำงาน
 
 Deadline เป็น exclusive: 09:30:00 หรือ 13:00:00 ถือว่าไม่ทันส่งผลตามเวลา แต่ไม่ห้าม Fetch, Predict, persist, candidate selection หรือ replay หลังเวลานี้ `configs/local_first_policy.json` ใช้ deadline เพื่อ classification เท่านั้น ส่วน event/receipt cutoff และ maximum feature boundary ที่ model ต้องรักษาเป็นข้อมูล eligibility rules; เวลา inference เป็นเวลาที่ผู้ใช้กดและเก็บจริง ไม่ใช่ scheduled start. การเปลี่ยน deadline เฉพาะวันเป็น policy revision พร้อมผู้เปลี่ยน/เวลา ไม่เปลี่ยนย้อนหลังโดยเงียบ ๆ
 
@@ -583,13 +583,13 @@ PYTHONDONTWRITEBYTECODE=1 OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREA
 
 ### Repository
 
-- [Live Fetcher README](../src/live_fetcher/README.md), [Live Prediction Contract](LIVE_PREDICTION_CONTRACT.md), [source config](../configs/prediction_sources.json), [round config](../configs/prediction_rounds.json)
-- [Registry และ adapters](../src/live_fetcher/prediction/batch_e_adapters.py), [model manifest](../src/live_fetcher/model_bundles/batch_e/task3_v9/bundle/manifest.json), [predictor](../src/live_fetcher/model_bundles/batch_e/task3_v9/predict.py), [feature builder](../src/live_fetcher/model_bundles/batch_e/task3_v9/v9_features.py)
-- [Local flow](../src/live_fetcher/operations/local_data.py), [workbench](../src/live_fetcher/operations/workbench.py), [delivery](../src/live_fetcher/operations/workbench_delivery.py), [evaluation](../src/live_fetcher/operations/workbench_evaluation.py), [round evaluation](../src/live_fetcher/dashboard/round_evaluation.py)
-- [SET reader](../src/live_fetcher/market_data/set_daily_history.py), [daily outcomes](../src/live_fetcher/market_data/set_daily_outcomes.py), [round outcome preview](../src/live_fetcher/operations/round_outcome_preview.py), [MT5 bridge](../scripts/mt5_snapshot_bridge.py)
-- [Migration 013](../supabase/migrations/013_two_round_contract.sql), [migration 020](../supabase/migrations/020_prediction_global_execution_lease.sql), [CI](../.github/workflows/ci.yml)
+- [Live Fetcher README](../../src/live_fetcher/README.md), [Live Prediction Contract](../LIVE_PREDICTION_CONTRACT.md), [source config](../../configs/prediction_sources.json), [round config](../../configs/prediction_rounds.json)
+- [Registry และ adapters](../../src/live_fetcher/prediction/batch_e_adapters.py), [model manifest](../../src/live_fetcher/model_bundles/batch_e/task3_v9/bundle/manifest.json), [predictor](../../src/live_fetcher/model_bundles/batch_e/task3_v9/predict.py), [feature builder](../../src/live_fetcher/model_bundles/batch_e/task3_v9/v9_features.py)
+- [Local flow](../../src/live_fetcher/operations/local_data.py), [workbench](../../src/live_fetcher/operations/workbench.py), [delivery](../../src/live_fetcher/operations/workbench_delivery.py), [evaluation](../../src/live_fetcher/operations/workbench_evaluation.py), [round evaluation](../../src/live_fetcher/dashboard/round_evaluation.py)
+- [SET reader](../../src/live_fetcher/market_data/set_daily_history.py), [daily outcomes](../../src/live_fetcher/market_data/set_daily_outcomes.py), [round outcome preview](../../src/live_fetcher/operations/round_outcome_preview.py), [MT5 bridge](../../scripts/mt5_snapshot_bridge.py)
+- [Migration 013](../../supabase/migrations/013_two_round_contract.sql), [migration 020](../../supabase/migrations/020_prediction_global_execution_lease.sql), [CI](../../.github/workflows/ci.yml)
 - [Incident 10 Nov](PREDICTION_INCIDENT_2026_11_10.md), [manual workbench](FLEXIBLE_MANUAL_WORKBENCH_HANDOFF.md), [WB4](WB4_DEVELOPMENT_HANDOFF.md), [WB5](WB5_DEVELOPMENT_HANDOFF.md), [M1/M2](M1_M2_FINAL_HANDOFF.md)
-- [Nikkei earliest-found manifest](../outputs/local_fallback/workbench_yahoo_daily/20261110T004129498722Z/manifest.json), [HSI earliest-found manifest](../outputs/local_fallback/workbench_yahoo_daily/20261110T020632224384Z/manifest.json)
+- [Nikkei earliest-found manifest](../../outputs/local_fallback/workbench_yahoo_daily/20261110T004129498722Z/manifest.json), [HSI earliest-found manifest](../../outputs/local_fallback/workbench_yahoo_daily/20261110T020632224384Z/manifest.json)
 
 Source artifacts ใน outputs เป็น local generated evidence ตาม .gitignore ไม่ต้อง force-add เพื่อให้ spec อยู่ใน Git อธิบาย identity/ขอบเขตไว้ในเอกสาร และเก็บสำเนาหลักฐานผ่าน artifact workflow ที่อนุมัติหากต้องส่งต่อ
 
@@ -611,7 +611,7 @@ previous approved morning model as an explicit fallback. KBANK retains its prior
 model. Central timing and previous scheduled SET afternoon data govern execution;
 peer CLI decision-window restrictions are not admission rules. Frozen feature
 shape, normalization and scoring are preserved. Actual model and fallback reasons
-are stored with each new output. See [adapter coverage](BATCH_E_ADAPTER_COVERAGE.md#central-morning-adapter-update--11-november-2026).
+are stored with each new output. See [adapter coverage](../BATCH_E_ADAPTER_COVERAGE.md#central-morning-adapter-update--11-november-2026).
 Task 3 morning resolves to v9.2 `huber_lite` for the next morning; prior outputs
 remain immutable. This changes the runtime model selection, not the settlement
 or metrics definitions.

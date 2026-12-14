@@ -128,7 +128,7 @@ established.
 At the time this historical audit section was written, no two-round release
 registry or live Batch E adapter had been registered. The current adapter
 implementation and its remaining live-data gates are documented in
-[`BATCH_E_ADAPTER_COVERAGE.md`](BATCH_E_ADAPTER_COVERAGE.md). Registration does
+[`BATCH_E_ADAPTER_COVERAGE.md`](../BATCH_E_ADAPTER_COVERAGE.md). Registration does
 not certify current input availability: Task 3 remains fail-closed pending XD
 ledger completeness and same-day Asian index-open evidence. This historical
 replay remains event-time-only and does not establish on-time availability.

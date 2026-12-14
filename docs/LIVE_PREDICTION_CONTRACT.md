@@ -216,7 +216,7 @@ calendar and target definitions. Migration 013 was applied to the intended Supab
 2026-11-08. Read-only catalog inspection confirmed its columns, 34 constraints, RLS policies,
 grants and RPC signatures. A labelled pending probe passed exact retry and was read through the
 protected Preview. Remote PostgREST writes as `service_role`, concurrency, and direct role-level
-RLS denial are still unverified; see [the verification record](TWO_ROUND_VERIFICATION.md). The RPC
+RLS denial are still unverified; see [the verification record](archive/TWO_ROUND_VERIFICATION.md). The RPC
 client logs request and response bytes and end-to-end latency, and records `Server-Timing` when the
 server returns it. That header is the only current source for database-side duration; no remote
 latency measurement is claimed unless a real RPC run supplies it. The current client timeout remains
@@ -602,7 +602,7 @@ matched B0 SSE denominator is zero or the matching verified B0 cutoff anchor is 
 existing snapshot hash alone cannot reconstruct that anchor; do not fabricate a previous-close B0.
 For retrospective dashboard comparisons, an append-only `RECONSTRUCTED_RETROSPECTIVE` baseline evidence
 record may supply an anchor only to the separately labeled Local-First review dashboard, under the
-session-time reconstruction rules in the [Local-First Prediction Final Spec](LOCAL_FIRST_PREDICTION_FINAL_SPEC.md).
+session-time reconstruction rules in the [Local-First Prediction Final Spec](archive/LOCAL_FIRST_PREDICTION_FINAL_SPEC.md).
 The reconstructed row is labeled `RECONSTRUCTED_RETROSPECTIVE`, retains its real source receipt time,
 and never upgrades the prediction to contemporaneously verified evidence. It does not replace a
 missing recorded B0 cutoff anchor in the research/test metric above. Dashboard comparisons still

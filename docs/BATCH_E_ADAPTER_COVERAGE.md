@@ -103,7 +103,7 @@ verification are also outside local adapter verification.
 
 ## November 9 stabilization
 
-See [the incident and operating procedure](CN340_INCIDENT_2026_11_09.md).
+See [the incident and operating procedure](archive/CN340_INCIDENT_2026_11_09.md).
 `operations.dispatch` is the supported check/prepare/run/recover/replay entry
 point. MT5 reads pin an immutable dataset in `mt5_batch_e_bars` and retain source
 `pi_securities_mt5`; the source policy in `configs/prediction_sources.json`

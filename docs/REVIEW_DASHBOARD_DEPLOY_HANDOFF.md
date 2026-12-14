@@ -56,10 +56,10 @@ Owner ต้องการให้ Local database และ Supabase sync ก�
 
 ## จุดเริ่มตรวจ
 
-- [Acceptance Report](LOCAL_FIRST_ACCEPTANCE_2026_11_11.md) — ใช้ 12 November closure update เป็นจุดตั้งต้น; checkpoint เก่าอาจถูก supersede
-- [Final Spec](LOCAL_FIRST_PREDICTION_FINAL_SPEC.md) และ [XD ledger](XD_LEDGER_VERIFICATION.md)
+- [Acceptance Report](archive/LOCAL_FIRST_ACCEPTANCE_2026_11_11.md) — ใช้ 12 November closure update เป็นจุดตั้งต้น; checkpoint เก่าอาจถูก supersede
+- [Final Spec](archive/LOCAL_FIRST_PREDICTION_FINAL_SPEC.md) และ [XD ledger](XD_LEDGER_VERIFICATION.md)
 - [Sync implementation](../src/live_fetcher/operations/workbench_sync.py), [Migration 022](../supabase/migrations/022_local_first_sync_envelopes.sql), [Local evaluation](../src/live_fetcher/operations/workbench_evaluation.py)
-- [Dashboard](../public/dashboard/app.js), [Local server](../src/live_fetcher/operations/server.py), [Deployment notes](LIVE_FETCHER_DEPLOYMENT.md)
+- [Dashboard](../public/dashboard/app.js), [Local server](../src/live_fetcher/operations/server.py), [Deployment notes](archive/LIVE_FETCHER_DEPLOYMENT.md)
 
 เอกสารนี้เป็น handoff ตามหลักฐาน ณ เวลาที่บันทึก ไม่ได้ยืนยันว่ามีการ deploy, เปิด sync อัตโนมัติ หรือทำให้ Hosted Metrics ตรงกับ Local แล้ว
 
