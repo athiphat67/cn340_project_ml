@@ -34,6 +34,18 @@ function plainText(value) {
   return plainText(value.message || value.reason || value.text) || JSON.stringify(value);
 }
 
+// Same rule as workbench.attempt_rank: made after the round's event cutoff = complete data.
+const COMPLETE_CLASSES = ['ROUND_AS_OF', 'LATE_ROUND_AS_OF', 'RETROSPECTIVE'];
+function attemptQuality(slot, attempt) {
+  const made = attempt.prediction_output_at || attempt.created_at;
+  const late = Boolean(slot?.deadline_at && made && new Date(made) >= new Date(slot.deadline_at));
+  const complete = COMPLETE_CLASSES.includes(attempt.temporal_classification);
+  return `${complete ? 'complete data' : 'preliminary'}${late ? ', late' : ''}`;
+}
+function selectionOrigin(slot) {
+  return slot?.current?.selected_by === 'user' ? 'Chosen by you' : 'Auto';
+}
+
 function currentAttempt(slot) {
   const id = slot?.current?.attempt_id;
   return slot?.attempts?.find((attempt) => attempt.attempt_id === id) || null;
@@ -235,19 +247,28 @@ export function mount(root, ctx) {
       renderRun();
     }
   }
-  async function useAttempt(slot, attemptId) {
+  function useAttempt(slot, attemptId) {
+    return changeCandidate(slot, { attempt_id: attemptId, expected_revision: slot.current?.revision_no || 0, confirm: true });
+  }
+  function useAutomatic(slot) {
+    return changeCandidate(slot, { automatic: true });
+  }
+  async function changeCandidate(slot, change) {
     const snap = { ...state };
     let failure = null;
     try {
       await postJson('/api/workbench/candidates', {
-        date: snap.date, round: slot.round, task: slot.task, symbol: slot.symbol,
-        attempt_id: attemptId, expected_revision: slot.current?.revision_no || 0, confirm: true,
+        date: snap.date, round: slot.round, task: slot.task, symbol: slot.symbol, ...change,
       });
     } catch (error) {
       failure = { error: true, text: `Could not change prediction: ${error.message}` };
     }
     await loadCandidates(snap);
-    if (!failure) { renderDialog(); return; }
+    if (!failure) {
+      dialogState.selected = data.slots.get(dialogState.key)?.current?.attempt_id || null;
+      renderDialog();
+      return;
+    }
     dialog.close(); // the page notice would be hidden behind the dialog
     data.notice = failure;
     renderRun();
@@ -271,9 +292,11 @@ export function mount(root, ctx) {
       const status = readinessView(round, task, symbol);
       return { main: status.text, sub: '', note: status.note, tone: `state-${status.tone}`, small: true };
     }
+    const slot = data.slots.get(slotKey(round, task, symbol));
     const when = fmtTime(attempt.prediction_output_at || attempt.created_at);
+    const origin = `${selectionOrigin(slot)} · ${attemptQuality(slot, attempt)} · ${when}`;
     const warning = isRoutineWarning(attempt) ? '' : attemptWarning(attempt);
-    return { ...view, note: warning ? `${warning} · ${when}` : `Predicted ${when}`, small: false, warn: Boolean(warning) };
+    return { ...view, note: warning ? `${warning} · ${origin}` : origin, small: false, warn: Boolean(warning) };
   }
   function slotButton(round, task, symbol) {
     const content = slotContent(round, task, symbol);
@@ -320,7 +343,7 @@ export function mount(root, ctx) {
     const current = slot.current?.attempt_id;
     const rows = slot.attempts.map((attempt) => {
       const view = predictionView(slot.task, attempt);
-      const label = `${fmtDateTime(attempt.prediction_output_at || attempt.created_at)} · ${view ? `${view.main} ${view.sub}`.trim() : 'No output'} · ${modelName(attempt)}${attempt.attempt_id === current ? ' (in use)' : ''}`;
+      const label = `${fmtDateTime(attempt.prediction_output_at || attempt.created_at)} · ${attemptQuality(slot, attempt)} · ${view ? `${view.main} ${view.sub}`.trim() : 'No output'} · ${modelName(attempt)}${attempt.attempt_id === current ? ` (in use, ${selectionOrigin(slot).toLowerCase()})` : ''}`;
       return el('label', { class: 'attempt' },
         el('input', {
           type: 'radio', name: 'attempt', value: attempt.attempt_id,
@@ -333,7 +356,13 @@ export function mount(root, ctx) {
       disabled: !dialogState.selected || dialogState.selected === current,
       onclick: () => useAttempt(slot, dialogState.selected),
     });
-    return el('fieldset', { class: 'attempts' }, el('legend', { text: 'Attempts' }), rows, useButton);
+    const autoButton = slot.current?.selected_by === 'user' ? el('button', {
+      type: 'button', class: 'btn', text: 'Back to automatic',
+      title: 'Use the best prediction made before the deadline: complete data first, then the newest',
+      onclick: () => useAutomatic(slot),
+    }) : null;
+    return el('fieldset', { class: 'attempts' }, el('legend', { text: 'Attempts' }), rows,
+      el('div', { class: 'attempt-actions' }, useButton, autoButton));
   }
   function renderDialog() {
     if (!dialogState.key) return;
@@ -385,6 +414,7 @@ export function mount(root, ctx) {
   const gridHost = el('div', { class: 'predict-grid' });
   const logLines = el('div', { class: 'term', role: 'log', 'aria-live': 'polite', 'aria-label': 'System log' });
   const logBox = el('details', { class: 'activity' }, el('summary', { text: 'System log' }), logLines);
+  logBox.open = true; // open by default so the log is easy to find
   function renderLog() {
     const nearBottom = logLines.scrollHeight - logLines.scrollTop - logLines.clientHeight < 40;
     logLines.replaceChildren(...(data.log.length ? data.log.map((line) => el('div', { class: `term-line term-${line.level}` },

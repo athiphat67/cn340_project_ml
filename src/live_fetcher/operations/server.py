@@ -413,7 +413,7 @@ class Application:
                         check_only=check_only,readiness_id=payload.get('readiness_id'))
                     if settrade is not None: result['settrade_refresh'],result['yahoo_refresh']=settrade,yahoo
                     if payload.get('auto_select') is True and not result.get('check_only'):
-                        try: result['auto_selected']=workbench.auto_select_latest(result['trade_date'],payload.get('round','both'))
+                        try: result['auto_selected']=workbench.auto_select_best(result['trade_date'],payload.get('round','both'))
                         except Exception as error: result['auto_select_error']=str(error)[:300]
                     seconds=(datetime.now(UTC)-started).total_seconds()
                     if check_only:
@@ -445,9 +445,13 @@ class Application:
                     return self._json(401,{'error':'Unauthorized'})
                 payload=json.loads(body or b'{}')
                 if not isinstance(payload,dict): raise ValueError('JSON object required')
-                result=workbench.select_candidate(payload.get('date',''),payload.get('round',''),
-                    payload.get('task',''),payload.get('symbol',''),payload.get('attempt_id',''),
-                    payload.get('expected_revision'),confirm=payload.get('confirm') is True)
+                if payload.get('automatic') is True:
+                    result=workbench.restore_automatic(payload.get('date',''),payload.get('round',''),
+                        payload.get('task',''),payload.get('symbol',''))
+                else:
+                    result=workbench.select_candidate(payload.get('date',''),payload.get('round',''),
+                        payload.get('task',''),payload.get('symbol',''),payload.get('attempt_id',''),
+                        payload.get('expected_revision'),confirm=payload.get('confirm') is True,selected_by='user')
                 return self._json(200,result)
             except (ValueError,TypeError,AttributeError,json.JSONDecodeError) as error:
                 return self._json(400,{'error':str(error)[:500]})

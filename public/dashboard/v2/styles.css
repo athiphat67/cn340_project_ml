@@ -169,3 +169,4 @@ input[type="date"] {
 .term-ok { color: #8fe0a8; }
 .term-warn { color: #f0c060; }
 .term-error { color: #ff8a80; }
+.attempt-actions { display: flex; gap: 8px; margin-top: 8px; }

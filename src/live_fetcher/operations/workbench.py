@@ -105,6 +105,7 @@ def ensure_schema():
       alter table public.workbench_candidate_selection_events add column if not exists candidate_at timestamptz;
       alter table public.workbench_candidate_selection_events add column if not exists candidate_time_source text;
       alter table public.workbench_candidate_selection_events add column if not exists recorded_at timestamptz default clock_timestamp();
+      alter table public.workbench_candidate_selection_events add column if not exists selected_by text;
       update public.workbench_candidate_selection_events e set recorded_at=coalesce(e.recorded_at,e.selected_at),
         candidate_at=coalesce(e.candidate_at,nullif(a.result->>'prediction_output_at','')::timestamptz,
           nullif(a.result->>'attempt_finished_at','')::timestamptz,
@@ -1257,7 +1258,7 @@ def candidate_choices(day, round_name='both'):
     selected=_psql("select json_build_object("
         "'selection_event_id',selection_event_id,'trade_date',trade_date,'round',round,'task',task,'symbol',symbol,'revision_no',revision_no,"
         "'attempt_id',attempt_id,'selected_at',selected_at,'recorded_at',coalesce(recorded_at,selected_at),"
-        "'candidate_at',candidate_at,'candidate_time_source',candidate_time_source) "
+        "'candidate_at',candidate_at,'candidate_time_source',candidate_time_source,'selected_by',coalesce(selected_by,'auto')) "
         "from public.workbench_candidate_selection_events "
         f"where trade_date='{day}' order by trade_date,round,task,symbol,revision_no")
     groups={}
@@ -1374,8 +1375,12 @@ def candidate_history(from_day, through_day):
         'source_updated_at':max(timestamps, default=None), 'selected_attempt_count':len(selected_attempts)}
 
 
-def select_candidate(day, round_name, task, symbol, attempt_id, expected_revision, *, confirm=False):
-    """Append a confirmed candidate change, guarded by a per-slot advisory lock and revision."""
+def select_candidate(day, round_name, task, symbol, attempt_id, expected_revision, *, confirm=False, selected_by='user'):
+    """Append a confirmed candidate change, guarded by a per-slot advisory lock and revision.
+
+    selected_by is 'user' (a person chose it; automatic selection keeps it) or
+    'auto' (the best-attempt rule chose it). Rows from before this column read as 'auto'."""
+    if selected_by not in {'user','auto'}: raise ValueError('invalid candidate selected_by')
     parsed=date.fromisoformat(day)
     if parsed.isoformat()!=day or round_name not in {'morning','afternoon'} or task not in {'task2','task3'} or symbol not in {'ADVANC','KBANK'}:
         raise ValueError('invalid candidate slot')
@@ -1388,25 +1393,25 @@ def select_candidate(day, round_name, task, symbol, attempt_id, expected_revisio
     slot_key=f'{day}/{round_name}/{task}/{symbol}'
     sql=("begin;\n"
         f"select pg_advisory_xact_lock(hashtextextended('cn340-candidate:{slot_key}',0));\n"
-        "do $candidate$ declare current_revision integer; current_attempt uuid; begin "
+        "do $candidate$ declare current_revision integer; current_attempt uuid; current_by text; begin "
         f"select coalesce(max(revision_no),0) into current_revision from public.workbench_candidate_selection_events where trade_date='{day}' and round='{round_name}' and task='{task}' and symbol='{symbol}'; "
         f"if current_revision <> {expected_revision} then raise exception 'candidate_revision_conflict'; end if; "
         f"if not exists(select 1 from public.workbench_attempts where attempt_id='{attempt_id}' and status='PASS' "
         f"and slot->>'trade_date'='{day}' and slot->>'round'='{round_name}' and slot->>'task'='{task}' and slot->>'symbol'='{symbol}' "
         "and result->>'inference'='PASS' and jsonb_typeof(result->'output')='object') then "
         "raise exception 'candidate_attempt_not_found'; end if; "
-        f"select attempt_id into current_attempt from public.workbench_candidate_selection_events where trade_date='{day}' and round='{round_name}' and task='{task}' and symbol='{symbol}' order by revision_no desc limit 1; "
-        f"if current_attempt is distinct from '{attempt_id}'::uuid then "
-        f"insert into public.workbench_candidate_selection_events(selection_event_id,trade_date,round,task,symbol,revision_no,attempt_id,selected_at,recorded_at,candidate_at,candidate_time_source) "
+        f"select attempt_id,coalesce(selected_by,'auto') into current_attempt,current_by from public.workbench_candidate_selection_events where trade_date='{day}' and round='{round_name}' and task='{task}' and symbol='{symbol}' order by revision_no desc limit 1; "
+        f"if current_attempt is distinct from '{attempt_id}'::uuid or current_by is distinct from '{selected_by}' then "
+        f"insert into public.workbench_candidate_selection_events(selection_event_id,trade_date,round,task,symbol,revision_no,attempt_id,selected_at,recorded_at,candidate_at,candidate_time_source,selected_by) "
         f"select '{event_id}','{day}','{round_name}','{task}','{symbol}',current_revision+1,'{attempt_id}',statement_timestamp(),statement_timestamp(),"
         "coalesce(nullif(result->>'prediction_output_at','')::timestamptz,nullif(result->>'attempt_finished_at','')::timestamptz,"
         "nullif(result->>'execution_finished_at','')::timestamptz),"
         "coalesce(result->>'prediction_time_source',case when result ? 'attempt_finished_at' then 'attempt_finished_at' "
-        "when result ? 'execution_finished_at' then 'execution_finished_at' else 'recorded_at_fallback' end) "
-        f"from public.workbench_attempts where attempt_id='{attempt_id}'; end if; end $candidate$;\n"
+        "when result ? 'execution_finished_at' then 'execution_finished_at' else 'recorded_at_fallback' end),"
+        f"'{selected_by}' from public.workbench_attempts where attempt_id='{attempt_id}'; end if; end $candidate$;\n"
         "select json_build_object('trade_date',trade_date,'round',round,'task',task,'symbol',symbol,"
         "'revision_no',revision_no,'attempt_id',attempt_id,'selected_at',selected_at,'recorded_at',coalesce(recorded_at,selected_at),"
-        "'candidate_at',candidate_at,'candidate_time_source',candidate_time_source) "
+        "'candidate_at',candidate_at,'candidate_time_source',candidate_time_source,'selected_by',coalesce(selected_by,'auto')) "
         "from public.workbench_candidate_selection_events "
         f"where trade_date='{day}' and round='{round_name}' and task='{task}' and symbol='{symbol}' "
         "order by revision_no desc limit 1;\ncommit;")
@@ -1416,23 +1421,70 @@ def select_candidate(day, round_name, task, symbol, attempt_id, expected_revisio
     return json.loads(current)
 
 
-def auto_select_latest(day, round_name='both'):
-    """Select the newest successful attempt for every slot that has no candidate yet.
+# Data completeness of an attempt, from local_fallback.preflight's temporal_classification:
+# made after the round's event cutoff (09:20 / 12:30) counts as complete.
+COMPLETE_CLASSES = {'ROUND_AS_OF', 'LATE_ROUND_AS_OF', 'RETROSPECTIVE'}
 
-    Slots that already have a candidate keep it; the user changes it in the dialog.
+
+def attempt_rank(attempt, deadline_at):
+    """Sort key for the automatic choice: on time (before the deadline) first, then
+    complete data over preliminary, then the newest."""
+    made = attempt.get('prediction_output_at') or attempt.get('created_at') or ''
+    try: on_time = datetime.fromisoformat(made) < datetime.fromisoformat(deadline_at)
+    except (TypeError, ValueError): on_time = False
+    complete = attempt.get('temporal_classification') in COMPLETE_CLASSES
+    return (on_time, complete, made)
+
+
+def describe_attempt(attempt, deadline_at):
+    on_time, complete, made = attempt_rank(attempt, deadline_at)
+    when = made[11:16] if len(made) >= 16 else '?'
+    return f"{when} {'complete data' if complete else 'preliminary'}{'' if on_time else ', late'}"
+
+
+def best_attempt(slot):
+    attempts = [a for a in slot.get('attempts') or [] if a.get('output')]
+    if not attempts: return None
+    return max(attempts, key=lambda a: attempt_rank(a, slot['deadline_at']))
+
+
+def auto_select_best(day, round_name='both'):
+    """Make the best attempt the main prediction of every slot a person has not chosen.
+
+    Best = made before the deadline, then complete data, then newest (attempt_rank).
+    A person's choice (selected_by='user') is kept until they press Back to automatic.
     """
-    selected=[]
+    from . import activity
+    changes=[]
     for slot in candidate_choices(day, round_name)['slots']:
-        if slot['current'] is not None or not slot['attempts']:
+        current=slot['current']
+        if current is not None and current.get('selected_by')=='user':
             continue
-        latest=slot['attempts'][0]
+        best=best_attempt(slot)
+        if best is None or (current is not None and current['attempt_id']==best['attempt_id']):
+            continue
         try:
-            selected.append(select_candidate(day, slot['round'], slot['task'], slot['symbol'],
-                                             latest['attempt_id'], 0, confirm=True))
+            changes.append(select_candidate(day, slot['round'], slot['task'], slot['symbol'], best['attempt_id'],
+                                            current['revision_no'] if current else 0, confirm=True, selected_by='auto'))
+            previous=next((a for a in slot['attempts'] if current and a['attempt_id']==current['attempt_id']),None)
+            activity.log(f"Main prediction {activity.slot_label(slot)}: {describe_attempt(best, slot['deadline_at'])}"
+                         + (f" (was {describe_attempt(previous, slot['deadline_at'])})" if previous else ""), 'ok')
         except Exception as error:  # e.g. a concurrent selection; report, keep the other slots
-            selected.append({'round':slot['round'],'task':slot['task'],'symbol':slot['symbol'],
-                             'error':str(error)[:200]})
-    return selected
+            changes.append({'round':slot['round'],'task':slot['task'],'symbol':slot['symbol'],
+                            'error':str(error)[:200]})
+    return changes
+
+
+def restore_automatic(day, round_name, task, symbol):
+    """Back to automatic: hand the slot back to the best-attempt rule now."""
+    slot=next((row for row in candidate_choices(day, round_name)['slots']
+               if row['task']==task and row['symbol']==symbol),None)
+    if slot is None: raise ValueError('invalid candidate slot')
+    best=best_attempt(slot)
+    if best is None: raise ValueError('no successful prediction to select')
+    current=slot['current']
+    return select_candidate(day, round_name, task, symbol, best['attempt_id'],
+                            current['revision_no'] if current else 0, confirm=True, selected_by='auto')
 
 
 def mock_preview_readback(run_id):
