@@ -122,3 +122,37 @@ def test_activity_text_for_set_web():
     text, level = activity.describe_set_web({"appended": 0, "symbols": {"KBANK": {"status": "REJECTED"}}})
     assert level == "warn" and "KBANK" in text
     assert activity.describe_set_web({"error": "RuntimeError: x"})[1] == "warn"
+
+
+class TwoSourceStore:
+    def __init__(self, yahoo, set_web):
+        self.rows = {"yahoo_chart_1m": yahoo, sw.SOURCE: set_web}
+
+    def provider_bar_rows(self, symbol, *, trade_date=None, limit=500, source="yahoo_chart_1m"):
+        return self.rows[source]
+
+
+def bars(minutes, close=100.0, volume=1000.0):
+    return [{"timestamp": at(10, m).isoformat(), "close": close, "volume": volume} for m in minutes]
+
+
+def test_daily_check_reports_agreement_and_warns_without_blocking():
+    good = TwoSourceStore(bars(range(30)), bars(range(30)))
+    item = sw.daily_check(good, ["ADVANC"], DAY)["symbols"]["ADVANC"]
+    assert item["status"] == "OK" and item["close_match"] == 1 and item["volume_ratio"] == 1
+    gappy = TwoSourceStore(bars(range(0, 30, 2), volume=1000.0), bars(range(30)))  # Yahoo lacks half the minutes
+    item = sw.daily_check(gappy, ["ADVANC"], DAY)["symbols"]["ADVANC"]
+    assert item["status"] == "WARN" and set(item["warnings"]) == {"volume_differs", "yahoo_missing_minutes"}
+    assert item["missing_minutes"] == 15
+    off = TwoSourceStore(bars(range(30), close=110.0), bars(range(30)))
+    assert sw.daily_check(off, ["ADVANC"], DAY)["symbols"]["ADVANC"]["warnings"] == ["closes_differ"]
+    empty = TwoSourceStore(bars(range(30)), [])
+    assert sw.daily_check(empty, ["ADVANC"], DAY)["symbols"]["ADVANC"]["status"] == "NO_DATA"
+
+
+def test_backfill_checks_yahoo_once_after_the_close(tmp_path):
+    store = TwoSourceStore(bars(range(30)), bars(range(30)))
+    assert auto_backfill.check_yahoo(store, ["ADVANC"], at(16, 50), directory=tmp_path)["skipped"] == "not_after_close"
+    result = auto_backfill.check_yahoo(store, ["ADVANC"], at(17, 20), directory=tmp_path)
+    assert result["ok"] == 1 and result["warnings"] == {} and (tmp_path / "2026-12-14.json").is_file()
+    assert auto_backfill.check_yahoo(store, ["ADVANC"], at(17, 25), directory=tmp_path)["skipped"] == "checked_today"

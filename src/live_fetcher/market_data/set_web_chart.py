@@ -7,6 +7,10 @@ market (Yahoo is about 30 minutes behind). It has no open/high/low, so a stored
 bar is flat at that price. The API answers only a real browser, so the read runs
 in the Playwright (collector) environment, like the XD ledger.
 
+It also checks Yahoo once a day after the close (``daily_check``): close
+agreement, day volume and minutes Yahoo lacks, written to
+``outputs/set_web_check/<date>.json``. These are warnings, never a block.
+
 Use (user decision 2026-12-14): free and for this non-commercial course project
 only. SET's terms forbid passing the data on, so these rows are not shipped in the
 Docker seed; each pack fetches its own. ``source_merge`` uses them only for the
@@ -105,6 +109,68 @@ def to_rows(points, symbol: str, received_at: datetime) -> list[dict[str, Any]]:
                      "content_hash": digest, "data_kind": "provider_1m_bar", "quality": "degraded",
                      "is_complete": True})
     return rows
+
+
+CHECK_DIR = ROOT / "outputs/set_web_check"
+CHECK_LIMITS = {"close_near": 0.95,            # share of Yahoo closes within 1.5% of SET's
+                "volume_ratio": (0.75, 1.33),  # Yahoo/SET day volume (2026-12-14: 0.90-0.96)
+                "missing_share": 0.10}         # SET minutes with trades that Yahoo lacks
+
+
+def _by_minute(rows) -> dict[datetime, dict[str, float]]:
+    return {datetime.fromisoformat(str(r["timestamp"]).replace("Z", "+00:00")).astimezone(THAI):
+            {"close": float(r["close"]), "volume": float(r["volume"])} for r in rows}
+
+
+def daily_check(store, symbols: Iterable[str], day: date) -> dict[str, Any]:
+    """Compare a finished day of Yahoo bars with the SET chart; warnings only, never a block."""
+    report: dict[str, Any] = {"trade_date": day.isoformat(), "checked_at": datetime.now(THAI).isoformat(),
+                              "limits": CHECK_LIMITS, "symbols": {}}
+    for symbol in symbols:
+        yahoo = _by_minute(store.provider_bar_rows(symbol, trade_date=day.isoformat()))
+        set_web = _by_minute(store.provider_bar_rows(symbol, trade_date=day.isoformat(), source=SOURCE))
+        traded = {stamp for stamp, bar in set_web.items() if bar["volume"] > 0}
+        both = sorted(set(yahoo) & set(set_web))
+        item: dict[str, Any] = {"yahoo_minutes": len(yahoo), "set_minutes_traded": len(traded),
+                                "overlap": len(both)}
+        if not set_web or not yahoo:
+            item["status"] = "NO_DATA"
+            item["warnings"] = ["no_set_web_bars" if not set_web else "no_yahoo_bars"]
+            report["symbols"][symbol] = item
+            continue
+        gaps = [abs(yahoo[t]["close"] - set_web[t]["close"]) / set_web[t]["close"] for t in both]
+        set_volume = sum(bar["volume"] for bar in set_web.values())
+        yahoo_volume = sum(bar["volume"] for bar in yahoo.values())
+        item.update({
+            "close_match": round(sum(g * set_web[t]["close"] < EQUAL_THB for g, t in zip(gaps, both)) / len(both), 3)
+            if both else None,
+            "close_near": round(sum(g <= NEAR for g in gaps) / len(both), 3) if both else None,
+            "max_gap_pct": round(max(gaps) * 100, 2) if gaps else None,
+            "volume_set": set_volume, "volume_yahoo": yahoo_volume,
+            "volume_ratio": round(yahoo_volume / set_volume, 3) if set_volume else None,
+            "missing_minutes": len(traded - set(yahoo)),
+            "missing_share": round(len(traded - set(yahoo)) / len(traded), 3) if traded else 0.0,
+        })
+        warnings = []
+        if item["close_near"] is not None and item["close_near"] < CHECK_LIMITS["close_near"]:
+            warnings.append("closes_differ")
+        low, high = CHECK_LIMITS["volume_ratio"]
+        if item["volume_ratio"] is not None and not low <= item["volume_ratio"] <= high:
+            warnings.append("volume_differs")
+        if item["missing_share"] > CHECK_LIMITS["missing_share"]:
+            warnings.append("yahoo_missing_minutes")
+        item["status"], item["warnings"] = ("WARN" if warnings else "OK"), warnings
+        report["symbols"][symbol] = item
+    report["ok"] = sum(item["status"] == "OK" for item in report["symbols"].values())
+    return report
+
+
+def write_check(report: dict[str, Any], directory: Path | None = None) -> Path:
+    directory = directory or CHECK_DIR
+    directory.mkdir(parents=True, exist_ok=True)
+    path = directory / f"{report['trade_date']}.json"
+    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    return path
 
 
 def read_charts(symbols: Iterable[str]) -> dict[str, Any]:

@@ -125,6 +125,26 @@ def refresh_set_web(store, symbols: list[str], now: datetime, *, reader=None) ->
     return {"set_web_status": result.pop("status"), "last_bar": max(last) if last else None, **result}
 
 
+YAHOO_CHECK_AFTER = time(17, 15)  # Yahoo's ~30 min delay has delivered the 16:29 bar by then
+
+
+def check_yahoo(store, symbols: list[str], now: datetime, *, directory: Path | None = None) -> dict[str, Any]:
+    """Once per trading day after the close: compare Yahoo with the SET chart (warnings only)."""
+    from ..market_data import set_web_chart
+    from ..prediction.trading_calendar import load_calendar
+
+    now = now.astimezone(THAI)
+    if not load_calendar().is_trading_day(now.date()) or now.time().replace(tzinfo=None) < YAHOO_CHECK_AFTER:
+        return {"skipped": "not_after_close"}
+    directory = directory or set_web_chart.CHECK_DIR
+    if (directory / f"{now.date().isoformat()}.json").is_file():
+        return {"skipped": "checked_today"}
+    report = set_web_chart.daily_check(store, symbols, now.date())
+    path = set_web_chart.write_check(report, directory)
+    warned = {symbol: item["warnings"] for symbol, item in report["symbols"].items() if item["warnings"]}
+    return {"ok": report["ok"], "symbols": len(report["symbols"]), "warnings": warned, "report": str(path)}
+
+
 def prune_raw(now: datetime, keep_days: int, root: Path | None = None) -> int:
     """Remove backfill run folders older than ``keep_days``; return how many were removed."""
     root = root or AUTO_DIR
@@ -258,6 +278,8 @@ def run_once(store=None, *, now: datetime | None = None, settings: dict[str, Any
                                                                    now or datetime.now(THAI))),
                           ("set_web_1m", lambda: refresh_set_web(store, settings["bar_symbols"],
                                                                  now or datetime.now(THAI))),
+                          ("yahoo_check", lambda: check_yahoo(store, settings["bar_symbols"],
+                                                              now or datetime.now(THAI))),
                           ("external_daily", lambda: refresh_external(store, today, settings["external_lookback_days"])),
                           ("xd_ledger", lambda: refresh_xd_ledger(now or datetime.now(THAI))),
                           ("mt5_history_cache", lambda: warm_mt5_cache(store)),
@@ -294,12 +316,18 @@ def _log_activity(parts: dict[str, Any]) -> None:
     set_web = parts.get("set_web_1m", {})
     if set_web.get("status") == "PASS" and not set_web.get("skipped"):
         text += f", SET web +{set_web.get('appended', 0)} bars"
+    check = parts.get("yahoo_check", {})
+    warned = bool(check.get("warnings"))
+    if check.get("status") == "PASS" and not check.get("skipped"):
+        text += f", Yahoo check vs SET: {check['ok']}/{check['symbols']} OK"
+        if warned:
+            text += " (" + "; ".join(f"{s} {', '.join(w)}" for s, w in check["warnings"].items()) + ")"
     if parts.get("external_daily", {}).get("status") == "PASS" and not parts["external_daily"].get("skipped"):
         text += ", overseas indices refreshed"
     failed = [name for name, part in parts.items() if part["status"] != "PASS"]
     if failed:
         text += f"; failed: {', '.join(failed)}"
-    activity.log(text, "warn" if failed else "info", source="backfill")
+    activity.log(text, "warn" if failed or warned else "info", source="backfill")
 
 
 def start_background(settings: dict[str, Any] | None = None) -> threading.Thread:
