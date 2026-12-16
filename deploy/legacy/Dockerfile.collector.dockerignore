@@ -1,6 +1,4 @@
 *
-!Dockerfile
-!Dockerfile.collector
 !requirements.txt
 !api/
 !api/**

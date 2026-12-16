@@ -1,9 +1,15 @@
 #!/bin/sh
-# Build deploy/local_pack/seed from the developer database. The source database is only read.
+# Build deploy/local_pack/seed from a database container. The source is only read.
 # Usage: deploy/local_pack/make_seed.sh [workbench run_id to leave out ...]
+#   SEED_SOURCE_DB     database container to copy (default: the developer database)
+#   SEED_OUTPUTS_FROM  app container to take outputs/cache and outputs/xd_ledger from
+#                      (default: this checkout's outputs/)
+# For delivery, seed from the running pack so its live predictions ship with it:
+#   SEED_SOURCE_DB=cn340-db-1 SEED_OUTPUTS_FROM=cn340-app-1 deploy/local_pack/make_seed.sh <test run ids>
 set -eu
 cd "$(dirname -- "$0")/../.."
-source_db=cn340-m2-durable-db
+source_db=${SEED_SOURCE_DB:-cn340-m2-durable-db}
+outputs_from=${SEED_OUTPUTS_FROM:-}
 work_db=cn340-pack-seed-$$
 seed=deploy/local_pack/seed
 for id in "$@"; do
@@ -46,9 +52,15 @@ SQL
 docker exec "$work_db" pg_dump -U postgres -Fc -Z 9 postgres > "$seed.new/cn340.dump"
 
 # The MT5 history cache saves about 100 s on the first start; only the newest file matches the data.
-newest=$(ls -t outputs/cache/pi_mt5_*.pkl.gz 2>/dev/null | head -1)
-[ -z "$newest" ] || cp "$newest" "$seed.new/outputs/cache/"
-[ ! -f outputs/xd_ledger/checks.jsonl ] || cp outputs/xd_ledger/checks.jsonl "$seed.new/outputs/xd_ledger/"
+if [ -n "$outputs_from" ]; then
+    newest=$(docker exec "$outputs_from" sh -c 'ls -t /app/outputs/cache/pi_mt5_*.pkl.gz 2>/dev/null | head -1')
+    [ -z "$newest" ] || docker cp "$outputs_from:$newest" "$seed.new/outputs/cache/"
+    docker cp "$outputs_from:/app/outputs/xd_ledger/checks.jsonl" "$seed.new/outputs/xd_ledger/" 2>/dev/null || true
+else
+    newest=$(ls -t outputs/cache/pi_mt5_*.pkl.gz 2>/dev/null | head -1)
+    [ -z "$newest" ] || cp "$newest" "$seed.new/outputs/cache/"
+    [ ! -f outputs/xd_ledger/checks.jsonl ] || cp outputs/xd_ledger/checks.jsonl "$seed.new/outputs/xd_ledger/"
+fi
 date -u +%Y-%m-%dT%H:%M:%SZ > "$seed.new/outputs/seed_created_at.txt"
 rm -rf "$seed"
 mv "$seed.new" "$seed"

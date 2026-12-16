@@ -205,11 +205,11 @@ class CollectorWorkerTests(unittest.TestCase):
 
     def test_collector_packaging_imports_without_models_or_shared_dependencies(self):
         root = Path(__file__).resolve().parents[2]
-        dockerfile = (root / "Dockerfile.collector").read_text()
+        dockerfile = (root / "deploy/legacy/Dockerfile.collector").read_text()
         self.assertNotIn("src/task", dockerfile)
         self.assertIn("USER collector", dockerfile)
         self.assertIn('"hybrid", "--apply"', dockerfile)
-        self.assertIn("!Dockerfile.collector", (root / ".dockerignore").read_text())
+        self.assertTrue((root / "deploy/legacy/Dockerfile.collector.dockerignore").is_file())
         service = (root / "deploy/systemd/cn340-settrade.service").read_text()
         self.assertIn("RestartPreventExitStatus=78", service)
         self.assertNotIn("--restart", service)

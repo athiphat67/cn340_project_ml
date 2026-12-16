@@ -1,0 +1,5 @@
+# Shell scripts run inside Linux containers: keep LF line endings even on a Windows checkout.
+*.sh text eol=lf
+deploy/local_pack/** text=auto eol=lf
+# The pack's seed is a database dump and a compressed cache.
+deploy/local_pack/seed/** binary

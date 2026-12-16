@@ -85,7 +85,7 @@ Plan to remove them after delivery.
 
 | Files | What they were |
 |---|---|
-| `operations/collect_market.py`, `collect_settrade.py`, `collector_host.py`, `market_data/settrade_browser.py`, `provider_router.py`, root `Dockerfile.collector`, `deploy/systemd/`, workflow `settrade-collector.yml` | Hosted minute collector on a VM or Pi, writing to hosted Supabase |
+| `operations/collect_market.py`, `collect_settrade.py`, `collector_host.py`, `market_data/settrade_browser.py`, `provider_router.py`, `deploy/legacy/Dockerfile.collector`, `deploy/systemd/`, workflow `settrade-collector.yml` | Hosted minute collector on a VM or Pi, writing to hosted Supabase |
 | `market_data/set_daily_outcomes.py`, `operations/import_set_daily_*.py`, `import_round_outcomes.py`, workflows `set-daily-*.yml` | Daily SET close collection for the hosted setup |
 | `manual/mt5_replay.py`, `scripts/replay_mt5.py`, `probe_pi_mt5.py`, `setup_mt5_mac_python.py`, `mt5_snapshot_bridge.py`, `requirements_mt5_*.txt`, workflow `pi-mt5-demo-probe.yml` | MT5 terminal tools (the demo account expired on 2026-11-16) |
 | `market_data/oanor_client.py` | The Oanor SET API trial. `source_adapters` still imports it, but no source is configured to use it |

@@ -176,7 +176,7 @@ class ProductionReadinessTests(unittest.TestCase):
         self.assertNotIn(("task1", "intraday"), providers)
 
     def test_runtime_packaging_includes_calendar_and_task3(self):
-        docker = (ROOT / "Dockerfile").read_text()
+        docker = (ROOT / "deploy/legacy/Dockerfile").read_text()
         self.assertIn("FROM python:3.11-slim", docker)
         self.assertIn("COPY configs/set_trading_calendar.json", docker)
         self.assertIn("COPY configs/prediction_rounds.json", docker)
@@ -330,7 +330,7 @@ for path in (deployment.BUNDLE, deployment.BASELINE):
     def test_dockerignore_copy_sources_form_an_importable_runtime(self):
         with tempfile.TemporaryDirectory(prefix="cn340-package-") as directory:
             root = Path(directory)
-            rules = [line.strip() for line in (ROOT / ".dockerignore").read_text().splitlines()
+            rules = [line.strip() for line in (ROOT / "deploy/legacy/Dockerfile.dockerignore").read_text().splitlines()
                      if line.strip() and not line.lstrip().startswith("#")]
 
             def ignored(path: Path) -> bool:
@@ -347,7 +347,7 @@ for path in (deployment.BUNDLE, deployment.BASELINE):
                 return not any(ignored(parent) for parent in (*reversed(path.parents), path)
                                if parent != Path("."))
 
-            copy_instructions = [line.split() for line in (ROOT / "Dockerfile").read_text().splitlines()
+            copy_instructions = [line.split() for line in (ROOT / "deploy/legacy/Dockerfile").read_text().splitlines()
                                  if line.lstrip().startswith("COPY ")]
             self.assertTrue(copy_instructions)
             for instruction in copy_instructions:
