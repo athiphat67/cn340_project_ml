@@ -31,6 +31,40 @@ def _latest_bar_revisions(bars, symbol, day, source=MT5_SOURCE):
     return [item[1] for _, item in sorted(revisions.items())]
 
 
+# A provider has no M1 bar for a minute without trades, so the morning close at 12:30 is then the
+# last traded price before it (approved by the data owner on 2026-12-15). Only a recent trade counts.
+LAST_TRADE_MAX_AGE = timedelta(minutes=10)
+
+
+def _last_trade_before_morning_end(candidates, end, now):
+    """The last real bar of the morning when the final minute had no trade.
+
+    Bars of the same source that start at 14:00 or later show the provider has moved past the
+    morning, so a missing final minute is a minute without trades, not a late bar."""
+    afternoon = time(14)
+    confirming = next((r for r in candidates
+        if datetime.fromisoformat(r['event_start']).astimezone(THAI).time() >= afternoon
+        and datetime.fromisoformat(r['received_at']) <= now), None)
+    if confirming is None:
+        return None, None
+    morning = [r for r in candidates if datetime.fromisoformat(r['event_end']) <= end
+               and datetime.fromisoformat(r['event_start']).astimezone(THAI).time() >= time(10)]
+    if not morning or end - datetime.fromisoformat(morning[-1]['event_end']) > LAST_TRADE_MAX_AGE:
+        return None, None
+    actual = morning[-1]
+    return actual, {'source': actual['source'], 'received_at': actual['received_at'],
+        'content_hash': actual['content_hash'], 'event_end': actual['event_end'],
+        'confirming_bar_start': confirming['event_start'],
+        'finality_basis': 'last traded M1 bar before the 12:30 ICT target-session end; no trade in the final minute'}
+
+
+def _morning_basis(actual, end):
+    provider = 'Pi MT5' if actual['source'] == MT5_SOURCE else 'Yahoo'
+    if datetime.fromisoformat(actual['event_end']) == end:
+        return f"exact completed {provider} M1 bar at the 12:30 ICT target-session end"
+    return f"last traded {provider} M1 bar before the 12:30 ICT target-session end (no trade in the final minute)"
+
+
 def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
     """Build provisional or final outcomes from exact bar and source evidence."""
     policy = load_round_policy()
@@ -62,6 +96,8 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
                 finality_evidence = {'source': actual['source'], 'received_at': actual['received_at'],
                     'content_hash': actual['content_hash'], 'event_end': actual['event_end'],
                     'finality_basis': 'exact completed M1 bar at the 12:30 ICT target-session end'}
+            else:
+                actual, finality_evidence = _last_trade_before_morning_end(candidates, end, now)
         else:
             actuals = [r for r in daily if r['symbol'] == slot.symbol and r['trade_date'] == day.isoformat()
                        and r['source'] == 'set_web_daily'
@@ -137,8 +173,7 @@ def preview_outcomes(bars, daily, day, now, *, d1_crosschecked_daily=()):
         target = policy.target(slot.task, slot.round)
         provenance = {'source': actual['source'], 'received_at': actual['received_at'],
             'content_hash': actual['content_hash'], 'finality': 'final',
-            'finality_basis': (f"exact completed {'Pi MT5' if actual['source'] == MT5_SOURCE else 'Yahoo'} M1 bar at the 12:30 ICT target-session end"
-                               if slot.round == 'morning' else 'official SET daily close'),
+            'finality_basis': (_morning_basis(actual, end) if slot.round == 'morning' else 'official SET daily close'),
             'policy_version': policy.contract_version, 'actual_approved': True,
             'finality_evidence': finality_evidence,
             'reference_coverage': reference_coverage}

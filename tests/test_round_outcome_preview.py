@@ -187,3 +187,44 @@ def test_afternoon_reference_uses_first_yahoo_bar_when_mt5_has_none():
     assert row['status'] == 'READY' and row['actual_source'] == 'set_web_daily'
     assert row['reference_source'] == 'yahoo_chart_1m' and row['reference_value'] == 100.
     assert row['reference_start'] == '2026-11-09T14:00:00+07:00'
+
+
+def _yahoo_day(*minutes, close_at=None):
+    rows = []
+    for start in minutes:
+        h, m = map(int, start.split(':'))
+        end = f'{h + (m + 1) // 60:02d}:{(m + 1) % 60:02d}'
+        row = _yahoo(bar(start, end, close=(close_at or {}).get(start, 101.)))
+        rows.append({**row, 'received_at': '2026-11-09T14:40:00+07:00'})
+    return rows
+
+
+def test_morning_close_uses_last_trade_when_final_minute_has_no_bar():
+    from src.live_fetcher.dashboard.round_evaluation import validate_round_outcome
+    rows = preview_outcomes(_yahoo_day('10:00', '12:27', '12:28', '14:00', close_at={'12:28': 331.}), [],
+        date(2026, 11, 9), datetime(2026, 11, 9, 17, tzinfo=THAI))
+    for task in ('task2', 'task3'):
+        row = _slot(rows, task, 'morning')
+        assert row['status'] == 'READY' and row['actual_value'] == 331.
+        assert 'last traded Yahoo' in row['outcome']['provenance']['finality_basis']
+        assert row['outcome']['provenance']['finality_evidence']['event_end'] == '2026-11-09T12:29:00+07:00'
+        assert validate_round_outcome(row['outcome'])[1] is None
+
+
+def test_morning_close_waits_until_afternoon_bars_show_the_morning_is_complete():
+    rows = preview_outcomes(_yahoo_day('10:00', '12:28'), [],
+        date(2026, 11, 9), datetime(2026, 11, 9, 13, tzinfo=THAI))
+    assert _slot(rows, 'task3', 'morning')['reason'] == 'actual_not_available'
+
+
+def test_morning_close_ignores_a_last_trade_older_than_ten_minutes():
+    rows = preview_outcomes(_yahoo_day('10:00', '12:15', '14:00'), [],
+        date(2026, 11, 9), datetime(2026, 11, 9, 17, tzinfo=THAI))
+    assert _slot(rows, 'task3', 'morning')['reason'] == 'actual_not_available'
+
+
+def test_exact_final_minute_bar_still_wins_over_the_last_trade_rule():
+    rows = preview_outcomes(_yahoo_day('10:00', '12:28', '12:29', '14:00', close_at={'12:28': 1., '12:29': 2.}), [],
+        date(2026, 11, 9), datetime(2026, 11, 9, 17, tzinfo=THAI))
+    row = _slot(rows, 'task3', 'morning')
+    assert row['actual_value'] == 2. and 'exact completed Yahoo' in row['outcome']['provenance']['finality_basis']
