@@ -24,10 +24,23 @@ data/raw/          ข้อมูลต้นฉบับ ห้ามแก้
         ↓ validate / clean / normalize
 data/processed/    ข้อมูลพร้อมสร้าง feature และ train model
         ↓
-src/task1-3/       สร้าง feature, label, train และ evaluate
+src/task2-3/       สร้าง feature, label, train และ evaluate (Task 1 เป็น coursework เก่า ไม่อยู่ใน runtime ปัจจุบัน)
         ↓
 data/predictions/  prediction และ actual ที่บันทึกภายหลัง
 ```
+
+## Ingestion code layout
+
+`src/data_ingestion/` groups implementation modules by pipeline responsibility:
+
+| Package | Responsibility |
+|---|---|
+| `common/` | Shared artifact writing and canonical paths |
+| `daily/` | Yahoo and SETSMART fetch, validation, normalization, reconciliation, and refresh monitoring |
+| `master/` | Merge, master build/finalize, point-in-time acceptance, release, and chronological splits |
+| `intraday_30m/` | 30-minute release and acceptance gates |
+
+Run a stage with its full module path, for example `python -m src.data_ingestion.daily.fetch_yahoo_daily`.
 
 ## โครงสร้างข้อมูล
 
@@ -50,6 +63,86 @@ data/
 │   └── reports/          # validation, reconciliation, release, monitoring
 └── predictions/
 ```
+
+## Live Supabase storage
+
+Live observations are idempotent per `(source, symbol, observation_time)` and
+derived candles per `(source, symbol, interval, timestamp)`. Rows from different
+providers therefore remain separate. Apply local migration
+`supabase/migrations/008_source_aware_storage.sql` before deploying code that
+writes alternate sources. New prediction rows record `origin_trade_date`; older
+rows keep it `NULL` because their original schedule date cannot be recovered
+reliably. Prediction revisions are append-only and scoped by source and logical
+slot.
+
+The live dashboard's daily OHLC uses a separate `daily_market_history` table and
+source id `set_web_daily`, populated from the visible table on each public SET
+historical-trading page. It is limited to `ADVANC` and `KBANK`, retains values
+as published, and is not mixed with `settrade_web` polling snapshots or
+prediction inputs. The dashboard read range is capped at 31 calendar days. Keep
+hosted access private before serving the stored history. See
+[`src/live_fetcher/README.md`](../src/live_fetcher/README.md) for the dry-run
+command and the separate approval required for database writes.
+
+## Yahoo 1-minute emergency replay
+
+One-shot intraday import (not a scheduler or production feed):
+
+```bash
+python3.11 -m pip install -r src/data_ingestion/requirements_yfinance_intraday.txt
+python3.11 scripts/fetch_yfinance_intraday.py --trading-date YYYY-MM-DD
+```
+
+Raw per-symbol CSV exports and a quality manifest go under
+`data/raw/yfinance/YYYY-MM-DD/`; the eight-slot Task 2/3 replay ledger goes under
+`outputs/predictions/YYYY-MM-DD/`. Missing minutes are not filled, and Yahoo
+rows are never joined to MT5 bars. Yahoo SET intraday data is delayed and has no
+completeness guarantee, so this is not evidence of an on-time live forecast.
+Only the frozen Task 3 next-day B0 may emit a number, and only from a valid 1m
+bar ending exactly at 15:59 with a known next SET session; unsupported paths
+remain explicit `BLOCKED` records with null predictions.
+
+## Yahoo 1-minute historical collection
+
+For a separate, read-only recent-history export for `ADVANC.BK` and `KBANK.BK`:
+
+```bash
+python3.11 -m pip install -r src/data_ingestion/requirements_yfinance_intraday.txt
+python3.11 scripts/collect_yfinance_1m.py
+```
+
+The collector requests the latest 30 calendar days in non-overlapping chunks of
+up to 7 days. Chunking respects the provider's recent-history limit; it does not
+extend Yahoo's retention window. `--end-date YYYY-MM-DD` selects an earlier end
+date only when it remains inside that 30-day window; the start is clipped to the
+provider's current retention boundary. Raw per-chunk Yahoo exports
+and their manifest are saved under a unique `data/raw/yfinance_1m/` run folder.
+Normalized provider candles, missing-minute rows, completeness reports and
+interactive charts go under `outputs/set_intraday/`. Those generated paths are
+ignored by Git. Timestamps include both Asia/Bangkok and UTC; the SET holiday
+calendar and regular morning/afternoon sessions define expected coverage.
+Invalid or duplicate rows are counted, missing candles are reported and never
+filled. Yahoo may delay, omit, revise, or refuse data, so coverage reports are
+descriptive evidence rather than a completeness guarantee.
+
+To validate the normalized two-symbol CSVs and append them to the source-isolated
+Supabase provider-bar table, use the raw run manifest with the separate importer:
+
+```bash
+python3.11 scripts/import_yfinance_1m.py \
+  --manifest data/raw/yfinance_1m/RUN_ID/manifest.json \
+  --csv-dir outputs/set_intraday
+```
+
+The command is dry-run by default. It checks the Yahoo manifest, Bangkok/UTC
+timestamp agreement, minute alignment, SET calendar/session, duplicates, and
+OHLCV consistency; it reports row counts and CSV checksums without printing
+prices. Review the report and confirm migration 010 is available before adding
+`--apply`. Writes are chunked by symbol and trade date, use the existing
+revision-aware append method, and can be safely repeated after interruption.
+Yahoo rows retain `provider_1m_bar` provenance and unverified quality. The
+dashboard derives 5m/10m/15m/30m only from complete provider minute buckets;
+snapshot-derived prices are never inserted into provider OHLCV.
 
 Timestamp folders มีเฉพาะ immutable raw run และ report evidence; canonical dataset ไม่ซ้อน
 interval/run-id ซ้ำใน path. ไฟล์ data ที่สร้างขึ้นถูก ignore โดย Git.

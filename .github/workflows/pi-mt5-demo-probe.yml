@@ -1,0 +1,158 @@
+name: PiSecurities MT5 demo probe
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/pi-mt5-demo-probe.yml
+      - scripts/probe_pi_mt5.py
+      - tests/test_probe_pi_mt5.py
+      - src/live_fetcher/requirements_mt5_probe.txt
+  workflow_dispatch:
+    inputs:
+      minutes:
+        description: Poll duration in minutes (Windows runner usage)
+        required: true
+        type: choice
+        default: "45"
+        options:
+          - "15"
+          - "45"
+          - "60"
+      symbols:
+        description: Exact PiSecurities Market Watch names, comma-separated
+        required: true
+        default: ADVANC,KBANK
+        type: string
+      clock_mode:
+        description: MT5 timestamp interpretation (candidate; verify broker clock)
+        required: true
+        type: choice
+        default: utc
+        options:
+          - utc
+          - broker-wall-bangkok
+      init_timeout:
+        description: Maximum wait for the MT5 connection, in seconds
+        required: true
+        type: choice
+        default: "60"
+        options:
+          - "30"
+          - "60"
+          - "180"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pi-mt5-demo-probe
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.event_name == 'pull_request'
+    name: Validate Windows MT5 dependency
+    runs-on: windows-2025
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install probe dependency
+        run: python -m pip install -r src/live_fetcher/requirements_mt5_probe.txt
+
+      - name: Check probe command
+        run: |
+          python scripts/probe_pi_mt5.py --help
+          python -m unittest discover -s tests -p test_probe_pi_mt5.py
+
+  probe:
+    if: github.event_name == 'workflow_dispatch'
+    name: Read-only MT5 demo probe
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      MT5_LOGIN: ${{ secrets.MT5_LOGIN }}
+      MT5_PASSWORD: ${{ secrets.MT5_PASSWORD }}
+      MT5_SERVER: ${{ secrets.MT5_SERVER }}
+      MT5_SYMBOLS: ${{ inputs.symbols }}
+      MT5_TERMINAL_PATH: ${{ vars.MT5_TERMINAL_PATH }}
+      MT5_TERMINAL_URL: ${{ vars.MT5_TERMINAL_URL }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Check configuration
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:MT5_LOGIN) -or
+              [string]::IsNullOrWhiteSpace($env:MT5_PASSWORD) -or
+              [string]::IsNullOrWhiteSpace($env:MT5_SERVER)) {
+            throw "Set MT5_LOGIN, MT5_PASSWORD, and MT5_SERVER in repository Actions secrets."
+          }
+
+      - name: Install MetaTrader 5 terminal
+        timeout-minutes: 8
+        shell: pwsh
+        run: |
+          $url = $env:MT5_TERMINAL_URL
+          if ([string]::IsNullOrWhiteSpace($url)) {
+            $url = "https://download.terminal.free/cdn/web/metaquotes.ltd/mt5/mt5setup.exe"
+          }
+          if (-not $url.StartsWith("https://")) { throw "MT5_TERMINAL_URL must use HTTPS." }
+          $installer = Join-Path $env:TEMP "mt5setup.exe"
+          Invoke-WebRequest -Uri $url -OutFile $installer
+          $terminal = $env:MT5_TERMINAL_PATH
+          if ([string]::IsNullOrWhiteSpace($terminal)) {
+            $installDir = Join-Path $env:RUNNER_TEMP "MetaTrader5"
+            $terminal = Join-Path $installDir "terminal64.exe"
+            $args = "/auto /path:`"$installDir`""
+          } else {
+            $args = "/auto /path:`"$(Split-Path -Parent $terminal)`""
+          }
+          $process = Start-Process -FilePath $installer -ArgumentList $args -Wait -PassThru
+          Write-Host "Installer launcher exited with code $($process.ExitCode); checking terminal installation."
+          for ($i = 0; $i -lt 60 -and -not (Test-Path $terminal); $i++) {
+            Start-Sleep -Seconds 2
+          }
+          if (-not (Test-Path $terminal)) { throw "MT5 terminal not found at configured path." }
+          "MT5_TERMINAL_PATH=$terminal" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      - name: Install MT5 Python connector
+        run: python -m pip install -r src/live_fetcher/requirements_mt5_probe.txt
+
+      - name: Collect read-only observations
+        shell: pwsh
+        env:
+          PROBE_MINUTES: ${{ inputs.minutes }}
+          PROBE_CLOCK_MODE: ${{ inputs.clock_mode }}
+          PROBE_TIMEOUT: ${{ inputs.init_timeout }}
+        run: python scripts/probe_pi_mt5.py --minutes $env:PROBE_MINUTES --clock-mode $env:PROBE_CLOCK_MODE --portable --timeout-seconds $env:PROBE_TIMEOUT
+
+      - name: Diagnose terminal startup
+        if: failure()
+        shell: pwsh
+        run: |
+          $processes = @(Get-Process -Name terminal64 -ErrorAction SilentlyContinue)
+          Write-Host "Terminal executable exists: $(Test-Path $env:MT5_TERMINAL_PATH)"
+          Write-Host "Terminal process count: $($processes.Count)"
+          foreach ($process in $processes) { Write-Host "Terminal responding: $($process.Responding)" }
+
+      - name: Upload probe log
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: pi-mt5-demo-probe-${{ github.run_id }}
+          path: outputs/mt5_probe/observations.jsonl
+          if-no-files-found: ignore
+          retention-days: 7

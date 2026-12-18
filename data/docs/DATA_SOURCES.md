@@ -10,14 +10,20 @@ third-party candidate สำหรับงานทดลองเท่าน�
 
 ## Live deployment source
 
-`deployment_test` ใช้ Oanor SET API เป็น source สำหรับ live snapshot ของ `ADVANC` และ
-`KBANK` เท่านั้น ไม่ใช้เป็น historical training source หรือ silent fallback ของ Yahoo/SETSMART.
-Oanor ส่ง snapshot ล่าสุดผ่าน REST และต้องเก็บ snapshot ต่อเนื่องเองก่อน aggregate เป็น candle
-10 นาที; key อยู่ใน `.env` และ runtime evidence อยู่ในไฟล์ที่ `.gitignore` ป้องกันไว้
+`deployment_test` (sandbox ทดลองดึง live snapshot ของ `ADVANC` และ `KBANK` จาก Oanor SET API)
+เลิกใช้และลบออกจาก tree เมื่อ 2026-12-14 ยังดูย้อนหลังได้ใน git history
+ระบบ live ปัจจุบันใช้ Yahoo 1m ร่วมกับกราฟบนเว็บไซต์ SET ดู
+[`src/live_fetcher/README.md`](../../src/live_fetcher/README.md)
 
-รายละเอียด contract และ acceptance criteria อยู่ที่
-[`deployment_test/docs/README.md`](../../deployment_test/docs/README.md) และ
-[`deployment_test/docs/SCOPE.md`](../../deployment_test/docs/SCOPE.md)
+## Live dashboard daily history
+
+The dashboard reads one visible table page from each public SET
+historical-trading page for `ADVANC` and `KBANK`, storing those values under
+`set_web_daily` in `daily_market_history`. The importer uses the rendered table
+only, not the page's internal JSON endpoint. Rows support display history only;
+they do not replace or join `settrade_web` quote snapshots or prediction inputs.
+The hosted dashboard must have access protection enabled before serving these
+stored rows.
 
 ## ข้อสรุปเบื้องต้น
 

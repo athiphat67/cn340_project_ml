@@ -21,7 +21,7 @@ README อธิบายว่าโปรเจกต์ทำอะไร ส
 
 โค้ดเฉพาะ task อยู่ในโฟลเดอร์ต่อไปนี้:
 
-- `src/task1/` — Even/Odd Classification
+- `src/task1/` — archived coursework; not part of the active prediction runtime
 - `src/task2/` — Up/Down Classification
 - `src/task3/` — Price Regression
 
@@ -47,7 +47,7 @@ README อธิบายว่าโปรเจกต์ทำอะไร ส
 ```bash
 git switch main
 git pull --ff-only origin main
-git switch -c feature/task1-logistic-baseline
+git switch -c feature/task2-logistic-baseline
 ```
 
 ระหว่างทำงาน ให้ commit เป็นช่วงเล็ก ๆ ที่อธิบายได้ ก่อนเปิด Pull Request ให้อัปเดต branch ด้วย `main` ล่าสุด:
@@ -60,7 +60,7 @@ git merge origin/main
 หากเกิด conflict ให้แก้และทดสอบงานทั้งหมดอีกครั้ง จากนั้น push branch:
 
 ```bash
-git push -u origin feature/task1-logistic-baseline
+git push -u origin feature/task2-logistic-baseline
 ```
 
 กติกาหลัก:
@@ -93,10 +93,10 @@ git push -u origin feature/task1-logistic-baseline
 ตัวอย่าง:
 
 ```text
-feature/task1-logistic-baseline
+feature/task2-logistic-baseline
 experiment/task3-random-forest
 fix/task2-target-shift
-test/task1-leakage-check
+test/task2-leakage-check
 docs/setup-guide
 chore/update-dependencies
 ```
@@ -114,10 +114,10 @@ type(scope): short description
 ตัวอย่าง:
 
 ```text
-feat(task1): add logistic regression baseline
+feat(task2): add logistic regression baseline
 experiment(task3): compare random forest parameters
 fix(task2): shift target to the next trading day
-test(task1): cover empty validation window
+test(task2): cover empty validation window
 docs: clarify Python setup
 chore: update shared dependencies
 ```
@@ -181,7 +181,7 @@ chore: update shared dependencies
 
 1. ระบุว่าเป็น shared dependency หรือใช้เฉพาะ task
 2. เพิ่ม shared dependency ใน `requirements.txt`
-3. เพิ่ม dependency เฉพาะ task ใน `requirements_task1.txt`, `requirements_task2.txt` หรือ `requirements_task3.txt`
+3. เพิ่ม dependency เฉพาะ active task ใน `requirements_task2.txt` หรือ `requirements_task3.txt`; Task 1 requirements are archival only.
 4. สร้าง virtual environment ใหม่และทดสอบติดตั้งจากไฟล์ requirements
 5. อธิบายใน Pull Request ว่า package นี้ใช้ทำอะไร
 6. ตรวจสอบว่าไม่ทำให้ task อื่นติดตั้งหรือ import ไม่ได้
@@ -226,7 +226,7 @@ chore: update shared dependencies
 ชื่อ PR ควรสรุปผลลัพธ์ของงานและใช้รูปแบบเดียวกับ commit เช่น:
 
 ```text
-feat(task1): add logistic regression baseline
+feat(task2): add logistic regression baseline
 ```
 
 คำอธิบาย PR ควรใช้โครงสร้างต่อไปนี้:

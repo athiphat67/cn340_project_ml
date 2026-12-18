@@ -1,4 +1,4 @@
--r ../../requirements.txt
+-r ../../requirements.tasks.txt
 
 # Task 2-only dependencies (CONTRIBUTING.md section 9):
 # pytest     - test runner for the task2 suite (build guide decision 0.7)

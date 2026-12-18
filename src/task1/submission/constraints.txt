@@ -1,0 +1,12 @@
+# Known working environment for this coursework bundle (Python 3.11).
+# Use with -r src/task1/requirements_task1.txt; these are constraints, not new dependencies.
+numpy==2.4.6
+pandas==3.0.5
+pyarrow==23.0.1
+scikit-learn==1.9.0
+scipy==1.17.1
+joblib==1.5.3
+threadpoolctl==3.6.0
+PyYAML==6.0.3
+python-dotenv==1.2.3
+matplotlib==3.11.1

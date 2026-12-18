@@ -7,6 +7,24 @@
 - `default.yaml` — ค่าตั้งต้นของ pipeline
 - `master_prices_v1_2.yaml` — immutable daily raw-close refresh ถึง `2026-09-04` สำหรับ Task 3 v5
 - `symbols.yaml` — รายชื่อหุ้นและข้อมูลเฉพาะของแต่ละหุ้น
+- `set_trading_calendar.json` — reviewed SET closure dates used to find the next trading session
+- `prediction_rounds.json` — `cn340-two-round-v1` morning/afternoon timings, four targets and reviewed calendar pin; see the [two-round contract](../docs/LIVE_PREDICTION_CONTRACT.md#two-round-contract-v1--batch-a)
+- `local_first_policy.json` — `cn340-local-first-v1` operational deadlines (09:00 / 13:00 ICT) for local run timing classification; it does not change model contracts or block prediction
+- `prediction_sources.json` — per-release source admission and accepted Local Preview providers. The Local Preview acceptance applies only to the existing source-level `degraded` label; it does not verify freshness or completeness and does not change LIVE eligibility.
+- `live_market_data.json` — Yahoo polling, per-symbol failover/recovery thresholds, cooldowns and SET collection/drain windows for the hybrid collector
+
+The two-round policy pins `set-reviewed-2026-11-08` (March 3 closed, July 30 open).
+Top-level `set-legacy-2026-v1` dates remain unchanged for legacy callers. The timing examples
+below describe earlier experiment/legacy configurations, not the new round policy.
+
+Hybrid defaults poll every 60 seconds, accept up to 20 minutes of Yahoo bar age,
+and require two failed reads to start browser fallback and two successful reads
+to stop it. The 20-minute tolerance is a trial setting, not a provider latency
+guarantee. Morning collection starts at 09:55 and drains delayed bars until
+12:50; afternoon collection starts at 13:55 and drains until 17:00. Browser
+fallback is disabled during lunch and after 16:30. The reviewed holiday calendar
+remains authoritative; uncovered years fail closed. All Yahoo bars retain
+degraded quality and are not automatically eligible model features.
 
 ## แนวทางการใช้
 
@@ -24,7 +42,8 @@ data:
     - "30m"
   timezone: "Asia/Bangkok"
 prediction:
-  scheduled_time: "15:45:00"
+  scheduled_time: "15:55:00"
+  latest_feature_cutoff: "15:50:00"
   deadline_exclusive: "16:00:00"
 ```
 
@@ -45,7 +64,7 @@ Evaluation split ของ Final Master Dataset V1 ถูกกำหนดเ�
 
 Phase 3 กำหนด historical window เป็น `2016-08-25` ถึง `2026-08-25`, ใช้ Yahoo Chart เป็น
 primary source และเก็บ provider symbol (`KBANK.BK`, `ADVANC.BK`) ใน `symbols.yaml` ค่าเหล่านี้
-ถูกอ่านโดย `src.data_ingestion.fetch_yahoo_daily`; หากเปลี่ยน source, symbol, interval หรือช่วง
+ถูกอ่านโดย `src.data_ingestion.daily.fetch_yahoo_daily`; หากเปลี่ยน source, symbol, interval หรือช่วง
 ข้อมูล ต้องผ่าน change approval ก่อนแก้ config
 
 ## Contract v1.1 — SETSMART เป็น authoritative source
@@ -54,7 +73,7 @@ primary source และเก็บ provider symbol (`KBANK.BK`, `ADVANC.BK`) �
 [`../data/docs/SETSMART_SOURCE_EVALUATION.md`](../data/docs/SETSMART_SOURCE_EVALUATION.md)
 แผนการ build อยู่ใน [`../data/docs/MASTER_DATASET_V1_1_PLAN.md`](../data/docs/MASTER_DATASET_V1_1_PLAN.md)
 
-- `data.setsmart_source` — SETSMART EOD API อ่านโดย `src.data_ingestion.fetch_setsmart_eod`
+- `data.setsmart_source` — SETSMART EOD API อ่านโดย `src.data_ingestion.daily.fetch_setsmart_eod`
 - `data.source_precedence` — กติกาเลือก record เมื่อมีสอง source; `setsmart_eod` ชนะตั้งแต่
   `2021-01-01` ส่วน `yahoo_chart` ใช้เฉพาะช่วงก่อนหน้าและมีสถานะเป็น backfill
 - `data.historical_source` (Yahoo) **ไม่ถูกลบ** เพราะยังต้องใช้ backfill ช่วง 2016–2020

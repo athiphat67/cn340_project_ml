@@ -6,7 +6,7 @@ import urllib.parse
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from src.data_ingestion.fetch_yahoo_daily import (
+from src.data_ingestion.daily.fetch_yahoo_daily import (
     inspect_yahoo_response,
     load_ingestion_config,
     run_ingestion,

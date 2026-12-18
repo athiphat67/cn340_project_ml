@@ -1,0 +1,180 @@
+{
+  "package_id": "task2-afternoon-1259-shadow-v1",
+  "release_date": "2026-11-09",
+  "task": 2,
+  "deployment_status": "shadow",
+  "timezone": "Asia/Bangkok",
+  "guide": "../LIVE_TEST_GUIDE.md",
+  "inference_module": "src.task2.session_cnn.afternoon_predeadline",
+  "runtime": {
+    "python": "3.11.9",
+    "profile": "cpu",
+    "numpy": "2.4.6",
+    "pandas": "3.0.6",
+    "torch": "2.13.0+cpu",
+    "requirements": "../requirements.txt"
+  },
+  "input": {
+    "interval": "M1",
+    "bars_columns": [
+      "symbol",
+      "timestamp",
+      "bar_end",
+      "available_at",
+      "open",
+      "high",
+      "low",
+      "close",
+      "is_complete",
+      "is_imputed"
+    ],
+    "calendar_columns": [
+      "trade_date"
+    ],
+    "minimum_prior_trading_dates": 20,
+    "includes_target_trading_date": true,
+    "uses_peer_stocks": false,
+    "uses_volume": false,
+    "context_features": false,
+    "timestamp_semantics": "bar start, bar end, and first observed availability with UTC offsets",
+    "point_in_time_rule": "bar_end and available_at must be at or before the 12:59 cutoff",
+    "bar_filter": "completed and non-imputed input bars only",
+    "features_fit_scope": "per-channel-per-frequency normalization stored in each checkpoint, fitted on pre-holdout training data only"
+  },
+  "sessions": {
+    "afternoon": {
+      "entry": "14:30",
+      "exit": "16:30",
+      "cutoff": "12:59"
+    }
+  },
+  "history_block": {
+    "session": "morning",
+    "entry": "10:00",
+    "exit": "12:30"
+  },
+  "target": {
+    "afternoon": "M1 bar close ending at 16:30 > M1 bar open starting at 14:30",
+    "settlement_kind": "observed_m1_bar_proxy",
+    "ties": "Not Up",
+    "decision_shift_note": "the decision moves 90 minutes earlier than the packaged 14:29 candidates; the input window ends at 12:30, so the tensor is identical to the training-side afternoon inputs"
+  },
+  "spectrogram": {
+    "lookback": 96,
+    "window": 32,
+    "hop": 8,
+    "max_gap": 2,
+    "min_observed": 0.9
+  },
+  "output": {
+    "status": [
+      "forecast",
+      "no_signal"
+    ],
+    "class_mapping": {
+      "0": "Not Up",
+      "1": "Up"
+    },
+    "decision_rule": "Up when mean-of-two-seed score_up >= 0.5; Not Up otherwise",
+    "score_up": "arithmetic mean of both seed sigmoid scores; no calibration claim",
+    "no_signal_decision": null
+  },
+  "golden_cases": "../predeadline_golden_cases.json",
+  "models": {
+    "ADVANC": {
+      "symbol": "ADVANC",
+      "candidate_id": "full_inception_signed_stft",
+      "architecture": "inception",
+      "input_kind": "signed_stft",
+      "channels": [
+        "close_return_real",
+        "close_return_imag"
+      ],
+      "input_shape_channels_frequency_frames": [
+        2,
+        17,
+        9
+      ],
+      "seeds": [
+        42,
+        43
+      ],
+      "threshold": 0.5,
+      "checkpoint_files": [
+        "ADVANC_42.pt",
+        "ADVANC_43.pt"
+      ],
+      "checkpoint_sha256": {
+        "ADVANC_42.pt": "f3d6f29d6d9e730d6ecd05cf1d23775843949bc971030ab8dc9bf5ae78f99924",
+        "ADVANC_43.pt": "b16011ce829b62940e1f95a99c70f5e725f1c13a6a56c1f997febc8f9a76a49f"
+      },
+      "frozen_campaign": {
+        "campaign": "task2 session-cnn full tournament (reports/full)",
+        "holdout_start": "2025-05-15",
+        "holdout_end": "2026-10-21",
+        "cost_bps_per_side": 10,
+        "validation_balanced_accuracy": 0.5906306656306657,
+        "holdout_balanced_accuracy": 0.5499281609195402,
+        "holdout_accuracy": 0.5198019801980198,
+        "beat_chance": true,
+        "model_net_return": -0.24854301569015613,
+        "buy_and_hold_net_return": 0.12949550449550462,
+        "model_trades": 111,
+        "scored_rows": 202,
+        "beat_buy_and_hold": false,
+        "warning": "held-out accuracy passes 50% but the frozen trading replay lost to buy-and-hold and to break-even"
+      }
+    },
+    "KBANK": {
+      "symbol": "KBANK",
+      "candidate_id": "full_efficientnet_power",
+      "architecture": "efficientnet",
+      "input_kind": "power",
+      "channels": [
+        "close_return_log_power"
+      ],
+      "input_shape_channels_frequency_frames": [
+        1,
+        17,
+        9
+      ],
+      "seeds": [
+        42,
+        43
+      ],
+      "threshold": 0.5,
+      "checkpoint_files": [
+        "KBANK_42.pt",
+        "KBANK_43.pt"
+      ],
+      "checkpoint_sha256": {
+        "KBANK_42.pt": "7c4580950bc2c184e534090e2ee4693478969d657cab0f2683693dc94e3db06f",
+        "KBANK_43.pt": "aeb79fedd7f64f0a10739237deb133714cf13f87889bc9e7ed4f28a03cd60be5"
+      },
+      "frozen_campaign": {
+        "campaign": "task2 session-cnn full tournament (reports/full)",
+        "holdout_start": "2025-05-15",
+        "holdout_end": "2026-10-21",
+        "cost_bps_per_side": 10,
+        "validation_balanced_accuracy": 0.5386930832271991,
+        "holdout_balanced_accuracy": 0.4543859649122807,
+        "holdout_accuracy": 0.4673913043478261,
+        "beat_chance": false,
+        "model_net_return": -0.13251653911139227,
+        "buy_and_hold_net_return": 0.4616890801506188,
+        "model_trades": 84,
+        "scored_rows": 184,
+        "beat_buy_and_hold": false,
+        "warning": "held-out accuracy is below chance (45.44%); shadow testing only, do not treat as a validated Up signal"
+      }
+    }
+  },
+  "file_hash_policy": "SHA-256 of raw checkpoint bytes or text bytes with CRLF converted to LF",
+  "file_sha256": {
+    "ADVANC_42.pt": "f3d6f29d6d9e730d6ecd05cf1d23775843949bc971030ab8dc9bf5ae78f99924",
+    "ADVANC_43.pt": "b16011ce829b62940e1f95a99c70f5e725f1c13a6a56c1f997febc8f9a76a49f",
+    "KBANK_42.pt": "7c4580950bc2c184e534090e2ee4693478969d657cab0f2683693dc94e3db06f",
+    "KBANK_43.pt": "aeb79fedd7f64f0a10739237deb133714cf13f87889bc9e7ed4f28a03cd60be5",
+    "../predeadline_golden_cases.json": "4f2b19bc84ac3d559e2eb455fa1265cffdccb13f5238a0aa47493b88f7dcb1df"
+  }
+}

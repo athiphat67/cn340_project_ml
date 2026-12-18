@@ -1,5 +1,14 @@
 # Thai Stock Machine Learning Project
 
+> **เริ่มที่นี่ (สำหรับอาจารย์):** รันระบบทำนายทั้งหมดบนเครื่องด้วย Docker Desktop คำสั่งเดียว
+>
+> ```bash
+> docker compose -f deploy/local_pack/compose.yaml up -d --build
+> ```
+>
+> แล้วเปิด http://localhost:7860 · วิธีใช้ทั้งหมดอยู่ใน **[PROFESSOR_GUIDE.md](PROFESSOR_GUIDE.md)**
+> (ไม่ต้องทำตาม Quick Start ด้านล่าง ส่วนนั้นสำหรับสมาชิกทีมที่พัฒนาโมเดล)
+
 โปรเจกต์นี้เป็นงาน Machine Learning สำหรับทำนายหุ้นไทย 2 ตัว ได้แก่ **KBANK** และ **ADVANC** โดยออกแบบให้สามารถทดลองหลาย dataset, feature และ algorithm แล้วคัดเลือกโมเดลที่เหมาะสมที่สุดสำหรับการทำนายจริง
 
 เป้าหมายของโปรเจกต์ไม่ใช่เพียงการสร้างโมเดลที่มีคะแนนสูงบนข้อมูลย้อนหลัง แต่ต้องสร้างกระบวนการที่อธิบายได้ ทำซ้ำได้ และใช้ข้อมูลที่มีอยู่จริงก่อนเวลาทำนาย โดยเฉพาะการป้องกัน **data leakage** ในข้อมูลประเภท time series
@@ -21,7 +30,7 @@ cd cn340_project_ml
 python3.11 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.tasks.txt
 ```
 
 ### Windows PowerShell
@@ -33,13 +42,12 @@ cd cn340_project_ml
 py -3.11 -m venv .venv
 .venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
+python -m pip install -r requirements.tasks.txt
 ```
 
-หากทำงานเฉพาะ task สามารถติดตั้งผ่าน requirements ของ task นั้นแทนไฟล์กลางได้ โดยไฟล์เหล่านี้จะติดตั้ง shared dependencies ให้โดยอัตโนมัติ:
+สำหรับการพัฒนาระบบที่ใช้งานอยู่ ให้ติดตั้ง dependencies กลางและ requirements ของ Task 2 หรือ Task 3 ตามงานที่ทำ:
 
 ```bash
-python -m pip install -r src/task1/requirements_task1.txt
 python -m pip install -r src/task2/requirements_task2.txt
 python -m pip install -r src/task3/requirements_task3.txt
 ```
@@ -51,7 +59,7 @@ python -m pip install -r src/task3/requirements_task3.txt
 python -m pip install --require-hashes -r requirements-lock-task3-v3.txt
 ```
 
-เลือกติดตั้งเฉพาะ task ที่รับผิดชอบ ไม่จำเป็นต้องรันทั้งสามคำสั่ง จากนั้นตรวจสอบ environment ด้วยคำสั่ง:
+เลือกเฉพาะ requirements ของ task ที่รับผิดชอบ จากนั้นตรวจสอบ environment ด้วยคำสั่ง:
 
 ```bash
 python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv import load_dotenv; print('Environment ready')"
@@ -59,13 +67,25 @@ python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv 
 
 เมื่อทำงานเสร็จ สามารถออกจาก virtual environment ด้วยคำสั่ง `deactivate`
 
+## ระบบทำนาย live (ส่วน data engineering)
+
+ระบบที่ส่งมอบคือ Docker pack ที่รันทั้งหมดบนเครื่องเดียว (ฐานข้อมูล, API และหน้าเว็บ)
+ทำนายครบ 8 slot ต่อวัน: Task 2/Task 3 × รอบเช้า/บ่าย × ADVANC/KBANK
+
+| ต้องการ | ดูที่ |
+|---|---|
+| เปิดใช้ระบบ | [`deploy/local_pack/`](deploy/local_pack/) |
+| ไฟล์ไหนคือตัวหลัก ไฟล์ไหนเป็น legacy | [`src/live_fetcher/README.md`](src/live_fetcher/README.md) |
+| สัญญาข้อมูลและรอบเวลา | [`docs/LIVE_PREDICTION_CONTRACT.md`](docs/LIVE_PREDICTION_CONTRACT.md) |
+| เว็บรีวิวบน Vercel (อ่านอย่างเดียว) | [`docs/REVIEW_DASHBOARD_DEPLOY_HANDOFF.md`](docs/REVIEW_DASHBOARD_DEPLOY_HANDOFF.md) |
+| เอกสารเก่าก่อนเดือนธันวาคม 2026 | [`docs/archive/`](docs/archive/) |
+
 ## 1. โจทย์ของโปรเจกต์
 
-ต้องสร้างระบบทำนายสำหรับหุ้นแต่ละตัว โดยมีงานหลัก 3 งาน:
+ระบบที่ใช้งานอยู่ทำนายหุ้นแต่ละตัวด้วย 2 งาน:
 
 | Task | ประเภทปัญหา | ผลลัพธ์ที่ต้องการ |
 |---|---|---|
-| Task 1 | Binary Classification | ราคาหุ้นเป็นเลขคู่หรือเลขคี่ |
 | Task 2 | Binary Classification | ราคาหุ้นจะสูงขึ้นหรือไม่ (`Up`/`Not Up`) |
 | Task 3 | Regression | ราคาหุ้นเป้าหมาย |
 
@@ -77,9 +97,9 @@ python -c "import joblib, matplotlib, numpy, pandas, sklearn, yaml; from dotenv 
 - การทำนายรอบมาตรฐานทำเวลา **15:59 น.** และต้องเสร็จก่อน **16:00 น.** ตามเวลาไทย
 - ต้องทดสอบการทำนายจริงแบบ blind deployment ในช่วง **26 กันยายน – 25 ตุลาคม 2026**
 
-ดังนั้นระบบจะมีผลลัพธ์เชิงตรรกะทั้งหมด 6 ชุด คือ 3 task สำหรับ KBANK และ 3 task สำหรับ ADVANC แต่สามารถใช้โค้ดและ pipeline ร่วมกันได้
+ดังนั้นระบบปัจจุบันมีผลลัพธ์เชิงตรรกะ 4 ชุด คือ 2 task สำหรับ KBANK และ 2 task สำหรับ ADVANC ทั้งสองงานใช้โค้ดและ pipeline ร่วมกันได้
 
-นิยาม target ที่ทีมอนุมัติใน Phase 1 คือ Task 1 จำแนกคู่/คี่จากจำนวน official SET tick ของ raw close, Task 2 จำแนก `Up` กับ `Not Up` เทียบ raw close ของวันซื้อขายก่อนหน้า และ Task 3 ทำนาย raw close หน่วยบาทของวันเดียวกัน
+Task 2 จำแนก `Up` กับ `Not Up` เทียบ raw close ของวันซื้อขายก่อนหน้า และ Task 3 ทำนาย raw close หน่วยบาทของวันเดียวกัน Task 1 เป็นงานเก่าที่เก็บไว้เป็นหลักฐาน coursework และไม่อยู่ในระบบ runtime, scheduling, API หรือ dashboard ปัจจุบัน
 
 ## 2. โครงสร้าง repository
 
@@ -122,15 +142,11 @@ cn340_project_ml/
 
 ดู data contract และกติกาการจัดการข้อมูลที่ [`data/README.md`](data/README.md)
 
-### `src/task1/`
-
-โค้ดสำหรับทำนายเลขคู่/เลขคี่ เป็น binary classification
-
-ดูรายละเอียดที่ [`src/task1/README.md`](src/task1/README.md)
+`src/task1/` ยังคงเป็นไฟล์ coursework เก่าเพื่อเก็บประวัติ แต่ไม่ใช่ส่วนหนึ่งของระบบที่ใช้งานอยู่
 
 ### `src/task2/`
 
-โค้ดสำหรับทำนายว่าราคาหุ้นจะขึ้นหรือลง เป็น binary classification
+โค้ดสำหรับจำแนกว่าราคาปิดจะสูงกว่าวันซื้อขายก่อนหน้าหรือไม่ (`Up`/`Not Up`)
 
 ดูรายละเอียดที่ [`src/task2/README.md`](src/task2/README.md)
 
@@ -211,6 +227,28 @@ Regression:
 
 นอกจาก metric ควรรายงานผลแยกตามหุ้นและ task รวมถึงกราฟ prediction เทียบกับ actual สำหรับ regression
 
+#### Live dashboard
+
+Dashboard metrics use canonical recorded outputs, the frozen task targets, and per-task formulas
+defined in [Live Prediction Contract](docs/LIVE_PREDICTION_CONTRACT.md#dashboard-evaluation-contract).
+The default view is all available history; rolling and custom ranges are optional. Missing
+provenance, incomplete reads, or unavailable matched B0 anchors must remain visible as unknown or
+incomplete rather than being presented as verified live performance.
+
+#### Operational readiness snapshot (2026-10-18)
+
+Metrics instrumentation completed a full read-only history check (168 prediction rows, 0 outcome
+rows), but evaluation data readiness is **blocked**: no verified SET closes or matched actuals were
+available, and all 168 historical prediction records had missing or invalid slot identity. Those
+unresolved records are excluded from coverage; they are not zero-scoring predictions. The dashboard
+reports unavailable metrics instead of a zero score. Whole-history delivery coverage also remains
+unknown without a historical activation and schedule ledger; do not estimate it from the current
+eight-slot schedule or apply that schedule retroactively to historical days. The current importer and
+workflow source do not prove that an import ran or that the workflow is deployed. The importer
+defaults to a dry run; `--apply` writes outcomes and requires separate operational approval. The
+dashboard has no independent release-event evidence, so persisted timestamps cannot verify user
+delivery, and Task 3 OOSR2 remains unavailable without a matching recorded B0 cutoff anchor.
+
 ## 5. การป้องกัน Data Leakage
 
 เรื่องนี้เป็นเงื่อนไขสำคัญของโปรเจกต์:
@@ -246,7 +284,7 @@ TRUNCATED แล้วผลต้องเท่ากันทุกบิต 
 ## 6. Git และการทำงานร่วมกัน
 
 - `main` ต้องเป็น branch ที่ทุกคนสามารถ clone และเข้าใจได้
-- สร้าง branch ตามงาน เช่น `feature/task1-baseline` หรือ `feature/ann-model`
+- สร้าง branch ตามงาน เช่น `feature/task2-baseline` หรือ `feature/ann-model`
 - Pull Request ควรระบุสิ่งที่เปลี่ยนแปลง วิธีทดสอบ และผล metric ที่เกี่ยวข้อง
 - ห้าม commit secret, API key และข้อมูลดิบขนาดใหญ่
 - การเปลี่ยนแปลง target, data schema, feature กลาง หรือ evaluation protocol ต้องแจ้งทีมก่อน

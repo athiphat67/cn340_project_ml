@@ -1,0 +1,32 @@
+extends: experiment_10m_microstructure.yaml
+
+task1_v2:
+  status: PROVISIONAL_ONLY
+
+  data:
+    # Stock bars come from the friend-supplied MT5 5m release.  SET/sector
+    # context remains the already audited 10m context so the comparison
+    # isolates the change in target-stock microstructure data.
+    bar_minutes: 5
+    context_bar_minutes: 10
+    development:
+      start_date: "2024-03-18"
+      end_date_exclusive: "2026-06-12"
+
+  feature_profiles:
+    parity_transition_reduced_pool_5m:
+      - cutoff_tick_parity
+      - cutoff_mod4_sin
+      - cutoff_mod4_cos
+      - cutoff_vs_previous_close_ticks
+      - intraday_last_move_ticks
+      - intraday_last_bar_return
+      - intraday_last_30m_return
+      - intraday_signed_terminal_run
+      - intraday_price_efficiency
+      - intraday_jump_ratio
+      - ewma_tick_move_rate
+      - expected_remaining_tick_moves
+      - negative_binomial_odd_probability
+      - poisson_odd_probability
+      - flip_posterior_60

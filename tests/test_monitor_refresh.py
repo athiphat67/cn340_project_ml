@@ -5,7 +5,7 @@ import unittest
 from datetime import date, datetime
 from pathlib import Path
 
-from src.data_ingestion.monitor_refresh import monitor_refresh
+from src.data_ingestion.daily.monitor_refresh import monitor_refresh
 from tests.test_validate_yahoo_daily import write_phase3_run
 
 

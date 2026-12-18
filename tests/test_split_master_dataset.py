@@ -8,7 +8,7 @@ from pathlib import Path
 import pyarrow as pa
 import pyarrow.parquet as parquet
 
-from src.data_ingestion.split_master_dataset import split_master_dataset
+from src.data_ingestion.master.split_master_dataset import split_master_dataset
 
 
 def make_source(root: Path) -> tuple[Path, Path]:

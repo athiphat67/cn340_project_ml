@@ -1,9 +1,9 @@
-# Shared dependencies for every prediction task.
-numpy>=1.26,<3.0
-pandas>=2.2,<4.0
-pyarrow>=15.0,<24.0
-scikit-learn>=1.5,<2.0
-PyYAML>=6.0,<7.0
-python-dotenv>=1.0,<2.0
-matplotlib>=3.8,<4.0
-joblib>=1.4,<2.0
+# Runtime dependencies for model-backed API functions.
+# Task 2's serialized estimators require this exact scikit-learn version.
+numpy==2.4.6
+pandas==3.0.1
+scikit-learn==1.9.0
+joblib==1.5.3
+pyarrow==23.0.1
+PyYAML==6.0.3
+openpyxl==3.1.5

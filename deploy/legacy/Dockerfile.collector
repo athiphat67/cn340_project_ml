@@ -1,0 +1,25 @@
+FROM python:3.11-slim-bookworm
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1 \
+    PLAYWRIGHT_BROWSERS_PATH=/opt/playwright
+
+WORKDIR /app
+COPY src/live_fetcher/requirements_browser.txt /app/requirements_browser.txt
+COPY src/live_fetcher/requirements_collector.txt /app/requirements_collector.txt
+RUN python -m pip install --no-cache-dir -r requirements_collector.txt \
+    && python -m playwright install --with-deps chromium \
+    && useradd --create-home --uid 1000 collector
+
+COPY src/live_fetcher/__init__.py /app/src/live_fetcher/__init__.py
+COPY src/live_fetcher/market_data /app/src/live_fetcher/market_data
+COPY src/live_fetcher/operations/__init__.py src/live_fetcher/operations/collect_settrade.py src/live_fetcher/operations/collect_market.py src/live_fetcher/operations/collector_host.py src/live_fetcher/operations/import_set_daily_history.py /app/src/live_fetcher/operations/
+COPY src/live_fetcher/prediction/__init__.py src/live_fetcher/prediction/trading_calendar.py /app/src/live_fetcher/prediction/
+COPY configs/set_trading_calendar.json /app/configs/set_trading_calendar.json
+COPY configs/live_market_data.json /app/configs/live_market_data.json
+
+USER collector
+ENV PORT=7860
+ENV LIVE_MARKET_DATA_MODE=hybrid
+EXPOSE 7860
+CMD ["python", "-m", "src.live_fetcher.operations.collector_host", "--collector", "hybrid", "--apply"]

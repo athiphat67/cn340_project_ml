@@ -6,10 +6,10 @@ from pathlib import Path
 
 import pyarrow.parquet as parquet
 
-from src.data_ingestion.build_master_dataset import build_master_dataset
-from src.data_ingestion.normalize_yahoo_daily import normalize_run
-from src.data_ingestion.reconcile_phase6 import reconcile_run
-from src.data_ingestion.validate_yahoo_daily import validate_run
+from src.data_ingestion.master.build_master_dataset import build_master_dataset
+from src.data_ingestion.daily.normalize_yahoo_daily import normalize_run
+from src.data_ingestion.daily.reconcile_phase6 import reconcile_run
+from src.data_ingestion.daily.validate_yahoo_daily import validate_run
 from tests.test_validate_yahoo_daily import write_phase3_run
 
 

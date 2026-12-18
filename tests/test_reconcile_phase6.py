@@ -3,14 +3,14 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from src.data_ingestion.normalize_yahoo_daily import normalize_run
-from src.data_ingestion.reconcile_phase6 import (
+from src.data_ingestion.daily.normalize_yahoo_daily import normalize_run
+from src.data_ingestion.daily.reconcile_phase6 import (
     adjusted_price_parity,
     classify_zero_volume,
     reconcile_run,
 )
-from src.data_ingestion.validate_setsmart_eod import validate_run as validate_setsmart_run
-from src.data_ingestion.validate_yahoo_daily import validate_run
+from src.data_ingestion.daily.validate_setsmart_eod import validate_run as validate_setsmart_run
+from src.data_ingestion.daily.validate_yahoo_daily import validate_run
 from tests.test_validate_setsmart_eod import record, write_setsmart_run
 from tests.test_validate_yahoo_daily import write_phase3_run
 

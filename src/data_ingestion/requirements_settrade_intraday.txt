@@ -1,0 +1,2 @@
+# Optional local Settrade Open API M1 history trial; not a runtime dependency.
+settrade-v2==2.2.1

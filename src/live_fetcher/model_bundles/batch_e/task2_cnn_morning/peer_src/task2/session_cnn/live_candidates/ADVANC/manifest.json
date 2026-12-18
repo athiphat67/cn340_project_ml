@@ -1,0 +1,97 @@
+{
+  "symbol": "ADVANC",
+  "identifier": "classification_recent_fixed",
+  "architecture_weights": "separate_by_session",
+  "channels": [
+    "close_return_real",
+    "close_return_imag"
+  ],
+  "source": {
+    "sha256": "654fc613d1bc6cf36a166a3c1d0f908ea95cb883280e41083c5d59fbcfda4cdc",
+    "snapshot": "2026-11-06T14:16:00+07:00"
+  },
+  "release": "master-1m-20261106",
+  "timezone": "Asia/Bangkok",
+  "spectrogram": {
+    "lookback": 96,
+    "window": 32,
+    "hop": 8,
+    "max_gap": 2,
+    "min_observed": 0.9
+  },
+  "context": {
+    "width": 8,
+    "afternoon_start": "14:00",
+    "afternoon_cutoff": "14:29",
+    "afternoon_schedule_change": "2024-03-25"
+  },
+  "label_and_execution_sessions": {
+    "morning": {
+      "entry": "10:00",
+      "exit": "12:30",
+      "cutoff": "09:59"
+    },
+    "afternoon": {
+      "entry": "14:30",
+      "exit": "16:30",
+      "cutoff": "14:29"
+    }
+  },
+  "seeds": [
+    42,
+    43
+  ],
+  "torch": "2.13.0+cu126",
+  "format_version": 1,
+  "mode": "shadow",
+  "forward_confirmed": false,
+  "fold": 1,
+  "fitting_cutoff": "2024-12-02T09:59:00+07:00",
+  "threshold_decision_window": null,
+  "thresholds": {
+    "morning": 0.5,
+    "afternoon": 0.5
+  },
+  "fallback_afternoon_threshold": null,
+  "reopening_stft": null,
+  "checkpoint_files_by_session": {
+    "morning": [
+      "classification_recent_ADVANC_morning_1_42.pt",
+      "classification_recent_ADVANC_morning_1_43.pt"
+    ],
+    "afternoon": [
+      "classification_recent_ADVANC_afternoon_1_42.pt",
+      "classification_recent_ADVANC_afternoon_1_43.pt"
+    ]
+  },
+  "checkpoint_sha256": {
+    "classification_recent_ADVANC_afternoon_1_42.pt": "159147e0bbe32ba7819840ca2a83b363405ecc6078031d75f1cb9b6cfa03f1ca",
+    "classification_recent_ADVANC_afternoon_1_43.pt": "b9b26a7d7767ade5648518366e86c7682524b80e86dc3d77c04346de36a4936e",
+    "classification_recent_ADVANC_morning_1_42.pt": "8282ea156d6437a1400ed760da6fd24b6154a321fe5ef0789f822a41ebf7e677",
+    "classification_recent_ADVANC_morning_1_43.pt": "2144fae2ee33d76683f892615330b34784535c91c1b925063c7f5c2e4a6b95e1"
+  },
+  "frozen_historical_replay": {
+    "cohort_start": "2025-05-16",
+    "end": "2026-10-21",
+    "cohort_days": 334,
+    "trade_days": 347,
+    "morning": {
+      "balanced_accuracy": 0.515056,
+      "up_recall": 0.646465,
+      "not_up_recall": 0.383648,
+      "f1_up": 0.490421,
+      "scored_rows": 258
+    },
+    "afternoon": {
+      "balanced_accuracy": 0.504039,
+      "up_recall": 0.672414,
+      "not_up_recall": 0.335664,
+      "f1_up": 0.40625,
+      "scored_rows": 201
+    },
+    "gross_xirr": 0.124544,
+    "buy_and_hold_gross_xirr": 0.103259,
+    "net_xirr_at_10_bps_per_side": -0.023321,
+    "passes_both_gross_benchmarks": true
+  }
+}

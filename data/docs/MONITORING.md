@@ -26,7 +26,7 @@ drift Freshness และ release reproducibility ผ่าน จึงตั�
 ## Run monitor
 
 ```bash
-python -m src.data_ingestion.monitor_refresh \
+python -m src.data_ingestion.daily.monitor_refresh \
   --run-manifest <new-phase3-run>/manifest.json \
   --prior-snapshot-dir <prior-yahoo-snapshot-dir> \
   --release-dir data/processed/reports/release-20260825T134500000000Z \

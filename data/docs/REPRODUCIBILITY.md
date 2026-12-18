@@ -36,7 +36,7 @@ Superseded release `master-prices-v1-1` ยังเก็บไว้แบบ 
 และใช้ `configs/master_prices_v1_2.yaml` จากนั้น finalize ด้วย:
 
 ```bash
-python -m src.data_ingestion.finalize_master_dataset_v1_1 \
+python -m src.data_ingestion.master.finalize_master_dataset_v1_1 \
   --draft-dir data/processed/master/master-prices-v1-2-draft-20260910 \
   --acceptance-dir data/processed/acceptance/task3-v5-acceptance-20260910 \
   --release-evidence-dir data/processed/releases/task3-v5-release-20260910 \
@@ -74,19 +74,19 @@ parity `PASS`, 4,874 แถว และ SHA-256 ตรงกับ manifest ห
 ติดตั้ง shared dependencies:
 
 ```bash
-python3.11 -m venv .venv && source .venv/bin/activate && python -m pip install -r requirements.txt
+python3.11 -m venv .venv && source .venv/bin/activate && python -m pip install -r requirements.tasks.txt
 ```
 
 ### 1. Parse Historical Trading (Data Phase 1)
 
 ```bash
-python -m src.data_ingestion.parse_setsmart_historical_trading --input <KBANK.xlsx> <ADVANC.xlsx>
+python -m src.data_ingestion.daily.parse_setsmart_historical_trading --input <KBANK.xlsx> <ADVANC.xlsx>
 ```
 
 ### 2. Validate SETSMART raw (Data Phase 3-4)
 
 ```bash
-python -m src.data_ingestion.validate_setsmart_eod --run-manifest data/raw/setsmart_eod/1d/_runs/20260829T150131010845Z/manifest.json --validation-id <new-id>
+python -m src.data_ingestion.daily.validate_setsmart_eod --run-manifest data/raw/setsmart_eod/1d/_runs/20260829T150131010845Z/manifest.json --validation-id <new-id>
 ```
 
 Gate: `status` ต้องไม่เป็น `FAIL`, `calendar_aligned_across_symbols` ต้องเป็น `true` และ
@@ -96,39 +96,39 @@ Gate: `status` ต้องไม่เป็น `FAIL`, `calendar_aligned_acros
 ### 3. Normalize SETSMART (Data Phase 6)
 
 ```bash
-python -m src.data_ingestion.normalize_setsmart_eod --run-manifest data/raw/setsmart_eod/1d/_runs/20260829T150131010845Z/manifest.json --validation-dir data/raw/validation/20260829T161000000000Z --normalization-id <new-id>
+python -m src.data_ingestion.daily.normalize_setsmart_eod --run-manifest data/raw/setsmart_eod/1d/_runs/20260829T150131010845Z/manifest.json --validation-dir data/raw/validation/20260829T161000000000Z --normalization-id <new-id>
 ```
 
 ### 4. Merge sources (Data Phase 8)
 
 ```bash
-python -m src.data_ingestion.merge_sources --setsmart-dir data/processed/setsmart_eod/1d/20260829T162000000000Z --yahoo-dir data/processed/yahoo_chart/1d/20260825T125500000000Z --config configs/default.yaml --merge-id <new-id>
+python -m src.data_ingestion.master.merge_sources --setsmart-dir data/processed/setsmart_eod/1d/20260829T162000000000Z --yahoo-dir data/processed/yahoo_chart/1d/20260825T125500000000Z --config configs/default.yaml --merge-id <new-id>
 ```
 
 ### 5. Reconcile (Data Phase 5 และ 7)
 
 ```bash
-python -m src.data_ingestion.reconcile_phase6 --normalized-dir data/processed/merged/20260829T163000000000Z --phase3-manifest data/raw/yahoo_chart/1d/_runs/20260825T121909129585Z/manifest.json --validation-dir data/raw/validation/20260829T161000000000Z --merge-dir data/processed/merged/20260829T163000000000Z --setsmart-validation-dir data/raw/validation/20260829T161000000000Z --historical-trading-dir data/processed/setsmart_historical_trading/20260829T160000000000Z --reconciliation-id <new-id>
+python -m src.data_ingestion.daily.reconcile_phase6 --normalized-dir data/processed/merged/20260829T163000000000Z --phase3-manifest data/raw/yahoo_chart/1d/_runs/20260825T121909129585Z/manifest.json --validation-dir data/raw/validation/20260829T161000000000Z --merge-dir data/processed/merged/20260829T163000000000Z --setsmart-validation-dir data/raw/validation/20260829T161000000000Z --historical-trading-dir data/processed/setsmart_historical_trading/20260829T160000000000Z --reconciliation-id <new-id>
 ```
 
 ### 6. Draft, acceptance, reproducibility (Data Phase 9-10)
 
 ```bash
-python -m src.data_ingestion.build_master_dataset --normalized-dir data/processed/merged/20260829T163000000000Z --reconciliation-dir data/processed/reconciliation/20260829T164000000000Z --dataset-version <new-draft-version>
+python -m src.data_ingestion.master.build_master_dataset --normalized-dir data/processed/merged/20260829T163000000000Z --reconciliation-dir data/processed/reconciliation/20260829T164000000000Z --dataset-version <new-draft-version>
 ```
 
 ```bash
-python -m src.data_ingestion.point_in_time_acceptance --master-dir data/processed/master/master-prices-v1-1-draft-20260829T165000000000Z --acceptance-id <new-id> --replay-cutoff 2026-08-25T15:45:00+07:00
+python -m src.data_ingestion.master.point_in_time_acceptance --master-dir data/processed/master/master-prices-v1-1-draft-20260829T165000000000Z --acceptance-id <new-id> --replay-cutoff 2026-08-25T15:45:00+07:00
 ```
 
 ```bash
-python -m src.data_ingestion.release_master_dataset --normalized-dir data/processed/merged/20260829T163000000000Z --reconciliation-dir data/processed/reconciliation/20260829T164000000000Z --canonical-master-dir data/processed/master/master-prices-v1-1-draft-20260829T165000000000Z --acceptance-dir data/processed/acceptance/20260829T166000000000Z --config configs/default.yaml --config configs/symbols.yaml --release-id <new-id> --code-version <git-commit-or-working-tree-label>
+python -m src.data_ingestion.master.release_master_dataset --normalized-dir data/processed/merged/20260829T163000000000Z --reconciliation-dir data/processed/reconciliation/20260829T164000000000Z --canonical-master-dir data/processed/master/master-prices-v1-1-draft-20260829T165000000000Z --acceptance-dir data/processed/acceptance/20260829T166000000000Z --config configs/default.yaml --config configs/symbols.yaml --release-id <new-id> --code-version <git-commit-or-working-tree-label>
 ```
 
 ### 7. Finalize V1.1
 
 ```bash
-python -m src.data_ingestion.finalize_master_dataset_v1_1 --draft-dir data/processed/master/master-prices-v1-1-draft-20260829T165000000000Z --acceptance-dir data/processed/acceptance/20260829T166000000000Z --release-evidence-dir data/processed/releases/20260829T167000000000Z --merge-dir data/processed/merged/20260829T163000000000Z --setsmart-validation-dir data/raw/validation/20260829T161000000000Z --config configs/default.yaml --config configs/symbols.yaml --output-root <empty-output-root> --expected-rows 4858 --approved-by big --approved-at 2026-08-29T16:00:00+07:00 --code-version <git-commit-or-working-tree-label>
+python -m src.data_ingestion.master.finalize_master_dataset_v1_1 --draft-dir data/processed/master/master-prices-v1-1-draft-20260829T165000000000Z --acceptance-dir data/processed/acceptance/20260829T166000000000Z --release-evidence-dir data/processed/releases/20260829T167000000000Z --merge-dir data/processed/merged/20260829T163000000000Z --setsmart-validation-dir data/raw/validation/20260829T161000000000Z --config configs/default.yaml --config configs/symbols.yaml --output-root <empty-output-root> --expected-rows 4858 --approved-by big --approved-at 2026-08-29T16:00:00+07:00 --code-version <git-commit-or-working-tree-label>
 ```
 
 ### 8. Verify
@@ -147,15 +147,15 @@ symbol counts เท่ากันทั้งคู่ และ Parquet SHA-2
 release จึงคง byte เดิมและ `checksums.json` ยังตรง
 
 ```bash
-python -m src.data_ingestion.verify_30m_calendar_and_grid --output data/final_data/master-prices-30m-v1-1-acceptance/calendar_and_grid_gate.json
+python -m src.data_ingestion.intraday_30m.verify_30m_calendar_and_grid --output data/final_data/master-prices-30m-v1-1-acceptance/calendar_and_grid_gate.json
 ```
 
 ```bash
-python -m src.data_ingestion.point_in_time_acceptance_30m --output-dir data/final_data/master-prices-30m-v1-1-acceptance
+python -m src.data_ingestion.intraday_30m.point_in_time_acceptance_30m --output-dir data/final_data/master-prices-30m-v1-1-acceptance
 ```
 
 ```bash
-python -m src.data_ingestion.finalize_30m_acceptance
+python -m src.data_ingestion.intraday_30m.finalize_30m_acceptance
 ```
 
 cutoff มาจาก `configs/default.yaml` (`prediction.scheduled_time`) ไม่ได้ hardcode ถ้าต้องการ
@@ -199,7 +199,7 @@ blind test window จำนวนแถวจะเพิ่มขึ้น ก�
 ## สร้าง train / valid / test split
 
 ```bash
-python -m src.data_ingestion.split_master_dataset --master-dir data/final_data/master-prices-v1-1 --master-prefix master_prices_v1_1 --config configs/default.yaml --output-root data/final_data --dataset-version master-prices-v1-1-splits --code-version <git-commit-or-working-tree-label>
+python -m src.data_ingestion.master.split_master_dataset --master-dir data/final_data/master-prices-v1-1 --master-prefix master_prices_v1_1 --config configs/default.yaml --output-root data/final_data --dataset-version master-prices-v1-1-splits --code-version <git-commit-or-working-tree-label>
 ```
 
 ผลลัพธ์อยู่ใน `data/final_data/master-prices-v1-1-splits/` และต้องได้:

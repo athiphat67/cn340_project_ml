@@ -20,7 +20,7 @@ Phase 3 ใช้ configuration จาก `configs/default.yaml` และ `conf
 repository root ด้วย Python 3.11:
 
 ```bash
-python -m src.data_ingestion.fetch_yahoo_daily
+python -m src.data_ingestion.daily.fetch_yahoo_daily
 ```
 
 ค่าเริ่มต้นเขียนข้อมูลลงโครงสร้างต่อไปนี้ โดยทุก run ใช้ UTC timestamp เป็น `run_id` และ
@@ -48,7 +48,7 @@ request parameters, requested/actual coverage, row count, adjustment policy, ret
 Phase 4 รับ run manifest จาก Phase 3 แล้วสร้าง validation evidence โดยไม่แก้ raw response:
 
 ```bash
-python -m src.data_ingestion.validate_yahoo_daily \
+python -m src.data_ingestion.daily.validate_yahoo_daily \
   --run-manifest data/raw/yahoo/{run_id}/manifest.json
 ```
 

@@ -2,10 +2,12 @@
 .env
 .env.*
 !.env.example
+.live_fetcher_secret
 
 # Python environments
 !.python-version
 .venv/
+.venv-collector/
 venv/
 env/
 
@@ -65,26 +67,29 @@ experiments/
 *.pt
 *.pth
 *.onnx
+# Explicitly shipped, immutable live-inference bundles only.
+!src/live_fetcher/model_bundles/**/task1_bundle.joblib
+!src/live_fetcher/model_bundles/**/ADVANC_logreg_all_history.joblib
+!src/live_fetcher/model_bundles/batch_e/task3_v9/bundle/models.joblib
+!src/live_fetcher/model_bundles/batch_e/task3_v9/bundle/models_v9_prereg_20261109.joblib
+!src/live_fetcher/model_bundles/**/KBANK_logreg_all_history.joblib
 
 # Logs and temporary files
 *.log
 *.tmp
 *.swp
-
-# Local evidence and fallback state from the live-feed deployment sandbox
-deployment_test/config.local.yaml
-deployment_test/logs/*
-!deployment_test/logs/.gitkeep
-deployment_test/cache/*
-!deployment_test/cache/.gitkeep
-deployment_test/captures/*
-!deployment_test/captures/.gitkeep
-deployment_test/output/*
-!deployment_test/output/.gitkeep
+*.sqlite3
+*.sqlite3-journal
+/scratch/
 
 # v3 generated build output and predictions (produced by build_splits_30m and runs)
 src/task2/v3_arch/data-30m-splits/
 src/task2/v3_arch/predictions/
+
+# Approved ADVANC morning ResNet frozen inference weights (exact files only).
+!src/live_fetcher/model_bundles/batch_e/task2_cnn_morning/peer_src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/prefix.pt
+!src/live_fetcher/model_bundles/batch_e/task2_cnn_morning/peer_src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_morning_seed42.pt
+!src/live_fetcher/model_bundles/batch_e/task2_cnn_morning/peer_src/task2/session_cnn/live_candidates/advanc_resnet50_shadow/resnet50_morning_seed43.pt
 
 # v9.1 group C: Moirai side venv and Kronos source (pinned commits in run_manifest)
 .venv-moirai/

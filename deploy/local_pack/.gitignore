@@ -1,0 +1,5 @@
+# The seed (built by make_seed.sh) is committed so a git clone can build the pack.
+# Rebuild it only for a delivery: each new dump adds about 20 MB to the history.
+seed.new/
+# The root .gitignore drops every outputs/ folder; the seed's one is part of the pack.
+!seed/outputs/

@@ -1,0 +1,245 @@
+{
+  "package_id": "task2-signed-stft-shadow-v1",
+  "release_date": "2026-11-08",
+  "task": 2,
+  "deployment_status": "shadow",
+  "timezone": "Asia/Bangkok",
+  "guide": "../LIVE_TEST_GUIDE.md",
+  "inference_module": "src.task2.session_cnn.predict_live",
+  "runtime": {
+    "python": "3.11.9",
+    "profile": "cpu",
+    "numpy": "2.4.6",
+    "pandas": "3.0.6",
+    "torch": "2.13.0+cpu",
+    "requirements": "requirements.txt"
+  },
+  "input": {
+    "interval": "M1",
+    "bars_columns": [
+      "symbol",
+      "timestamp",
+      "bar_end",
+      "available_at",
+      "open",
+      "high",
+      "low",
+      "close",
+      "is_complete",
+      "is_imputed"
+    ],
+    "calendar_columns": [
+      "trade_date"
+    ],
+    "minimum_prior_trading_dates": 20,
+    "includes_target_trading_date": true,
+    "uses_peer_stocks": false,
+    "uses_volume": false,
+    "timestamp_semantics": "bar start, bar end, and first observed availability with UTC offsets",
+    "point_in_time_rule": "bar_end and available_at must be at or before cutoff",
+    "bar_filter": "completed and non-imputed input bars; bounded model-side fill per candidate manifest",
+    "features_fit_scope": "stored training normalization in the checkpoint"
+  },
+  "sessions": {
+    "morning": {
+      "entry": "10:00",
+      "exit": "12:30",
+      "cutoff": "09:59"
+    },
+    "afternoon": {
+      "entry": "14:30",
+      "exit": "16:30",
+      "cutoff": "14:29"
+    }
+  },
+  "target": {
+    "morning": "M1 bar close ending at 12:30 > M1 bar open starting at 10:00",
+    "afternoon": "M1 bar close ending at 16:30 > M1 bar open starting at 14:30",
+    "settlement_kind": "observed_m1_bar_proxy",
+    "ties": "Not Up",
+    "supported_contract": "09:59/14:29 bar-proxy shadow prediction"
+  },
+  "output": {
+    "status": [
+      "forecast",
+      "no_signal"
+    ],
+    "class_mapping": {
+      "0": "Not Up",
+      "1": "Up"
+    },
+    "decision_rule": "Up when score_up >= selected threshold; Not Up otherwise",
+    "score_up": "arithmetic mean of seed sigmoid scores; no calibration claim",
+    "no_signal_decision": null
+  },
+  "golden_cases": "golden_cases.json",
+  "predeadline_packages": {
+    "afternoon_1259": {
+      "package_id": "task2-afternoon-1259-shadow-v1",
+      "manifest": "afternoon_1259/manifest.json",
+      "inference_module": "src.task2.session_cnn.afternoon_predeadline",
+      "golden_cases": "predeadline_golden_cases.json",
+      "deployment_status": "shadow",
+      "sessions": {
+        "afternoon": {
+          "entry": "14:30",
+          "exit": "16:30",
+          "cutoff": "12:59"
+        }
+      }
+    }
+  },
+  "models": {
+    "ADVANC": {
+      "candidate_id": "classification_recent_fixed",
+      "candidate_manifest": "ADVANC/manifest.json",
+      "frozen_fold": 1,
+      "input_shape_channels_frequency_frames": [
+        2,
+        17,
+        9
+      ],
+      "spectral_channels": [
+        "close_return_real",
+        "close_return_imag"
+      ],
+      "spectrogram": {
+        "lookback": 96,
+        "window": 32,
+        "hop": 8,
+        "max_gap": 2,
+        "min_observed": 0.9
+      },
+      "context_features_by_session": {
+        "morning": [
+          "previous_session",
+          "previous_same_session",
+          "same_session_mean_5",
+          "same_session_mean_20",
+          "same_session_vol_20",
+          "recent_session_vol_5"
+        ],
+        "afternoon": [
+          "previous_session",
+          "previous_same_session",
+          "same_session_mean_5",
+          "same_session_mean_20",
+          "same_session_vol_20",
+          "recent_session_vol_5",
+          "pre_cutoff_move",
+          "pre_cutoff_coverage"
+        ]
+      },
+      "thresholds": {
+        "morning": 0.5,
+        "afternoon": 0.5
+      },
+      "fallback_afternoon_threshold": null,
+      "checkpoint_files_by_session": {
+        "morning": [
+          "classification_recent_ADVANC_morning_1_42.pt",
+          "classification_recent_ADVANC_morning_1_43.pt"
+        ],
+        "afternoon": [
+          "classification_recent_ADVANC_afternoon_1_42.pt",
+          "classification_recent_ADVANC_afternoon_1_43.pt"
+        ]
+      },
+      "development_combined_folds_gross_xirr": 0.1294571846783017,
+      "development_combined_folds_buy_and_hold_gross_xirr": 0.0773955059772411,
+      "frozen_fold_historical_replay_gross_xirr": 0.124544
+    },
+    "KBANK": {
+      "candidate_id": "shared_return_weighted_holding_005",
+      "candidate_manifest": "KBANK/manifest.json",
+      "frozen_fold": 1,
+      "input_shape_channels_frequency_frames": [
+        6,
+        17,
+        9
+      ],
+      "spectral_channels": [
+        "close_return_real",
+        "close_return_imag",
+        "open_to_close_real",
+        "open_to_close_imag",
+        "high_to_low_real",
+        "high_to_low_imag"
+      ],
+      "spectrogram": {
+        "lookback": 96,
+        "window": 32,
+        "hop": 8,
+        "max_gap": 2,
+        "min_observed": 0.9
+      },
+      "context_features_by_session": {
+        "morning": [
+          "previous_session",
+          "previous_same_session",
+          "same_session_mean_5",
+          "same_session_mean_20",
+          "same_session_vol_20",
+          "recent_session_vol_5",
+          "pre_cutoff_move",
+          "pre_cutoff_coverage",
+          "reopen_gap",
+          "reopen_gap_available",
+          "reopen_dc_change",
+          "reopen_non_dc_energy",
+          "reopen_path_available",
+          "session_afternoon",
+          "long_history"
+        ],
+        "afternoon": [
+          "previous_session",
+          "previous_same_session",
+          "same_session_mean_5",
+          "same_session_mean_20",
+          "same_session_vol_20",
+          "recent_session_vol_5",
+          "pre_cutoff_move",
+          "pre_cutoff_coverage",
+          "reopen_gap",
+          "reopen_gap_available",
+          "reopen_dc_change",
+          "reopen_non_dc_energy",
+          "reopen_path_available",
+          "session_afternoon",
+          "long_history"
+        ]
+      },
+      "thresholds": {
+        "morning": 0.45,
+        "afternoon": 0.45
+      },
+      "fallback_afternoon_threshold": 0.41167524456977844,
+      "checkpoint_files_by_session": {
+        "morning": [
+          "shared_return_weighted_holding_005_KBANK_1_42.pt",
+          "shared_return_weighted_holding_005_KBANK_1_43.pt"
+        ],
+        "afternoon": [
+          "shared_return_weighted_holding_005_KBANK_1_42.pt",
+          "shared_return_weighted_holding_005_KBANK_1_43.pt"
+        ]
+      },
+      "development_combined_folds_gross_xirr": 0.2953957906682969,
+      "development_combined_folds_buy_and_hold_gross_xirr": 0.30169084562998205,
+      "frozen_fold_historical_replay_gross_xirr": 0.148961
+    }
+  },
+  "file_hash_policy": "SHA-256 of raw checkpoint bytes or text bytes with CRLF converted to LF",
+  "file_sha256": {
+    "requirements.txt": "1ba707649a768eb72f3da51404500b25c16f8e9226e63e26247e7318f6a0b360",
+    "golden_cases.json": "03d4522816c2a81953aeadcfa07798ff6f042059bba1a2f96fd99aecbbd570b5",
+    "ADVANC/classification_recent_ADVANC_afternoon_1_42.pt": "159147e0bbe32ba7819840ca2a83b363405ecc6078031d75f1cb9b6cfa03f1ca",
+    "ADVANC/classification_recent_ADVANC_afternoon_1_43.pt": "b9b26a7d7767ade5648518366e86c7682524b80e86dc3d77c04346de36a4936e",
+    "ADVANC/classification_recent_ADVANC_morning_1_42.pt": "8282ea156d6437a1400ed760da6fd24b6154a321fe5ef0789f822a41ebf7e677",
+    "ADVANC/classification_recent_ADVANC_morning_1_43.pt": "2144fae2ee33d76683f892615330b34784535c91c1b925063c7f5c2e4a6b95e1",
+    "ADVANC/manifest.json": "1bf4379a3019a06d36584b383ce37b4ac86cee8f81f3921d4692917069adce13",
+    "KBANK/shared_return_weighted_holding_005_KBANK_1_42.pt": "1a4d8ac5e272115c8e20792dd664d0f2ffaf3e6fd7ab3e1258afdcd04f302f88",
+    "KBANK/shared_return_weighted_holding_005_KBANK_1_43.pt": "1d923268bb6fc06bf4168900b5947fd718500bc12391e7a279421abfab8f1d57",
+    "KBANK/manifest.json": "d3ac7730422e5fd1b0a82e1afe6f0cf7b71b638d1bf0806c36aa08c807d5d4f9"
+  }
+}

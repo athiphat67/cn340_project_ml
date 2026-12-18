@@ -1,0 +1,65 @@
+extends: experiment_reduced_blend.yaml
+
+task1_v2:
+  status: PROVISIONAL_ONLY
+
+  data:
+    bar_minutes: 10
+    development:
+      # The required SET/SET50/sector 10m intersection begins in March 2024.
+      start_date: "2024-03-18"
+
+  validation:
+    outer_splits: 5
+    outer_test_rows: 60
+    inner_splits: 3
+    gap_rows: 1
+    blend_weights: [0.25, 0.50, 0.75, 1.00]
+
+  # V3 showed that this 15-column target-mechanics profile beat every broader
+  # profile for both symbols. V4 showed that reduction helped ADVANC but hurt
+  # KBANK, so V5 lets each inner chronological search retain all 15 columns or
+  # choose one of the selector sizes that V4 actually used.
+  feature_selectors:
+    - {method: none}
+    - {method: mutual_info, k: 4}
+    - {method: mutual_info, k: 10}
+    - {method: l1, k: 4, l1_c: 0.05}
+    - {method: l1, k: 6, l1_c: 0.05}
+    - {method: l1, k: 8, l1_c: 0.05}
+
+  feature_profiles:
+    parity_transition_reduced_pool_10m:
+      - cutoff_tick_parity
+      - cutoff_mod4_sin
+      - cutoff_mod4_cos
+      - cutoff_vs_previous_close_ticks
+      - intraday_last_move_ticks
+      - intraday_last_bar_return
+      - intraday_last_30m_return
+      - intraday_signed_terminal_run
+      - intraday_price_efficiency
+      - intraday_jump_ratio
+      - ewma_tick_move_rate
+      - expected_remaining_tick_moves
+      - negative_binomial_odd_probability
+      - poisson_odd_probability
+      - flip_posterior_60
+
+  models:
+    logistic_regression:
+      enabled: true
+      parameter_grid:
+        - {C: 0.05, class_weight: null}
+        - {C: 0.5, class_weight: balanced}
+    gradient_boosting:
+      enabled: false
+    random_forest:
+      enabled: true
+      parameter_grid:
+        - {n_estimators: 300, max_depth: 3, min_samples_leaf: 15, max_features: sqrt, class_weight: null}
+        - {n_estimators: 300, max_depth: 5, min_samples_leaf: 10, max_features: sqrt, class_weight: balanced_subsample}
+    hist_gradient_boosting:
+      enabled: false
+    mlp:
+      enabled: false

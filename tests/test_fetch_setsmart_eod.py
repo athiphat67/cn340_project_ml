@@ -10,7 +10,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 from unittest import mock
 
-from src.data_ingestion.fetch_setsmart_eod import (
+from src.data_ingestion.daily.fetch_setsmart_eod import (
     SetsmartRequestError,
     chunk_date_range,
     fetch_with_retry,

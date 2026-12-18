@@ -1,0 +1,204 @@
+{
+  "fixture_kind": "synthetic_m1_predeadline",
+  "score_absolute_tolerance": 1e-06,
+  "calendar": [
+    "2025-06-02",
+    "2025-06-03",
+    "2025-06-04",
+    "2025-06-05",
+    "2025-06-06",
+    "2025-06-09",
+    "2025-06-10",
+    "2025-06-11",
+    "2025-06-12",
+    "2025-06-13",
+    "2025-06-16",
+    "2025-06-17",
+    "2025-06-18",
+    "2025-06-19",
+    "2025-06-20",
+    "2025-06-23",
+    "2025-06-24",
+    "2025-06-25",
+    "2025-06-26",
+    "2025-06-27",
+    "2025-06-30"
+  ],
+  "fixtures": {
+    "round_one": {
+      "blocks": [
+        {
+          "start": "2025-06-30T10:00:00+07:00",
+          "minutes": 150
+        }
+      ],
+      "base_open": 100.0,
+      "open_step": 0.01,
+      "high_offset": 0.03,
+      "low_offset": -0.01,
+      "close_offset": 0.02
+    },
+    "round_two": {
+      "blocks": [
+        {
+          "start": "2025-06-30T10:00:00+07:00",
+          "minutes": 150
+        }
+      ],
+      "base_open": 101.5,
+      "open_step": -0.02,
+      "high_offset": 0.03,
+      "low_offset": -0.01,
+      "close_offset": 0.02
+    },
+    "post_cutoff_only": {
+      "blocks": [
+        {
+          "start": "2025-06-30T12:59:00+07:00",
+          "minutes": 60
+        }
+      ],
+      "base_open": 100.0,
+      "open_step": 0.01,
+      "high_offset": 0.03,
+      "low_offset": -0.01,
+      "close_offset": 0.02
+    }
+  },
+  "cases": [
+    {
+      "id": "advanc_round_one",
+      "fixture": "round_one",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "ADVANC",
+        "candidate": "full_inception_signed_stft",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "status": "forecast",
+        "input": "pre_cutoff_window",
+        "score_up": 0.49754220247268677,
+        "threshold": 0.5,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "kbank_round_one",
+      "fixture": "round_one",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "KBANK",
+        "candidate": "full_efficientnet_power",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "status": "forecast",
+        "input": "pre_cutoff_window",
+        "score_up": 0.43324941396713257,
+        "threshold": 0.5,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "advanc_round_two",
+      "fixture": "round_two",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "ADVANC",
+        "candidate": "full_inception_signed_stft",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "status": "forecast",
+        "input": "pre_cutoff_window",
+        "score_up": 0.5094918012619019,
+        "threshold": 0.5,
+        "decision": "Up"
+      }
+    },
+    {
+      "id": "kbank_round_two",
+      "fixture": "round_two",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "KBANK",
+        "candidate": "full_efficientnet_power",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "status": "forecast",
+        "input": "pre_cutoff_window",
+        "score_up": 0.43653661012649536,
+        "threshold": 0.5,
+        "decision": "Not Up"
+      }
+    },
+    {
+      "id": "advanc_post_cutoff_only",
+      "fixture": "post_cutoff_only",
+      "symbol": "ADVANC",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "ADVANC",
+        "candidate": "full_inception_signed_stft",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "status": "no_signal",
+        "reason": "insufficient_history",
+        "decision": null
+      }
+    },
+    {
+      "id": "kbank_post_cutoff_only",
+      "fixture": "post_cutoff_only",
+      "symbol": "KBANK",
+      "date": "2025-06-30",
+      "session": "afternoon",
+      "as_of": "2025-06-30T12:59:00+07:00",
+      "expected": {
+        "mode": "shadow",
+        "symbol": "KBANK",
+        "candidate": "full_efficientnet_power",
+        "date": "2025-06-30",
+        "session": "afternoon",
+        "cutoff": "2025-06-30T12:59:00+07:00",
+        "entry": "2025-06-30T14:30:00+07:00",
+        "as_of": "2025-06-30T12:59:00+07:00",
+        "status": "no_signal",
+        "reason": "insufficient_history",
+        "decision": null
+      }
+    }
+  ]
+}

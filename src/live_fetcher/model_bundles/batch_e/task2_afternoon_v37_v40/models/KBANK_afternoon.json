@@ -1,0 +1,211 @@
+{
+  "symbol": "KBANK",
+  "candidate": "C_joint_rbf_C10",
+  "base_prep": {
+    "parameters": [
+      {
+        "array": "a0"
+      },
+      {
+        "array": "a1"
+      },
+      {
+        "array": "a2"
+      },
+      {
+        "array": "a3"
+      }
+    ],
+    "alignment": "right",
+    "n_fft": 8,
+    "hop": 2,
+    "slots": 31
+  },
+  "transfer_prep": {
+    "parameters": [
+      {
+        "array": "a4"
+      },
+      {
+        "array": "a5"
+      },
+      {
+        "array": "a6"
+      },
+      {
+        "array": "a7"
+      }
+    ],
+    "alignment": "right",
+    "n_fft": 8,
+    "hop": 2,
+    "slots": 31
+  },
+  "states": [
+    {
+      "image.conv1.weight": {
+        "array": "a8"
+      },
+      "image.conv1.bias": {
+        "array": "a9"
+      },
+      "image.conv2.weight": {
+        "array": "a10"
+      },
+      "image.conv2.bias": {
+        "array": "a11"
+      },
+      "output.weight": {
+        "array": "a12"
+      },
+      "output.bias": {
+        "array": "a13"
+      }
+    },
+    {
+      "image.conv1.weight": {
+        "array": "a14"
+      },
+      "image.conv1.bias": {
+        "array": "a15"
+      },
+      "image.conv2.weight": {
+        "array": "a16"
+      },
+      "image.conv2.bias": {
+        "array": "a17"
+      },
+      "output.weight": {
+        "array": "a18"
+      },
+      "output.bias": {
+        "array": "a19"
+      }
+    },
+    {
+      "image.conv1.weight": {
+        "array": "a20"
+      },
+      "image.conv1.bias": {
+        "array": "a21"
+      },
+      "image.conv2.weight": {
+        "array": "a22"
+      },
+      "image.conv2.bias": {
+        "array": "a23"
+      },
+      "output.weight": {
+        "array": "a24"
+      },
+      "output.bias": {
+        "array": "a25"
+      }
+    }
+  ],
+  "encoder_spec": {
+    "width": 16,
+    "kernel": 3,
+    "dropout": 0.25,
+    "frequency_bands": 2,
+    "time_bands": 3,
+    "sequence_width": 4,
+    "sequence_kernel": 5,
+    "sequence_bands": 6,
+    "projection_size": 16
+  },
+  "reducers": [
+    {
+      "scaler": {
+        "mean": {
+          "array": "a26"
+        },
+        "scale": {
+          "array": "a27"
+        }
+      },
+      "pca": {
+        "components": {
+          "array": "a28"
+        },
+        "mean": {
+          "array": "a29"
+        },
+        "variance": {
+          "array": "a30"
+        },
+        "whiten": true
+      }
+    },
+    {
+      "scaler": {
+        "mean": {
+          "array": "a31"
+        },
+        "scale": {
+          "array": "a32"
+        }
+      },
+      "pca": {
+        "components": {
+          "array": "a33"
+        },
+        "mean": {
+          "array": "a34"
+        },
+        "variance": {
+          "array": "a35"
+        },
+        "whiten": true
+      }
+    },
+    {
+      "scaler": {
+        "mean": {
+          "array": "a36"
+        },
+        "scale": {
+          "array": "a37"
+        }
+      },
+      "pca": {
+        "components": {
+          "array": "a38"
+        },
+        "mean": {
+          "array": "a39"
+        },
+        "variance": {
+          "array": "a40"
+        },
+        "whiten": true
+      }
+    },
+    {
+      "scaler": {
+        "mean": {
+          "array": "a41"
+        },
+        "scale": {
+          "array": "a42"
+        }
+      },
+      "pca": null
+    }
+  ],
+  "centers": {
+    "array": "a43"
+  },
+  "gamma": 0.25994239658097845,
+  "coefficient": {
+    "array": "a44"
+  },
+  "intercept": {
+    "array": "a45"
+  },
+  "threshold": 0.45,
+  "stage": "FINAL_REFIT",
+  "train_end": "2025-02-25",
+  "training_rows": 1002,
+  "format_version": 1
+}

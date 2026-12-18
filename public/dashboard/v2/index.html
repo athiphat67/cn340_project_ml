@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CN340 Predictions</title>
+  <link rel="stylesheet" href="/dashboard/v2/styles.css">
+</head>
+<body>
+  <header class="site-header">
+    <span class="wordmark">CN340 Predictions</span>
+    <nav aria-label="Pages">
+      <a href="#/predict" data-route="predict">Predict</a>
+      <a href="#/results" data-route="results">Results</a>
+    </nav>
+  </header>
+  <main id="app"></main>
+  <script type="module">
+    import * as core from '/dashboard/v2/core.js';
+    const pages = { predict: () => import('/dashboard/v2/predict.js'), results: () => import('/dashboard/v2/results.js') };
+    const root = document.getElementById('app');
+    let cleanup = null, navigation = 0;
+    async function route() {
+      const id = ++navigation;
+      const hash = location.hash.replace('#/', '');
+      const name = hash in pages ? hash : 'predict';
+      if (cleanup) { cleanup(); cleanup = null; }
+      root.replaceChildren();
+      document.querySelectorAll('nav a').forEach((a) => {
+        if (a.dataset.route === name) a.setAttribute('aria-current', 'page');
+        else a.removeAttribute('aria-current');
+      });
+      try {
+        const page = await pages[name]();
+        if (id !== navigation) return;
+        cleanup = page.mount(root, { core }) || null;
+      } catch (error) {
+        if (id !== navigation) return;
+        root.replaceChildren(core.el('p', { class: 'notice notice-error', role: 'alert', text: `This page could not be loaded: ${error.message}` }));
+      }
+    }
+    addEventListener('hashchange', route);
+    route();
+  </script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+{
+  "contract_version": "cn340-two-round-v1",
+  "timezone": "Asia/Bangkok",
+  "calendar_version": "set-reviewed-2026-11-08",
+  "symbols": ["ADVANC", "KBANK"],
+  "rounds": {
+    "morning": {
+      "preparation": "09:15:00", "event_cutoff": "09:20:00",
+      "receipt_cutoff": "09:20:00", "inference_start": "09:22:00",
+      "deadline_exclusive": "09:30:00"
+    },
+    "afternoon": {
+      "preparation": "12:45:00", "event_cutoff": "12:30:00",
+      "receipt_cutoff": "12:50:00", "inference_start": "12:52:00",
+      "deadline_exclusive": "13:00:00"
+    }
+  },
+  "targets": {
+    "task2/morning": {
+      "id": "task2-morning-open-to-morning-close-v1",
+      "definition": "Up iff close of the M1 bar ending 12:30 > open of the M1 bar starting at 10:00; otherwise Not Up",
+      "actual_kind": "morning_terminal_close_1230",
+      "reference_kind": "first_eligible_morning_open",
+      "output_unit": "Up/Not Up", "price_basis": "raw"
+    },
+    "task2/afternoon": {
+      "id": "task2-afternoon-open-to-official-close-v1",
+      "definition": "Up iff official daily close including auction > open of the first observed afternoon M1 bar at or after 13:55; otherwise Not Up",
+      "actual_kind": "official_daily_close_including_auction",
+      "reference_kind": "approved_afternoon_open",
+      "output_unit": "Up/Not Up", "price_basis": "raw"
+    },
+    "task3/morning": {
+      "id": "task3-morning-close-1230-thb-v1",
+      "definition": "Morning closing price at the 12:30 boundary from approved terminal-session evidence",
+      "actual_kind": "morning_terminal_close_1230",
+      "reference_kind": null,
+      "output_unit": "THB", "price_basis": "raw"
+    },
+    "task3/afternoon": {
+      "id": "task3-official-daily-close-thb-v1",
+      "definition": "Same-day official raw daily close including closing auction",
+      "actual_kind": "official_daily_close_including_auction",
+      "reference_kind": null,
+      "output_unit": "THB", "price_basis": "raw"
+    }
+  }
+}
