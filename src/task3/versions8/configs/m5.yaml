@@ -1,0 +1,20 @@
+# M5 scoring inputs (docs/08_PREREGISTRATION.md §4). Same schemas as m1.yaml, files extended to 2026-11-20.
+blocked_from: 2026-11-21      # M5 only: the one-shot test window (K10) is readable
+last_origin: 2026-11-19       # last test origin; its label day is 2026-11-20
+symbols: [KBANK, ADVANC]
+deltas: [1, 5, 10, 15, 30]    # K13
+afternoon_open_change: 2024-03-25   # first day with an 'intermission' session; afternoon opens 14:00 instead of 14:30
+store: data/final_data/task3-v8-m5-store
+sources:
+  one_min_main: data/final_data/task3-v8-m5/1m                          # S1: dev bars + test bars, one file per stock
+  one_min_peers: data/final_data/task3-v8-m5/1m                         # peers are not read at M5
+  official_daily: data/final_data/task3-v8-m5/official_daily            # S2: development/ + sealed/ (sealed extended)
+  calendar: data/final_data/task3-v8-m5/trading_calendar.json           # S3 extended to 2026-11-20
+  ledger: src/task3/versions7/registries/xd_ledger.csv                  # S4 (read as data only)
+  setsmart: data/final_data/task3-v8-m5/setsmart                        # S5 extended to 2026-11-20
+  futures: data/final_data/task3-v8-set-export                          # S6
+peers_main: [BBL, KTB, SCB, "TRUE", TTB]   # quoted: bare TRUE is a YAML boolean
+peers_tertiary: [BDMS, CPALL, CPN, IVL, KKP, MINT, PTT, PTTEP, SCC, TISCO, TU]
+# L08 closed 2026-10-20 (DECISIONS): after the closing auction at T3 (16:35-16:40) SET runs no more order matching
+# (off-hour is Trade Report only) and close is at bid or offer on every day, so the residual book is known at cutoff A.
+orderbook_known_at_close: true

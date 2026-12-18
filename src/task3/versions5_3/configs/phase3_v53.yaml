@@ -1,0 +1,65 @@
+experiment_id: EXP_M3_FEATURE_SCREEN_V53
+protocol_revision: 5.3-next-trading-day
+approved_by: big
+approved_on: '2026-09-26'
+protocol_config:
+  path: src/task3/versions5_3/configs/phase0_v53.yaml
+  sha256: 15c8cf0ce68329a5dbbb2861fe9a774f038719f12ba3417096b54a5e18782c83
+inputs:
+  scoring_manifest:
+    path: src/task3/versions5_3/registries/scoring_manifest_v53.json
+    sha256: 1ec367bb9714c62f4b70fe75f66e838fd187cdbf763504af80054c6f10d16437
+  fold_manifest:
+    path: src/task3/versions5_3/registries/development_folds_v53.json
+    sha256: 6c83cb94db4daa1086c8f11f411a0c3d2c664faaf5e1b2e1058ec04dba0276e6
+  target_manifest:
+    path: src/task3/versions5_3/registries/target_manifest_v53.json
+    sha256: 0a167bec94859b98d25ed5f7f6672cf2a54dc11c0f5bba0f611d4ddfa09dad3e
+  accepted_information_set:
+    path: src/task3/versions5_3/registries/accepted_information_set_v53.json
+    sha256: 2a76a8813ccfa4822cec7dc6994f26719ad463c3245a855aabedac1e6e16d103
+parent:
+  experiment: D0_PARENT
+  predictions:
+    path: artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/predictions.parquet
+    sha256: 39371a55e88498085a88960993ef2f6c59fda8697698212a287e1b2b047a40c0
+  metrics:
+    path: artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/metrics.json
+    sha256: e1e9d3f316c213f56fe74109d266d477b0748f4d2ce77210ec3926277426e92c
+feature_builder:
+  path: src/task3/versions5/pipeline/features_m3.py
+  sha256: abdc9dc03bc37b83d5d4b5bda2050f57aaacc37d5fa8b0dc6684c7dcb9644140
+experiments:
+  EXP_M3_F1_MOMENTUM_REVERSAL:
+    role: CONFIRMATORY
+    family: F1_MOMENTUM_REVERSAL
+    features: [opening30_return, last30m_return, close_position_20d, cutoff_position_in_session_range]
+  EXP_M3_F2_VOLATILITY_STRUCTURE:
+    role: CONFIRMATORY
+    family: F2_VOLATILITY_STRUCTURE
+    features: [rv_ratio_20d, late_vol_share, session_move_z]
+  EXP_M3_F3_ACTIVITY_MICROSTRUCTURE:
+    role: CONFIRMATORY
+    family: F3_ACTIVITY_MICROSTRUCTURE
+    features: [price_signed_tick_volume_imbalance, zero_tick_share, origin_staleness_minutes]
+  EXP_M3_FX_ALL:
+    role: REPORT_ONLY
+    families: [F1_MOMENTUM_REVERSAL, F2_VOLATILITY_STRUCTURE, F3_ACTIVITY_MICROSTRUCTURE]
+comparison_parent: frozen_M2_D0_for_every_sibling
+multiple_promote_rule:
+  rank: geometric_mean_rmse_improvement_across_anchors
+  tie_tolerance: 0.001
+  tie_break: fewer_features
+diagnostics:
+  bootstrap_seed: 340
+  bootstrap_repetitions: 2000
+  block_length_sessions: 10
+  confidence: 0.90
+  dm_hac_lags: 10
+missing_policy: fail_closed_no_imputation_no_row_deletion
+fitted_cells: 16
+repeat_runs: 2
+artifacts_root: artifacts/task3/v5_3
+feature_registry: src/task3/versions5_3/registries/feature_registry_v53.json
+spec: src/task3/versions5_3/experiment_specs/EXP_M3_FEATURE_SCREEN_V53.md
+final_test: SEALED_NOT_LOADED

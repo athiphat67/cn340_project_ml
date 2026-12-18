@@ -1,0 +1,281 @@
+revision: m4-model-v53
+approved_by: big
+approved_on: '2026-09-27'
+approval: Run inherited mandatory Track A and B on the frozen v5.3 F0/T1_GAP input;
+  optional models off; development only.
+base_config: src/task3/versions5_3/configs/phase0_v53.yaml
+spec: src/task3/versions5_3/experiment_specs/EXP_M4_MODEL_COMPARISON_V53.md
+plan: src/task3/versions5/12_M4_MODEL_PLAN.md
+target: T1_GAP
+feature_registry:
+  path: src/task3/versions5_3/registries/feature_registry_v53.json
+  sha256: 3ac59697af4dca15e6875ba8e280d73bd3423991cca9849bffdc67b0dc8a3f27
+  required_status: FROZEN
+  required_pool:
+  - F0_V52_SCALE_FREE
+accepted_information_set:
+  path: src/task3/versions5_3/registries/accepted_information_set_v53.json
+  sha256: 2a76a8813ccfa4822cec7dc6994f26719ad463c3245a855aabedac1e6e16d103
+  required_status: FROZEN
+  required_id: D0_TARGET_STOCK_ONLY
+anchor_reference:
+  predictions:
+    path: artifacts/task3/v5_3/v53-m2-20260926-d/m2_information_screen/predictions.parquet
+    sha256: 39371a55e88498085a88960993ef2f6c59fda8697698212a287e1b2b047a40c0
+  experiment: D0_PARENT
+  tolerance: 1.0e-12
+features:
+  f0: &id001
+  - overnight_gap
+  - previous_day_return
+  - return_5d
+  - volatility_20d
+  - open_to_cutoff_return
+  - intraday_range
+  - realized_volatility_per_bar
+  accepted_by_symbol:
+    KBANK: *id001
+    ADVANC: *id001
+references:
+  models:
+  - B0_NO_CHANGE
+  - B1_TRAIN_MEAN
+  - B2_OLS_F0
+  - ANCHOR_A0_RIDGE
+  - ANCHOR_A1_EXTRATREES
+  b2_feature_scope: f0_only
+  anchor_feature_scope: f0_only
+  role: REPORT_ONLY_REFERENCE_NOT_A_CANDIDATE
+track_a:
+  enabled: true
+  candidates:
+  - A01_RIDGE
+  - A02_DT
+  - A03_ET
+  - A04_RF
+  - A05_XGB
+  - A06_LGBM
+  - A07_CAT
+  - A08_ANN1
+  - A09_ANN2
+  - A10_HURDLE
+track_b:
+  enabled: true
+  candidates:
+  - B01_FLAT_MLP
+  - B02_GRU
+  - B03_TCN
+  context_sessions: 20
+  timestep_definition: eligible_session_not_calendar_day
+  warmup_rows_unsupervised: 19
+  matched_comparator: B01_FLAT_MLP
+optional:
+  AX_ANN3: false
+  BX_PATCHTST: false
+settings:
+  neural:
+    framework: pytorch
+    optimizer: AdamW
+    learning_rate: 0.001
+    weight_decay: 0.001
+    betas:
+    - 0.9
+    - 0.999
+    eps: 1.0e-08
+    epochs: 300
+    batch_size: 64
+    shuffle: false
+    gradient_clip: 1.0
+    dropout: 0.0
+    stopping: fixed_final_epoch_no_validation_selection
+    dtype: float32_training_float64_inverse
+    omp_num_threads: 1
+    torch_num_threads: 1
+    deterministic_algorithms: true
+  hurdle:
+    minimum_moving_training_rows: 32
+    regressor_seed_offset: 1000
+    label: z_t = 1[C_n(t) != L_t] on raw prices, no rounding and no near-zero band
+    inference: p_hat * unscaled(m_hat); scaling undone before mixing
+  candidates:
+    A01_RIDGE:
+      parameters:
+        alpha: 1.0
+        fit_intercept: true
+        solver: svd
+    A02_DT:
+      parameters:
+        criterion: squared_error
+        max_depth: 3
+        min_samples_leaf: 20
+        max_features: null
+    A03_ET:
+      parameters:
+        n_estimators: 300
+        max_depth: null
+        min_samples_leaf: 5
+        max_features: 1.0
+        bootstrap: false
+    A04_RF:
+      parameters:
+        n_estimators: 300
+        max_depth: null
+        min_samples_leaf: 5
+        max_features: 1.0
+        bootstrap: true
+    A05_XGB:
+      parameters:
+        objective: reg:squarederror
+        n_estimators: 300
+        max_depth: 2
+        learning_rate: 0.03
+        min_child_weight: 5
+        reg_lambda: 1.0
+        reg_alpha: 0.0
+        gamma: 0.0
+        subsample: 1.0
+        colsample_bytree: 1.0
+        tree_method: hist
+        base_score: 0.0
+    A06_LGBM:
+      parameters:
+        objective: regression
+        n_estimators: 300
+        num_leaves: 7
+        max_depth: 3
+        min_child_samples: 30
+        learning_rate: 0.03
+        reg_lambda: 1.0
+        reg_alpha: 0.0
+        subsample: 1.0
+        colsample_bytree: 1.0
+        deterministic: true
+        force_col_wise: true
+        verbose: -1
+    A07_CAT:
+      parameters:
+        loss_function: RMSE
+        iterations: 300
+        depth: 3
+        learning_rate: 0.03
+        l2_leaf_reg: 3.0
+        grow_policy: SymmetricTree
+        boosting_type: Plain
+        bootstrap_type: 'No'
+        random_strength: 1.0
+        border_count: 128
+        has_time: true
+        use_best_model: false
+        verbose: false
+        allow_writing_files: false
+    A08_ANN1:
+      hidden_widths:
+      - 32
+      expected_parameters: 289
+    A09_ANN2:
+      hidden_widths:
+      - 32
+      - 16
+      expected_parameters: 801
+    A10_HURDLE:
+      hidden_width: 32
+      expected_parameters_each: 289
+    B01_FLAT_MLP:
+      parameters:
+        hidden_width: 32
+      expected_parameters: 4545
+    B02_GRU:
+      parameters:
+        hidden_size: 8
+    B03_TCN:
+      parameters:
+        channels: 8
+        dilations:
+        - 1
+        - 2
+        - 4
+        kernel_size: 3
+        convolutions_per_block: 2
+      expected_receptive_field: 29
+resolutions:
+  max_features: Float 1.0 means all seven frozen F0 features.
+  a02_dt_max_features: '`all features` is resolved as max_features=null (scikit-learn''s
+    all-features default).'
+  y_standard_deviation: Population SD (ddof=0) for both X and y scalers.
+fold_seeds:
+- 340
+- 341
+- 342
+- 343
+selection:
+  comparator: B0_NO_CHANGE
+  gates:
+    pooled_rmse_strictly_below_b0: true
+    minimum_fold_wins_vs_b0: 3
+    maximum_single_fold_rmse_degradation: 0.05
+    maximum_pooled_mae_degradation: 0.01
+  sequence_extra_gate:
+    applies_to:
+    - B02_GRU
+    - B03_TCN
+    must_beat: B01_FLAT_MLP
+  tie_tolerance_fraction_of_rmin: 0.001
+  second_finalist_maximum_rmse_ratio: 1.01
+  maximum_finalists_per_symbol: 2
+  simplicity_order:
+  - A01_RIDGE
+  - A02_DT
+  - A08_ANN1
+  - A09_ANN2
+  - AX_ANN3
+  - A03_ET
+  - A04_RF
+  - A05_XGB
+  - A06_LGBM
+  - A07_CAT
+  - A10_HURDLE
+  - B01_FLAT_MLP
+  - B02_GRU
+  - B03_TCN
+  - BX_PATCHTST
+  families:
+    A01_RIDGE: LINEAR
+    A02_DT: SINGLE_TREE
+    A03_ET: BAGGED_TREES
+    A04_RF: BAGGED_TREES
+    A05_XGB: BOOSTED_TREES
+    A06_LGBM: BOOSTED_TREES
+    A07_CAT: BOOSTED_TREES
+    A08_ANN1: DENSE_MLP
+    A09_ANN2: DENSE_MLP
+    A10_HURDLE: TWO_STAGE_HURDLE
+    B01_FLAT_MLP: DENSE_MLP
+    B02_GRU: RECURRENT
+    B03_TCN: CONVOLUTIONAL
+budget:
+  track_a_endpoint_evaluations: 80
+  track_b_endpoint_evaluations: 24
+  candidate_fits: 112
+  reference_fits: 32
+  fits_per_pass: 144
+  passes: 2
+  total_fits: 288
+  new_procedure_symbol_cells: 26
+missing_policy: fail_closed_no_imputation_no_population_change
+rounding: none
+clipping: none
+final_test: SEALED_NOT_LOADED
+inputs:
+  scoring_manifest:
+    path: src/task3/versions5_3/registries/scoring_manifest_v53.json
+    sha256: 1ec367bb9714c62f4b70fe75f66e838fd187cdbf763504af80054c6f10d16437
+  fold_manifest:
+    path: src/task3/versions5_3/registries/development_folds_v53.json
+    sha256: 6c83cb94db4daa1086c8f11f411a0c3d2c664faaf5e1b2e1058ec04dba0276e6
+  target_manifest:
+    path: src/task3/versions5_3/registries/target_manifest_v53.json
+    sha256: 0a167bec94859b98d25ed5f7f6672cf2a54dc11c0f5bba0f611d4ddfa09dad3e
+  baseline_reference:
+    path: src/task3/versions5_3/registries/baseline_reference_manifest_v53.json
+    sha256: 6ac5223b06767cd811972b772d47d2d477cc6bf6803042ed4eaca3812a782167
+artifacts_root: artifacts/task3/v5_3

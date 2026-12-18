@@ -1,0 +1,125 @@
+protocol_revision: "5.3-next-trading-day"
+approved_by: "big"
+approved_on: "2026-09-17"
+
+prediction:
+  timezone: "Asia/Bangkok"
+  information_cutoff: "15:59:00"
+  deadline_exclusive: "16:00:00"
+  origin_trade_date: "t"
+  target_trade_date: "next_set_session_after_t"
+
+data:
+  symbols: ["KBANK", "ADVANC"]
+  intraday:
+    KBANK:
+      path: "data/final_data/master_dataset_1min_&_5min/1m/KBANK_1M_20170407_20260904.parquet"
+      sha256: "ba306913bb6cc0e2a90b75081dc591c5f670101ce91159149fafe7cd0f691575"
+    ADVANC:
+      path: "data/final_data/master_dataset_1min_&_5min/1m/ADVANC_1M_20170412_20260904.parquet"
+      sha256: "41330c52f5361a91d82bd916cb2db7c5da893a29568c8781af523feac1708606"
+  official_daily:
+    release: "master-prices-v1-2"
+    path: "data/final_data/master-prices-v1-2/master_prices_v1_2.parquet"
+    manifest_path: "data/final_data/master-prices-v1-2/master_prices_v1_2.manifest.json"
+    sha256: "2dd3e9a087145acd9ffcabaca225c2e7fb6a441d76f987afdde4e54b52fba4e5"
+    canonical_price_basis: "raw_unadjusted"
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot"
+  calendar:
+    path: "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json"
+    sha256: "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf"
+    source: "set_official_via_setsmart_returned_trade_dates"
+
+periods:
+  development_start: "2021-01-04"
+  development_end: "2025-08-25"
+  final_test_start: "2025-08-26"
+  final_test_end: "2026-09-04"
+
+test_exposure:
+  status: "PREVIOUSLY_EXPOSED"
+  evidence: "src/task3/versions5/20_M7_FINAL_REPORT.md"
+  note: "Changing the forecast horizon does not restore untouched status."
+
+eligibility:
+  required_prior_official_closes: 20
+  comparison_dates: "intersection_across_symbols"
+  missing_policy: "complete_case_before_split"
+
+data_quality:
+  max_origin_staleness_minutes: 15
+  max_first_bar_lateness_minutes: 30
+  max_internal_gap_minutes: 30
+  min_bars_pre_cutoff: 30
+  min_volume_reconciliation_ratio: 0.90
+  volume_field_broken_below: 0.01
+
+folds:
+  type: "expanding_fixed_validation_blocks"
+  boundary_reference: "src/task3/versions5/registries/development_folds.json"
+  manifest_path: "src/task3/versions5_3/registries/development_folds_v53.json"
+  initial_train_sessions_nominal: 378
+  validation_fold_count: 4
+  label_availability: "official_close_available_by_next_set_session"
+
+features:
+  registry_id: "F0_V52_SCALE_FREE"
+  names:
+    - "overnight_gap"
+    - "previous_day_return"
+    - "return_5d"
+    - "volatility_20d"
+    - "open_to_cutoff_return"
+    - "intraday_range"
+    - "realized_volatility_per_bar"
+
+targets:
+  working_proposal: "T3_LOG_RETURN"
+  candidates: ["T0_RAW_CLOSE", "T1_GAP", "T2_SIMPLE_RETURN", "T3_LOG_RETURN"]
+  manifest_path: "src/task3/versions5_3/registries/target_manifest_v53.json"
+
+registries:
+  scoring_manifest: "src/task3/versions5_3/registries/scoring_manifest_v53.json"
+
+anchor_models:
+  A0_RIDGE:
+    alpha: 1.0
+    scaling: "train_fold_only"
+  A1_EXTRATREES:
+    n_estimators: 300
+    min_samples_leaf: 5
+    max_features: 1.0
+    bootstrap: false
+    n_jobs: 1
+    fold_seeds: [340, 341, 342, 343]
+
+selection:
+  reference_target: "T1_GAP"
+  minimum_rmse_improvement_each_anchor: 0.02
+  minimum_fold_wins_each_anchor: 3
+  maximum_single_fold_degradation: 0.05
+  maximum_mae_degradation_each_anchor: 0.01
+  tie_tolerance: 0.001
+  tie_order: ["T1_GAP", "T2_SIMPLE_RETURN", "T3_LOG_RETURN", "T0_RAW_CLOSE"]
+  fallback_target: "T1_GAP"
+
+scoring:
+  primary: "pooled_oof_price_rmse_per_symbol"
+  comparator: "B0_NO_CHANGE"
+  dtype: "float64"
+  tick_rounding: "none"
+  fallback_on_missing_prediction: "none"
+
+artifacts:
+  root: "artifacts/task3/v5_3"
+
+inherited_methods:
+  features:
+    path: "src/task3/versions5/pipeline/features_v52.py"
+    sha256: "92bd15850527dbf0db657dd6f471b9ff340362d8b4c19f9eecff27199dcb818f"
+  models:
+    path: "src/task3/versions5/pipeline/models.py"
+    sha256: "76e4d5eb2900355415ab44c33d45b23b6cb399892f299a721874f76cc81f4808"
+  evaluation:
+    path: "src/task3/versions5/pipeline/evaluation.py"
+    sha256: "d6df3e4f82efd74ea5bfb0078d46055b94455e3555ff0f1839186a1938ffd2f7"

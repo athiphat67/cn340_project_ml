@@ -1,0 +1,29 @@
+experiment_id: "EXP_M1_BASELINE_V53"
+protocol_revision: "5.3-next-trading-day"
+approved_by: "big"
+approved_on: "2026-09-17"
+
+protocol_config:
+  path: "src/task3/versions5_3/configs/phase0_v53.yaml"
+  sha256: "15c8cf0ce68329a5dbbb2861fe9a774f038719f12ba3417096b54a5e18782c83"
+
+inputs:
+  scoring_manifest:
+    path: "src/task3/versions5_3/registries/scoring_manifest_v53.json"
+    sha256: "1ec367bb9714c62f4b70fe75f66e838fd187cdbf763504af80054c6f10d16437"
+  fold_manifest:
+    path: "src/task3/versions5_3/registries/development_folds_v53.json"
+    sha256: "6c83cb94db4daa1086c8f11f411a0c3d2c664faaf5e1b2e1058ec04dba0276e6"
+  target_manifest:
+    path: "src/task3/versions5_3/registries/target_manifest_v53.json"
+    sha256: "0a167bec94859b98d25ed5f7f6672cf2a54dc11c0f5bba0f611d4ddfa09dad3e"
+
+models:
+  - "B0_NO_CHANGE"
+  - "B1_TRAIN_MEAN"
+  - "B2_OLS_F0"
+
+serialization_tolerance: 1.0e-12
+artifacts_root: "artifacts/task3/v5_3"
+reference_manifest: "src/task3/versions5_3/registries/baseline_reference_manifest_v53.json"
+spec: "src/task3/versions5_3/experiment_specs/EXP_M1_BASELINE_V53.md"

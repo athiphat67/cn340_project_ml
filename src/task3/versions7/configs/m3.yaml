@@ -1,0 +1,43 @@
+milestone: "M3"
+approved_by: "big"   # 2026-10-18: M2 pre-registration (E16); runs once after the close on 2026-11-20 (E10)
+approved_on: "2026-10-18"
+
+symbols: ["KBANK", "ADVANC"]
+
+data:
+  development_root: "data/final_data/task3-v5-pit-snapshot/development"
+  sealed_root: "data/final_data/task3-v5-pit-snapshot/sealed"
+  xd_ledger: "src/task3/versions7/registries/xd_ledger.csv"
+
+# Downloaded once after the close on 2026-11-20 (06_M2_PREREGISTRATION.md §4). Nothing exists here before then.
+new_data:
+  intraday:
+    KBANK: "data/raw/task3-v7-m3/intraday_KBANK.parquet"
+    ADVANC: "data/raw/task3-v7-m3/intraday_ADVANC.parquet"
+  official_daily: "data/raw/task3-v7-m3/official_daily.parquet"
+
+window:  # E10-b, fixed
+  first_origin: "2026-09-04"
+  last_origin: "2026-11-19"
+  last_target: "2026-11-20"
+
+image:
+  cutoff: "16:30:00"
+  eps: 1.0e-7
+
+xd:
+  rho: 1.0   # labels only; the price uses the rho stored with the final models
+
+final_models: "src/task3/versions7/registries/m2_final_models.pt"
+final_models_sha256: "c8d5610d80438bf7b9895bf1273026cb43dc74ff128fe1b9643866336e410874"
+
+holm_alpha: 0.05
+stats:  # E11-c
+  lag: 3
+  block: 5
+  resamples: 10000
+  seed: 340
+  top_days: 7
+
+artifacts:
+  root: "artifacts/task3/v7"

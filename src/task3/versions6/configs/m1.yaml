@@ -1,0 +1,40 @@
+milestone: "M1"
+approved_by: "big"
+approved_on: "2026-10-17"
+
+symbols: ["KBANK", "ADVANC"]
+
+data:
+  # Development partition only. The loader refuses any path containing "sealed".
+  snapshot_root: "data/final_data/task3-v5-pit-snapshot/development"
+  calendar:
+    path: "data/raw/validation/task3-v5-validate-20260909/trading_calendar.json"
+    sha256: "0d564eda67ac7efdefda9bbde63842d6db5241144b4f88dd533f88e11bfa05bf"
+
+population:  # same frozen digests as m0.yaml (D6)
+  fold_manifest: "src/task3/versions5_3/registries/development_folds_v53.json"
+  expected_sessions: 1118
+  origin_dates_sha256: "5e25d853c1dcfcda68599325de6ed6b091937bfa0883723af7c517850c2df86a"
+  origin_target_pair_sha256: "03118e8c0add17eec50e45496de6ac2a1413450cb70fb001ef83afb1eb2fcefe"
+
+label:  # D1a
+  cutoff: "15:59:00"
+  hl_gauss_range: 0.05   # share of days with |y| beyond this is reported, not clipped
+
+inner_split:  # D8
+  val_share: 0.20
+  gap_sessions: 1
+
+gates:  # D7 criteria 1-5, per symbol
+  min_fold_wins: 3
+  max_fold_regression: 0.05
+  max_mae_regression: 0.01
+
+comparators:  # D6, read as data (no import of v5.3 code)
+  v53_predictions: "artifacts/task3/v5_3/v53-m4-20260927-c/m4_model_comparison/predictions.parquet"
+  v53_metrics: "artifacts/task3/v5_3/v53-m4-20260927-c/m4_model_comparison/metrics.json"
+  b0_model: "B0_NO_CHANGE"
+  candidate_tracks: ["A", "B"]   # the 13 M4 candidates; REFERENCE rows are B0/B1/B2/anchors
+
+artifacts:
+  root: "artifacts/task3/v6"
