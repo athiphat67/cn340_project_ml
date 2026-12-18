@@ -48,7 +48,7 @@
    - **git clone:** สั่งใน Terminal แล้วได้โฟลเดอร์ `cn340_project_ml`
 
      ```bash
-     git clone -b feature/data-live-fetcher https://github.com/purichampawa/cn340_project_ml.git
+     git clone https://github.com/athiphat67/cn340_project_ml.git
      ```
 
 2. **เปิด Docker Desktop** แล้วรอจนมุมล่างซ้ายขึ้นว่า *Engine running*
